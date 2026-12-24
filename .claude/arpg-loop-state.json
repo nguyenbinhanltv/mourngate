@@ -1,30 +1,69 @@
 {
-  "updated": "2026-12-25T01:30:00+07:00",
-  "phase": "4: core parity, first playable build",
+  "updated": "2026-12-25T01:57:00+07:00",
+  "phase": "4: core parity, joining the real models",
   "parityScore": null,
   "parityNote": "Not scored yet as a whole. Constants of camera, timing and HUD are checked by tests/parity.test.ts. Zone light: boss 8 of 9 statistics in range, snow 5 of 10 (too dark in the middle tones).",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "520 of 522",
+    "unitTests": "529 of 531",
     "openTests": [
       "systems-balance: both classes within a quarter of each other (level 10: 0.715, wanted 0.75)",
-      "levels: fills rooms by area (time limit, on a busy machine)"
+      "levels: 300 generated dungeons (seed 25 tier 12 has a candle that lights nothing)"
     ],
-    "browser": { "pass": ["title", "idle", "walk", "combat", "boss", "loot", "panels", "death", "save", "runs", "leak"], "open": ["perf"] },
-    "webgl2": "not run on the whole game yet"
+    "browser": {
+      "pass": [
+        "title",
+        "idle",
+        "walk",
+        "combat",
+        "boss",
+        "loot",
+        "panels",
+        "death",
+        "save",
+        "runs",
+        "leak",
+        "perf"
+      ],
+      "open": []
+    },
+    "webgl2": "combat, boss and panels pass; the other checks have not been run"
   },
   "metrics": {
-    "scene": "41 enemies, 20 missiles, 35 effects, 60 decals, 1920x1080, WebGPU, Apple M4",
-    "medianFrameMs": 17,
-    "p95FrameMs": 26.4,
-    "measuredUnderLoad": true,
+    "scene": "42 enemies, 34 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4",
+    "medianFrameMs": 16.7,
+    "p95FrameMs": 16.8,
     "simMs": 0.2,
-    "drawCalls": 185,
-    "triangles": 854448,
-    "gpuMemoryDeltaAfter10Resets": { "geometries": 0, "textures": 0 }
+    "drawCalls": 184,
+    "triangles": 968608,
+    "gpuMemoryDeltaAfter10Resets": {
+      "geometries": 0,
+      "textures": 0
+    },
+    "p99FrameMs": 16.8,
+    "note": "husk is the real model, everything else is a stand-in; frame times are capped by the display"
   },
-  "expansion": { "shipped": [], "inGameNotYetGated": ["skill tree", "paragon", "undervaults", "tiers", "vigils", "boss rush", "save", "second vow", "smith", "loot filter", "weather"] },
-  "standIns": ["all characters", "environment kit", "item art"],
-  "next": "Blender models, reward chest, HUD finish, snow light, autoplayer, then the gates on an idle machine"
+  "expansion": {
+    "shipped": [],
+    "inGameNotYetGated": [
+      "skill tree",
+      "paragon",
+      "undervaults",
+      "tiers",
+      "vigils",
+      "boss rush",
+      "save",
+      "second vow",
+      "smith",
+      "loot filter",
+      "weather"
+    ]
+  },
+  "standIns": [
+    "hero, votary, hauler, oathbound, boss",
+    "environment kit",
+    "item art"
+  ],
+  "next": "two workflows are running: finish light, effects, interface, levels and a playing bot; Blender models. Then code review, all gates, parity score."
 }
