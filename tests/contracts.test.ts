@@ -681,9 +681,10 @@ describe('source code', () => {
     const packages = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
     expect(packages.filter((p) => /studio/i.test(p) || /studio/i.test(`${pkg.dependencies?.[p]}`))).toEqual([]);
     const bad: string[] = [];
+    // Browser checks import /src/... from the dev server: that is this project.
     for (const f of ['src', 'dev', 'scripts'].flatMap((d) => listFiles(join(ROOT, d)).map((n) => `${d}/${n}`)).filter((n) => /\.(?:ts|tsx|js|mjs|css)$/.test(n))) {
       for (const [, , name = ''] of readFileSync(join(ROOT, f), 'utf8').matchAll(IMPORTS)) {
-        const leaves = name.startsWith('.') ? relative(ROOT, resolve(dirname(join(ROOT, f)), name)).startsWith('..') : name.startsWith('/') || name.startsWith('file:');
+        const leaves = name.startsWith('.') ? relative(ROOT, resolve(dirname(join(ROOT, f)), name)).startsWith('..') : /^(?:\/(?!src\/)|file:)/.test(name);
         if (leaves || /aaa-studio/.test(name)) bad.push(`${f}: ${name}`);
       }
     }

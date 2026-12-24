@@ -94,9 +94,9 @@ export const CUES: readonly CueDef[] = [
   skill('rimebinder', 'wintersgrasp.aftermath', -15, { spatial: true, priority: 30 }),
   skill('rimebinder', 'shroudoffrost.cast', -11, { variations: 1 }),
   skill('rimebinder', 'shroudoffrost.impact', -8),
-  skill('rimebinder', 'blackblizzard.cast', -6, { variations: 1, channels: 2, duck: [-6, 0.6, 0.6] }),
-  skill('rimebinder', 'blackblizzard.impact', -7, { variations: 1, channels: 2, maxConcurrent: 1, priority: 93, duck: [-5, 5, 1.5] }),
-  skill('rimebinder', 'blackblizzard.aftermath', -9, { variations: 1, channels: 2 }),
+  skill('rimebinder', 'starlesswinter.cast', -6, { variations: 1, channels: 2, duck: [-6, 0.6, 0.6] }),
+  skill('rimebinder', 'starlesswinter.impact', -7, { variations: 1, channels: 2, maxConcurrent: 1, priority: 93, duck: [-5, 5, 1.5] }),
+  skill('rimebinder', 'starlesswinter.aftermath', -9, { variations: 1, channels: 2 }),
   skill('rimebinder', 'umbralveil.cast', -9),
 
   // Impacts by material, then layers by damage type and weight
@@ -257,7 +257,7 @@ export const CAST = table(2 * S, [
   [ClassId.Penitent * S + Slot.Swap, 'skill.changeofvow.cast'],
   [ClassId.Rimebinder * S + Slot.Basic, 'skill.rimeshards.cast'], [ClassId.Rimebinder * S + Slot.Core, 'skill.hollowstar.cast'],
   [ClassId.Rimebinder * S + Slot.Tactical, 'skill.wintersgrasp.cast'], [ClassId.Rimebinder * S + Slot.Guard, 'skill.shroudoffrost.cast'],
-  [ClassId.Rimebinder * S + Slot.Ultimate, 'skill.blackblizzard.cast'], [ClassId.Rimebinder * S + Slot.Swap, 'skill.umbralveil.cast'],
+  [ClassId.Rimebinder * S + Slot.Ultimate, 'skill.starlesswinter.cast'], [ClassId.Rimebinder * S + Slot.Swap, 'skill.umbralveil.cast'],
 ]);
 export const LAND = table(2 * S, [
   [ClassId.Penitent * S + Slot.Core, 'skill.cindercleave.impact'], [ClassId.Penitent * S + Slot.Tactical, 'skill.gallowschains.impact'],
@@ -265,13 +265,13 @@ export const LAND = table(2 * S, [
   // Evades that strike (skill mods)
   [ClassId.Penitent * S + Slot.Evade, 'impact.holy'], [ClassId.Rimebinder * S + Slot.Evade, 'impact.frost'],
   [ClassId.Rimebinder * S + Slot.Core, 'skill.hollowstar.impact'], [ClassId.Rimebinder * S + Slot.Tactical, 'skill.wintersgrasp.impact'],
-  [ClassId.Rimebinder * S + Slot.Guard, 'skill.shroudoffrost.impact'], [ClassId.Rimebinder * S + Slot.Ultimate, 'skill.blackblizzard.impact'],
+  [ClassId.Rimebinder * S + Slot.Guard, 'skill.shroudoffrost.impact'], [ClassId.Rimebinder * S + Slot.Ultimate, 'skill.starlesswinter.impact'],
 ]);
 export const TAIL = table(2 * S, [
   [ClassId.Penitent * S + Slot.Core, 'skill.cindercleave.aftermath'], [ClassId.Penitent * S + Slot.Tactical, 'skill.gallowschains.aftermath'],
   [ClassId.Penitent * S + Slot.Ultimate, 'skill.requiem.aftermath'],
   [ClassId.Rimebinder * S + Slot.Core, 'skill.hollowstar.aftermath'], [ClassId.Rimebinder * S + Slot.Tactical, 'skill.wintersgrasp.aftermath'],
-  [ClassId.Rimebinder * S + Slot.Ultimate, 'skill.blackblizzard.aftermath'],
+  [ClassId.Rimebinder * S + Slot.Ultimate, 'skill.starlesswinter.aftermath'],
 ]);
 /** Seconds from the impact event to its tail. The storm tail waits for the storm. */
 export const TAIL_DELAY = 0.12;

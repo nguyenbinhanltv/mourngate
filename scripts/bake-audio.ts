@@ -1179,14 +1179,14 @@ const RECIPES: Record<string, Recipe> = {
     t.add(modal(r, 1.6, [{ f: 1174, t60: 1.2, g: 1 }, { f: 1760, t60: 1, g: 0.6 }, { f: 2349, t60: 0.7, g: 0.4 }], 0.05), 0.16);
     return t.reverb('crypt', 0.28);
   },
-  'skill.blackblizzard.cast': (r) => {
+  'skill.starlesswinter.cast': (r) => {
     const t = new Take(0.85, 2);
     const rise = (x: number): number => (x / 0.6) ** 1.8 * min(1, max(0, 0.85 - x) / 0.2);
     for (const p of [-0.6, 0.6]) t.add(unit(shape(filt(noise(r, 0.85, 'pink'), 'bp', (x) => 180 + 900 * x, 1.8), rise)), 0.8, 0, p);
     t.add(growl(r, { sec: 0.85, f0: 46, tract: 0.55, path: [[0, 'u'], [0.7, 'o']], env: rise, sub: 0.5, rough: 0.6, breath: 0.4 }), 0.6);
     return t.reverb('cathedral', 0.2);
   },
-  'skill.blackblizzard.impact': (r) => {
+  'skill.starlesswinter.impact': (r) => {
     const sec = 6.8;
     const t = new Take(sec, 2);
     const env = line([0, 0], [0.12, 1], [5.7, 0.92], [sec, 0]);
@@ -1202,7 +1202,7 @@ const RECIPES: Record<string, Recipe> = {
     for (let k = 0; k < 5; k++) t.add(whisper(r, 1.3, [[0, 'u'], [0.6, 'a'], [1.2, 'o']], r.range(0.65, 0.95), swell(0.5, 0.25, 0.35)), 0.22, 0.4 + k * 1.05, r.range(-0.9, 0.9));
     return t.reverb('crypt', 0.14);
   },
-  'skill.blackblizzard.aftermath': (r) => {
+  'skill.starlesswinter.aftermath': (r) => {
     const t = new Take(2.8, 2);
     for (const p of [-0.6, 0.6]) t.add(unit(shape(filt(noise(r, 2.6, 'pink'), 'bp', drop(900, 240, 0.7), 1.8), pluck(0.05, 0.55))), 0.7, 0, p);
     t.add(thump(1, 85, 36, 0.06, 0.25, 2), 0.7);

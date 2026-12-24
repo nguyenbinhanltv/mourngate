@@ -51,9 +51,9 @@ export const SFX_PROMPTS: Readonly<Record<string, SfxPrompt>> = {
   'skill.wintersgrasp.aftermath': { text: `Thick ice creaks and settles, ${DARK}`, sec: 1.8 },
   'skill.shroudoffrost.cast': { text: `Soft icy inhale, ${DARK}`, sec: 0.5 },
   'skill.shroudoffrost.impact': { text: `Frost mist blooms outward, cold airy shimmer, ${DARK}`, sec: 1.5 },
-  'skill.blackblizzard.cast': { text: `Dark storm gathers, wind rises, low growl of thunder, ${DARK}`, sec: 1 },
-  'skill.blackblizzard.impact': { text: `Violent black blizzard, howling wind with ice shards and distant ghostly voices, constant intensity, ${DARK}`, sec: 6.5 },
-  'skill.blackblizzard.aftermath': { text: `Blizzard collapses into silence, last gust, ice dust falls, ${DARK}`, sec: 2.5 },
+  'skill.starlesswinter.cast': { text: `Dark storm gathers, wind rises, low growl of thunder, ${DARK}`, sec: 1 },
+  'skill.starlesswinter.impact': { text: `Violent black snowstorm, howling wind with ice shards and distant ghostly voices, constant intensity, ${DARK}`, sec: 6.5 },
+  'skill.starlesswinter.aftermath': { text: `Snowstorm collapses into silence, last gust, ice dust falls, ${DARK}`, sec: 2.5 },
   'skill.umbralveil.cast': { text: `Quick shadow swirl, whispering breath, muffled low pulse, ${DARK}`, sec: 0.9 },
 
   'impact.flesh': { text: `Blade hits a dry undead body, meaty thud with small bone crunch, ${DRY}`, sec: 0.5 },

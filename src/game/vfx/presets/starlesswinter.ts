@@ -10,7 +10,7 @@ const alive = (c: Ctx): F => ss(0, STORM_HIT, c.p).mul(0.35).add(ss(STORM_HIT, S
 
 /** A slow funnel of black snow with ice in it. It lasts as long as the hazard it follows. */
 export default preset({
-  id: 'blackblizzard', duration: 7, impactAt: STORM_HIT, pool: 1,
+  id: 'starlesswinter', duration: 7, impactAt: STORM_HIT, pool: 1,
   light: { color: 0xd4ccff, intensity: 34, radius: 12 },
   build(b) {
     b.ground('eye', {

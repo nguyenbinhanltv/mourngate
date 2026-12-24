@@ -1,5 +1,4 @@
 import type { VfxPreset } from '@/contracts/vfx-preset';
-import blackblizzard from './blackblizzard';
 import bloodburst from './bloodburst';
 import boneburst from './boneburst';
 import bosstoll from './bosstoll';
@@ -35,6 +34,7 @@ import rimeshards from './rimeshards';
 import shatter from './shatter';
 import shroudoffrost from './shroudoffrost';
 import slamcrack from './slamcrack';
+import starlesswinter from './starlesswinter';
 import thermal from './thermal';
 import umbralburst from './umbralburst';
 import umbralveil from './umbralveil';
@@ -46,7 +46,7 @@ import wintersgrasp from './wintersgrasp';
 /** Every effect that plays once, grouped for the bench page: hero, hits and deaths, enemy danger, world. */
 export const PRESETS: readonly VfxPreset[] = [
   penance, cindercleave, gallowschains, reliquaryward, wardshell, requiem, changeofvow,
-  rimeshards, hollowstar, wintersgrasp, shroudoffrost, frostshell, blackblizzard, umbralveil,
+  rimeshards, hollowstar, wintersgrasp, shroudoffrost, frostshell, starlesswinter, umbralveil,
   impactring, hitspark, critburst, frostnova, umbralburst, shatter, thermal, hemorrhage, detonate,
   bloodburst, emberdeath, boneburst, waxsplash,
   slamcrack, chainline, cindermeteor, bosstoll, frostbomb, volatileorb, lightningmark, poisonpool, gravespawn,

@@ -1,23 +1,25 @@
 import type { VfxParams, VfxPreset } from '@/contracts/vfx-preset';
 import { Ev, HitFlag, type GameEvent } from '../core/events';
-import { BreakableKind, BuffId, ClassId, DamageType, EnemyType, HazardKind, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import { BreakableKind, BuffId, ClassId, DamageType, EnemyType, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
 import type { Stage, Vfx } from '../render/types';
 import { U } from '../render/uniforms';
-import { ENEMIES, SKILLS } from '../sim/tuning';
+import { BOSS, BOSS_AI, ENEMIES, SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { Particles } from './particles';
 import { PRESETS } from './presets';
-import { STORM_FADE } from './presets/blackblizzard';
-import footring from './presets/footring';
+import { STORM_FADE } from './presets/starlesswinter';
+import footring, { RING_SIZE } from './presets/footring';
 import { createAfflictions } from './presets/live-afflictions';
 import { createProjectileView } from './presets/live-projectiles';
 import { SHELL_END } from './presets/looks';
-import { FxInstance, setFxHost, type FxDecalKind } from './shared';
+import { FxInstance, owned, setFxHost, type FxDecalKind } from './shared';
 
 /** Heavy effects have their own meshes. Hits, deaths and debris are particles and rings only, and are not counted. */
 export const HEAVY_BUDGET = 12;
 /** Contact effects per frame: beyond this nobody can tell them apart. */
 const HITS_PER_FRAME = 12;
+/** Blows of one frame that get the full spark. The rest get a small one, or a swing through a pack is one white blot. */
+const FULL_HITS = 3;
 /** Seconds a mortar is visible in the air. */
 const METEOR_FALL = 0.42;
 /** An effect that waits for the sim holds this close to its impact. */
@@ -64,7 +66,7 @@ interface Entry {
 
 const SKILL_FX: Readonly<Record<number, readonly string[]>> = {
   [ClassId.Penitent]: ['penance', 'cindercleave', 'gallowschains', 'reliquaryward', 'requiem', 'changeofvow'],
-  [ClassId.Rimebinder]: ['rimeshards', 'rimeshards', 'wintersgrasp', 'shroudoffrost', 'blackblizzard', 'umbralveil'],
+  [ClassId.Rimebinder]: ['rimeshards', 'rimeshards', 'wintersgrasp', 'shroudoffrost', 'starlesswinter', 'umbralveil'],
 };
 const REACTION_FX: Readonly<Record<number, string>> = {
   [Reaction.Shatter]: 'shatter', [Reaction.Thermal]: 'thermal', [Reaction.Hemorrhage]: 'hemorrhage', [Reaction.Detonate]: 'detonate',
@@ -77,8 +79,7 @@ const FUSE_FX: Readonly<Record<number, string>> = {
 export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   const parent = stage.layers.fx;
   const particles = new Particles();
-  const bolts = createProjectileView();
-  const afflictions = createAfflictions();
+  const [[bolts, afflictions], freeViews] = owned(() => [createProjectileView(), createAfflictions()] as const);
   const aura = footring.create() as FxInstance;
   parent.add(particles.object, bolts.object, afflictions.object, aura.object);
   setFxHost({
@@ -100,6 +101,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   let heavy = 0;
   let hits = 0;
   let empowered = 0;
+  let covered = 0;
   /** Hazard index -> 1 once its meteor is in the air. */
   const falling = new Uint8Array(256);
 
@@ -117,6 +119,8 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     params.variant = params.duration = 0;
     return params;
   };
+
+  aura.trigger(fill(0, 0, 0, 1, RING_SIZE));
 
   const stop = (s: Entry): void => {
     if (!s.on) return;
@@ -253,7 +257,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       if (!s) return;
     }
     release(s);
-    if (def.id === 'blackblizzard') {
+    if (def.id === 'starlesswinter') {
       s.follow = Follow.Storm;
       s.duration = s.inst.duration = (stormTime(w) + STORM_FADE) / (1 - s.preset.impactAt);
     }
@@ -297,8 +301,9 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     const p = fill(e.x - e.dx * r, e.z - e.dz * r, e.dx, e.dz, r);
     p.y = ENEMIES[type]!.height * foe.scale[e.a]! * 0.55 + foe.y[e.a]!;
     p.power = e.flags & HitFlag.Blocked ? 0.45 : e.flags & (HitFlag.Heavy | HitFlag.Overpower) ? 1.3 : 1;
+    if (hits > FULL_HITS) p.power *= 0.55;
     p.variant = e.b;
-    start(e.flags & HitFlag.Crit ? 'critburst' : 'hitspark', p);
+    start(e.flags & HitFlag.Crit && hits <= FULL_HITS ? 'critburst' : 'hitspark', p);
     if (type !== EnemyType.Husk || e.flags & HitFlag.Kill || (e.b !== DamageType.Physical && e.b !== DamageType.Bleed)) return;
     p.power = 0.35;
     start('bloodburst', p);
@@ -330,11 +335,10 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     } else if (e.a === ProjectileKind.BoneSpear) {
       p.power = 0.5;
       start('boneburst', p);
-    } else if (e.a === ProjectileKind.FrostShard) {
-      p.variant = DamageType.Frost;
-      start('hitspark', p);
-    } else if (e.a === ProjectileKind.HolyLance || e.a === ProjectileKind.Ember) {
-      p.variant = DamageType.Fire;
+    } else if (e.a !== ProjectileKind.FrostOrb) {
+      // The body it struck has its own spark.
+      p.power = 0.5;
+      p.variant = e.a === ProjectileKind.FrostShard ? DamageType.Frost : DamageType.Fire;
       start('hitspark', p);
     }
   };
@@ -444,7 +448,12 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         return;
       }
       case Ev.EnemySpawn:
-        if (e.v > 0) start('gravespawn', fill(e.x, e.z, e.dx, e.dz, 0.9));
+        if (e.b === EnemyType.Boss) {
+          const p = fill(e.x, e.z, e.dx, e.dz, ENEMIES[e.b]!.radius * 1.4);
+          p.variant = 1;
+          p.duration = BOSS.introSeconds * BOSS_AI.riseShare;
+          start('gravespawn', p);
+        } else if (e.v > 0) start('gravespawn', fill(e.x, e.z, e.dx, e.dz, 0.9));
         return;
       case Ev.LootDrop: {
         if (e.w !== LootKind.Item || e.b < Rarity.Rare || w.loot.hidden[e.a]) return;
@@ -487,11 +496,11 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         return;
       }
       case Ev.BossStagger: {
-        const p = fill(e.x, e.z, 0, 1, 4);
+        const p = fill(e.x, e.z, 0, 1, 4.5);
         p.variant = DamageType.Holy;
         start('impactring', p);
-        p.y = 2.4;
-        p.power = 2.2;
+        p.y = ENEMIES[EnemyType.Boss]!.height * 0.55;
+        p.power = 2;
         start('critburst', p);
         return;
       }
@@ -509,6 +518,19 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     if (i < 0) return;
     s.inst.object.position.x = w.hazards.x[i]!;
     s.inst.object.position.z = w.hazards.z[i]!;
+  };
+
+  /** 0..1: how much of the hero the bodies between him and the camera hide. The camera looks along -z. */
+  const hidden = (w: World): number => {
+    const e = w.enemies;
+    let sum = 0;
+    for (let i = 0; i < e.cap; i++) {
+      if (e.life[i] !== Life.Alive) continue;
+      const dz = e.z[i]! - w.hero.z;
+      const tall = ENEMIES[e.type[i]!]!.height * e.scale[i]!;
+      if (dz > 0 && dz < tall * 1.2 && Math.abs(e.x[i]! - w.hero.x) < e.radius[i]! + 0.4) sum += tall / 4;
+    }
+    return Math.min(1, sum);
   };
 
   const system: VfxSystem = {
@@ -538,6 +560,9 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       const want = w.hero.dead ? 0 : w.hero.buffs[BuffId.Requiem]! > 0 ? 1 : 0.35;
       empowered += (want - empowered) * Math.min(1, dt * 5);
       aura.object.position.set(U.hero.value.x, 0, U.hero.value.z);
+      const crowd = hidden(w);
+      covered += (crowd - covered) * Math.min(1, dt * 6);
+      aura.fx.x = covered;
       aura.fx.z = empowered;
       aura.fx.w = w.hero.classId;
       aura.object.visible = empowered > 0.02;
@@ -583,6 +608,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       aura.dispose();
       bolts.dispose();
       afflictions.dispose();
+      freeViews();
       particles.dispose();
       setFxHost(null);
     },

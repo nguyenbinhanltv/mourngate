@@ -32,7 +32,7 @@ const PATCHES: readonly (readonly [RegExp, Patch])[] = [
   [/gold/, { sec: 0.25, tone: [3300, 1, [1, 1.61, 2.38]] }],
   [/voice|roar|groan|^enemy\.elite/, { sec: 1.2, tone: [86, 0.8, [1, 2, 3, 4, 5, 6]], noise: [600, 420, 0.5], rise: 0.35, shake: 5, glide: 0.75 }],
   [/death$/, { sec: 0.9, tone: [120, 0.7, [1, 2, 3, 4]], noise: [900, 250, 0.8], glide: 0.5 }],
-  [/frost|rime|hollowstar|winters|shatter|blizzard|umbral/, { sec: 0.9, noise: [5200, 2400, 0.8], tone: [2300, 0.35, [1, 1.52, 2.31]] }],
+  [/frost|rime|hollowstar|winter|shatter|umbral/, { sec: 0.9, noise: [5200, 2400, 0.8], tone: [2300, 0.35, [1, 1.52, 2.31]] }],
   [/metal|block|crit|equip|upgrade|salvage|gate|chains|click/, { sec: 0.5, tone: [420, 0.8, PLATE], noise: [2600, 900, 0.5] }],
   [/slam|heavy|charge|explosion|lightning|cinder|detonate|fire/, { sec: 1.2, noise: [1200, 160, 1], tone: [90, 0.9, [1]], glide: 0.4 }],
   [/^step/, { sec: 0.16, noise: [1800, 900, 1], tone: [120, 0.4, [1]] }],

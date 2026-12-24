@@ -12,7 +12,7 @@ interface Shot { len: number; wide: number; orb: number; body: number; thin: num
 const SHOTS: Readonly<Record<number, Shot>> = {
   [ProjectileKind.WaxOrb]: { len: 1.5, wide: 0.42, orb: 0.62, body: 0, thin: 1, heat: 0.95, tone: 0 },
   [ProjectileKind.BoneSpear]: { len: 1.9, wide: 0.2, orb: 0.26, body: 1.9, thin: 0.045, heat: 0.62, tone: 0 },
-  [ProjectileKind.FrostShard]: { len: 1.5, wide: 0.24, orb: 0.34, body: 0.62, thin: 0.15, heat: 0.9, tone: 2 },
+  [ProjectileKind.FrostShard]: { len: 1.9, wide: 0.3, orb: 0.34, body: 0.8, thin: 0.14, heat: 0.9, tone: 2 },
   [ProjectileKind.HolyLance]: { len: 2.6, wide: 0.5, orb: 0.5, body: 0, thin: 1, heat: 1, tone: 1 },
   [ProjectileKind.Ember]: { len: 1, wide: 0.24, orb: 0.34, body: 0, thin: 1, heat: 0.85, tone: 1 },
   [ProjectileKind.BossOrb]: { len: 1.2, wide: 0.9, orb: 1.35, body: 0, thin: 1, heat: 0.95, tone: 0 },
@@ -100,7 +100,7 @@ export function createProjectileView(): LiveView {
     // Hollow heads (the star) keep a dark heart; the others are hottest inside.
     const hollow = ss(1.8, 2.05, flat(size.z)) as F;
     const full = ss(0.8, 0.1, d).add(sq(ss(1, 0.2, r)).mul(0.3)) as F;
-    const shell = line(d, 0.46, 0.05).mul(boil.r.mul(0.7).add(0.45)).add(line(r, 0.3, 0.05).mul(ss(0.45, 0.8, boil.b)).mul(0.5)).add(sq(ss(1, 0.4, r)).mul(0.16)) as F;
+    const shell = line(d, 0.46, 0.028).mul(ss(0.25, 0.8, boil.r).mul(0.62).add(0.12)).add(line(r, 0.32, 0.03).mul(ss(0.45, 0.8, boil.b)).mul(0.45)).add(sq(ss(1, 0.4, r)).mul(0.16)) as F;
     const h = mix(full, shell, hollow).mul(heat).clamp(0, 1) as F;
     return blended({ glow: tone(h, flat(size.w)), body: rgb(0x0e1018), alpha: mix(ss(0.6, 0.2, d).mul(0.5), ss(0.5, 0.36, r).mul(0.82), hollow) as F }, p);
   })());
@@ -115,8 +115,9 @@ export function createProjectileView(): LiveView {
     })();
     const frost = flat(size.w).sub(1).clamp(0, 1);
     const tip = varying(positionGeometry.y) as unknown as F;
-    m.colorNode = mix(rgb(0x8d8468), rgb(0xa9cfe6), frost);
-    m.emissiveNode = mix(ramp(ss(0.4, 1, tip).mul(0.45) as F, DANGER), ramp(tip.clamp(0, 1).mul(0.3).add(0.2) as F, FROST), frost);
+    // Dark at the tail, bright at the tip: the shard has to stand out from snow as well as from stone.
+    m.colorNode = mix(rgb(0x8d8468), mix(rgb(0x24485f), rgb(0xa9cfe6), tip.clamp(0, 1)), frost);
+    m.emissiveNode = mix(ramp(ss(0.4, 1, tip).mul(0.45) as F, DANGER), ramp(tip.clamp(0, 1).mul(0.42).add(0.08) as F, FROST), frost);
     return m;
   })());
 

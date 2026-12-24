@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, FrontSide, Group, LatheGeometry, LinearFilter,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, FrontSide, GreaterDepth, Group, LatheGeometry, LinearFilter,
   LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, RepeatWrapping, RGBAFormat, TorusGeometry,
   Vector2, Vector4, type Node, type Texture,
 } from 'three/webgpu';
@@ -92,6 +92,18 @@ function use<T extends { dispose(): void }>(key: string, make: () => T): T {
   const v = acquire(key, make);
   if (building) building.push(key);
   return v;
+}
+
+/** Runs `make` for an object that owns its materials itself. The second value gives back the shared resources they use. */
+export function owned<T>(make: () => T): [value: T, free: () => void] {
+  const outer = building;
+  const keys: string[] = [];
+  building = keys;
+  try {
+    return [make(), () => keys.splice(0).forEach(release)];
+  } finally {
+    building = outer;
+  }
 }
 
 // ---------------------------------------------------------------- noise texture
@@ -559,6 +571,8 @@ export interface GroundLayer {
   reach?: number;
   lift?: number;
   order?: number;
+  /** Drawn only where something stands in front of it. */
+  covered?: boolean;
   look(g: Ground): Look;
 }
 export interface StripLayer {
@@ -606,7 +620,9 @@ export class FxBuilder {
     this.inst.add('ground', name, () => {
       const q = uv().sub(0.5).mul(2 * reach) as V2;
       const pos = lift(positionGeometry.mul(ctx.radius.mul(reach)) as V3, l.lift ?? 0.14);
-      return blended(l.look({ ...ctx, q, r: q.length() as F, a: atan(q.x, q.y) as F }), pos);
+      const m = blended(l.look({ ...ctx, q, r: q.length() as F, a: atan(q.x, q.y) as F }), pos);
+      if (l.covered) m.depthFunc = GreaterDepth;
+      return m;
     }, l.order ?? Order.ground, 1);
     return this;
   }

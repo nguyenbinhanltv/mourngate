@@ -8,7 +8,7 @@ const POINTS = 16;
 /** The orb bursts: blades of ice shoot out flat like the points of a star, over a flash of frost on the floor. */
 export default preset({
   id: 'hollowstar', duration: 0.8, impactAt: 0, pool: 3,
-  light: { color: 0xc8e6ff, intensity: 46, radius: 10 },
+  light: { color: 0xc8e6ff, intensity: 18, radius: 9 },
   build(b) {
     b.ground('frost', {
       look(g) {
@@ -18,7 +18,7 @@ export default preset({
         const area = ss(f, f.sub(0.2) as F, g.r.add(rag.sub(0.5).mul(0.3)) as F);
         const rays = g.a.mul(POINTS / 2).add(rag.mul(1.5)).cos().abs().pow(22).mul(ss(0.95, 0.15, g.r.add(rag.mul(0.3)) as F));
         const heat = line(g.r, f, 0.03).mul(0.8).add(rays.mul(area).mul(0.36)).add(cracks(m, g.seed, 0.5).mul(area).mul(0.3)).mul(span(g.p, 0.04, 0.6).oneMinus().pow(1.8));
-        return { glow: ramp(heat.add(punch(g.p, 0.01, 0.01, 0.16, 2).mul(ss(0.55, 0, g.r)).mul(0.7)).clamp(0, 1) as F, FROST), body: rgb(0xb4c6d2), alpha: area.mul(ss(1, 0.4, g.p)).mul(rime(m, g.seed).mul(0.6).add(0.06)) as F };
+        return { glow: ramp(heat.add(punch(g.p, 0.01, 0.01, 0.16, 2).mul(ss(0.55, 0, g.r)).mul(0.4)).clamp(0, 1) as F, FROST), body: rgb(0xb4c6d2), alpha: area.mul(ss(1, 0.4, g.p)).mul(rime(m, g.seed).mul(0.6).add(0.06)) as F };
       },
     });
     b.solid('points', {
@@ -36,7 +36,7 @@ export default preset({
     });
     b.cue(0, (i) => {
       ring(R.frost, i.x, 0.05, i.z, i.radius, 0.24);
-      emit(E.frostStar, i.x, 1, i.z, 1, 0, 1, 0, 2.4);
+      emit(E.frostStar, i.x, 1, i.z, 1, 0, 1, 0, 1.7);
       emitRing(E.ice, i.x, 0.9, i.z, 0.4, 22, 1, 0.4, 1.2);
       emitRing(E.mist, i.x, 0.4, i.z, i.radius * 0.4, 12, 1, 0.15, 1.4);
       emitRing(E.frostSpark, i.x, 0.9, i.z, 0.4, 18, 1, 0.3, 1.2);

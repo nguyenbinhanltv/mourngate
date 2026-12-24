@@ -5,6 +5,7 @@ import {
 import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, normalize, positionGeometry, select, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { DamageType } from '../core/ids';
 import { acquire, blended, line, litAt, noise, Order, release, rng, rotY, sq, ss, TAU, type F, type V2, type V3, type V4 } from './shared';
 
 /**
@@ -73,13 +74,15 @@ export const E = {
   bileMote: glowing(Light.Mote, { c0: 0xe8e0a8, c1: 0x7a6e2c, life: [0.5, 1.2], speed: [0.3, 1.4], spread: 0.6, area: 0.6, size: [0.02, 0.045], grow: 0.5, drag: 1, gravity: -0.8, curl: 0.2, glow: 1.6, alpha: 0.4 }),
   star: glowing(Light.Star, { c0: 0xfff6e0, c1: 0xffc060, life: [0.07, 0.11], speed: [0, 0], spread: 0, area: 0, size: [0.5, 0.62], grow: 1.25, glow: 10, alpha: 1 }),
   frostStar: glowing(Light.Star, { c0: 0xf6fdff, c1: 0x8cccf8, life: [0.07, 0.12], speed: [0, 0], spread: 0, area: 0, size: [0.45, 0.6], grow: 1.25, glow: 8, alpha: 1 }),
+  umbraSpark: glowing(Light.Spark, { c0: 0xf6f0ff, c1: 0x9c84dc, life: [0.14, 0.36], speed: [4, 10], spread: 0.55, size: [0.015, 0.027], grow: 0.3, drag: 3.4, gravity: 6, stretch: 0.85, glow: 6.5, alpha: 1.2 }),
+  umbraStar: glowing(Light.Star, { c0: 0xfaf6ff, c1: 0xb4a0ec, life: [0.07, 0.12], speed: [0, 0], spread: 0, area: 0, size: [0.45, 0.6], grow: 1.25, glow: 7.5, alpha: 1 }),
   fire: glowing(Light.Flame, { c0: 0xffdf9a, c1: 0xb0683a, life: [0.22, 0.42], speed: [0.8, 2.6], spread: 0.6, area: 0.15, size: [0.2, 0.36], grow: 1.8, drag: 3, gravity: -2.4, spin: 0.2, glow: 1.5, alpha: 0.15 }),
   dangerFire: glowing(Light.Flame, { c0: 0xffa040, c1: 0xb01c08, life: [0.28, 0.55], speed: [0.8, 3], spread: 0.6, area: 0.2, size: [0.24, 0.44], grow: 2, drag: 2.6, gravity: -2.6, spin: 0.2, glow: 1.9, alpha: 0.2 }),
 
   dust: matter(Matter.Puff, { c0: 0x8e877a, c1: 0x6a665e, life: [0.5, 1.2], speed: [0.9, 3], spread: 0.35, area: 0.2, size: [0.26, 0.52], grow: 2.9, drag: 3.2, gravity: -0.12, spin: 0.1, alpha: 0.46 }),
   smoke: matter(Matter.Puff, { c0: 0x8a6a58, c1: 0x3a3532, life: [0.6, 1.3], speed: [0.4, 1.6], spread: 0.6, area: 0.2, size: [0.22, 0.4], grow: 2.8, drag: 2.2, gravity: -0.8, spin: 0.06, glow: 0.25, alpha: 0.5 }),
   soot: matter(Matter.Puff, { c0: 0x2c1c16, c1: 0x141212, life: [0.7, 1.5], speed: [0.5, 1.8], spread: 0.6, area: 0.3, size: [0.28, 0.5], grow: 2.6, drag: 2, gravity: -0.9, spin: 0.06, alpha: 0.62 }),
-  mist: matter(Matter.Puff, { c0: 0xcfe4f0, c1: 0x8fb0c8, life: [0.7, 1.5], speed: [0.4, 1.8], spread: 0.3, area: 0.3, size: [0.24, 0.46], grow: 2.6, drag: 2.4, gravity: 0, spin: 0.05, glow: 0.12, alpha: 0.34 }),
+  mist: matter(Matter.Puff, { c0: 0xb8dcf2, c1: 0x74a2c6, life: [0.7, 1.5], speed: [0.4, 1.8], spread: 0.3, area: 0.3, size: [0.24, 0.46], grow: 2.6, drag: 2.4, gravity: 0, spin: 0.05, glow: 0.12, alpha: 0.34 }),
   murk: matter(Matter.Puff, { c0: 0x32264e, c1: 0x0e0b18, life: [0.6, 1.4], speed: [0.3, 1.6], spread: 0.5, area: 0.3, size: [0.26, 0.5], grow: 2.4, drag: 2, gravity: -0.5, spin: 0.08, glow: 0.1, alpha: 0.6 }),
   gore: matter(Matter.Puff, { c0: 0x9c0c1c, c1: 0x3a0408, life: [0.15, 0.27], speed: [2, 5], spread: 0.35, area: 0.08, size: [0.16, 0.28], grow: 2.4, drag: 7, gravity: 1.5, spin: 0.2, glow: 0.2, alpha: 0.8 }),
   blood: matter(Matter.Drop, { c0: 0x8c0a14, c1: 0x3c0408, life: [0.35, 0.75], speed: [2.5, 7.5], spread: 0.38, area: 0.06, rise: 0.2, size: [0.018, 0.042], grow: 0.8, drag: 0.9, gravity: 13, stretch: 0.35, glow: 0.12, alpha: 0.95 }),
@@ -95,7 +98,7 @@ export const RingStyle = { Impact: 0, Shock: 1, Flash: 2 } as const;
 export interface RingSpec { style: number; mid: Rgb; edge: Rgb; gain: number; from: number }
 const ringSpec = (style: number, mid: number, edge: number, gain: number, from: number): RingSpec => ({ style, mid: linear(mid), edge: linear(edge), gain, from });
 export const R = {
-  gold: ringSpec(RingStyle.Impact, 0xffb450, 0xb06c50, 1, 0.3),
+  gold: ringSpec(RingStyle.Impact, 0xffc684, 0xb48560, 1, 0.3),
   frost: ringSpec(RingStyle.Impact, 0xa6d2ea, 0x4a708e, 0.9, 0.3),
   umbra: ringSpec(RingStyle.Impact, 0xb0a0dc, 0x4c4274, 0.9, 0.3),
   danger: ringSpec(RingStyle.Impact, 0xff4a14, 0x8a1206, 1, 0.3),
@@ -103,11 +106,18 @@ export const R = {
   frostShock: ringSpec(RingStyle.Shock, 0xbfe6ff, 0x4a7ca8, 0.5, 0.15),
   umbraShock: ringSpec(RingStyle.Shock, 0xc4b8ec, 0x50487c, 0.5, 0.15),
   dangerShock: ringSpec(RingStyle.Shock, 0xff7a3a, 0xa02008, 0.6, 0.15),
-  goldFlash: ringSpec(RingStyle.Flash, 0xffc56a, 0x8a5030, 0.36, 1),
+  goldFlash: ringSpec(RingStyle.Flash, 0xffcc88, 0x8a5e44, 0.36, 1),
   frostFlash: ringSpec(RingStyle.Flash, 0xb4d8ec, 0x46667e, 0.36, 1),
   umbraFlash: ringSpec(RingStyle.Flash, 0xb4a6e4, 0x3c345c, 0.36, 1),
   dangerFlash: ringSpec(RingStyle.Flash, 0xff6a24, 0x861404, 0.5, 1),
 } as const;
+
+/** What a blow of the hero throws off where it lands, by DamageType. Red-orange never appears here: it means danger. */
+export interface Contact { star: EmitSpec; spark: EmitSpec; ring: RingSpec; light: number }
+const HOLY: Contact = { star: E.star, spark: E.spark, ring: R.gold, light: 0xffdca0 };
+const COLD: Contact = { star: E.frostStar, spark: E.frostSpark, ring: R.frost, light: 0xcfe8ff };
+const DARK: Contact = { star: E.umbraStar, spark: E.umbraSpark, ring: R.umbra, light: 0xd4c8ff };
+export const contactOf = (type: number): Contact => (type === DamageType.Frost ? COLD : type === DamageType.Shadow ? DARK : HOLY);
 
 const STRIDE = 24;
 const NAMES = ['pA', 'pB', 'pC', 'pD', 'pE', 'pF'] as const;

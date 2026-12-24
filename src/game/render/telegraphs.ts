@@ -6,7 +6,7 @@ import { HazardKind, HazardShape, Slot } from '../core/ids';
 import type { World } from '../sim/world';
 import { cracks } from '../vfx/presets/looks';
 import {
-  alignY, AMBER, BILE, blended, cloneGeometry, DANGER, FROST, GOLD, lift, line, litAt, noise, Order, ramp, rgb, span, ss, TAU, type F, type Look, type V2, type V3, type V4,
+  alignY, AMBER, BILE, blended, cloneGeometry, DANGER, FROST, GOLD, lift, line, litAt, noise, Order, owned, ramp, rgb, span, ss, TAU, type F, type Look, type V2, type V3, type V4,
 } from '../vfx/shared';
 import type { Stage } from './types';
 import { U } from './uniforms';
@@ -173,7 +173,8 @@ function warningLook(shape: number, m: V2): Look {
   const wash = noise(vec2(m.x.mul(0.19).add(time.mul(0.03)), m.y.mul(0.19).sub(time.mul(0.045))).add(seed) as V2);
   const mottled = wash.r.mul(1.1).add(wash.b.mul(0.35)).add(0.25) as F;
 
-  // The blast: the whole area white-hot for two frames, then only the rim glows.
+  // The blast: the whole area hot for two frames, then only the rim glows. Orange, not white: the effect that belongs to
+  // the attack adds its own white core, and a boss attack covers half the screen.
   const age = blast.max(0) as F;
   const pop = age.div(-0.055).exp().mul(warns.oneMinus()) as F;
   const cool = age.div(-0.13).exp().mul(warns.oneMinus()) as F;
@@ -190,7 +191,7 @@ function warningLook(shape: number, m: V2): Look {
     .add(inside.mul(beat).mul(ss(1.05, 0, along).mul(0.32).add(0.03)))
     .add(ripples.mul(0.3))
     .mul(warns)
-    .add(inside.mul(pop).mul(rough.b.mul(0.5).add(0.72)))
+    .add(inside.mul(pop).mul(rough.b.mul(0.5).add(0.42)))
     .add(rim.mul(cool).mul(0.75)) as F;
   if (lane) heat = heat.add(lane.mul(warns)) as F;
   heat = heat.mul(strength).clamp(0, 1) as F;
@@ -323,12 +324,13 @@ interface Ghost { age: number; shape: number; x: number; z: number; yaw: number;
 export function createTelegraphs(stage: Stage): Telegraphs {
   const group = new Group();
   group.name = 'telegraphs';
-  const warnings = [HazardShape.Circle, HazardShape.Ring, HazardShape.Cone, HazardShape.Rect].map((shape) => {
+  const [{ warnings, soil }, free] = owned(() => {
     const { m, pos } = plot();
-    return new Batch(`warning ${shape}`, WARNINGS, Order.telegraph + 1, blended(warningLook(shape, m), pos));
+    return {
+      warnings: [HazardShape.Circle, HazardShape.Ring, HazardShape.Cone, HazardShape.Rect].map((shape) => new Batch(`warning ${shape}`, WARNINGS, Order.telegraph + 1, blended(warningLook(shape, m), pos))),
+      soil: new Batch('burning ground', CAP.hazards, Order.telegraph, blended(soilLook(m, pos), pos)),
+    };
   });
-  const { m, pos } = plot();
-  const soil = new Batch('burning ground', CAP.hazards, Order.telegraph, blended(soilLook(m, pos), pos));
   const nails = new NailWalls();
   group.add(soil.mesh, ...warnings.map((b) => b.mesh), nails.mesh);
   stage.layers.fx.add(group);
@@ -410,6 +412,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
       for (const b of warnings) b.dispose();
       soil.dispose();
       nails.dispose();
+      free();
       group.removeFromParent();
     },
   };

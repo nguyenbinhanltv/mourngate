@@ -8,7 +8,7 @@
 //   ?mem=1                     create, warm up, dispose, twice; window.__mem
 // Common: &mood=snow|crypt|boss &gl=1 &floor=snow|stone|wet &dist=1.5 (camera further away) &crop=640x480 (film)
 //   &r= &variant= &power= override the pose. window.__shown turns true when the picture is final.
-import { Mesh, MeshStandardNodeMaterial, type CapsuleGeometry } from 'three/webgpu';
+import { GPUTimer, Mesh, MeshStandardNodeMaterial, type CapsuleGeometry } from 'three/webgpu';
 import { mix, positionWorld, smoothstep, float, texture } from 'three/tsl';
 import type { VfxParams } from '@/contracts/vfx-preset';
 import { Ev, EventQueue } from '@/game/core/events';
@@ -62,7 +62,7 @@ const telegraphs = createTelegraphs(stage);
 /** How each effect stands in front of the camera. Default: at the origin, radius 2.4, towards the lower right. */
 const POSE: Readonly<Record<string, Partial<VfxParams>>> = {
   penance: { radius: 2.7 }, cindercleave: { radius: 6.2 }, gallowschains: { radius: 3.8 }, reliquaryward: { radius: 3.4 }, wardshell: { radius: 1.2 }, requiem: { radius: 8.5 }, changeofvow: { radius: 2.6 },
-  rimeshards: { radius: 1 }, hollowstar: { radius: 3.2 }, wintersgrasp: { radius: 3.8 }, shroudoffrost: { radius: 4 }, frostshell: { radius: 1.2 }, blackblizzard: { radius: 6 }, umbralveil: { radius: 2.6 },
+  rimeshards: { radius: 1 }, hollowstar: { radius: 3.2 }, wintersgrasp: { radius: 3.8 }, shroudoffrost: { radius: 4 }, frostshell: { radius: 1.2 }, starlesswinter: { radius: 6 }, umbralveil: { radius: 2.6 },
   impactring: { radius: 1.85 }, hitspark: { x: 1.2, z: 0.6, y: 1 }, critburst: { x: 1.2, z: 0.6, y: 1 }, frostnova: { radius: 2.2 }, umbralburst: { radius: 2.2 }, shatter: { radius: 2 }, thermal: { radius: 2.2 }, hemorrhage: { radius: 2 }, detonate: { radius: 2.4 },
   bloodburst: { x: 1.2, z: 0.6, y: 0.9 }, emberdeath: { x: 1.4, z: 0.6 }, boneburst: { x: 1.2, z: 0.6, y: 0.9 }, waxsplash: { x: 1.2, z: 0.6, y: 0.9 },
   slamcrack: { radius: 2.9 }, chainline: { x: -5, z: -2.6, tx: 5, tz: 2.6, power: 1.2, yaw: Math.atan2(10, 5.2) }, cindermeteor: { radius: 2.2 }, bosstoll: { radius: 9 }, frostbomb: { radius: 2 }, volatileorb: { radius: 1.6 }, lightningmark: { radius: 1.7 }, poisonpool: { radius: 2.4 }, gravespawn: { radius: 0.9 },
@@ -325,37 +325,70 @@ async function memory(): Promise<void> {
 async function load(): Promise<void> {
   await vfx.warmup();
   takeOver();
-  const info = stage.renderer.info as unknown as { render: { drawCalls: number; triangles: number }; };
-  const gpu = stage.renderer as unknown as { resolveTimestampsAsync?(k: string): Promise<number | undefined> };
-  const measure = async (frames: number, before: (f: number) => void): Promise<Record<string, number>> => {
-    let cpu = 0;
-    let draws = 0;
-    const t0 = performance.now();
-    for (let f = 0; f < frames; f++) {
-      const a = performance.now();
-      before(f);
-      step(DT);
-      cpu += performance.now() - a;
-      draws = Math.max(draws, info.render.drawCalls);
-      await breathe();
+  const { renderer } = stage;
+  await renderer.setAnimationLoop(null);
+  renderer.frameAutoUpdate = false;
+  const timer = new GPUTimer(renderer);
+  const BATCH = 10;
+  let f = 0;
+  let busy = false;
+  const heavy = ['penance', 'cindercleave', 'gallowschains', 'wardshell', 'requiem', 'wintersgrasp', 'starlesswinter', 'slamcrack', 'chainline', 'cindermeteor', 'bosstoll', 'volatileorb'];
+  const act = (): void => {
+    if (busy) {
+      moveShots(DT);
+      if (f % 50 === 0) for (const id of heavy) vfx.play(id, { ...pose(id), x: ((f + id.length) % 7) - 3, z: (id.length % 5) - 2 });
+      if (f % 4 === 0) vfx.play('hitspark', { x: Math.sin(f) * 4, z: Math.cos(f) * 3, y: 1 });
+      if (f % 9 === 0) vfx.play('bloodburst', { x: Math.cos(f) * 4, z: Math.sin(f) * 3, y: 1 });
     }
-    const queue = (stage.renderer as unknown as { backend: { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } } }).backend.device?.queue;
-    await queue?.onSubmittedWorkDone();
-    await gpu.resolveTimestampsAsync?.('render').catch(() => undefined);
-    return { cpuMs: +(cpu / frames).toFixed(2), wallMs: +((performance.now() - t0) / frames).toFixed(2), draws };
+    f++;
   };
-  const empty = await measure(60, () => undefined);
-  const heavy = ['penance', 'cindercleave', 'gallowschains', 'wardshell', 'requiem', 'wintersgrasp', 'blackblizzard', 'slamcrack', 'chainline', 'cindermeteor', 'bosstoll', 'volatileorb'];
+  /** Other programs share the GPU of this machine: the lower quartile is closest to the undisturbed cost. */
+  const low = (v: number[]): number => +(v.sort((a, b) => a - b)[v.length >> 2] ?? -1).toFixed(2);
+  const measure = async (rounds: number): Promise<Record<string, number>> => {
+    const gpu: number[] = [];
+    const cpu: number[] = [];
+    let draws = 0;
+    for (let r = 0; r < rounds; r++) {
+      await breathe();
+      timer.begin();
+      const t0 = performance.now();
+      for (let k = 0; k < BATCH; k++) {
+        renderer.updateFrame(DT);
+        act();
+        step(DT);
+        draws = Math.max(draws, renderer.info.render.drawCalls);
+      }
+      const spent = (performance.now() - t0) / BATCH;
+      let done = false;
+      const pending = timer.end().finally(() => void (done = true));
+      while (!done) {
+        renderer.updateFrame(0);
+        await breathe();
+      }
+      const t = await pending;
+      if (r < 2 || !t) continue;
+      cpu.push(spent);
+      gpu.push(t.delta / BATCH);
+    }
+    return { gpuMs: low(gpu), cpuMs: low(cpu), draws };
+  };
+  const empty = await measure(14);
   crowd(40, 8);
+  const bodies = await measure(14);
   shots(20);
   areas(AREAS);
-  const full = await measure(120, (f) => {
-    moveShots(DT);
-    if (f % 50 === 0) for (const id of heavy) vfx.play(id, { ...pose(id), x: ((f + id.length) % 7) - 3, z: (id.length % 5) - 2 });
-    if (f % 4 === 0) vfx.play('hitspark', { x: Math.sin(f) * 4, z: Math.cos(f) * 3, y: 1 });
-    if (f % 9 === 0) vfx.play('bloodburst', { x: Math.cos(f) * 4, z: Math.sin(f) * 3, y: 1 });
-  });
-  g.__load = { backend: stage.backend, size: [innerWidth, innerHeight], empty, full, heavy: vfx.heavy, active: vfx.active, memory: { ...(stage.renderer.info.memory as object) } };
+  busy = true;
+  const full = await measure(24);
+  // Script cost alone, without rendering.
+  const t0 = performance.now();
+  for (let k = 0; k < 600; k++) {
+    act();
+    telegraphs.update(world, DT);
+    vfx.update(world, DT);
+  }
+  const scriptMs = +((performance.now() - t0) / 600).toFixed(3);
+  renderer.frameAutoUpdate = true;
+  g.__load = { backend: stage.backend, size: [innerWidth, innerHeight], empty, bodies, full, scriptMs, heavy: vfx.heavy, active: vfx.active };
   g.__shown = true;
 }
 

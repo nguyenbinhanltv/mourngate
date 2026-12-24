@@ -7,7 +7,7 @@ const HIT = 0.12;
 /** The Rimebinder turns: a torn veil of shadow whirls up once and drops away. */
 export default preset({
   id: 'umbralveil', duration: 0.7, impactAt: HIT, pool: 2,
-  light: { color: 0xd4c8ff, intensity: 24, radius: 7 },
+  light: { color: 0xd4c8ff, intensity: 12, radius: 7 },
   build(b) {
     b.strip('veil', {
       count: 3,
@@ -27,7 +27,9 @@ export default preset({
       },
     });
     b.cue(HIT, (i) => {
-      ring(R.umbra, i.x, 0.05, i.z, i.radius, 0.26);
+      // A turn, not a blow: the bright disc stays under his feet and only a thin ring runs out.
+      ring(R.umbra, i.x, 0.05, i.z, i.radius * 0.42, 0.2);
+      ring(R.umbraShock, i.x, 0.05, i.z, i.radius, 0.3);
       emitRing(E.murk, i.x, 0.3, i.z, 0.8, 9, 1, 0.4, 1);
       emitRing(E.soul, i.x, 0.4, i.z, 0.8, 9, 0.6, 1, 0.9);
       emitRing(E.frostMote, i.x, 0.6, i.z, 0.7, 8, 0.8, 0.5, 1);

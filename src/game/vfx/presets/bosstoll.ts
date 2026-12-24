@@ -3,8 +3,11 @@ import { E, R } from '../particles';
 import { DANGER, easeOut, emitRing, light, line, noise, preset, punch, ramp, rgb, ring, rotX, span, ss, TAU, type F, type V2, type V3 } from '../shared';
 import { cracks } from './looks';
 
+/** Metres from the middle to the lip of the bell. The first ring starts there (BOSS_AI.tollFrom): under the bell is safe. */
+export const BELL_MOUTH = 4;
+
 /**
- * The Cantor's bell. `variant` 0 = one toll (the ring that travels is a hazard, drawn by the telegraphs), 1 = phase change,
+ * The Cantor's bell, seen for a moment around his whole body. `variant` 0 = one toll (the ring that travels is a hazard, drawn by the telegraphs), 1 = phase change,
  * 3 = his end. The larger ones also break the floor.
  */
 export default preset({
@@ -28,12 +31,14 @@ export default preset({
     b.ghost('bell', {
       geometry: 'bell',
       place(c, p, n) {
-        const swing = c.t.mul(TAU / 1.1).cos().mul(0.42).mul(span(c.p, 0, 1).oneMinus()) as F;
-        return { p: rotX(p.sub(vec3(0, 0.95, 0)) as V3, swing).mul(easeOut(c.p, 0, 0.5, 3).mul(0.7).add(2.7)).add(vec3(0, 6.2, 0)) as V3, n: rotX(n, swing) };
+        const swing = c.t.mul(TAU / 1.5).cos().mul(0.1).mul(span(c.p, 0, 1).oneMinus()) as F;
+        const size = easeOut(c.p, 0, 0.3, 3).mul(0.12).add(0.88).mul(BELL_MOUTH / 0.52);
+        return { p: rotX(p.sub(vec3(0, 0.95, 0)) as V3, swing).add(vec3(0, 0.96, 0)).mul(size) as V3, n: rotX(n, swing) };
       },
       look(c, p, f) {
         const veil = noise(vec2(p.x.add(p.z).mul(0.5), p.y.mul(0.5).sub(c.t.mul(0.2))) as V2).r;
-        const heat = f.oneMinus().pow(1.7).mul(0.6).add(line(p.y, 0.12, 0.02).mul(0.3)).mul(veil.mul(0.7).add(0.4)).mul(ss(0, 0.03, c.p)).mul(span(c.p, 0.1, 0.6).oneMinus());
+        const bands = line(p.y, 0.02, 0.012).add(line(p.y, 0.16, 0.007).mul(0.5)).add(line(p.y, 0.64, 0.007).mul(0.4)) as F;
+        const heat = f.oneMinus().pow(2.4).mul(0.5).add(bands.mul(0.42)).mul(ss(0.25, 0.7, veil).mul(0.8).add(0.3)).mul(ss(0, 0.03, c.p)).mul(span(c.p, 0.08, 0.55).oneMinus());
         return { glow: ramp(heat as F, DANGER) };
       },
     });
