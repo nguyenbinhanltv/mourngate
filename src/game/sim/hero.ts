@@ -1,7 +1,7 @@
 import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
 import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, Life, ProjectileKind, Slot, SLOT_COUNT, Status } from '../core/ids';
-import { clamp01, damp, dist2, turnTowards, yawOf } from '../core/math';
+import { clamp, clamp01, damp, dist2, turnTowards, yawOf } from '../core/math';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { breakAlong, breakInWedge } from './breakables';
@@ -478,7 +478,7 @@ function release(w: World, input: HeroInput, def: SkillDef, step: SkillStep): vo
   } else if (slot === Slot.Basic) rimeShards(w, def, step);
   else if (slot === Slot.Core) hollowStar(w, def, step);
   else if (slot === Slot.Tactical) wintersGrasp(w, def, step);
-  else if (slot === Slot.Ultimate) blackBlizzard(w, def, step);
+  else if (slot === Slot.Ultimate) starlessWinter(w, def, step);
   if (slot === Slot.Guard) raiseWard(w, def, step);
   else if (slot === Slot.Swap) swapStance(w, def, step);
   // A single click is answered with a single blow.
@@ -739,9 +739,10 @@ function rimeShards(w: World, def: SkillDef, step: SkillStep): void {
   const split = hasMod(w, Slot.Basic, SkillMod.splitShards);
   const shots = (last ? def.p.lastShots! : def.p.shots!) + (split ? MODS.splitShards.shots : 0);
   const fan = (split ? MODS.splitShards.spreadDeg : def.arcDeg) * DEG;
+  const coef = step.coef * (split ? MODS.splitShards.share : 1);
   for (let k = 0; k < shots; k++) {
     const yaw = h.yaw + (k - (shots - 1) / 2) * fan;
-    const s = projectileSpec(def.p.projectile!, 0, h.x, h.z, Math.sin(yaw), Math.cos(yaw), def.p.speed!, def.radius, step.coef);
+    const s = projectileSpec(def.p.projectile!, 0, h.x, h.z, Math.sin(yaw), Math.cos(yaw), def.p.speed!, def.radius, coef);
     s.slot = Slot.Basic;
     s.dtype = def.dtype;
     s.life = def.range / def.p.speed!;
@@ -765,7 +766,8 @@ function castStar(w: World, def: SkillDef, step: SkillStep, share: number, turn:
   const s = projectileSpec(def.p.projectile!, 0, h.x, h.z, Math.sin(yaw), Math.cos(yaw), def.p.speed!, def.radius * areaScale(w), step.coef * share);
   s.slot = Slot.Core;
   s.dtype = def.dtype;
-  s.life = def.range / def.p.speed!;
+  // It bursts just behind the cursor: at full range the burst would miss every enemy it was aimed at.
+  s.life = clamp(Math.hypot(h.aimX - h.x, h.aimZ - h.z) + def.p.past!, def.p.nearest!, def.range) / def.p.speed!;
   s.pierce = PIERCE_ALL;
   s.tickEvery = def.p.tick!;
   s.knock = step.knock;
@@ -808,7 +810,7 @@ function wintersGrasp(w: World, def: SkillDef, step: SkillStep): void {
   settleGround(w, def, step, x, z, r, total);
 }
 
-function blackBlizzard(w: World, def: SkillDef, step: SkillStep): void {
+function starlessWinter(w: World, def: SkillDef, step: SkillStep): void {
   groundTarget(w, def.range);
   const r = def.radius * areaScale(w);
   const s = hazardSpec(HazardKind.HeroFrostField, HazardShape.Circle, 0, at.x, at.z, r);

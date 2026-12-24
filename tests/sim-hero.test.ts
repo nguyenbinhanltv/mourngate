@@ -483,14 +483,23 @@ describe('skills of both classes', () => {
 
   it('Hollow Star ticks through a pack and bursts at a wall', () => {
     const w = arena({ classId: ClassId.Rimebinder, walls: [[-5, 6, 5, 7]] });
-    const i = dummy(w, 0, 3);
+    const i = dummy(w, 0, 4);
     const behind = dummy(w, 0, 8);
-    const log = run(w, press(Slot.Core), seconds(1.6));
+    const log = run(w, press(Slot.Core, { aimX: 0, aimZ: 9 }), seconds(1.6));
     const burst = only(log, Ev.SkillImpact, Slot.Core)[0]!;
     expect(burst.b).toBe(1);
     expect(burst.z).toBeLessThan(6);
     expect(only(log, Ev.EnemyHit, i).length).toBeGreaterThanOrEqual(3);
     expect(only(log, Ev.EnemyHit, behind)).toHaveLength(0);
+  });
+
+  it.each([2, 5, 9])('Hollow Star bursts on the enemy it was aimed at, %i m away', (z) => {
+    const w = arena({ classId: ClassId.Rimebinder });
+    const i = dummy(w, 0, z);
+    const hits = only(run(w, press(Slot.Core, { aimX: 0, aimZ: z, stand: true }), seconds(2.4)), Ev.EnemyHit, i);
+    const { p, steps } = SKILLS[ClassId.Rimebinder]![Slot.Core]!;
+    expect(hits.length).toBeGreaterThanOrEqual(2);
+    expect(hits.at(-1)!.v / hits[0]!.v).toBeCloseTo(p.burstCoef! / steps[0]!.coef, 1);
   });
 
   it("Winter's Grasp freezes and thaws", () => {
@@ -502,7 +511,7 @@ describe('skills of both classes', () => {
     expect(w.enemies.status[i]! & Status.Frozen).toBe(0);
   });
 
-  it('Black Blizzard drifts after the cursor and ticks', () => {
+  it('Starless Winter drifts after the cursor and ticks', () => {
     const w = arena({ classId: ClassId.Rimebinder });
     const i = dummy(w, 8, 0);
     const inp = press(Slot.Ultimate, { aimX: 0, aimZ: 6 });
@@ -606,6 +615,16 @@ describe('modifiers', () => {
     expect(b.shots - a.shots).toBe(MODS.splitShards.shots);
     expect(a.gain).toBeGreaterThan(0);
     expect(b.gain).toBeCloseTo(a.gain, 2);
+  });
+
+  it('splitShards: a wide body takes every shard, each at its share', () => {
+    const [a, b] = both(RIME, Slot.Basic, SkillMod.splitShards, (w) => {
+      const i = dummy(w, 0, 5);
+      w.enemies.radius[i] = 1.8;
+      run(w, press(Slot.Basic, { stand: true, aimZ: 5 }), 60);
+      return lost(w, i);
+    });
+    expect(b / a).toBeCloseTo((1 + MODS.splitShards.shots) * MODS.splitShards.share, 2);
   });
 
   it('deepChill: shards chill harder', () => {

@@ -150,16 +150,24 @@ function castValue(s: HeroStats, classId: number, slot: number, combo: number, t
     const shots = (last ? skill.p.lastShots! : skill.p.shots!) + (split ? MODS.splitShards.shots : 0);
     const hits = connecting(target, shots, split ? MODS.splitShards.spreadDeg : skill.arcDeg, skill.radius);
     // Every shard brings its share of the resource.
-    return { coef: coef * hits, blows: hits, wound: 0, gain: (skill.gain * hits) / shots };
+    return { coef: coef * hits * (split ? MODS.splitShards.share : 1), blows: hits, wound: 0, gain: (skill.gain * hits) / shots };
   }
   if (slot === Slot.Core) {
-    // The star passes through the target, then bursts beside it. Its twin flies past at an angle.
+    // The star ticks on its way through the target and bursts just behind it. Its twin does the same at an angle.
     const reach = skill.radius * s.areaSize + target.radius;
-    const ticks = Math.floor((2 * reach) / skill.p.speed! / skill.p.tick!);
+    const end = Math.max(skill.p.nearest!, target.distance + skill.p.past!);
     const burst = skill.p.burstCoef! * (has(s, slot, SkillMod.shatterBurst) ? 1 + MODS.shatterBurst.bonus : 1);
-    const aside = misses(target, MODS.twinStar.spreadDeg);
-    const twin = has(s, slot, SkillMod.twinStar) && aside < reach ? MODS.twinStar.coef * Math.sqrt(1 - (aside / reach) ** 2) : 0;
-    return { coef: coef * ticks * (1 + twin) + burst, blows: ticks + 1, wound: 0, gain: 0 };
+    const star = (deg: number): number => {
+      const aside = misses(target, deg);
+      if (aside >= reach) return 0;
+      const half = Math.sqrt(reach * reach - aside * aside);
+      const along = target.distance * Math.cos((deg * Math.PI) / 180);
+      const under = Math.min(end, along + half) - Math.max(0, along - half);
+      const hits = Math.hypot(aside, end - along) < skill.p.burstRadius! * s.areaSize + target.radius;
+      return (coef * under) / skill.p.speed! / skill.p.tick! + (hits ? burst : 0);
+    };
+    const twin = has(s, slot, SkillMod.twinStar) ? MODS.twinStar.coef * star(MODS.twinStar.spreadDeg) : 0;
+    return { coef: star(0) + twin, blows: Math.round(reach / skill.p.speed! / skill.p.tick!) + (twin > 0 ? 3 : 1), wound: 0, gain: 0 };
   }
   if (slot === Slot.Tactical && has(s, slot, SkillMod.secondFrost)) return { coef: coef * (1 + MODS.secondFrost.coef), blows: 2, wound: 0, gain: skill.gain };
   if (slot === Slot.Ultimate) {
@@ -225,8 +233,11 @@ export function fullDps(s: HeroStats, classId: number, target: Target, seconds =
   return damage / t;
 }
 
-/** Share of a fight against one dangerous enemy that is left for hitting it: the rest goes to dodging, walking and adds. */
-const UPTIME = 0.45;
+/**
+ * Share of a fight against one dangerous enemy that is left for hitting it: the rest goes to dodging, walking and adds.
+ * The bot of sim/bot.ts reaches 0.8 with the Penitent and 0.6 with the Rimebinder; a good player has slower hands.
+ */
+const UPTIME = 0.55;
 export const expectedDps = (s: HeroStats, classId: number, target: Target): number => fullDps(s, classId, target) * UPTIME;
 
 /** Hits needed to kill a pack enemy with the opening basic combo, or with the core skill. */
@@ -281,7 +292,8 @@ export function measuredDps(stats: HeroStats, classId: number, target: Target, s
     const h = w.hero;
     const ready = [Slot.Ultimate, Slot.Tactical, Slot.Guard].find((slot) => h.cooldown[slot]! <= 0);
     input.held = input.pressed = 1 << (ready ?? (h.resource >= core ? Slot.Core : Slot.Basic));
-    // Neither knockback nor lunges may change the distance.
+    // Neither knockback nor lunges may change the distance, and the model knows no stagger: a boss fills his bar 14 times slower than this dummy.
+    e.stagger[i] = 0;
     e.x[i] = h.x = h.z = 0;
     e.z[i] = target.distance;
     stepWorld(w, input, 1 / 60);

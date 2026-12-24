@@ -180,18 +180,21 @@ const rimebinder: SkillDef[] = [
     id: 'rimeshards', name: 'Rime Shards', slot: Slot.Basic, dtype: DamageType.Frost, shape: 'shot', range: 13, radius: 0.35, arcDeg: 12,
     cost: 0, gain: 8, cooldown: 0, charges: 0, cancelAt: 0.3, evadeCancelsWindup: true, stagger: 0.03, steer: true, moveWhile: 0,
     steps: [
-      step(Anim.Attack1, 0.14, 0.04, 0.22, 0.5, 'light', 0, 0.8),
-      step(Anim.Attack2, 0.13, 0.04, 0.22, 0.5, 'light', 0, 0.8),
-      step(Anim.Attack3, 0.2, 0.05, 0.3, 0.45, 'medium', 0, 1.6),
+      step(Anim.Attack1, 0.14, 0.04, 0.22, 0.68, 'light', 0, 0.8),
+      step(Anim.Attack2, 0.13, 0.04, 0.22, 0.68, 'light', 0, 0.8),
+      step(Anim.Attack3, 0.2, 0.05, 0.3, 0.58, 'medium', 0, 1.6),
     ],
     p: { speed: 21, shots: 1, lastShots: 3, chill: 1.2, projectile: ProjectileKind.FrostShard },
   },
   {
-    id: 'hollowstar', name: 'Hollow Star', slot: Slot.Core, dtype: DamageType.Frost, shape: 'shot', range: 12, radius: 1.5, arcDeg: 0,
-    cost: 35, gain: 0, cooldown: 0, charges: 0, cancelAt: 0.4, evadeCancelsWindup: true, stagger: 0.08, steer: true, moveWhile: 0,
-    steps: [step(Anim.Core, 0.24, 0.06, 0.3, 0.62, 'medium', 0, 0.5)],
-    /** Slow piercing orb that ticks and bursts at the end. */
-    p: { speed: 7.5, tick: 0.22, burstCoef: 1.6, burstRadius: 3.2, burstKnock: 2, chill: 2, projectile: ProjectileKind.FrostOrb },
+    id: 'hollowstar', name: 'Hollow Star', slot: Slot.Core, dtype: DamageType.Frost, shape: 'shot', range: 12, radius: 1.1, arcDeg: 0,
+    cost: 40, gain: 0, cooldown: 0, charges: 0, cancelAt: 0.4, evadeCancelsWindup: true, stagger: 0.04, steer: true, moveWhile: 0,
+    steps: [step(Anim.Core, 0.24, 0.06, 0.3, 0.6, 'medium', 0, 0.5)],
+    /**
+     * Slow piercing orb that ticks and bursts `past` metres behind the cursor, at least `nearest` metres away. Most of it
+     * lies in the burst: a wide body stays under the ticks much longer than a narrow one.
+     */
+    p: { speed: 7.5, tick: 0.22, past: 1.2, nearest: 3, burstCoef: 1.4, burstRadius: 2.3, burstKnock: 2, chill: 2, projectile: ProjectileKind.FrostOrb },
   },
   {
     id: 'wintersgrasp', name: "Winter's Grasp", slot: Slot.Tactical, dtype: DamageType.Frost, shape: 'ground', range: 10, radius: 3.8, arcDeg: 360,
@@ -206,7 +209,7 @@ const rimebinder: SkillDef[] = [
     p: { duration: 5, barrier: 0.3, reduction: 0.15, chill: 3 },
   },
   {
-    id: 'blackblizzard', name: 'Starless Winter', slot: Slot.Ultimate, dtype: DamageType.Shadow, shape: 'ground', range: 10, radius: 6, arcDeg: 360,
+    id: 'starlesswinter', name: 'Starless Winter', slot: Slot.Ultimate, dtype: DamageType.Shadow, shape: 'ground', range: 10, radius: 6, arcDeg: 360,
     cost: 0, gain: 0, cooldown: 45, charges: 1, cancelAt: 0.5, evadeCancelsWindup: false, stagger: 0.3, steer: true, moveWhile: 0,
     steps: [{ ...step(Anim.Ultimate, 0.5, 0.2, 0.35, 0.8, 'heavy', 0, 0), shake: 4 }],
     /** Storm that follows the cursor. */
@@ -269,44 +272,44 @@ const atk = (a: Partial<EnemyAttack> & Pick<EnemyAttack, 'id' | 'anim' | 'windup
 
 export const ENEMIES: Readonly<Record<number, EnemyDef>> = {
   [EnemyType.Husk]: {
-    id: 'husk', name: 'Starved Husk', hp: 42, speed: 5.2, accel: 32, turnRate: 9, radius: 0.36, height: 1.55, mass: 1, keepMin: 0, keepMax: 1.2, xp: 8, flinch: 0.28,
+    id: 'husk', name: 'Starved Husk', hp: 38, speed: 5.2, accel: 32, turnRate: 9, radius: 0.36, height: 1.55, mass: 1, keepMin: 0, keepMax: 1.2, xp: 8, flinch: 0.28,
     attacks: [
-      atk({ id: 'claw', anim: Anim.Attack1, windup: 0.35, active: 0.1, recover: 0.45, range: 1.5, damage: 11, arcDeg: 100, radius: 1.7, cooldown: 0.7 }),
-      atk({ id: 'leap', anim: Anim.Special1, windup: 0.5, active: 0.34, recover: 0.6, minRange: 3, range: 6, damage: 15, radius: 1.3, cooldown: 6, chance: 0.35, p: { leap: 4.6 } }),
+      atk({ id: 'claw', anim: Anim.Attack1, windup: 0.35, active: 0.1, recover: 0.45, range: 1.5, damage: 15, arcDeg: 100, radius: 1.7, cooldown: 0.7 }),
+      atk({ id: 'leap', anim: Anim.Special1, windup: 0.5, active: 0.34, recover: 0.6, minRange: 3, range: 6, damage: 20, radius: 1.3, cooldown: 6, chance: 0.35, p: { leap: 4.6 } }),
     ],
   },
   [EnemyType.Votary]: {
     id: 'votary', name: 'Wax Votary', hp: 60, speed: 3.5, accel: 17, turnRate: 7, radius: 0.4, height: 1.7, mass: 1.3, keepMin: 6, keepMax: 9.5, xp: 16, flinch: 0.24,
     attacks: [
-      atk({ id: 'bolt', anim: Anim.Attack1, windup: 0.6, recover: 0.7, range: 11, damage: 14, cooldown: 2.2, chance: 1.4, p: { projectile: ProjectileKind.WaxOrb, speed: 11, count: 1 } }),
-      atk({ id: 'mortar', anim: Anim.Special1, windup: 1.15, recover: 0.6, range: 12, damage: 26, hazard: HazardKind.MortarRed, radius: 2.3, cooldown: 5, weight: 'medium' }),
+      atk({ id: 'bolt', anim: Anim.Attack1, windup: 0.6, recover: 0.7, range: 11, damage: 18, cooldown: 2.2, chance: 1.4, p: { projectile: ProjectileKind.WaxOrb, speed: 11, count: 1 } }),
+      atk({ id: 'mortar', anim: Anim.Special1, windup: 1.15, recover: 0.6, range: 12, damage: 34, hazard: HazardKind.MortarRed, radius: 2.3, cooldown: 5, weight: 'medium' }),
     ],
   },
   [EnemyType.Hauler]: {
-    id: 'hauler', name: 'Ossuary Hauler', hp: 260, speed: 3, accel: 11, turnRate: 4, radius: 0.85, height: 2.6, mass: 4, keepMin: 0, keepMax: 2.2, xp: 45, flinch: 0,
+    id: 'hauler', name: 'Ossuary Hauler', hp: 215, speed: 3, accel: 11, turnRate: 4, radius: 0.85, height: 2.6, mass: 4, keepMin: 0, keepMax: 2.2, xp: 45, flinch: 0,
     attacks: [
-      atk({ id: 'slam', anim: Anim.Attack1, windup: 0.9, active: 0.15, recover: 0.9, range: 3.4, damage: 38, hazard: HazardKind.SlamRed, radius: 2.9, cooldown: 2.2, weight: 'heavy', p: { ahead: 2 } }),
-      atk({ id: 'sweep', anim: Anim.Attack2, windup: 0.7, recover: 0.7, range: 2.8, damage: 28, hazard: HazardKind.ConeRed, radius: 3.8, arcDeg: 130, cooldown: 3, weight: 'medium' }),
-      atk({ id: 'charge', anim: Anim.Special1, windup: 0.9, active: 0.6, recover: 1.1, minRange: 5, range: 10, damage: 34, hazard: HazardKind.LineRed, radius: 1.1, cooldown: 8, weight: 'heavy', p: { length: 9 } }),
+      atk({ id: 'slam', anim: Anim.Attack1, windup: 0.9, active: 0.15, recover: 0.9, range: 3.4, damage: 48, hazard: HazardKind.SlamRed, radius: 2.9, cooldown: 2.2, weight: 'heavy', p: { ahead: 2 } }),
+      atk({ id: 'sweep', anim: Anim.Attack2, windup: 0.7, recover: 0.7, range: 2.8, damage: 36, hazard: HazardKind.ConeRed, radius: 3.8, arcDeg: 130, cooldown: 3, weight: 'medium' }),
+      atk({ id: 'charge', anim: Anim.Special1, windup: 0.9, active: 0.6, recover: 1.1, minRange: 5, range: 10, damage: 44, hazard: HazardKind.LineRed, radius: 1.1, cooldown: 8, weight: 'heavy', p: { length: 9 } }),
     ],
   },
   [EnemyType.Oathbound]: {
     id: 'oathbound', name: 'Oathbound Soldier', hp: 50, speed: 4.4, accel: 24, turnRate: 9, radius: 0.36, height: 1.9, mass: 1, keepMin: 4, keepMax: 8, xp: 11, flinch: 0.26,
     attacks: [
-      atk({ id: 'spear', anim: Anim.Attack1, windup: 0.65, recover: 0.55, range: 10, damage: 16, cooldown: 2.2, p: { projectile: ProjectileKind.BoneSpear, speed: 12.5, count: 1 } }),
-      atk({ id: 'stab', anim: Anim.Attack2, windup: 0.35, recover: 0.45, range: 1.9, damage: 13, radius: 2.1, arcDeg: 50, cooldown: 1 }),
+      atk({ id: 'spear', anim: Anim.Attack1, windup: 0.65, recover: 0.55, range: 10, damage: 21, cooldown: 2.2, p: { projectile: ProjectileKind.BoneSpear, speed: 12.5, count: 1 } }),
+      atk({ id: 'stab', anim: Anim.Attack2, windup: 0.35, recover: 0.45, range: 1.9, damage: 17, radius: 2.1, arcDeg: 50, cooldown: 1 }),
     ],
   },
   [EnemyType.Boss]: {
-    id: 'cantor', name: 'Osmund, the Drowned Cantor', hp: 5200, speed: 3.5, accel: 10, turnRate: 3, radius: 1.8, height: 7, mass: 1000, keepMin: 0, keepMax: 4, xp: 900, flinch: 0,
+    id: 'cantor', name: 'Osmund, the Drowned Cantor', hp: 6400, speed: 3.5, accel: 10, turnRate: 3, radius: 1.8, height: 7, mass: 1000, keepMin: 0, keepMax: 4, xp: 900, flinch: 0,
     attacks: [
-      atk({ id: 'sweep', anim: Anim.Attack1, windup: 0.85, active: 0.12, recover: 0.75, range: 5.8, damage: 34, hazard: HazardKind.ConeRed, radius: 7, arcDeg: 150, cooldown: 1.6, chance: 1.4, weight: 'heavy' }),
-      atk({ id: 'bellslam', anim: Anim.Attack2, windup: 1.15, active: 0.1, recover: 1, range: 7.2, damage: 52, hazard: HazardKind.SlamRed, radius: 4.4, cooldown: 4, weight: 'boss', p: { ahead: 4 } }),
-      atk({ id: 'chainline', anim: Anim.Attack3, windup: 0.95, active: 0.1, recover: 0.8, minRange: 3, range: 14, damage: 40, hazard: HazardKind.LineRed, radius: 1.2, cooldown: 5, weight: 'heavy', p: { length: 15, lines: 3, fanDeg: 26 } }),
-      atk({ id: 'toll', anim: Anim.Special1, windup: 1.3, active: 1.6, recover: 0.9, range: 11, damage: 36, hazard: HazardKind.BellToll, radius: 14, cooldown: 11, phase: 1, weight: 'boss', p: { rings: 3, gap: 0.75, width: 1.3, speed: 9 } }),
+      atk({ id: 'sweep', anim: Anim.Attack1, windup: 0.85, active: 0.12, recover: 0.75, range: 5.8, damage: 40, hazard: HazardKind.ConeRed, radius: 7, arcDeg: 150, cooldown: 1.6, chance: 1.4, weight: 'heavy' }),
+      atk({ id: 'bellslam', anim: Anim.Attack2, windup: 1.15, active: 0.1, recover: 1, range: 7.2, damage: 60, hazard: HazardKind.SlamRed, radius: 4.4, cooldown: 4, weight: 'boss', p: { ahead: 4 } }),
+      atk({ id: 'chainline', anim: Anim.Attack3, windup: 0.95, active: 0.1, recover: 0.8, minRange: 3, range: 14, damage: 46, hazard: HazardKind.LineRed, radius: 1.2, cooldown: 5, weight: 'heavy', p: { length: 15, lines: 3, fanDeg: 26 } }),
+      atk({ id: 'toll', anim: Anim.Special1, windup: 1.3, active: 1.6, recover: 0.9, range: 11, damage: 42, hazard: HazardKind.BellToll, radius: 14, cooldown: 11, phase: 1, weight: 'boss', p: { rings: 3, gap: 0.75, width: 1.3, speed: 9 } }),
       atk({ id: 'mourners', anim: Anim.Roar, windup: 1.1, active: 0.2, recover: 0.9, range: 30, damage: 0, cooldown: 24, phase: 1, weight: 'medium', p: { husks: 6, votaries: 1 } }),
-      atk({ id: 'cinderrain', anim: Anim.Special2, windup: 0.9, active: 2.4, recover: 0.8, range: 30, damage: 32, hazard: HazardKind.MortarRed, radius: 2.2, cooldown: 13, phase: 2, weight: 'heavy', p: { drops: 14, spread: 9, fuse: 1.05 } }),
-      atk({ id: 'charge', anim: Anim.Special3, windup: 1, active: 0.8, recover: 1.2, minRange: 3.4, range: 20, damage: 48, hazard: HazardKind.LineRed, radius: 2.1, cooldown: 9, phase: 1, weight: 'boss', p: { length: 14 } }),
+      atk({ id: 'cinderrain', anim: Anim.Special2, windup: 0.9, active: 2.4, recover: 0.8, range: 30, damage: 38, hazard: HazardKind.MortarRed, radius: 2.2, cooldown: 13, phase: 2, weight: 'heavy', p: { drops: 14, spread: 9, fuse: 1.05 } }),
+      atk({ id: 'charge', anim: Anim.Special3, windup: 1, active: 0.8, recover: 1.2, minRange: 3.4, range: 20, damage: 56, hazard: HazardKind.LineRed, radius: 2.1, cooldown: 9, phase: 1, weight: 'boss', p: { length: 14 } }),
     ],
   },
 };
@@ -324,7 +327,7 @@ export const BOSS = {
 export const TIER_SCALE = [
   /* Normal */ { hp: 1, damage: 1, scale: 1, xp: 1 },
   /* Champion */ { hp: 2.6, damage: 1.25, scale: 1.12, xp: 2.5 },
-  /* Elite */ { hp: 7, damage: 1.5, scale: 1.28, xp: 7 },
+  /* Elite */ { hp: 7.8, damage: 1.5, scale: 1.28, xp: 7 },
   /* Boss */ { hp: 1, damage: 1, scale: 1, xp: 1 },
 ] as const;
 
@@ -407,14 +410,14 @@ export const LOOT = {
   /** Time an item lies on the ground before walking over it picks it up. */
   settle: 0.35,
   /**
-   * Per Tier: chance and number of items, lowest rarity of the first one, chance of a globe, chance and number of gold
-   * piles and their size, chance of materials, extra luck.
+   * Per Tier: chance and number of items, lowest rarity of the first one, chance of a globe and of a potion, chance and
+   * number of gold piles and their size, chance of materials, extra luck.
    */
   tier: [
-    { item: 0.07, items: 1, floor: 0, globe: 0.11, gold: 0.4, piles: 1, goldMin: 4, goldMax: 11, material: 0.04, luck: 0 },
-    { item: 0.45, items: 1, floor: 0, globe: 0.35, gold: 0.9, piles: 1, goldMin: 14, goldMax: 30, material: 0.25, luck: 0.3 },
-    { item: 1, items: 2, floor: 1, globe: 0.8, gold: 1, piles: 2, goldMin: 18, goldMax: 35, material: 0.8, luck: 0.8 },
-    { item: 1, items: 6, floor: 3, globe: 1, gold: 1, piles: 5, goldMin: 36, goldMax: 64, material: 1, luck: 2 },
+    { item: 0.07, items: 1, floor: 0, globe: 0.11, potion: 0.015, gold: 0.4, piles: 1, goldMin: 4, goldMax: 11, material: 0.04, luck: 0 },
+    { item: 0.45, items: 1, floor: 0, globe: 0.35, potion: 0.08, gold: 0.9, piles: 1, goldMin: 14, goldMax: 30, material: 0.25, luck: 0.3 },
+    { item: 1, items: 2, floor: 1, globe: 0.8, potion: 0.5, gold: 1, piles: 2, goldMin: 18, goldMax: 35, material: 0.8, luck: 0.8 },
+    { item: 1, items: 6, floor: 3, globe: 1, potion: 1, gold: 1, piles: 5, goldMin: 36, goldMax: 64, material: 1, luck: 2 },
   ],
   materialMin: 1,
   materialMax: 3,
@@ -458,8 +461,8 @@ export const MODS = {
   /** After a kill, for `seconds`. */
   swiftRite: { speed: 0.15, seconds: 3 },
   twinWave: { coef: 0.5, delay: 0.18 },
-  emberground: { seconds: 3, tick: 0.5, coef: 0.16 },
-  critDetonate: { coef: 0.6, radius: 2 },
+  emberground: { seconds: 3, tick: 0.5, coef: 0.12 },
+  critDetonate: { coef: 0.5, radius: 2 },
   widerNoose: { radius: 0.35 },
   /** `pull` replaces the skill's own share of the way to the centre. */
   drag: { stun: 0.6, vulnerable: 1, pull: 1 },
@@ -475,13 +478,13 @@ export const MODS = {
   emberTrail: { seconds: 2.5, radius: 1, tick: 0.5, coef: 0.2 },
   extraCharge: { charges: 1 },
   phaseStrike: { coef: 1.1, radius: 1.2 },
-  /** Narrow enough that all three shards of a throw find a man-sized target at 5 m. */
-  splitShards: { shots: 2, spreadDeg: 9 },
+  /** Narrow enough that all three shards of a throw find a man-sized target at 5 m. `share`: damage of each shard, because a wide body like the boss takes them all. */
+  splitShards: { shots: 2, spreadDeg: 9, share: 0.64 },
   deepChill: { power: 0.6, seconds: 1 },
   pierce: { targets: 2 },
-  twinStar: { coef: 0.6, spreadDeg: 18 },
+  twinStar: { coef: 0.4, spreadDeg: 18 },
   hungryStar: { radius: 3, pull: 2.4 },
-  shatterBurst: { bonus: 0.6 },
+  shatterBurst: { bonus: 0.35 },
   widerGrasp: { radius: 0.35 },
   /** `critDamage` is added to critical hits on frozen enemies. */
   brittle: { bonus: 0.2, critDamage: 0.25 },
@@ -523,7 +526,7 @@ export const LEVEL_SCALE = { hpGrowth: 1.0765, hpLinear: 0.108, damageGrowth: 1.
 /** Path finding (sim/nav.ts). */
 export const NAV = {
   /** Body radius per flow field: hero-sized units, haulers, the boss. A unit uses the first class that fits it. */
-  radii: [0.42, 1.1, 1.55],
+  radii: [0.42, 1.1, 1.8],
   /** Flow fields reach this many metres of walking distance around the hero. */
   flowRange: 40,
   /** A flow field is rebuilt at most this often, in steps, and only one field per step. */
@@ -712,8 +715,8 @@ export const BOSS_AI = {
 export const DIRECTOR = {
   /** Living enemies at once; whoever does not fit climbs out when there is room. */
   maxAlive: 40,
-  /** Bodies per normal member of a hand-made spawn group, ambient and ambush. Dungeons bring their own budget. */
-  crowd: { ambient: 1.4, ambush: 1.9 },
+  /** Bodies per normal member of a spawn group: hand-made ones by their mode, and those of generated dungeons. ref: 6-9 enemies around the hero, 12-16 at peaks. */
+  crowd: { ambient: 2, ambush: 2.6, dungeon: 1.4 },
   /** Sleeping groups appear this far beyond their trigger distance, out of sight, and go when the hero is far away again. */
   placeAhead: 14,
   forgetAt: 46,
@@ -775,7 +778,9 @@ export const WAVES = {
   stragglerSeconds: 14,
   /** Experience per cleared wave, in husks per wave number. */
   xp: 6,
+  /** Left near the hero when a wave is cleared. */
   globes: 2,
+  potions: 1,
 } as const;
 
 /** Boss rush: the same cantor, harder every time. */
@@ -788,5 +793,54 @@ export const BOSS_RUSH = {
   /** From this round on he brings one affix of this list. */
   affixFrom: 3,
   affixes: [Affix.Stormcaller, Affix.Frozen, Affix.Plagued],
+  /** Left near the hero before every round but the first. */
   globes: 4,
+  potions: 2,
+} as const;
+
+/** The player bot (sim/bot.ts): quick and careful, but it sees a warning only after a human reaction time. */
+export const BOT = {
+  /** Steps between two decisions. */
+  thinkEvery: 4,
+  reaction: 0.22,
+  /** Free space kept to the edge of a warning, metres. */
+  margin: 0.4,
+  /** Fights awake enemies this close; walks around corners to those it cannot see. */
+  sight: 14,
+  /** Share of a skill's range it closes in to before striking. */
+  engage: 0.66,
+  /** Elbow room to other bodies, metres, per class. */
+  room: [0.5, 3.2],
+  /** The ranged class steps back from enemies closer than this, for `kite` seconds, at most every `kiteEvery`. */
+  kiteFrom: 2.4,
+  kite: 0.4,
+  kiteEvery: 1.4,
+  /** Time one blow costs: a warning that leaves less than this plus the way out ends the attack. */
+  swing: 0.5,
+  /** Evades when a blow lands within this many seconds, or when `pinned` enemies stand closer than `pinnedIn` metres. */
+  evadeLate: 0.14,
+  pinned: 5,
+  pinnedIn: 1.7,
+  /** Shares of life at which it drinks, raises its guard and looks for health globes. */
+  drinkAt: 0.45,
+  guardAt: 0.6,
+  globeAt: 0.7,
+  /** Enemies worth a control skill or an ultimate, and how close together they must stand. An elite or the boss is always worth it. */
+  tacticalCrowd: 3,
+  ultimateCrowd: 6,
+  crowdRadius: 4.5,
+  /** Way points tried for every step: directions, and distances in metres. */
+  directions: 16,
+  strides: [0.9, 1.9, 3.3, 5.4],
+  /** Costs of a step: per metre walked, per metre out of reach, per square metre of lost elbow room, near the rim of an arena, and in the way of a blow or a missile. */
+  cost: { walk: 0.15, reach: 1.1, crowd: 0.9, rim: 0.6, blow: 60, soon: 10, late: 20, crossing: 40, missile: 6 },
+  rim: 3.5,
+  /** Drops farther away than this are left alone; a goal that is not reached within `patience` seconds is given up. */
+  lootSight: 16,
+  patience: 8,
+  planEvery: 0.5,
+  /** Goes to a shrine with this many potions left. */
+  shrineAt: 1,
+  /** Weight of toughness against attack when it compares items. */
+  toughness: 0.7,
 } as const;

@@ -3,7 +3,7 @@ import { CellType, type LevelDef, type SpawnGroup } from '@/contracts/level';
 import { CELL, FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
 import {
-  Affix, Anim, DamageType, EnemyState, EnemyType, HazardKind, HazardShape, HeroState, Life, ProjectileKind, Slot, Status, Tier,
+  Affix, Anim, DamageType, EnemyState, EnemyType, HazardKind, HazardShape, HeroState, Life, LootKind, ProjectileKind, Slot, Status, Tier,
 } from '@/game/core/ids';
 import { angleDelta } from '@/game/core/math';
 import { Rng } from '@/game/core/rng';
@@ -307,6 +307,16 @@ describe('attacks', () => {
       for (const { scale } of TIER_SCALE.slice(0, type === Boss ? 1 : 3)) {
         expect(charge.radius * scale + HAZARD.heroPad).toBeGreaterThanOrEqual(def.radius * scale + HERO.radius);
       }
+    }
+  });
+
+  it('a big elite does not leap or charge from farther than it can land', () => {
+    for (const [type, id, tier] of [[Hauler, 'charge', Tier.Elite], [Husk, 'leap', Tier.Champion]] as const) {
+      const { range } = ENEMIES[type]!.attacks.find((a) => a.id === id)!;
+      const w = sturdy();
+      const i = dummy(w, 0, range * TIER_SCALE[tier].scale - 0.05, { type, tier });
+      until(w, i, id);
+      expect(heroDistance(w, i), id).toBeLessThanOrEqual(range);
     }
   });
 
@@ -629,6 +639,14 @@ function hitIn(w: World, x: number, z: number): number {
   return soon;
 }
 
+/** True when something already announced goes off on the way just as the hero passes. */
+function crossesBlow(w: World, ux: number, uz: number, r: number): boolean {
+  for (let s = 0.6; s < r; s += 0.6) {
+    if (Math.abs(hitIn(w, w.hero.x + ux * s, w.hero.z + uz * s) - s / HERO.moveSpeed) < 0.12) return true;
+  }
+  return false;
+}
+
 /** Plays like a careful beginner: walks out of warnings and away from bodies, evades late or when surrounded. Never strikes. */
 function dodge(w: World, inp: HeroInput): void {
   // Thinks fifteen times a second and keeps walking in between.
@@ -662,6 +680,7 @@ function dodge(w: World, inp: HeroInput): void {
       if (cost >= best) continue;
       const danger = hitIn(w, x, z);
       if (danger < Infinity) cost += 60 - Math.min(danger, 2) * 10 + (danger < r / HERO.moveSpeed ? 20 : 0);
+      if (cost < best && crossesBlow(w, ux, uz, r)) cost += 40;
       if (cost >= best || (r > 0 && !walkLine(w.nav, h.x, h.z, x, z, h.radius - 0.02))) continue;
       best = cost;
       inp.moveX = ux;
@@ -913,7 +932,7 @@ describe('Osmund', () => {
   });
 
   it.each([0, 1, 2])('phase %i can be survived for a minute by walking and evading alone, mourners included', (phase) => {
-    for (const seed of [1, 2]) {
+    for (const seed of [1, 2, 3]) {
       const w = fight(phase, seed);
       w.debug.god = false;
       w.hero.hp = w.stats.maxHp;
@@ -945,6 +964,8 @@ describe('Osmund', () => {
 const group = (id: string, x: number, z: number, count: number, patch: Partial<SpawnGroup> = {}): SpawnGroup => ({
   id, x, z, spread: 2, trigger: 8, mode: 'ambient', members: [{ type: Husk, count }], ...patch,
 });
+/** Bodies that stand for `count` members of a group in a generated dungeon. */
+const bodies = (count: number): number => Math.round(count * DIRECTOR.crowd.dungeon);
 /** The 40 x 40 m room of sim-arena with an encounter in it: a gated wall at z = 8 and a boss behind it. */
 function stage(patch: Partial<LevelDef>, mode: Parameters<typeof createDirector>[1] = 'dungeon'): World {
   const base = arena({ walls: [[-20, 8, -1.5, 9], [1.5, 8, 20, 9]] }).level;
@@ -962,7 +983,7 @@ describe('spawn groups', () => {
   it('sleep until the hero is near, and wake together when one of them is hit', () => {
     const w = stage({ spawns: [group('a', 0, -14, 5), group('b', -14, -14, 5)] });
     run(w, input({ stand: true }), seconds(2));
-    expect(w.enemies.alive).toBe(10);
+    expect(w.enemies.alive).toBe(2 * bodies(5));
     expect([...w.director.groupState]).toEqual([GroupState.Asleep, GroupState.Asleep]);
     expect(living(w).every((i) => w.enemies.state[i] === EnemyState.Idle)).toBe(true);
     const members = living(w).filter((i) => w.enemies.group[i] === 0);
@@ -991,10 +1012,22 @@ describe('spawn groups', () => {
     const w = stage({ spawns: [group('a', 0, 0, 12, { mode: 'ambush', trigger: 6 })] });
     const log = run(w, input({ stand: true }), seconds(1.5));
     const spawns = only(log, Ev.EnemySpawn);
-    expect(spawns).toHaveLength(12);
+    expect(spawns).toHaveLength(bodies(12));
     expect(spawns.every((s) => s.v > 0)).toBe(true);
-    expect(new Set(spawns.map((s) => s.step)).size).toBe(12);
+    expect(new Set(spawns.map((s) => s.step)).size).toBe(bodies(12));
     expect(only(log, Ev.Toast, Notice.Ambush)).toHaveLength(1);
+  });
+
+  it('bring more bodies in the wide campaign halls than in a dungeon, but champions as written', () => {
+    const members = [{ type: Husk, count: 5 }, { type: Husk, count: 2, tier: Tier.Champion }];
+    const count = (mode: 'campaign' | 'dungeon'): number => {
+      const w = stage({ spawns: [group('a', 0, -14, 0, { members })] }, mode);
+      run(w, input({ stand: true }), 5);
+      return w.enemies.alive;
+    };
+    expect(count('campaign')).toBe(Math.round(5 * DIRECTOR.crowd.ambient) + 2);
+    expect(count('dungeon')).toBe(bodies(5) + 2);
+    expect(count('campaign')).toBeGreaterThan(count('dungeon'));
   });
 
   it('never keep more than forty alive, but bring everybody in the end', () => {
@@ -1008,7 +1041,7 @@ describe('spawn groups', () => {
       if (s % 40 === 0) living(w).slice(0, 12).forEach((i) => slay(w, i));
     }
     expect(most).toBe(DIRECTOR.maxAlive);
-    expect(came).toBe(96);
+    expect(came).toBe(8 * bodies(12));
     expect([...w.director.groupState]).toEqual(new Array(8).fill(GroupState.Dead));
   });
 });
@@ -1155,6 +1188,22 @@ describe('wave survival', () => {
     expect(elites.slice(0, 6)).toEqual([0, 0, 1, 0, 0, 2]);
     for (const p of pauses.slice(1)) expect(p).toBeCloseTo(WAVES.breather, 0);
     expect(d.enemyHp).toBeCloseTo(WAVES.hp ** 6);
+  });
+
+  it('leaves globes and a potion for the hero who cleared a wave', () => {
+    const w = createWorld(buildArena('snow'), createStats(), 9);
+    w.director = createDirector(w.level, 'waves');
+    w.debug.god = true;
+    const count = (kind: number): number => w.loot.kind.reduce((n, k, i) => n + (w.loot.active[i] && k === kind ? 1 : 0), 0);
+    let before = [0, 0];
+    for (let s = 0; s < seconds(60) && !(w.director.wave === 1 && w.director.breather > 0); s++) {
+      before = [count(LootKind.HealthGlobe), count(LootKind.Potion)];
+      run(w, input({ stand: true }), 1);
+      if (s % 45 === 0) living(w).filter((i) => w.enemies.state[i] !== EnemyState.Spawn).forEach((i) => slay(w, i));
+    }
+    expect(w.director.breather).toBeGreaterThan(0);
+    expect(count(LootKind.HealthGlobe) - before[0]!).toBe(WAVES.globes);
+    expect(count(LootKind.Potion) - before[1]!).toBe(WAVES.potions);
   });
 
   it('is over when the hero falls', () => {

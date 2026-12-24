@@ -318,7 +318,7 @@ const MOD_TEXT: Readonly<Record<SkillModId, string>> = {
   emberTrail: `Evade leaves embers for ${M.emberTrail.seconds} seconds that deal ${pct(M.emberTrail.coef / M.emberTrail.tick)} weapon damage per second.`,
   extraCharge: 'Evade holds one more charge.',
   phaseStrike: `Evading through enemies cuts them for ${pct(M.phaseStrike.coef)} weapon damage.`,
-  splitShards: `Rime Shards throws ${M.splitShards.shots} more shards.`,
+  splitShards: `Rime Shards throws ${M.splitShards.shots} more shards. Each deals ${pct(M.splitShards.share)} damage.`,
   deepChill: `Rime Shards chills ${pct(M.deepChill.power)} harder and ${M.deepChill.seconds} second longer.`,
   pierce: `Shards pass through ${M.pierce.targets} enemies.`,
   twinStar: `Casts a second star for ${pct(M.twinStar.coef)} of the damage.`,

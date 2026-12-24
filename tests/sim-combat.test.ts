@@ -660,6 +660,28 @@ describe('loot and breakables', () => {
     expect(w.run.gold).toBe(1);
   });
 
+  it('refills flasks: a boss always leaves a potion, and more husks have to die for one than champions', () => {
+    const potions = (tier: number, kills: number): number => {
+      const w = arena({ seed: 3 });
+      let n = 0;
+      for (let k = 0; k < kills; k++) {
+        dropLoot(w, 0, 6, tier, 0);
+        for (let i = 0; i < w.loot.cap; i++) {
+          if (w.loot.active[i] && w.loot.kind[i] === LootKind.Potion) n++;
+          w.loot.active[i] = 0;
+        }
+        w.loot.used = 0;
+      }
+      return n / kills;
+    };
+    expect(potions(Tier.Boss, 5)).toBe(1);
+    for (const tier of [Tier.Normal, Tier.Champion, Tier.Elite]) {
+      const { potion } = LOOT.tier[tier]!;
+      expect(potions(tier, 2000), `tier ${tier}`).toBeGreaterThan(potion * 0.6);
+      expect(potions(tier, 2000), `tier ${tier}`).toBeLessThan(potion * 1.4);
+    }
+  });
+
   it('health globes wait until they are needed', () => {
     const w = arena({ stats: { maxHp: 100 } });
     dropLoot(w, 1.5, 0, Tier.Boss, 0);

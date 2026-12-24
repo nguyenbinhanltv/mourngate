@@ -313,6 +313,37 @@ describe('findPath', () => {
     expect(d).toBeLessThan(2.3);
   });
 
+  it('leads out through a gap that is wide enough for the body but too narrow for the grid', () => {
+    // One metre wide: no cell centre in it is 0.42 m away from both sides.
+    const split = createNav(room(60, 60, {}, (x, z) => (x === 30 && z !== 19 && z !== 20 ? '#' : undefined)));
+    const n = findPath(split, 14, 10.1, 25, 14, out, 0.42);
+    expect([out[n * 2 - 2], out[n * 2 - 1]]).toEqual([25, 14]);
+    let x = 14, z = 10.1;
+    for (let i = 0; i < n; i++) {
+      expect(walkLine(split, x, z, out[i * 2]!, out[i * 2 + 1]!, 0.4)).toBe(true);
+      x = out[i * 2]!;
+      z = out[i * 2 + 1]!;
+    }
+  });
+
+  it('does not start with a cell on the far side of a prop', () => {
+    // A lane one metre wide between a wall and a row of pillars: a body fits, the grid does not, and the closest free cell
+    // lies behind the pillars.
+    const pocket = createNav(room(60, 60, { props: [
+      { piece: 'pillar_slim', x: 12, z: 10 }, { piece: 'pillar_slim', x: 13, z: 10 }, { piece: 'pillar_slim', x: 14, z: 10 },
+    ] }, (_, z) => (z === 16 ? '#' : undefined)));
+    let checked = 0;
+    for (let x = 11.9; x < 14.15; x += 0.1) {
+      for (let z = 8.93; z < 9; z += 0.02) {
+        if (!isOpen(pocket, x, z, 0.42)) continue;
+        checked++;
+        expect(findPath(pocket, x, z, 25, 12, out, 0.42)).toBeGreaterThan(0);
+        expect(walkLine(pocket, x, z, out[0]!, out[1]!, 0.4), `from ${x}, ${z}`).toBe(true);
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+  });
+
   it('respects a short output buffer and refuses NaN', () => {
     expect(findPath(nav, 5, 20, 25, 20, new Float32Array(4))).toBeLessThanOrEqual(2);
     expect(findPath(nav, 5, 20, NaN, 20, out)).toBe(0);

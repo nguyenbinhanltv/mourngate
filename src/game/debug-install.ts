@@ -1,6 +1,7 @@
 import type { Autopilot, Game } from './game';
 import { createDebugCommands } from './debug-commands';
 import { ProjectileKind } from './core/ids';
+import { createBot } from './sim/bot';
 import { placeHero } from './sim/hero';
 import { projectileSpec, spawnProjectile } from './sim/projectiles';
 import type { World } from './sim/world';
@@ -20,7 +21,7 @@ function missiles(w: World, n: number): void {
 
 /** F3 or ?debug=1. The browser checks drive the game through window.__game. */
 export function installDebug(game: Game, query: URLSearchParams): void {
-  let bot: Autopilot | null = null;
+  let bot: Autopilot | null = createBot(game);
   const cmd = createDebugCommands(game, () => {
     game.autopilot = game.autopilot ? null : bot;
     return game.autopilot !== null;

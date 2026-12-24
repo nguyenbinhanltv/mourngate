@@ -96,6 +96,8 @@ const NX = [1, -1, 0, 0, 1, 1, -1, -1] as const;
 const NZ = [0, 0, 1, -1, 1, -1, 1, -1] as const;
 const EPS = 1e-4;
 const SKIN = 1e-3;
+/** Cells around a walker that are tried as the start of its path when the closest one is no good. */
+const START_REACH = 10;
 /** Widest enemy body plus what one can move between two hash builds. */
 const HASH_PAD = 2.4;
 
@@ -176,7 +178,8 @@ export function createNav(level: LevelDef): Nav {
     solid[c] = type === CellType.Floor ? 0 : type === CellType.Wall || type === CellType.Void ? 3 : 1;
   }
 
-  const lists: number[][] = Array.from({ length: n }, () => []);
+  /** Colliders per cell. Most cells have none. */
+  const lists: (number[] | undefined)[] = new Array(n);
   const start = new Int32Array(n + 1);
   const nav: Nav = {
     w, h, originX: level.originX, originZ: level.originZ,
@@ -198,18 +201,18 @@ export function createNav(level: LevelDef): Nav {
     for (let cz = z0; cz <= z1; cz++) {
       for (let cx = x0; cx <= x1; cx++) {
         // Half a cell diagonal: every cell the shape may touch.
-        if (colliderDistance(nav, i, centerX(nav, cx), centerZ(nav, cz)) <= CELL * 0.71) lists[cz * w + cx]!.push(i);
+        if (colliderDistance(nav, i, centerX(nav, cx), centerZ(nav, cz)) <= CELL * 0.71) (lists[cz * w + cx] ??= []).push(i);
       }
     }
   }
   let total = 0;
   for (let c = 0; c < n; c++) {
     start[c] = total;
-    total += lists[c]!.length;
+    total += lists[c]?.length ?? 0;
   }
   start[n] = total;
   nav.items = new Uint16Array(total);
-  for (let c = 0; c < n; c++) nav.items.set(lists[c]!, start[c]!);
+  lists.forEach((list, c) => list && nav.items.set(list, start[c]!));
 
   buildCellClearance(nav);
   refreshClearance(nav, 0, 0, w - 1, h - 1);
@@ -220,6 +223,8 @@ export function createNav(level: LevelDef): Nav {
 function buildCellClearance(nav: Nav): void {
   const { w, h, solid, clearCells } = nav;
   const reach = Math.ceil(NAV.clearCap / CELL) + 1;
+  // Distance along one axis to a cell k cells away: this runs for every wall cell and all of its neighbours.
+  const away = Float32Array.from({ length: reach + 1 }, (_, k) => Math.max(0, k - 0.5) * CELL);
   for (let cz = 0; cz < h; cz++) {
     for (let cx = 0; cx < w; cx++) {
       const edge = (Math.min(cx, cz, w - 1 - cx, h - 1 - cz) + 0.5) * CELL;
@@ -236,8 +241,8 @@ function buildCellClearance(nav: Nav): void {
       if (inner) continue;
       for (let nz = Math.max(0, cz - reach); nz <= Math.min(h - 1, cz + reach); nz++) {
         for (let nx = Math.max(0, cx - reach); nx <= Math.min(w - 1, cx + reach); nx++) {
-          const dx = Math.max(0, Math.abs(nx - cx) - 0.5) * CELL;
-          const dz = Math.max(0, Math.abs(nz - cz) - 0.5) * CELL;
+          const dx = away[Math.abs(nx - cx)]!;
+          const dz = away[Math.abs(nz - cz)]!;
           const d = Math.sqrt(dx * dx + dz * dz);
           const at = nz * w + nx;
           if (d < clearCells[at]!) clearCells[at] = d;
@@ -815,11 +820,22 @@ export function findPath(nav: Nav, ax: number, az: number, bx: number, bz: numbe
   const from = cellAt(nav, spot.x, spot.z);
   const goalCx = clampCell(cellX(nav, bx), nav.w);
   const goalCz = clampCell(cellZ(nav, bz), nav.h);
-  const end = searchPath(nav, from, goalCx, goalCz, r);
+  const goal = goalCz * nav.w + goalCx;
+  nav.search++;
+  nav.heapSize = 0;
+  // Between two props the closest free cell may lie behind one of them, or in a corner that only leads out through a gap
+  // too narrow for the grid. Then the path may start from any cell in a straight walk.
+  const near = walkLine(nav, ax, az, spot.x, spot.z, r - SKIN * 10);
+  if (near || !startAround(nav, ax, az, goalCx, goalCz, r)) startFrom(nav, from, 0, goalCx, goalCz);
+  let end = searchPath(nav, goalCx, goalCz, r);
+  if (near && end !== goal && targetOpen && startAround(nav, ax, az, goalCx, goalCz, r)) {
+    const other = searchPath(nav, goalCx, goalCz, r);
+    if (leftFrom(nav, other, goalCx, goalCz) < leftFrom(nav, end, goalCx, goalCz)) end = other;
+  }
 
   let count = 0;
   for (let c = end; c >= 0; c = nav.parent[c]!) nav.trail[count++] = c;
-  const exact = targetOpen && end === goalCz * nav.w + goalCx;
+  const exact = targetOpen && end === goal;
   let points = 0;
   let px = ax;
   let pz = az;
@@ -845,20 +861,40 @@ export function findPath(nav: Nav, ax: number, az: number, bx: number, bz: numbe
   return points + 1;
 }
 
-/** Returns the goal cell, or the reached cell closest to it. Parents lead back to `from`, whose parent is -1. */
-function searchPath(nav: Nav, from: number, goalCx: number, goalCz: number, r: number): number {
+const leftFrom = (nav: Nav, cell: number, goalCx: number, goalCz: number): number => octile(cell % nav.w, Math.floor(cell / nav.w), goalCx, goalCz);
+
+function startFrom(nav: Nav, cell: number, cost: number, goalCx: number, goalCz: number): void {
+  nav.mark[cell] = nav.search;
+  nav.g[cell] = cost;
+  nav.f[cell] = cost + leftFrom(nav, cell, goalCx, goalCz);
+  nav.parent[cell] = -1;
+  heapPush(nav, cell);
+}
+
+/** Starts from every cell nearby that the search has not seen and a circle can walk to in a line. False when there is none. */
+function startAround(nav: Nav, x: number, z: number, goalCx: number, goalCz: number, r: number): boolean {
+  const cx = clampCell(cellX(nav, x), nav.w);
+  const cz = clampCell(cellZ(nav, z), nav.h);
+  for (let tz = Math.max(0, cz - START_REACH); tz <= Math.min(nav.h - 1, cz + START_REACH); tz++) {
+    for (let tx = Math.max(0, cx - START_REACH); tx <= Math.min(nav.w - 1, cx + START_REACH); tx++) {
+      const c = tz * nav.w + tx;
+      if (nav.clear[c]! < r || nav.mark[c] === nav.search) continue;
+      const px = centerX(nav, tx);
+      const pz = centerZ(nav, tz);
+      if (walkLine(nav, x, z, px, pz, r - SKIN * 10)) startFrom(nav, c, Math.ceil((Math.hypot(px - x, pz - z) / CELL) * STRAIGHT), goalCx, goalCz);
+    }
+  }
+  return nav.heapSize > 0;
+}
+
+/** Runs on from the started cells. Returns the goal cell, or the reached cell closest to it. Parents lead back to a started cell, whose parent is -1. */
+function searchPath(nav: Nav, goalCx: number, goalCz: number, r: number): number {
   const { w, h, clear, g, f, parent, mark } = nav;
-  const search = ++nav.search;
+  const { search } = nav;
   const goal = goalCz * w + goalCx;
   const nearWall = r + NAV.wallMargin;
-  nav.heapSize = 0;
-  mark[from] = search;
-  g[from] = 0;
-  f[from] = octile(from % w, Math.floor(from / w), goalCx, goalCz);
-  parent[from] = -1;
-  heapPush(nav, from);
-  let best = from;
-  let bestH = f[from]!;
+  let best = nav.heap[0]!;
+  let bestH = Infinity;
   while (nav.heapSize > 0) {
     const c = heapPop(nav);
     if (c === goal) return c;

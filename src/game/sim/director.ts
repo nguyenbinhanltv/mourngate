@@ -8,7 +8,7 @@ import { createWalls, rollAffixes, stepDungeonAffixes, stepWalls } from './affix
 import { createBossFight, startBoss, type BossFight } from './boss';
 import { createPack, freeEnemy, spawnEnemy, type Pack } from './enemies';
 import { freeHazard } from './hazards';
-import { dropGlobe, dropLoot } from './loot';
+import { dropGlobe, dropLoot, dropPotion } from './loot';
 import { isOpen, lineOfSight, nearestOpen, sampleFlow, setGate, walkLine, type Vec2 } from './nav';
 import { AI, BOSS_RUSH, DIRECTOR, ENEMIES, WAVES } from './tuning';
 import type { World } from './world';
@@ -134,8 +134,8 @@ export function createDirector(level: LevelDef, mode: RunKind = 'campaign'): Dir
 
 /** How many bodies a member of a spawn group stands for. Champions and elites come as written. */
 function headcount(mode: RunKind, group: SpawnGroup, member: SpawnMember): number {
-  if (mode !== 'campaign' || (member.tier ?? Tier.Normal) !== Tier.Normal) return member.count;
-  return Math.round(member.count * DIRECTOR.crowd[group.mode]);
+  if ((member.tier ?? Tier.Normal) !== Tier.Normal) return member.count;
+  return Math.round(member.count * DIRECTOR.crowd[mode === 'campaign' ? group.mode : 'dungeon']);
 }
 
 /** The spawn group closest to the exit. */
@@ -472,7 +472,7 @@ function beginRound(w: World): void {
   d.enemyHp = BOSS_RUSH.hp ** (d.wave - 1);
   d.enemyDamage = BOSS_RUSH.damage ** (d.wave - 1);
   toast(w, Notice.WaveStart, d.wave);
-  if (d.wave > 1) globes(w, BOSS_RUSH.globes);
+  if (d.wave > 1) comfort(w, BOSS_RUSH.globes, BOSS_RUSH.potions);
 }
 
 const rushAffix = (round: number): number => (round < BOSS_RUSH.affixFrom ? 0 : BOSS_RUSH.affixes[(round - BOSS_RUSH.affixFrom) % BOSS_RUSH.affixes.length]!);
@@ -483,8 +483,13 @@ function clearCorpses(w: World): void {
   for (let i = 0; i < e.cap; i++) if (e.life[i] === Life.Dying && e.tier[i] === Tier.Boss) freeEnemy(w, i);
 }
 
-function globes(w: World, n: number): void {
-  for (let k = 0; k < n; k++) if (findSpot(w, w.hero.x, w.hero.z, 2, 5, w.hero.radius, at)) dropGlobe(w, at.x, at.z, k);
+/** Health globes and potions for the breather between two rounds. */
+function comfort(w: World, globes: number, potions: number): void {
+  for (let k = 0; k < globes + potions; k++) {
+    if (!findSpot(w, w.hero.x, w.hero.z, 2, 5, w.hero.radius, at)) continue;
+    if (k < globes) dropGlobe(w, at.x, at.z, k);
+    else dropPotion(w, at.x, at.z, k);
+  }
 }
 
 function win(w: World, x: number, z: number): void {
@@ -534,7 +539,7 @@ function stepWaves(w: World, dt: number): void {
   const xp = WAVES.xp * d.wave * ENEMIES[EnemyType.Husk]!.xp * w.tier.xp;
   w.run.xp += xp;
   toast(w, Notice.WaveCleared, d.wave, xp);
-  globes(w, WAVES.globes);
+  comfort(w, WAVES.globes, WAVES.potions);
   d.breather = WAVES.breather;
 }
 
