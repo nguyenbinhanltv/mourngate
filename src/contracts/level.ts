@@ -1,0 +1,103 @@
+/**
+ * LevelDef: the only description of a place. Hand-made levels and the procedural generator both produce it; the sim
+ * reads cells, spawns, gates and breakables; the level view reads cells, zones, props and lights.
+ * Units are metres, y up, ground at y = 0. yaw 0 faces +Z, forward = (sin yaw, cos yaw).
+ */
+export const CellType = { Void: 0, Floor: 1, Wall: 2, Low: 3, Pit: 4 } as const;
+
+export type ZoneMood = 'snow' | 'crypt' | 'boss';
+
+export interface ZoneDef {
+  id: string;
+  /** Shown when the hero enters. */
+  name: string;
+  mood: ZoneMood;
+}
+
+export interface PropPlacement {
+  /** Kit piece id = node name in public/assets/env/kit.glb, see docs/art-bible.md. */
+  piece: string;
+  x: number;
+  y?: number;
+  z: number;
+  rotY?: number;
+  scale?: number;
+  /** Hide by dithering when the piece stands between camera and hero. Default: pieces taller than 1.2 m. */
+  occluder?: boolean;
+}
+
+export type LightKind = 'brazier' | 'torch' | 'candles' | 'moonshaft' | 'crystal' | 'fire';
+export interface LightDef {
+  kind: LightKind;
+  x: number;
+  y: number;
+  z: number;
+  /** Defaults per kind live in render/lights.ts. */
+  color?: number;
+  intensity?: number;
+  radius?: number;
+}
+
+export interface SpawnMember {
+  /** EnemyType */
+  type: number;
+  count: number;
+  /** Tier, default Normal. */
+  tier?: number;
+}
+export interface SpawnGroup {
+  id: string;
+  x: number;
+  z: number;
+  /** Members appear inside this radius. */
+  spread: number;
+  /** Group wakes when the hero comes this close. */
+  trigger: number;
+  members: SpawnMember[];
+  /** 'ambient' stands around, 'ambush' climbs out of the ground when triggered. */
+  mode: 'ambient' | 'ambush';
+}
+
+export interface GateDef {
+  id: string;
+  x: number;
+  z: number;
+  rotY: number;
+  width: number;
+  /** Opens when all these spawn groups are dead. Empty = open from the start. */
+  needs: string[];
+  /** Closes behind the hero when the boss fight starts. */
+  sealsForBoss?: boolean;
+}
+
+export type StationKind = 'smith' | 'stash' | 'waypoint' | 'exit' | 'shrine' | 'chest';
+export interface StationDef {
+  kind: StationKind;
+  x: number;
+  z: number;
+  rotY?: number;
+}
+
+export interface LevelDef {
+  id: string;
+  name: string;
+  seed: number;
+  /** Grid size in cells of CELL metres. Cell (cx, cz) covers originX + cx*CELL .. +CELL. */
+  w: number;
+  h: number;
+  originX: number;
+  originZ: number;
+  /** CellType per cell, row-major, z first: index = cz * w + cx. */
+  cells: Uint8Array;
+  /** Zone index per cell (into zones). */
+  zone: Uint8Array;
+  zones: ZoneDef[];
+  props: PropPlacement[];
+  lights: LightDef[];
+  breakables: { kind: number; x: number; z: number; rotY: number }[];
+  spawns: SpawnGroup[];
+  gates: GateDef[];
+  stations: StationDef[];
+  heroSpawn: { x: number; z: number; yaw: number };
+  boss: { x: number; z: number; arenaRadius: number } | null;
+}

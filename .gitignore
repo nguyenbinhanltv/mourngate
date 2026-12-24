@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+# captured evidence and scratch
+artifacts/
+docs/reference/keyframes/
+# Blender backups and bake caches
+*.blend1
+tools/blender/.cache/
+.claude/settings.local.json
+__pycache__/

@@ -1,0 +1,4481 @@
+{
+  "version": 1,
+  "meta": {
+    "project": "MOURNGATE",
+    "updated": "2026-12-25",
+    "purpose": "Measured feel and layout targets. We match timing, framing, light levels and layout; names, art, icons, text and sound are original.",
+    "references": {
+      "A": "gameplay capture, 1280x720, 60 fps, 933 s",
+      "B": "commentary video with dungeon shots, 1920x1080, 60 fps, 646 s (secondary)"
+    },
+    "scale": {
+      "heroHeightWithCrest": 2.05,
+      "heroBodyHeight": 1.95,
+      "unit": "m",
+      "pxPerMetreHorizontalAtHero720p": 70.7,
+      "note": "One scale for the whole project. The camera pass used 1.9 m and the combat pass 67 px/m; their metre values were converted to this scale. Angles, percentages and pixel values do not depend on it."
+    },
+    "screen": "px values refer to 1280x720. 1 vh = 7.2 px. In the hud section cx is measured from the vertical centre line and cy from the top of the screen.",
+    "luma": "Y = 0.2126 R + 0.7152 G + 0.0722 B on sRGB values 0-255",
+    "hudMask": {
+      "note": "x0,y0,x1,y1 rectangles excluded from every histogram at 1280x720",
+      "rects": [
+        [
+          340,
+          575,
+          960,
+          720
+        ],
+        [
+          350,
+          495,
+          490,
+          535
+        ],
+        [
+          0,
+          550,
+          325,
+          695
+        ],
+        [
+          940,
+          0,
+          1280,
+          300
+        ],
+        [
+          445,
+          0,
+          835,
+          55
+        ]
+      ]
+    },
+    "fields": {
+      "target": "number, [min,max] or list, sRGB hex, string or object",
+      "basis": "measured = read from the reference, derived = computed from measurements, design = our proposal",
+      "acceptance": "min and max are inclusive and refer to the quantity named in check"
+    },
+    "resolvedConflicts": [
+      {
+        "topic": "Metric scale",
+        "values": "camera 1.9 m hero; light 1.8 m; world 2.05 m; combat 67 px/m",
+        "decision": "2.05 m including the crest",
+        "reason": "The environment kit and enemy sizes already use it, and 70.7 px/m is close to two of the three metre scales. Camera distance becomes 15.9 m instead of 14.7 m; the picture is identical."
+      },
+      {
+        "topic": "Field of view and pitch",
+        "values": "camera 35 / 47.7; world 30 / 47; light assumed 52 pitch; combat about 45",
+        "decision": "35 / 47.7",
+        "reason": "Three independent solves agree. The world fit accepts 24-36 deg almost equally."
+      },
+      {
+        "topic": "Hero height on screen",
+        "values": "110 px, 107 px, 95 px, 92 px",
+        "decision": "110 px (15.3 %)",
+        "reason": "Read from 24-frame averages with the crest. Light-pass distances in hero heights were converted from its 92 px unit."
+      },
+      {
+        "topic": "Camera follow",
+        "values": "rigid at any speed; or 233-267 ms catch-up",
+        "decision": "both: rigid for run and evade, fixed 0.25 s linear pan for leaps",
+        "reason": "Lead checked frames: at 482.46 s and 682.56 s the hero is about 240 px off centre and the view then pans; at 241.65 s (evade) he stays centred."
+      },
+      {
+        "topic": "Boss shake",
+        "values": "peak 2.8-6.7 px; or 3.3-4.4 px peak to peak",
+        "decision": "level 3 peak 0.35 %, level 4 peak 0.7 %",
+        "reason": "Lead re-measured peaks of 2.2, 2.9 and 2.3 px for ordinary slams and 4.9 px at 503.8 s."
+      },
+      {
+        "topic": "Acceleration",
+        "values": "at most 33 ms; or about 100 ms",
+        "decision": "80 ms",
+        "reason": "Lead re-measured 67-100 ms on three run starts."
+      },
+      {
+        "topic": "Boss and fire patch size",
+        "values": "boss 5.5 m, patch 5.3 m",
+        "decision": "reference 7.9 m and 7.7 m; our boss 7.0 m",
+        "reason": "The first values used the default zoom for shots taken at 1.5x."
+      },
+      {
+        "topic": "Boss telegraph",
+        "values": "0.80-0.85 s (4 events); 0.7-0.8 s",
+        "decision": "0.83 s",
+        "reason": "More events, frame-level area curve."
+      },
+      {
+        "topic": "Boss bar colour",
+        "values": "#d20615 to #8b090f; or #670a16",
+        "decision": "#c20310 to #8b090f",
+        "reason": "Lead re-sampled: the bar pulses, the dark reading comes from a dim moment."
+      },
+      {
+        "topic": "Crypt darkness",
+        "values": "10-30 % or 30-55 % near-black pixels",
+        "decision": "10-30 %",
+        "reason": "The darker value comes from trailer shots; playable footage has 23 %."
+      },
+      {
+        "topic": "Boss zone level",
+        "values": "p50 48-54 (boss field); or 24-38 (cavern model)",
+        "decision": "p50 42-57 in combat",
+        "reason": "The reference boss fight was measured directly; telegraphs need that floor brightness."
+      },
+      {
+        "topic": "Boss phases",
+        "values": "marks at 80/60/40/20; or phases at 66/33",
+        "decision": "66/33 with two marks",
+        "reason": "Marks must show real phase limits; three phases are our design."
+      },
+      {
+        "topic": "Hero foot ring",
+        "values": "0.95 m, 1.13 m",
+        "decision": "1.03 m (72.5 px)",
+        "reason": "Averaged frames at the final scale."
+      },
+      {
+        "topic": "Light recipes",
+        "values": "fitted with a 52 deg camera at 13.8 m",
+        "decision": "refitted by the lead at 47.7 deg and 15.9 m",
+        "reason": "Same residuals (4.7, 2.2, 1.7 of 255). Boss fog limited to 20 % at the hero, because the free fit put 58 % fog on him."
+      }
+    ]
+  },
+  "camera": [
+    {
+      "id": "cam-pitch",
+      "description": "Camera pitch below the horizon, identical at every zoom step.",
+      "target": 47.7,
+      "unit": "deg",
+      "tolerance": 0.7,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 49-130.5 s (ground ring, 41 frames), 705 s and 753 s (floor circles); verified by a second method: horizon from ground motion in 13 boss-field pairs plus beam vanishing point y 1406 px give 47.3-48.1",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Draw a flat 4 m radius circle at y=0 centred on the hero at zoom 1.0: bounding-box height divided by width.",
+        "min": 0.72,
+        "max": 0.76
+      }
+    },
+    {
+      "id": "cam-fov",
+      "description": "Vertical field of view (PerspectiveCamera.fov) at 16:9.",
+      "target": 35,
+      "unit": "deg",
+      "tolerance": 1.5,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 369, 375, 381, 387 s (vertical beams converge at y=1407 px); verified: same second method gives 34.3-35.2",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "camera.fov at aspect 16/9.",
+        "min": 33.5,
+        "max": 36.5
+      }
+    },
+    {
+      "id": "cam-distance-default",
+      "description": "Distance from camera to its ground look point at zoom 1.0, for a hero 2.05 m tall from sole to crest. Camera height is then 11.7 m.",
+      "target": 15.9,
+      "unit": "m",
+      "tolerance": 0.6,
+      "confidence": "medium",
+      "basis": "derived",
+      "evidence": "A 555, 918 s (hero 110 px); scale chosen, see meta.scale",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Distance between camera.position and the look point at zoom 1.0.",
+        "min": 15.3,
+        "max": 16.5
+      }
+    },
+    {
+      "id": "cam-look-offset",
+      "description": "Look point = hero ground position moved this far towards the camera, y = 0.",
+      "target": 0.42,
+      "unit": "m",
+      "tolerance": 0.1,
+      "confidence": "high",
+      "basis": "derived",
+      "evidence": "A 555, 918 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Horizontal distance from hero anchor to look point, measured towards the camera.",
+        "min": 0.32,
+        "max": 0.52
+      }
+    },
+    {
+      "id": "hero-height-screen",
+      "description": "Idle hero height, soles to crest, at zoom 1.0 (110 px of 720).",
+      "target": 15.3,
+      "unit": "% of screen height",
+      "tolerance": 0.8,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 32.4, 555, 739, 918 s; re-read as 109 px (555 s) and 110-118 px (918 s, the upper value includes the thin crest tip)",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Projected y of Socket_Ground minus projected y of the crest top at zoom 1.0, divided by viewport height, times 100.",
+        "min": 14.5,
+        "max": 16.2
+      }
+    },
+    {
+      "id": "hero-feet-y",
+      "description": "Hero feet on screen, from the top.",
+      "target": 47,
+      "unit": "% of screen height",
+      "tolerance": 0.7,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 555, 918 s idle; 8 run directions",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "worldToScreen(hero ground position).y / height * 100 at zoom 1.0.",
+        "min": 46.3,
+        "max": 47.7
+      }
+    },
+    {
+      "id": "hero-feet-x",
+      "description": "Hero feet on screen, from the left.",
+      "target": 50,
+      "unit": "% of screen width",
+      "tolerance": 0.3,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 555, 918 s idle; 8 run directions",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "worldToScreen(hero ground position).x / width * 100.",
+        "min": 49.7,
+        "max": 50.3
+      }
+    },
+    {
+      "id": "cam-lookahead",
+      "description": "Look-ahead while running.",
+      "target": 0,
+      "unit": "m",
+      "tolerance": 0.03,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 645.9-647.0, 759.8, 868.2, 904.9, 910.6, 913.8 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Run in each of 8 directions for 1 s: largest distance in px at 1280x720 between projected feet and their idle position.",
+        "min": 0,
+        "max": 2
+      }
+    },
+    {
+      "id": "cam-follow-rigid",
+      "description": "Follow while running and evading: camera XZ equals the render-interpolated hero XZ plus a constant. No smoothing.",
+      "target": "rigid",
+      "unit": "mode",
+      "tolerance": "3 px",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 396.6, 526.5, 913.8-915.2 s runs; 241.65 s evade (re-checked by the lead)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Largest hero screen offset in px at 1280x720 during one evade and one run start and stop.",
+        "min": 0,
+        "max": 3
+      }
+    },
+    {
+      "id": "cam-leap-catchup",
+      "description": "Leap or blink that covers its distance in 5 frames or less: the hero leaves the centre (about 240 px measured) and the camera pans over at constant speed in a fixed time, then stops without overshoot.",
+      "target": 0.25,
+      "unit": "s",
+      "tolerance": 0.04,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 432.8, 473.9, 482.4, 501.2, 682.55 s (482.4 and 682.55 re-checked by the lead)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Teleport the hero 5 m: time until the camera is within 2 % of its final XZ, overshoot below 0.2 % of screen height.",
+        "min": 0.21,
+        "max": 0.3
+      }
+    },
+    {
+      "id": "cam-jump-y",
+      "description": "The camera follows the ground anchor, not the airborne hero.",
+      "target": 0,
+      "unit": "m",
+      "tolerance": 0.05,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 409.8-410.05 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Largest change of camera.position.y during a leap on flat ground.",
+        "min": 0,
+        "max": 0.05
+      }
+    },
+    {
+      "id": "cam-yaw-fixed",
+      "description": "Camera yaw and roll never change in play. Turning the hero does not turn the camera.",
+      "target": 0,
+      "unit": "deg",
+      "tolerance": 0,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A whole video; no rotation seen",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Range of camera yaw plus range of camera roll over a full run (free-orbit debug mode excluded).",
+        "min": 0,
+        "max": 0.01
+      }
+    },
+    {
+      "id": "zoom-town",
+      "description": "Camp zoom as a factor on distance only (12.5 m). Hero feet sit lower there than at zoom 1.0: about y 51 % instead of 47 % (3 samples, front toes at 361-383 px; medium confidence).",
+      "target": 0.79,
+      "unit": "x default distance",
+      "tolerance": 0.05,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 1.1-2.8, 390-399 s; feet read at 371, 384.5, 396 s; hero 141 px tall at 384.5 s and 154 px at 396 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Idle hero height in a safe zone, % of screen height.",
+        "min": 19,
+        "max": 21
+      }
+    },
+    {
+      "id": "zoom-boss",
+      "description": "World-boss zoom as a factor on distance only (23.8 m).",
+      "target": 1.5,
+      "unit": "x default distance",
+      "tolerance": 0.05,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 409.2, 411.6, 443, 488, 494, 510-514 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Idle hero height in the boss fight, % of screen height (70.8 px at 720p expected).",
+        "min": 9.3,
+        "max": 10.4
+      }
+    },
+    {
+      "id": "zoom-arena-step",
+      "description": "Middle step, measured on a mount; use it for elite arenas (19 m).",
+      "target": 1.2,
+      "unit": "x default distance",
+      "tolerance": 0.05,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 409.2 against 514.4 s (one pair)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Distance factor while the elite-arena framing is active.",
+        "min": 1.15,
+        "max": 1.25
+      }
+    },
+    {
+      "id": "zoom-boss-out-time",
+      "description": "Zoom-out on engaging the boss.",
+      "target": 0.5,
+      "unit": "s",
+      "tolerance": 0.2,
+      "confidence": "low",
+      "basis": "measured",
+      "evidence": "A 409.65-410.15 s, with a video hitch inside",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Time from engage until distance reaches 95 % of the 1.5x value.",
+        "min": 0.4,
+        "max": 0.7
+      }
+    },
+    {
+      "id": "zoom-boss-in-time",
+      "description": "Zoom-in after the boss dies, eased, no overshoot.",
+      "target": 2.2,
+      "unit": "s",
+      "tolerance": 0.8,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 510.2-513.4 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Time from boss death until distance is within 2 % of 1.0x.",
+        "min": 1.6,
+        "max": 3
+      }
+    },
+    {
+      "id": "shake-l1",
+      "description": "Shake level 1 (combo finisher, core hit): one vertical pulse of about 0.1 s. Basic hits have none.",
+      "target": 0.14,
+      "unit": "% of screen height, peak",
+      "tolerance": 0.06,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 48-130, 131.55, 217.65 s; 131.7 s re-measured 0.7 px",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Peak vertical camera offset for level 1, % of screen height; below 0.03 % after 0.15 s.",
+        "min": 0.08,
+        "max": 0.2
+      }
+    },
+    {
+      "id": "shake-l2",
+      "description": "Shake level 2 (tactical, brute slam, elite death blast): one or two pulses, about 0.3 s.",
+      "target": 0.25,
+      "unit": "% of screen height, peak",
+      "tolerance": 0.1,
+      "confidence": "low",
+      "basis": "measured",
+      "evidence": "A 135.5, 296.95, 920.9 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Peak vertical camera offset for level 2, % of screen height; below 0.05 % after 0.35 s.",
+        "min": 0.18,
+        "max": 0.4
+      }
+    },
+    {
+      "id": "shake-l3",
+      "description": "Shake level 3 (normal boss slam): 2-3 px at 720p, 2-3 visible cycles, about 0.6 s.",
+      "target": 0.35,
+      "unit": "% of screen height, peak",
+      "tolerance": 0.1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 439.5, 443.2, 453.1 s, re-measured by the lead: peaks 2.2, 2.9, 2.3 px, peak to peak 4.0-5.3 px",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Peak vertical camera offset for level 3, % of screen height; below 0.1 % after 0.7 s.",
+        "min": 0.26,
+        "max": 0.45
+      }
+    },
+    {
+      "id": "shake-l4",
+      "description": "Shake level 4 (phase change, boss death, ultimate): the single largest event in the video.",
+      "target": 0.7,
+      "unit": "% of screen height, peak",
+      "tolerance": 0.2,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 503.8 s: 6.7 px (camera pass), 4.9 px (lead re-measure)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Peak vertical camera offset for level 4, % of screen height.",
+        "min": 0.55,
+        "max": 0.95
+      }
+    },
+    {
+      "id": "shake-frequency",
+      "description": "Shake oscillation for levels 3 and 4, exponential decay with tau about 0.23 s.",
+      "target": 5.5,
+      "unit": "Hz",
+      "tolerance": 1,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 439.5, 443.2, 453.1 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Zero-crossing frequency of the logged vertical offset.",
+        "min": 4.5,
+        "max": 6.7
+      }
+    },
+    {
+      "id": "shake-axis",
+      "description": "Horizontal part of the shake relative to the vertical part.",
+      "target": 0.1,
+      "unit": "ratio",
+      "tolerance": 0.15,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 439.5, 443.2, 453.1 s: x peaks 0.1-0.3 px",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Peak horizontal offset divided by peak vertical offset.",
+        "min": 0,
+        "max": 0.25
+      }
+    },
+    {
+      "id": "cam-footprint",
+      "description": "Visible ground at zoom 1.0, 16:9.",
+      "target": {
+        "ahead": 9.1,
+        "behind": 5.7,
+        "widthTop": 24.9,
+        "widthMiddle": 17.8,
+        "widthBottom": 13.8
+      },
+      "unit": "m",
+      "tolerance": "5 %",
+      "confidence": "high",
+      "basis": "derived",
+      "evidence": "computed from cam-pitch, cam-fov, cam-distance-default",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "screenToGround at mid-width, bottom row minus top row, in metres of depth.",
+        "min": 14,
+        "max": 15.6
+      }
+    }
+  ],
+  "grading": {
+    "common": [
+      {
+        "id": "grade-tonemapping",
+        "description": "Tone mapping and exposure. The three recipes below were fitted with the ACES maths of three r188. AgX is possible with a post saturation of 1.35 and its own light values (see reference-breakdown.md), but misses yellow fire by 24-33 units.",
+        "target": {
+          "operator": "ACESFilmicToneMapping",
+          "exposure": 1,
+          "postSaturation": 1
+        },
+        "unit": "setting",
+        "tolerance": "exact",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "numeric port checked against snow, boss and cavern median frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Render a neutral linear 0.18 emissive quad without lights: its sRGB value.",
+          "min": 124,
+          "max": 130
+        }
+      },
+      {
+        "id": "grade-bloom",
+        "description": "BloomNode on the emissive MRT only.",
+        "target": {
+          "strength": 0.1,
+          "radius": 0,
+          "threshold": 0
+        },
+        "unit": "BloomNode arguments",
+        "tolerance": "strength 0.08-0.15",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "A 391, 772 s (portal rim, ring); numeric fit RMSE 4.2/255",
+        "acceptance": {
+          "type": "sim-test",
+          "check": "Bloom strength uniform.",
+          "min": 0.08,
+          "max": 0.15
+        }
+      },
+      {
+        "id": "grade-bloom-halo",
+        "description": "Glow around a white core on dark ground, 24 px away at 720p. Expected at 8 px: 95-135, at 48 px: 35-55.",
+        "target": 67,
+        "unit": "sRGB luma 0-255",
+        "tolerance": 13,
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "A 391, 772 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "White emissive disc (4 linear) on Y 30 ground at 1280x720: luma 24 px outside its edge.",
+          "min": 55,
+          "max": 80
+        }
+      },
+      {
+        "id": "grade-bloom-snow-neutral",
+        "description": "Snow must not glow.",
+        "target": 0,
+        "unit": "sRGB units",
+        "tolerance": 2,
+        "confidence": "high",
+        "basis": "derived",
+        "evidence": "follows from emissive-only bloom",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Largest per-pixel difference between bloom on and off in the empty courtyard.",
+          "min": 0,
+          "max": 2
+        }
+      },
+      {
+        "id": "grade-highlight-cap",
+        "description": "Nothing but VFX cores is white.",
+        "target": 0.3,
+        "unit": "% of pixels with luma > 200",
+        "tolerance": 0.2,
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-340, 412-508, 601-925 s: 0.1-0.5 %",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Share of pixels with luma above 200 in any zone without a flash on screen (HUD mask from meta.hudMask, 1280x720).",
+          "min": 0,
+          "max": 2
+        }
+      },
+      {
+        "id": "grade-hero-highlight",
+        "description": "Hero stays readable in every zone: 90th percentile of luma inside the hero ellipse (48x84 px at 640,300).",
+        "target": [
+          130,
+          210
+        ],
+        "unit": "sRGB luma 0-255",
+        "tolerance": "range",
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "snow 184, boss 134-161, cavern 176; 100/33/9/107 frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "P90 luma inside the hero ellipse, idle, no VFX.",
+          "min": 130,
+          "max": 210
+        }
+      },
+      {
+        "id": "grade-hero-shadow",
+        "description": "The hero light casts real shadows that fall mostly towards the camera, length about one hero height on screen, never black.",
+        "target": {
+          "snowShadow": "#5c6c73",
+          "snowLit": "#bfbbb3"
+        },
+        "unit": "sRGB hex",
+        "tolerance": "shadow luma 85-110",
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "A 55, 127, 148, 172 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Median luma in the core of the hero shadow on snow.",
+          "min": 85,
+          "max": 110
+        }
+      },
+      {
+        "id": "grade-top-haze",
+        "description": "Detail contrast (6 px high-pass RMS / mean) of the top 80 px row relative to the hero row.",
+        "target": 0.55,
+        "unit": "ratio",
+        "tolerance": 0.1,
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "snow 0.48, boss 0.53, cavern 0.62",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "High-pass contrast ratio, top row to hero row, left 440 px, HUD off.",
+          "min": 0.45,
+          "max": 0.65
+        }
+      }
+    ],
+    "snow": [
+      {
+        "id": "snow-hemisphere",
+        "description": "Sky ambient. Total up-facing ambient is 0.50; a weak dusk directional (#a9c4dc, about 0.12) may be taken out of it for shape.",
+        "target": {
+          "color": "#c3f1ff",
+          "intensity": 0.5
+        },
+        "unit": "HemisphereLight",
+        "tolerance": "10 %",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "fit to the A 10-340 s median frame, RMSE 4.7/255 (refitted with the final camera)",
+        "acceptance": {
+          "type": "manual",
+          "check": "Zone recipe equals the target; result judged by the snow-luma-* targets."
+        }
+      },
+      {
+        "id": "snow-hero-light",
+        "description": "Shadow-casting light that travels with the hero, above and behind him (away from the camera).",
+        "target": {
+          "color": "#ffd6b8",
+          "intensityCd": 20,
+          "height": 4.6,
+          "behind": 1.1,
+          "decay": 2
+        },
+        "unit": "SpotLight",
+        "tolerance": "15 %",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "same fit",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Ground luma at 1.0 m divided by ground luma at 8.8 m from the hero, averaged over 60 frames.",
+          "min": 1.6,
+          "max": 2.1
+        }
+      },
+      {
+        "id": "snow-fog",
+        "description": "Fog factor 1-exp(-rho*max(0, viewZ - D - start)), D = current camera distance. 6 % at the hero, 22 % at the top edge.",
+        "target": {
+          "color": "#7b888b",
+          "rho": 0.032,
+          "start": -1.8
+        },
+        "unit": "linear scene colour given as sRGB hex; 1/m; m",
+        "tolerance": "15 %",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "same fit; clean haze patches A 10, 43, 178 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Luma of empty depth beyond the cliff edge (reference #2e3738 to #465050).",
+          "min": 48,
+          "max": 84
+        }
+      },
+      {
+        "id": "snow-vignette",
+        "description": "Display-space multiplier 1-v*(0.75nx^2+0.25ny^2), then 1-b*smoothstep(y0,1,y).",
+        "target": {
+          "v": 0.3,
+          "b": 0.37,
+          "y0": 0.68
+        },
+        "unit": "fraction",
+        "tolerance": "0.05",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "same fit; split between light falloff and vignette is an estimate",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Side strip luma (y 280-440) divided by ground luma around the hero.",
+          "min": 0.44,
+          "max": 0.8
+        }
+      },
+      {
+        "id": "snow-luma-mean",
+        "description": "Mean luma.",
+        "target": 85,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "74-96",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-280 and 316-340 s, 100 frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Mean of luma over the standard snow screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 74,
+          "max": 96
+        }
+      },
+      {
+        "id": "snow-luma-p5",
+        "description": "Darkest areas.",
+        "target": 37,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "29-45",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-280 and 316-340 s, 100 frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 5 of luma over the standard snow screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 29,
+          "max": 45
+        }
+      },
+      {
+        "id": "snow-luma-p25",
+        "description": "Lower quartile.",
+        "target": 62,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "50-70",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-280 and 316-340 s, 100 frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 25 of luma over the standard snow screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 50,
+          "max": 70
+        }
+      },
+      {
+        "id": "snow-luma-p50",
+        "description": "Median: snow is mid-grey, not white.",
+        "target": 82,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "70-90",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-280 and 316-340 s, 100 frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 50 of luma over the standard snow screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 70,
+          "max": 90
+        }
+      },
+      {
+        "id": "snow-luma-p75",
+        "description": "Upper quartile.",
+        "target": 103,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "91-119",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-280 and 316-340 s, 100 frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 75 of luma over the standard snow screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 91,
+          "max": 119
+        }
+      },
+      {
+        "id": "snow-luma-p95",
+        "description": "Bright snow in the hero pool.",
+        "target": 148,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "130-167",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-280 and 316-340 s, 100 frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 95 of luma over the standard snow screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 130,
+          "max": 167
+        }
+      },
+      {
+        "id": "snow-luma-p99",
+        "description": "Highlights and VFX.",
+        "target": 184,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "155-228",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-280 and 316-340 s, 100 frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 99 of luma over the standard snow screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 155,
+          "max": 228
+        }
+      },
+      {
+        "id": "snow-saturation",
+        "description": "Mean HSV saturation.",
+        "target": 0.16,
+        "unit": "HSV S 0-1",
+        "tolerance": 0.04,
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-340 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Mean HSV S (HUD mask from meta.hudMask, 1280x720).",
+          "min": 0.12,
+          "max": 0.2
+        }
+      },
+      {
+        "id": "snow-hues",
+        "description": "Average colour of the darkest quarter, the middle half and the top 5 %.",
+        "target": {
+          "shadow": "#2b3031",
+          "mid": "#4b5354",
+          "highlight": "#b1ab9f"
+        },
+        "unit": "sRGB hex",
+        "tolerance": "12 units",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-340 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Hue of the mean colour of the p25-p75 band, degrees.",
+          "min": 175,
+          "max": 200
+        }
+      },
+      {
+        "id": "snow-warm-cool",
+        "description": "Warm centre against cool edges: R minus B at the hero minus R minus B at the side edges.",
+        "target": 21,
+        "unit": "sRGB units",
+        "tolerance": 9,
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 10-340 s: +5 centre, -16 edge",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Median R-B around the hero minus median R-B in the side strips.",
+          "min": 12,
+          "max": 34
+        }
+      },
+      {
+        "id": "snow-detail",
+        "description": "Fine detail so that no large empty areas appear (40x40 px blocks, high-pass sigma 6).",
+        "target": {
+          "medianStd": 7.5,
+          "flatShare": 0.12
+        },
+        "unit": "8-bit luma; fraction",
+        "tolerance": "std >= 6, flat <= 0.18",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 45-267 s, detail.py",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Median block detail std, HUD off, 1280x720.",
+          "min": 6
+        }
+      }
+    ],
+    "crypt": [
+      {
+        "id": "crypt-hemisphere",
+        "description": "Dim cold ambient.",
+        "target": {
+          "color": "#a8c8c6",
+          "intensity": 0.32
+        },
+        "unit": "HemisphereLight",
+        "tolerance": "15 %",
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "design blend: darkness from A 601-925 s, colour from B 52-411 s; simulated p5 6, p25 22, p50 33, p75 47, p95 70, S 0.43",
+        "acceptance": {
+          "type": "manual",
+          "check": "Zone recipe equals the target; result judged by the crypt-luma-* targets."
+        }
+      },
+      {
+        "id": "crypt-hero-light",
+        "description": "Shadow-casting light that travels with the hero.",
+        "target": {
+          "color": "#ffe8d0",
+          "intensityCd": 15,
+          "height": 4.4,
+          "behind": 0.9,
+          "decay": 2
+        },
+        "unit": "SpotLight",
+        "tolerance": "15 %",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "cavern fit A 601-925 s: 16.7 cd at 4.6 m",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Unlit test floor: ground luma at 1.0 m divided by ground luma at 8.8 m.",
+          "min": 2.2,
+          "max": 3.2
+        }
+      },
+      {
+        "id": "crypt-torch",
+        "description": "Warm fixtures. A more saturated colour (#ff9a48) pushed the whole frame to S 0.66-0.72 in simulation.",
+        "target": {
+          "color": "#ffb070",
+          "intensityCd": 14,
+          "height": 2.4,
+          "range": 9,
+          "decay": 2,
+          "flicker": 0.12
+        },
+        "unit": "PointLight",
+        "tolerance": "12-16 cd",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "B 52, 262, 327, 401, 405 s; A 391 s. Flicker is an estimate",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Luma of stone within 1 m of a torch (reference #80532d); hue 22-32, S 0.45-0.70.",
+          "min": 75,
+          "max": 130
+        }
+      },
+      {
+        "id": "crypt-shaft",
+        "description": "One pale light shaft per large room, with a faint additive cone landing near #495135.",
+        "target": {
+          "color": "#d5d8a8",
+          "floorLit": "#787a52"
+        },
+        "unit": "sRGB hex",
+        "tolerance": "15 units",
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "B 408 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Floor luma inside the shaft.",
+          "min": 90,
+          "max": 130
+        }
+      },
+      {
+        "id": "crypt-fog",
+        "description": "Fog factor as in snow-fog. 7 % at the hero, about 20 % at the top edge.",
+        "target": {
+          "color": "#2c3634",
+          "rho": 0.043,
+          "start": -2.4
+        },
+        "unit": "as snow-fog",
+        "tolerance": "15 %",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "A 691, 763, 898, 907 s: #152222 to #293735",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Luma of empty depth in the upper half: never pure black.",
+          "min": 14,
+          "max": 60
+        }
+      },
+      {
+        "id": "crypt-vignette",
+        "description": "As snow-vignette.",
+        "target": {
+          "v": 0.3,
+          "b": 0.36,
+          "y0": 0.68
+        },
+        "unit": "fraction",
+        "tolerance": "0.05",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "cavern fit",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Side strip luma divided by ground luma around the hero.",
+          "min": 0.25,
+          "max": 0.75
+        }
+      },
+      {
+        "id": "crypt-luma-mean",
+        "description": "Mean luma.",
+        "target": 34,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "26-42",
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "designed from A 601-925 s (107 frames) and B 52-411 s (13 frames)",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Mean of luma over the standard crypt screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 26,
+          "max": 42
+        }
+      },
+      {
+        "id": "crypt-luma-p5",
+        "description": "Darkest areas.",
+        "target": 7,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "3-14",
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "designed from A 601-925 s (107 frames) and B 52-411 s (13 frames)",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 5 of luma over the standard crypt screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 3,
+          "max": 14
+        }
+      },
+      {
+        "id": "crypt-luma-p25",
+        "description": "Lower quartile.",
+        "target": 20,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "14-26",
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "designed from A 601-925 s (107 frames) and B 52-411 s (13 frames)",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 25 of luma over the standard crypt screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 14,
+          "max": 26
+        }
+      },
+      {
+        "id": "crypt-luma-p50",
+        "description": "Median: playable floor of darkness.",
+        "target": 28,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "22-34",
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "designed from A 601-925 s (107 frames) and B 52-411 s (13 frames)",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 50 of luma over the standard crypt screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 22,
+          "max": 34
+        }
+      },
+      {
+        "id": "crypt-luma-p75",
+        "description": "Upper quartile.",
+        "target": 43,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "34-52",
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "designed from A 601-925 s (107 frames) and B 52-411 s (13 frames)",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 75 of luma over the standard crypt screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 34,
+          "max": 52
+        }
+      },
+      {
+        "id": "crypt-luma-p95",
+        "description": "Torch and shaft pools.",
+        "target": 80,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "58-105",
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "designed from A 601-925 s (107 frames) and B 52-411 s (13 frames)",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 95 of luma over the standard crypt screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 58,
+          "max": 105
+        }
+      },
+      {
+        "id": "crypt-luma-p99",
+        "description": "Flames and VFX.",
+        "target": 120,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "80-170",
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "designed from A 601-925 s (107 frames) and B 52-411 s (13 frames)",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 99 of luma over the standard crypt screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 80,
+          "max": 170
+        }
+      },
+      {
+        "id": "crypt-black-share",
+        "description": "Share of near-black pixels. The trailer shots reach 45-56 %, which is too dark to play; the playable dungeon has 23 % (median; 10-90 % of frames: 11-42 %).",
+        "target": 20,
+        "unit": "% of pixels with luma < 16",
+        "tolerance": 10,
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "A 601-925 s median 23 %, mean 25 % (324 frames); B 241-409 s 11-56 %",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Share of pixels below luma 16 (HUD mask from meta.hudMask, 1280x720).",
+          "min": 10,
+          "max": 30
+        }
+      },
+      {
+        "id": "crypt-saturation",
+        "description": "Mean HSV saturation.",
+        "target": 0.4,
+        "unit": "HSV S 0-1",
+        "tolerance": 0.06,
+        "confidence": "medium",
+        "basis": "design",
+        "evidence": "A cavern 0.35, B torch rooms 0.39",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Mean HSV S (HUD mask from meta.hudMask, 1280x720).",
+          "min": 0.33,
+          "max": 0.46
+        }
+      },
+      {
+        "id": "crypt-mid-hue",
+        "description": "Middle band is warm brown stone.",
+        "target": "#16110c",
+        "unit": "sRGB hex",
+        "tolerance": "hue 20-45",
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "B 52-411 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Hue of the mean colour of the p25-p75 band, degrees.",
+          "min": 20,
+          "max": 45
+        }
+      },
+      {
+        "id": "crypt-pool-falloff",
+        "description": "Light pool of a main fixture: 100 % at the centre, 31 % at 1.5 m, 10 % at 2.5 m, 1.2 % at 3.6 m (scene-linear).",
+        "target": 10,
+        "unit": "% of peak at 2.5 m",
+        "tolerance": 4,
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "B 262 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Linear floor luma 2.5 m from the pool centre as % of its peak, hero away.",
+          "min": 6,
+          "max": 15
+        }
+      },
+      {
+        "id": "crypt-detail",
+        "description": "Fine detail, same metric as snow-detail.",
+        "target": {
+          "medianStd": 4.6,
+          "flatShare": 0.21
+        },
+        "unit": "8-bit luma; fraction",
+        "tolerance": "std >= 4, flat <= 0.28",
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "B 241-409 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Median block detail std, HUD off, 1280x720.",
+          "min": 4
+        }
+      }
+    ],
+    "boss": [
+      {
+        "id": "boss-hemisphere",
+        "description": "Cool-green ambient.",
+        "target": {
+          "color": "#e7fff8",
+          "intensity": 0.65
+        },
+        "unit": "HemisphereLight",
+        "tolerance": "10 %",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "constrained fit to the A 403-409, 541-556 s median frame, RMSE 2.2/255, fog limited to 20 % at the hero",
+        "acceptance": {
+          "type": "manual",
+          "check": "Zone recipe equals the target; result judged by the boss-calm-luma-* targets."
+        }
+      },
+      {
+        "id": "boss-hero-light",
+        "description": "Shadow-casting light that travels with the hero.",
+        "target": {
+          "color": "#ffe8cc",
+          "intensityCd": 10,
+          "height": 3.4,
+          "behind": 0.4,
+          "decay": 2
+        },
+        "unit": "SpotLight",
+        "tolerance": "15 %",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "same fit",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Ground luma at 1.0 m divided by ground luma at 8.8 m from the hero.",
+          "min": 1.4,
+          "max": 1.8
+        }
+      },
+      {
+        "id": "boss-fog",
+        "description": "Fog carries the green-black mood; keep the ground texture nearly neutral. 20 % at the hero, about 45 % at the top edge.",
+        "target": {
+          "color": "#646555",
+          "rho": 0.064,
+          "start": -3.5
+        },
+        "unit": "as snow-fog",
+        "tolerance": "15 %",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "same fit; clean haze A 406 s: #393c33",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Luma of empty depth at the top of the frame.",
+          "min": 44,
+          "max": 71
+        }
+      },
+      {
+        "id": "boss-vignette",
+        "description": "As snow-vignette; the lower edge falls to 0.17 of the centre in the reference.",
+        "target": {
+          "v": 0.28,
+          "b": 0.5,
+          "y0": 0.68
+        },
+        "unit": "fraction",
+        "tolerance": "0.05",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "same fit",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Bottom-right corner luma divided by ground luma around the hero.",
+          "min": 0.13,
+          "max": 0.29
+        }
+      },
+      {
+        "id": "boss-luma-mean",
+        "description": "Mean luma in the fight.",
+        "target": 55,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "45-60",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 412-508 s, 33 frames; lower bounds widened for our darker arena",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Mean of luma over the standard boss screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 45,
+          "max": 60
+        }
+      },
+      {
+        "id": "boss-luma-p5",
+        "description": "Darkest areas in the fight.",
+        "target": 17,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "12-21",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 412-508 s, 33 frames; lower bounds widened for our darker arena",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 5 of luma over the standard boss screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 12,
+          "max": 21
+        }
+      },
+      {
+        "id": "boss-luma-p25",
+        "description": "Lower quartile in the fight.",
+        "target": 38,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "30-43",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 412-508 s, 33 frames; lower bounds widened for our darker arena",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 25 of luma over the standard boss screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 30,
+          "max": 43
+        }
+      },
+      {
+        "id": "boss-luma-p50",
+        "description": "Median in the fight.",
+        "target": 54,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "42-57",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 412-508 s, 33 frames; lower bounds widened for our darker arena",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 50 of luma over the standard boss screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 42,
+          "max": 57
+        }
+      },
+      {
+        "id": "boss-luma-p75",
+        "description": "Upper quartile in the fight.",
+        "target": 68,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "53-74",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 412-508 s, 33 frames; lower bounds widened for our darker arena",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 75 of luma over the standard boss screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 53,
+          "max": 74
+        }
+      },
+      {
+        "id": "boss-luma-p95",
+        "description": "Fire and ground light in the fight.",
+        "target": 100,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "80-119",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 412-508 s, 96 frames at 1 fps (first pass 33 frames: 96); lower bounds widened for our darker arena",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 95 of luma over the standard boss screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 80,
+          "max": 119
+        }
+      },
+      {
+        "id": "boss-luma-p99",
+        "description": "Hot cores in the fight.",
+        "target": 152,
+        "unit": "sRGB luma 0-255",
+        "tolerance": "120-177",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 412-508 s, 96 frames at 1 fps (first pass 33 frames: 149); lower bounds widened for our darker arena",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 99 of luma over the standard boss screenshot (HUD mask from meta.hudMask, 1280x720).",
+          "min": 120,
+          "max": 177
+        }
+      },
+      {
+        "id": "boss-calm-luma-p50",
+        "description": "Median luma before the fight, no VFX.",
+        "target": 48,
+        "unit": "sRGB luma 0-255",
+        "tolerance": 7,
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "A 403-409, 541-556 s, 9 frames",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 50 of the empty arena (HUD mask from meta.hudMask, 1280x720).",
+          "min": 40,
+          "max": 55
+        }
+      },
+      {
+        "id": "boss-calm-luma-p95",
+        "description": "Bright end before the fight. Above 90 the base light is too strong for telegraphs to read.",
+        "target": 77,
+        "unit": "sRGB luma 0-255",
+        "tolerance": 13,
+        "confidence": "medium",
+        "basis": "measured",
+        "evidence": "A 403-409, 541-556 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Percentile 95 of the empty arena (HUD mask from meta.hudMask, 1280x720).",
+          "min": 60,
+          "max": 90
+        }
+      },
+      {
+        "id": "boss-saturation",
+        "description": "Mean HSV saturation: calm 0.17, fight 0.27.",
+        "target": {
+          "calm": 0.17,
+          "fight": 0.27
+        },
+        "unit": "HSV S 0-1",
+        "tolerance": "calm 0.12-0.24, fight 0.18-0.35",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 403-409, 541-556, 412-508 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Mean HSV S in combat (HUD mask from meta.hudMask, 1280x720).",
+          "min": 0.18,
+          "max": 0.35
+        }
+      },
+      {
+        "id": "boss-hues",
+        "description": "Darkest quarter, middle half, top 5 % before the fight. In the fight the shadows turn red-brown (#201a18): that shift signals danger.",
+        "target": {
+          "shadow": "#1a1c18",
+          "mid": "#30322b",
+          "highlight": "#686455"
+        },
+        "unit": "sRGB hex",
+        "tolerance": "12 units",
+        "confidence": "high",
+        "basis": "measured",
+        "evidence": "A 403-409, 541-556 s",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Hue of the mean colour below p25 in the empty arena, degrees.",
+          "min": 75,
+          "max": 130
+        }
+      },
+      {
+        "id": "boss-detail",
+        "description": "Fine detail, same metric as snow-detail.",
+        "target": {
+          "medianStd": 3,
+          "flatShare": 0.4
+        },
+        "unit": "8-bit luma; fraction",
+        "tolerance": "std >= 3, flat <= 0.40",
+        "confidence": "medium",
+        "basis": "derived",
+        "evidence": "A boss field 2.7 / 0.44, cavern 3.6 / 0.31",
+        "acceptance": {
+          "type": "screenshot-metric",
+          "check": "Median block detail std, HUD off, 1280x720.",
+          "min": 3
+        }
+      }
+    ]
+  },
+  "combat": [
+    {
+      "id": "basic-windup",
+      "description": "Basic attack, input to first damage event from idle.",
+      "target": 130,
+      "unit": "ms",
+      "tolerance": 17,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 654.35-654.48 s (one clean throw)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Input tick to damage event for basic step 1, attack speed 1.0, ms.",
+        "min": 117,
+        "max": 150
+      }
+    },
+    {
+      "id": "basic-cadence",
+      "description": "Mean time between basic hits with the button held. The reference throw repeats every 700 ms; our three-hit melee loop is 1.7 s.",
+      "target": 570,
+      "unit": "ms",
+      "tolerance": 50,
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "A 654.48 and 655.18 s; core cadence agrees",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Mean interval between basic hits over 10 s of held input, ms.",
+        "min": 520,
+        "max": 720
+      }
+    },
+    {
+      "id": "basic-finisher",
+      "description": "Third basic hit: windup, active, recovery.",
+      "target": {
+        "windup": 230,
+        "active": 67,
+        "recover": 400
+      },
+      "unit": "ms",
+      "tolerance": "10 %",
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "design anchored on basic and core timing; no melee combo in the reference",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Input tick to damage event for basic step 3, ms.",
+        "min": 207,
+        "max": 253
+      }
+    },
+    {
+      "id": "core-windup",
+      "description": "Core skill, input to resource spend and first damage.",
+      "target": 230,
+      "unit": "ms",
+      "tolerance": 30,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 812.57-812.83, 813.27-813.50, 815.37-815.60, 819.50-819.70 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Input tick to resource spend and damage event, ms.",
+        "min": 200,
+        "max": 260
+      }
+    },
+    {
+      "id": "core-cadence",
+      "description": "Core skill cast interval when held.",
+      "target": 680,
+      "unit": "ms",
+      "tolerance": 20,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 486.20-487.53, 816.27-818.33 s (5 intervals)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Mean interval between core casts over 10 s with unlimited resource, ms.",
+        "min": 640,
+        "max": 720
+      }
+    },
+    {
+      "id": "leap-timeline",
+      "description": "Leap slam or ultimate, from the key press: lift-off blast, rise, hover, dive (3-4 frames), impact, end.",
+      "target": {
+        "liftoff": 117,
+        "riseEnd": 280,
+        "diveStart": 530,
+        "impact": 610,
+        "end": 1000
+      },
+      "unit": "ms",
+      "tolerance": 30,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 682.02-682.63 s; 482, 501 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Input tick to damage event of the ultimate, ms.",
+        "min": 580,
+        "max": 640
+      }
+    },
+    {
+      "id": "hitstop-global",
+      "description": "Global or hero hitstop. No stop of 50 ms or longer was found. Shorter ones cannot be excluded: part of the capture consists of generated in-between frames over about 30 real frames per second, and 131-155 s has capture stutter.",
+      "target": 0,
+      "unit": "ms",
+      "tolerance": 33,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 89.25, 654.88, 682.6 s; first pass 39,000 frames, independent check 26,155 frames",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Longest time the hero animation, camera or world clock stops on any hit, ms.",
+        "min": 0,
+        "max": 17
+      }
+    },
+    {
+      "id": "hitstop-target",
+      "description": "Optional pause of the struck enemy only: light 0, medium 17, heavy 33, boss-weight 50. Set to 0 for a strict match.",
+      "target": {
+        "light": 0,
+        "medium": 17,
+        "heavy": 33,
+        "boss": 50
+      },
+      "unit": "ms",
+      "tolerance": "max 50",
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "our addition; none visible in the reference, but stops of up to 33 ms are below what the capture can show",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Longest pause of a struck enemy, ms.",
+        "min": 0,
+        "max": 50
+      }
+    },
+    {
+      "id": "hit-flash",
+      "description": "Contact flash: near-white gold at half strength or more for 2-3 frames, above 10 % of its peak area for 5 frames (quartiles 3-7). A local spark: the body stays dark, no full-body white flash.",
+      "target": 3,
+      "unit": "frames at 60 fps",
+      "tolerance": 1,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 89.25-89.45, 654.88-655.0 s; 1,662 near-white pops counted in 80 px tiles over 640-700, 740-830, 880-930 s (all bright effects, not only hits)",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Frame-stepped capture: last frame after contact where the near-white area over the target is above 10 % of its peak.",
+        "min": 2,
+        "max": 7
+      }
+    },
+    {
+      "id": "impact-ring-life",
+      "description": "Area ring: white disc 2-3 frames, gold ring 2 frames, orange 3-4 frames, dusty rose fade.",
+      "target": 0.19,
+      "unit": "s",
+      "tolerance": 0.03,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 131.83-132.02, 644.53-644.80, 656.43-656.62 s (two specialists agree)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Time until ring alpha is below 10 %, s.",
+        "min": 0.15,
+        "max": 0.25
+      }
+    },
+    {
+      "id": "impact-ring-size",
+      "description": "Final outer diameter of the area ring (260 px at 720p); most growth in the first 0.13 s.",
+      "target": 3.7,
+      "unit": "m",
+      "tolerance": 0.3,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 644.53-644.80, 656.43 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Final ring diameter of the core hit, m.",
+        "min": 3.4,
+        "max": 4
+      }
+    },
+    {
+      "id": "number-size-small",
+      "description": "Damage number digit height, small class (14 px at 720p).",
+      "target": 1.9,
+      "unit": "% of screen height",
+      "tolerance": 0.15,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 132.05, 645.05 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Settled digit height of a normal hit, % of screen height.",
+        "min": 1.8,
+        "max": 2.1
+      }
+    },
+    {
+      "id": "number-size-large",
+      "description": "Damage number digit height, large class (22-23 px at 720p). Size and colour are independent signals.",
+      "target": 3.1,
+      "unit": "% of screen height",
+      "tolerance": 0.2,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 132.05, 645.05 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Settled digit height of a big hit, % of screen height.",
+        "min": 2.9,
+        "max": 3.35
+      }
+    },
+    {
+      "id": "number-colours",
+      "description": "Displayed glyph colours.",
+      "target": {
+        "normal": "#f1e8df",
+        "crit": "#e7e270",
+        "heavy": "#96d8ca"
+      },
+      "unit": "sRGB hex",
+      "tolerance": "15 per channel",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 131.80, 644.55, 817.02 s; the cyan is medium confidence",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Largest channel difference between the sampled glyph core and the target.",
+        "min": 0,
+        "max": 15
+      }
+    },
+    {
+      "id": "number-pop",
+      "description": "Scale over time relative to the settled size, large class: appears large, shrinks, undershoots, settles. The small class is faster, see number-pop-small.",
+      "target": [
+        [
+          0,
+          1.84
+        ],
+        [
+          33,
+          1.74
+        ],
+        [
+          50,
+          1.57
+        ],
+        [
+          67,
+          1.41
+        ],
+        [
+          83,
+          1.22
+        ],
+        [
+          100,
+          1.07
+        ],
+        [
+          117,
+          0.99
+        ],
+        [
+          150,
+          0.91
+        ],
+        [
+          200,
+          1.06
+        ],
+        [
+          230,
+          1
+        ]
+      ],
+      "unit": "[ms, scale]",
+      "tolerance": 0.08,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 644.53-645.4 s (6,215k, 7,458k)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Scale on the first visible frame; also below 0.95 at some time in 80-170 ms and 1.0 +/- 0.02 from 240 ms.",
+        "min": 1.7,
+        "max": 1.95
+      }
+    },
+    {
+      "id": "number-pop-small",
+      "description": "Scale over time for the small class: same shape, about 1.6x faster than the large class.",
+      "target": [
+        [
+          0,
+          1.9
+        ],
+        [
+          33,
+          1.45
+        ],
+        [
+          67,
+          0.89
+        ],
+        [
+          100,
+          0.9
+        ],
+        [
+          117,
+          0.95
+        ],
+        [
+          133,
+          0.98
+        ],
+        [
+          150,
+          1
+        ]
+      ],
+      "unit": "[ms, scale]",
+      "tolerance": 0.1,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 816.88-817.4 s (115k twice, 400k), 645.1 s (small 7,458k): 4 numbers",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Small class: scale on the first visible frame; also below 0.95 at some time in 50-110 ms and 1.0 +/- 0.03 from 150 ms.",
+        "min": 1.75,
+        "max": 2.05
+      }
+    },
+    {
+      "id": "number-life-small",
+      "description": "Lifetime, small class: hold 420 ms, then fade alpha=(1-t)^1.25 over 250 ms.",
+      "target": 670,
+      "unit": "ms",
+      "tolerance": 50,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 654.89-655.5 s (first pass, one number: 700 ms); 645.1, 655.1, 816.9-817.9 s: 10 numbers, 600-700 ms, median 667 ms",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Spawn to removal, small class, ms.",
+        "min": 620,
+        "max": 730
+      }
+    },
+    {
+      "id": "number-life-large",
+      "description": "Lifetime, large class: hold 667 ms, then fade.",
+      "target": 930,
+      "unit": "ms",
+      "tolerance": 50,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 131.75-132.65, 644.53-645.4 s; re-measured about 870-900 ms on 3 numbers",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Spawn to removal, large class, ms.",
+        "min": 880,
+        "max": 980
+      }
+    },
+    {
+      "id": "number-motion",
+      "description": "Numbers do not float upwards. They are anchored in the world at or just above the head.",
+      "target": 0,
+      "unit": "% of screen height",
+      "tolerance": 0.7,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 644.53-645.4 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Movement of the settled number centre over its life with a still camera, % of screen height.",
+        "min": 0,
+        "max": 0.7
+      }
+    },
+    {
+      "id": "number-format",
+      "description": "Number formatting.",
+      "target": {
+        "9277": "9,277",
+        "32600": "32.6k",
+        "130000": "130k",
+        "6215000": "6,215k",
+        "28100000": "28.1M"
+      },
+      "unit": "string",
+      "tolerance": "exact",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 132, 644 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Unit test: the formatter returns the target string for each key."
+      }
+    },
+    {
+      "id": "telegraph-boss",
+      "description": "Boss ground attack: time from the complete final shape to damage. Branch cracks appear one step every 420 ms before that, so the whole warning lasts 1.2-2.05 s from the first crack (2-4 steps).",
+      "target": 0.83,
+      "unit": "s",
+      "tolerance": 0.03,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 425.53, 439.68, 443.43, 447.52 s (4 eruptions); re-measured from the last branch burst: 0.80, 0.82, 0.84, 0.80 s; first crack 2.04, 1.23, 1.68, 1.23 s before damage",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Final telegraph shape to damage event for every boss ground attack, s.",
+        "min": 0.8,
+        "max": 1.4
+      }
+    },
+    {
+      "id": "telegraph-area-jump",
+      "description": "Telegraph is thin and dim (1-5 % of the zone lit), then jumps at the damage moment: half of the final area is lit within 2-4 frames, 90 % after 8-11 frames, the full 22-39 % after 0.2 s.",
+      "target": {
+        "before": 4,
+        "atDamage": 25
+      },
+      "unit": "% of zone area lit",
+      "tolerance": "before 1-8, peak 20-39",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 423-447 s, 4 eruptions re-measured frame by frame",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Largest lava-coloured share of the zone within 15 frames after the damage event, %.",
+        "min": 20,
+        "max": 39
+      }
+    },
+    {
+      "id": "eruption-life",
+      "description": "Eruption: bright 0.55-0.7 s, then decay 0.3-0.5 s.",
+      "target": {
+        "bright": 0.62,
+        "decay": 0.35
+      },
+      "unit": "s",
+      "tolerance": 0.1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 425.5, 439.7, 443.4, 447.5 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Damage event until the lit area is below 5 % of its peak, s.",
+        "min": 0.8,
+        "max": 1.05
+      }
+    },
+    {
+      "id": "fire-patch-life",
+      "description": "Lasting fire patch, then a 0.5 s fade.",
+      "target": 10,
+      "unit": "s",
+      "tolerance": 1,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 411-421, 437.5-446.75, 479.25-479.75 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Patch lifetime until the fade starts, s.",
+        "min": 9,
+        "max": 12
+      }
+    },
+    {
+      "id": "fire-patch-size",
+      "description": "Fire patch width, corrected for the 1.5x boss zoom (390 px).",
+      "target": 7.7,
+      "unit": "m",
+      "tolerance": 0.7,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 441 s, recomputed by the lead",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Patch diameter, m; at most 3 patches at once and at least 55 % of the arena safe.",
+        "min": 6.5,
+        "max": 8.4
+      }
+    },
+    {
+      "id": "telegraph-elite-bomb",
+      "description": "Death bomb under an elite: fuse with at least 3 pulses that speed up, then 0.55 s blast.",
+      "target": 2.15,
+      "unit": "s",
+      "tolerance": 0.2,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 67.15-69.30 s (one event, re-checked by the lead)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Spawn of the zone to damage, s.",
+        "min": 1.9,
+        "max": 2.4
+      }
+    },
+    {
+      "id": "telegraph-circle-size",
+      "description": "Diameter of that circle.",
+      "target": 3.2,
+      "unit": "m",
+      "tolerance": 0.2,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 69.0 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Circle diameter, m.",
+        "min": 3,
+        "max": 5.2
+      }
+    },
+    {
+      "id": "telegraph-elite-ring",
+      "description": "Thin red ring at an elite's feet: appearance to eruption.",
+      "target": 0.75,
+      "unit": "s",
+      "tolerance": 0.08,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 923.43-924.20 s (one event)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Ring spawn to damage, s.",
+        "min": 0.67,
+        "max": 0.9
+      }
+    },
+    {
+      "id": "telegraph-colour",
+      "description": "Danger decal: fill blend, inner pulse band, hot rim. On dark floor the rim carries the reading.",
+      "target": {
+        "fill": "#dc4a40",
+        "fillAlpha": 0.38,
+        "pulseAlpha": 0.55,
+        "band": "#a4605f",
+        "rim": "#fe9b5f"
+      },
+      "unit": "sRGB hex; alpha",
+      "tolerance": "12 units",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 69.0, 69.2 s; alpha is derived (medium)",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Luma of the rim core; fill raises R by 45-75 and changes G and B by less than 12.",
+        "min": 150,
+        "max": 190
+      }
+    },
+    {
+      "id": "telegraph-rim-width",
+      "description": "Rim width relative to the radius.",
+      "target": 9,
+      "unit": "% of radius",
+      "tolerance": 3,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 69.0 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Rim full width at half maximum, % of radius.",
+        "min": 6,
+        "max": 12
+      }
+    },
+    {
+      "id": "lethal-fire-colour",
+      "description": "Burning ground and boss fire, middle and hottest 10 %.",
+      "target": {
+        "poolDark": "#321515",
+        "poolMid": "#6d221a",
+        "poolHot": "#d94628",
+        "ringMid": "#db692f",
+        "ringHot": "#febd3f"
+      },
+      "unit": "sRGB hex",
+      "tolerance": "15 units",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 445, 459.5, 508.5 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Mean HSV S of the middle band inside lethal fire.",
+        "min": 0.7,
+        "max": 1
+      }
+    },
+    {
+      "id": "vfx-family-separation",
+      "description": "Three colour families never mix: danger saturated red-orange, player power near-white gold, loot thin vertical lines.",
+      "target": {
+        "playerSaturationMax": 0.3,
+        "dangerSaturationMin": 0.65
+      },
+      "unit": "HSV S",
+      "tolerance": "limits",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 100, 142, 319, 445, 490, 640, 715 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Mean HSV S of each player effect at its peak frame.",
+        "min": 0,
+        "max": 0.3
+      }
+    },
+    {
+      "id": "light-pillar",
+      "description": "Vertical light strike: rises in 3 frames, bright 8 frames, ember trails 0.25 s or more; 0.4 m wide, over 6 m tall.",
+      "target": 0.13,
+      "unit": "s bright",
+      "tolerance": 0.03,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 138.2-138.5 s; width medium",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Time the core stays above 80 % of peak, s; trails gone by 0.6 s.",
+        "min": 0.1,
+        "max": 0.17
+      }
+    },
+    {
+      "id": "weapon-sweep",
+      "description": "Weapon trail: 200-250 deg visible for a full spin, outer radius 1.8 m.",
+      "target": {
+        "life": 0.15,
+        "radius": 1.8
+      },
+      "unit": "s; m",
+      "tolerance": "0.05; 0.2",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "B 407-408 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Trail lifetime after the active window, s.",
+        "min": 0.1,
+        "max": 0.2
+      }
+    },
+    {
+      "id": "blood-burst",
+      "description": "Crimson cloud peaks within 2 frames, gone in 0.2-0.27 s, leaves dark splats.",
+      "target": 0.24,
+      "unit": "s",
+      "tolerance": 0.05,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 101.9-102.2 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Cloud alpha below 10 %, s.",
+        "min": 0.15,
+        "max": 0.3
+      }
+    },
+    {
+      "id": "decal-life",
+      "description": "Scorch and splat decals, with a fade. Glowing embers on them fade within about 1 s.",
+      "target": 7,
+      "unit": "s",
+      "tolerance": 1,
+      "confidence": "low",
+      "basis": "measured",
+      "evidence": "A 69.35 to 76-77 s (one event)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Decal lifetime, s.",
+        "min": 6,
+        "max": 10
+      }
+    },
+    {
+      "id": "death-fall",
+      "description": "Health bar disappears on the hit frame; body is down in 300 ms, most within 1 m; now and then a body flies about 4.7 m.",
+      "target": 300,
+      "unit": "ms",
+      "tolerance": 100,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 89.10-89.55 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Death event until the body speed is below 0.1 m/s, ms (thrown bodies excluded).",
+        "min": 200,
+        "max": 450
+      }
+    },
+    {
+      "id": "corpse-life",
+      "description": "Corpses stay and build up; no dissolve was seen while watched for 11.5 s.",
+      "target": 14,
+      "unit": "s",
+      "tolerance": 4,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 131-142.5 s (lower bound)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Corpse time before removal, s.",
+        "min": 11.5
+      }
+    },
+    {
+      "id": "enemy-density",
+      "description": "Live enemies on screen in a horde fight: mean 6.5, peak 14.",
+      "target": {
+        "mean": 6.5,
+        "peak": 14
+      },
+      "unit": "count",
+      "tolerance": 2,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 20, 54, 66, 83, 99, 114, 131, 143, 160, 674, 814, 816 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Bot run of 2 min in the horde zone: mean live enemies in view.",
+        "min": 6,
+        "max": 9
+      }
+    },
+    {
+      "id": "kill-rate",
+      "description": "Kills per minute in the horde zone; the reference value is a lower bound, bursts reach 100.",
+      "target": 70,
+      "unit": "kills/min",
+      "tolerance": 30,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 8-72, 10-158 s (on-screen counters)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Bot run of 2 min in the horde zone: kills per minute.",
+        "min": 60,
+        "max": 100
+      }
+    }
+  ],
+  "mechanics": [
+    {
+      "id": "run-speed",
+      "description": "Hero run speed: 480 px/s sideways at 720p, 37 % of screen width per second.",
+      "target": 6.8,
+      "unit": "m/s",
+      "tolerance": 0.4,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A, 74 steady segments (camera pass) and 15.5, 89.3, 644.4, 675.0 s (combat pass: 470 px/s)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Steady horizontal ground scroll at the hero, px/s at 1280x720.",
+        "min": 450,
+        "max": 510
+      }
+    },
+    {
+      "id": "run-start-stop",
+      "description": "Time from input to full speed; stopping takes about the same.",
+      "target": 80,
+      "unit": "ms",
+      "tolerance": 20,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 132.7, 298.1, 425.8 s re-measured by the lead: 67-100 ms to start, about the same to stop",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Input tick until 95 % of run speed, ms.",
+        "min": 33,
+        "max": 117
+      }
+    },
+    {
+      "id": "evade-time",
+      "description": "Evade duration: 50 ms ramp in, 220 ms peak, 80 ms ease out. Starts on the input frame.",
+      "target": 350,
+      "unit": "ms",
+      "tolerance": 20,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 15.80, 241.65, 420.45, 923.03 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "First to last moved frame, ms.",
+        "min": 320,
+        "max": 380
+      }
+    },
+    {
+      "id": "evade-distance",
+      "description": "Evade distance: 253 px, 19.8 % of screen width.",
+      "target": 3.6,
+      "unit": "m",
+      "tolerance": 0.25,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "same four evades",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Evade distance, m.",
+        "min": 3.3,
+        "max": 3.9
+      }
+    },
+    {
+      "id": "evade-speed-ratio",
+      "description": "Peak evade speed relative to run speed.",
+      "target": 1.9,
+      "unit": "x",
+      "tolerance": 0.1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "same four evades",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Peak evade speed divided by run speed.",
+        "min": 1.8,
+        "max": 2
+      }
+    },
+    {
+      "id": "evade-iframes",
+      "description": "Invulnerable part of the evade, from its start.",
+      "target": 250,
+      "unit": "ms",
+      "tolerance": 20,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "not visible in the video",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Damage at t < 250 ms is ignored, at 270 ms it lands: end of invulnerability, ms.",
+        "min": 230,
+        "max": 270
+      }
+    },
+    {
+      "id": "evade-charges",
+      "description": "Evade charges. The geared reference hero has 3 with one back every 1.9-2.6 s; start ours with 2.",
+      "target": {
+        "charges": 2,
+        "secondsPerCharge": 3.5,
+        "maxCharges": 3
+      },
+      "unit": "count; s",
+      "tolerance": "0.5 s",
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "A 15.8, 241.6, 420.4, 922-926 s for the reference",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Seconds to regain one charge at base stats.",
+        "min": 2.5,
+        "max": 4
+      }
+    },
+    {
+      "id": "evade-visual",
+      "description": "Cloth and trail streamers stretch; no ghost copies, no dust plume.",
+      "target": "streamers",
+      "unit": "style",
+      "tolerance": "exact",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 15.8, 241.65, 923.0 s",
+      "acceptance": {
+        "type": "manual",
+        "check": "Mid-evade screenshot shows one hero only."
+      }
+    },
+    {
+      "id": "skill-chain-cancel",
+      "description": "Evade cancels any recovery and all wind-ups except the ultimate. Other skills cancel recovery from the cancel point.",
+      "target": 0.5,
+      "unit": "fraction of recovery",
+      "tolerance": 0.1,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "not measurable in the video",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Skill input one tick before the cancel point does not branch unless buffered; at the point it does."
+      }
+    },
+    {
+      "id": "input-buffer",
+      "description": "Input buffer for skills and evade.",
+      "target": 180,
+      "unit": "ms",
+      "tolerance": 30,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "not measurable in the video",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Longest time an early input is still honoured, ms.",
+        "min": 150,
+        "max": 220
+      }
+    },
+    {
+      "id": "resource-economy",
+      "description": "Core cost and basic gain. The geared reference hero spends 7 % and gains 5 %; ours is a fresh build.",
+      "target": {
+        "corePct": 25,
+        "basicPct": 9,
+        "finisherPct": 15
+      },
+      "unit": "% of maximum",
+      "tolerance": 5,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "reference steps: A 410-450, 480-495, 800-820 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Core casts from full resource without basics.",
+        "min": 4,
+        "max": 5
+      }
+    },
+    {
+      "id": "tactical-skill",
+      "description": "Area control skill: cooldown measured 7.95 s; stun is a design value.",
+      "target": {
+        "cooldown": 8,
+        "stun": 1.5,
+        "windup": 0.2
+      },
+      "unit": "s",
+      "tolerance": "10 %",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A HUD slot brightness over all combat",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Cooldown at base stats, s.",
+        "min": 7.2,
+        "max": 8.8
+      }
+    },
+    {
+      "id": "defensive-skill",
+      "description": "Defensive skill: sphere flash 100 ms after the press for 120 ms, movement not interrupted. Measured cooldown 6.6-9.6 s on a geared hero.",
+      "target": {
+        "cooldown": 12,
+        "visualStartMs": 100
+      },
+      "unit": "s; ms",
+      "tolerance": "8-16 s",
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "A 921.10-922.3 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Input to first visible frame of the buff, ms; hero speed never reaches 0 while moving.",
+        "min": 0,
+        "max": 117
+      }
+    },
+    {
+      "id": "ultimate-cooldown",
+      "description": "Ultimate cooldown.",
+      "target": 42,
+      "unit": "s",
+      "tolerance": 5,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "no cooldown reading in the video",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Cooldown at base stats, s.",
+        "min": 37,
+        "max": 47
+      }
+    },
+    {
+      "id": "potion",
+      "description": "Potion: 4 charges, instant, 35 % heal. The count read 4/4 throughout, so use was never seen.",
+      "target": {
+        "charges": 4,
+        "healPct": 35
+      },
+      "unit": "count; %",
+      "tolerance": 5,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "A HUD reads n/n; no use seen",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Life restored by one potion, % of maximum.",
+        "min": 30,
+        "max": 40
+      }
+    },
+    {
+      "id": "enemy-windups",
+      "description": "Body wind-up before damage. No unobstructed melee wind-up was found in the video.",
+      "target": {
+        "husk": 350,
+        "votaryBolt": 600,
+        "oathboundStab": 350,
+        "oathboundThrow": 650,
+        "haulerSlam": 900,
+        "elite": 750
+      },
+      "unit": "ms",
+      "tolerance": "10 %",
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "estimates; elite ring A 923.43 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Every enemy attack config is within 10 % of the target value."
+      }
+    },
+    {
+      "id": "projectile-speed-enemy",
+      "description": "Enemy bolt speed (775 px/s; a rarer fast bolt 15.5 m/s).",
+      "target": 11,
+      "unit": "m/s",
+      "tolerance": 1.5,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 920-921 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Enemy bolt speed, m/s.",
+        "min": 9.5,
+        "max": 12.5
+      }
+    },
+    {
+      "id": "projectile-speed-hero",
+      "description": "Thrown hero projectile (810-1030 px/s).",
+      "target": 13,
+      "unit": "m/s",
+      "tolerance": 1.6,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 654.48-655.2, 681 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Slowest hero projectile that is not a deliberate slow orb, m/s.",
+        "min": 11.4,
+        "max": 22
+      }
+    },
+    {
+      "id": "boss-phases",
+      "description": "Three phases, changing at 66 % and 33 % life. The reference bar has four marks at 80/60/40/20 %; we keep the mark style, not the count.",
+      "target": [
+        100,
+        66,
+        33
+      ],
+      "unit": "% of life",
+      "tolerance": 0,
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "marks: A 420-480 s; three phases are our design",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Phase index changes on the tick when life crosses 66 % and 33 %."
+      }
+    },
+    {
+      "id": "boss-stagger",
+      "description": "Stagger window. The reference group fight fills it in 64 s and holds about 14 s; solo is shorter.",
+      "target": {
+        "fillSeconds": 45,
+        "windowSeconds": 7
+      },
+      "unit": "s",
+      "tolerance": "window 6-8",
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "A 404-510 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Stagger window length, s.",
+        "min": 6,
+        "max": 8
+      }
+    },
+    {
+      "id": "boss-solo-duration",
+      "description": "Solo kill time at the intended level. The reference fight had several players and does not transfer.",
+      "target": 120,
+      "unit": "s",
+      "tolerance": 30,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "design",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Bot kill time at the intended level, s.",
+        "min": 90,
+        "max": 150
+      }
+    }
+  ],
+  "hud": [
+    {
+      "id": "hud-anchor",
+      "description": "All HUD sizes are in vh; the bottom bar is centred on x = 50 %. cx is measured from the centre line, cy from the top.",
+      "target": 50,
+      "unit": "% of screen width",
+      "tolerance": 0.25,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "median of 173 key frames",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Midpoint of the two globe centres in px at 1280x720.",
+        "min": 637,
+        "max": 643
+      }
+    },
+    {
+      "id": "hud-scale",
+      "description": "HUD scales with height only.",
+      "target": 1.5,
+      "unit": "ratio 1080p / 720p",
+      "tolerance": 0.03,
+      "confidence": "high",
+      "basis": "derived",
+      "evidence": "rule derived from vh layout",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Width of the health globe at 1920x1080 divided by its width at 1280x720.",
+        "min": 1.47,
+        "max": 1.53
+      }
+    },
+    {
+      "id": "hud-globe-health",
+      "description": "Health globe glass; iron ring outer diameter 14.6.",
+      "target": {
+        "cx": -32.5,
+        "cy": 91.8,
+        "d": 12.3
+      },
+      "unit": "vh",
+      "tolerance": 0.55,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A median image; ring outer edge medium",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Glass diameter in vh.",
+        "min": 11.8,
+        "max": 12.8
+      }
+    },
+    {
+      "id": "hud-globe-resource",
+      "description": "Resource globe glass.",
+      "target": {
+        "cx": 32.3,
+        "cy": 91.9,
+        "d": 12.2
+      },
+      "unit": "vh",
+      "tolerance": 0.55,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A median image",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Glass diameter in vh.",
+        "min": 11.8,
+        "max": 12.8
+      }
+    },
+    {
+      "id": "hud-globe-colours",
+      "description": "Health: lit #a6212a, body #7f141a, bottom #120001, glint at 62 %/22 %. Resource: our own hue per class, with visible grain.",
+      "target": {
+        "healthLit": "#a6212a",
+        "healthBody": "#7f141a",
+        "healthDark": "#120001",
+        "empty": "#0b1014"
+      },
+      "unit": "sRGB hex",
+      "tolerance": "20 per channel",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 660 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Largest channel difference between the mean of the top third of a full health globe and #7a141c.",
+        "min": 0,
+        "max": 20
+      }
+    },
+    {
+      "id": "hud-globe-surface",
+      "description": "Flat liquid line, 0.28 vh thick, brighter than the fill.",
+      "target": 30,
+      "unit": "luma above fill",
+      "tolerance": 10,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 413, 445, 842 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "At 50 % fill: luma of the surface line minus luma of the fill below it.",
+        "min": 30
+      }
+    },
+    {
+      "id": "hud-health-loss",
+      "description": "Red level drops at once; a differently coloured band keeps the lost part. The band meaning is unknown, so ours holds 0.6 s and drains in 0.4 s.",
+      "target": {
+        "dropMs": 33,
+        "bandHold": 0.6,
+        "bandDrain": 0.4
+      },
+      "unit": "ms; s",
+      "tolerance": "17 ms; 0.1 s",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 444.35-444.85, 471-475, 504.8-510.8 s; band timing is design",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Time from damage event until the red level is at its new value, ms.",
+        "min": 0,
+        "max": 50
+      }
+    },
+    {
+      "id": "hud-resource-spend",
+      "description": "Resource level settles at once, no trailing band, no number on the globe.",
+      "target": 45,
+      "unit": "ms",
+      "tolerance": 15,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 413.5-414.0 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Time from spend event until the level settles, ms.",
+        "min": 0,
+        "max": 60
+      }
+    },
+    {
+      "id": "hud-slots",
+      "description": "Six skill slots, 0.69 vh apart, bottom edge 4.45 vh above the screen bottom.",
+      "target": {
+        "count": 6,
+        "w": 5.14,
+        "h": 5,
+        "pitch": 5.83,
+        "cy": 93.1,
+        "centres": [
+          -14.6,
+          -8.75,
+          -2.9,
+          2.9,
+          8.75,
+          14.6
+        ]
+      },
+      "unit": "vh",
+      "tolerance": 0.1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A median image",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Mean distance between slot left edges, vh.",
+        "min": 5.74,
+        "max": 5.93
+      }
+    },
+    {
+      "id": "hud-slot-look",
+      "description": "Bevelled 1.5-2 px metal frame tinted by skill family on a dark iron tray; flat stained-glass icons.",
+      "target": {
+        "tray": "#0c1516",
+        "trayTop": "#38484f",
+        "frameA": "#709191",
+        "frameB": "#a09480",
+        "frameC": "#9a8a57"
+      },
+      "unit": "sRGB hex",
+      "tolerance": "15 units",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 100, 660 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Mean luma of tray pixels between slots.",
+        "min": 8,
+        "max": 45
+      }
+    },
+    {
+      "id": "hud-keycaps",
+      "description": "Key caps under each slot.",
+      "target": {
+        "w": 1.95,
+        "h": 2.1,
+        "cy": 97.9,
+        "radius": 0.28,
+        "face": "#87857f",
+        "glyph": "#1f1b15"
+      },
+      "unit": "vh",
+      "tolerance": 0.2,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 100, 660 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Contrast ratio of the key glyph against the cap face.",
+        "min": 4.5
+      }
+    },
+    {
+      "id": "hud-slot-press",
+      "description": "Pressed icon dims to 0.80x for 5 frames.",
+      "target": {
+        "factor": 0.8,
+        "frames": 5
+      },
+      "unit": "x; frames",
+      "tolerance": "0.05; 1",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A whole combat time, slot brightness",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Slot luma drop within 1 frame of the input, %.",
+        "min": 15,
+        "max": 25
+      }
+    },
+    {
+      "id": "hud-cooldown",
+      "description": "Flat brown plate #3f2d23, dark clockwise wedge from 12 o'clock, whole seconds rounded up in the centre (cap 1.4 vh, #c8b89a).",
+      "target": 0.38,
+      "unit": "x ready luma",
+      "tolerance": 0.07,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 37.5, 64.3, 70.9, 846.6 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Mean slot luma at 50 % cooldown divided by ready luma; the number equals ceil(remaining).",
+        "min": 0.3,
+        "max": 0.45
+      }
+    },
+    {
+      "id": "hud-ready-flash",
+      "description": "Ready flash: about 1.55x at 200 ms, normal by 470-700 ms. Ours must not copy the cracked-glass drawing.",
+      "target": 1.5,
+      "unit": "x ready luma",
+      "tolerance": 0.2,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 70.9-72.2 s; two specialists: 470 and 700 ms",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Peak slot luma 100-400 ms after the cooldown ends divided by ready luma; back to normal by 800 ms.",
+        "min": 1.3,
+        "max": 1.8
+      }
+    },
+    {
+      "id": "hud-charges",
+      "description": "Charge count bottom right (cap 1.25 vh). With a charge left the icon stays lit and a white hand turns over it.",
+      "target": 0.85,
+      "unit": "x ready luma",
+      "tolerance": 0.1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 235.9-241.9, 413.4 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Icon luma with 1 of 2 charges used divided by ready luma.",
+        "min": 0.85,
+        "max": 1.1
+      }
+    },
+    {
+      "id": "hud-safe-zone",
+      "description": "In the camp the skill icons lose colour and darken; key caps, counts and XP stay.",
+      "target": 0.55,
+      "unit": "x combat luma",
+      "tolerance": 0.1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 386-400 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Slot luma in the camp divided by combat luma; saturation below 0.08.",
+        "min": 0.45,
+        "max": 0.65
+      }
+    },
+    {
+      "id": "hud-xp",
+      "description": "XP strip on top of the slot tray.",
+      "target": {
+        "left": -15.8,
+        "right": 17.4,
+        "cy": 88.7,
+        "h": 0.7,
+        "fill": "#1c5a88",
+        "cap": "#7db4d8",
+        "empty": "#010a0a"
+      },
+      "unit": "vh",
+      "tolerance": 0.2,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 100 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Strip height, vh.",
+        "min": 0.55,
+        "max": 0.97
+      }
+    },
+    {
+      "id": "hud-level",
+      "description": "Level diamond on the left end of the XP strip.",
+      "target": {
+        "cx": -17.7,
+        "cy": 88.1,
+        "d": 3.9,
+        "fill": "#274b6c",
+        "text": "#99bed6"
+      },
+      "unit": "vh",
+      "tolerance": 0.3,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 100 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Bounding box width of the diamond, vh.",
+        "min": 3.6,
+        "max": 4.2
+      }
+    },
+    {
+      "id": "hud-buffs",
+      "description": "Buff row, growing right from its left edge; stack count bottom right, remaining time as a wipe.",
+      "target": {
+        "left": -17.4,
+        "cy": 83.2,
+        "size": 3.6,
+        "pitch": 4.03,
+        "frameBuff": "#307d21",
+        "frameSpecial": "#8a1a9a"
+      },
+      "unit": "vh",
+      "tolerance": 0.15,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 45, 100, 720 s; wipe direction medium",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Mean distance between buff left edges, vh.",
+        "min": 3.9,
+        "max": 4.17
+      }
+    },
+    {
+      "id": "hud-round-buttons",
+      "description": "Four round buttons on the globes: potion, travel or menu, evade, portal.",
+      "target": {
+        "d": 4.3,
+        "potion": [
+          -26.9,
+          84.6
+        ],
+        "left": [
+          -25.8,
+          96.4
+        ],
+        "evade": [
+          26.7,
+          84.6
+        ],
+        "portal": [
+          25.4,
+          96.4
+        ]
+      },
+      "unit": "vh",
+      "tolerance": 0.55,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 100, 660 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Largest distance of a button centre from its target, vh.",
+        "min": 0,
+        "max": 0.55
+      }
+    },
+    {
+      "id": "hud-ornaments",
+      "description": "Two low-contrast stone ornaments bridge globe and tray. Original subjects only (see art-bible.md).",
+      "target": {
+        "w": 8.6,
+        "h": 7.2,
+        "top": 88.5,
+        "leftX": [
+          -25.7,
+          -17.1
+        ],
+        "rightX": [
+          17.4,
+          25.5
+        ]
+      },
+      "unit": "vh",
+      "tolerance": 0.6,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A median image",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Mean luma of each ornament; saturation below 0.2.",
+        "min": 20,
+        "max": 50
+      }
+    },
+    {
+      "id": "hud-boss-bar",
+      "description": "Boss bar fill; whole block with rails ends above 8.6 vh, lower rail 52.6 vh wide.",
+      "target": {
+        "cx": 0,
+        "top": 3.75,
+        "w": 45.8,
+        "h": 1.3
+      },
+      "unit": "vh",
+      "tolerance": 0.7,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 420, 480 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Fill width, vh.",
+        "min": 45.1,
+        "max": 46.5
+      }
+    },
+    {
+      "id": "hud-boss-bar-look",
+      "description": "Fill gradient at full brightness; name in inscriptional capitals, cap 1.15 vh, letter spacing 0.08 em.",
+      "target": {
+        "top": "#c20310",
+        "bottom": "#8b090f",
+        "empty": "#000004",
+        "name": "#b7b3b1"
+      },
+      "unit": "sRGB hex",
+      "tolerance": "20 units",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 420, 440 s re-sampled by the lead (the bar pulses darker at times, which explains a #670a16 reading)",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Mean luma of the fill at full brightness.",
+        "min": 28,
+        "max": 52
+      }
+    },
+    {
+      "id": "hud-boss-marks",
+      "description": "Phase marks: red pointing down until passed, then grey pointing up. Ours sit at the real phase limits.",
+      "target": [
+        33,
+        66
+      ],
+      "unit": "% of the fill",
+      "tolerance": 0.6,
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "style A 442-463 s; reference count is four",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Largest distance of a mark from its phase limit, % of the fill width.",
+        "min": 0,
+        "max": 0.6
+      }
+    },
+    {
+      "id": "hud-boss-stagger",
+      "description": "Stagger line that grows from the centre to both sides, turning cyan when full.",
+      "target": {
+        "top": 5.8,
+        "h": 0.42,
+        "fill": "#8b867a",
+        "full": "#93b3bf"
+      },
+      "unit": "vh",
+      "tolerance": 0.1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 442-463 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Difference between left and right half length, vh.",
+        "min": 0,
+        "max": 0.42
+      }
+    },
+    {
+      "id": "hud-boss-timing",
+      "description": "Boss bar appears without a slide and leaves shortly after death.",
+      "target": {
+        "inMs": 170,
+        "outMs": 500
+      },
+      "unit": "ms",
+      "tolerance": 100,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 408, 510 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Engage event until the bar is fully visible, ms.",
+        "min": 0,
+        "max": 200
+      }
+    },
+    {
+      "id": "hud-target-bar",
+      "description": "Bar of the enemy under the cursor or the current elite, top centre; name above, traits below.",
+      "target": {
+        "cx": 0,
+        "top": 3.3,
+        "w": 30.6,
+        "h": 1.95,
+        "fill": "#a3041a"
+      },
+      "unit": "vh",
+      "tolerance": 0.6,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 21, 87, 627 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Box width, vh.",
+        "min": 30,
+        "max": 31.2
+      }
+    },
+    {
+      "id": "hud-enemy-trail",
+      "description": "Enemy bars drop in 1 frame; a darker tail collapses in 50-100 ms.",
+      "target": 80,
+      "unit": "ms",
+      "tolerance": 40,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 20.98-21.3, 150.4-150.58 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Hit event until the tail is gone, ms.",
+        "min": 0,
+        "max": 120
+      }
+    },
+    {
+      "id": "hud-world-bars",
+      "description": "Bars over enemies: common 5.8 x 0.8, elite 18.8 x 1.8; flat, unlit, 1 px near-black border.",
+      "target": {
+        "common": [
+          5.8,
+          0.8
+        ],
+        "elite": [
+          18.8,
+          1.8
+        ],
+        "fill": "#7a2929"
+      },
+      "unit": "vh; sRGB hex",
+      "tolerance": 0.3,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 55, 87, 150.6 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Common bar width, vh.",
+        "min": 5.5,
+        "max": 6.1
+      }
+    },
+    {
+      "id": "hud-minimap",
+      "description": "Minimap, thin edge, 85-90 % opaque, white chevron in the centre.",
+      "target": {
+        "right": 2.4,
+        "top": 4.4,
+        "w": 26.5,
+        "h": 19.4
+      },
+      "unit": "vh",
+      "tolerance": 0.4,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 660 s; opacity is an estimate",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Map width, vh.",
+        "min": 26.1,
+        "max": 26.9
+      }
+    },
+    {
+      "id": "hud-zone-line",
+      "description": "Zone name and clock in one line above the map.",
+      "target": {
+        "cy": 1.9,
+        "font": 1.95,
+        "zone": "#dee5e3",
+        "clock": "#b2b3ae"
+      },
+      "unit": "vh",
+      "tolerance": 0.2,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 673 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Bottom of the line, vh from the top.",
+        "min": 2,
+        "max": 4.2
+      }
+    },
+    {
+      "id": "hud-tier-row",
+      "description": "Difficulty row under the map; its emblem is the only saturated red in that corner.",
+      "target": {
+        "cy": 27.8,
+        "h": 3.3,
+        "emblem": "#c10c15"
+      },
+      "unit": "vh",
+      "tolerance": 0.4,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 673 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Row centre, vh from the top.",
+        "min": 27.4,
+        "max": 28.2
+      }
+    },
+    {
+      "id": "hud-tracker",
+      "description": "Objective tracker, right aligned, no plate. Title 2.2, objectives 2.0, row pitch 2.9.",
+      "target": {
+        "right": 4.6,
+        "top": 31,
+        "maxWidth": 32,
+        "title": "#fbffff",
+        "body": "#aeb0aa",
+        "count": "#6dce6a"
+      },
+      "unit": "vh",
+      "tolerance": 0.15,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 673, 775 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Spread of the right text edges, vh.",
+        "min": 0,
+        "max": 0.15
+      }
+    },
+    {
+      "id": "hud-event-timer",
+      "description": "Timed objective bar in the tracker with m:ss centred.",
+      "target": {
+        "w": 23.3,
+        "h": 2.4,
+        "cy": 46.3,
+        "fill": "#730006"
+      },
+      "unit": "vh",
+      "tolerance": 0.4,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 846.5 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Bar width, vh.",
+        "min": 22.9,
+        "max": 23.8
+      }
+    },
+    {
+      "id": "hud-toast",
+      "description": "Completion toast on the left.",
+      "target": {
+        "leftPctW": 9.5,
+        "topVh": 48,
+        "wVh": 45,
+        "medallionVh": 7.8
+      },
+      "unit": "% of width; vh",
+      "tolerance": "1",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 75, 363 s; plate opacity low",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Left edge, % of screen width; never over the central 20 % of the screen.",
+        "min": 9,
+        "max": 10.5
+      }
+    },
+    {
+      "id": "hud-toast-timing",
+      "description": "Toast build-up: medallion 0, panel 0.5, band 1.0, kicker 1.5, title 2.0, rewards 2.5, fade at 5.0.",
+      "target": 5.75,
+      "unit": "s",
+      "tolerance": 0.25,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 68-74 s, +/-0.25 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Total life, s.",
+        "min": 5.5,
+        "max": 6
+      }
+    },
+    {
+      "id": "hud-zone-reveal",
+      "description": "Zone name below the hero: small, quiet, spaced capitals. In 0.25 s, hold 2.6 s, out 0.9 s.",
+      "target": {
+        "cyVh": 55.5,
+        "capVh": 1.4,
+        "spacingEm": 0.14,
+        "life": 3.75
+      },
+      "unit": "vh; s",
+      "tolerance": "0.25 s",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 24.6-29.1 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Total visible time, s.",
+        "min": 3.5,
+        "max": 4
+      }
+    },
+    {
+      "id": "hud-top-message",
+      "description": "Top-centre event message.",
+      "target": {
+        "topVh": 11.4,
+        "wVh": 49.4,
+        "life": 2.8
+      },
+      "unit": "vh; s",
+      "tolerance": "1; 0.3",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 121-124 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Total visible time, s.",
+        "min": 2.4,
+        "max": 3.2
+      }
+    },
+    {
+      "id": "hud-big-banner",
+      "description": "Event-complete banner, the largest HUD text.",
+      "target": {
+        "topVh": 5,
+        "bottomVh": 21,
+        "wVh": 74.6,
+        "titleCapVh": 2.5,
+        "life": 5.5
+      },
+      "unit": "vh; s",
+      "tolerance": "1; 0.5",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 852-858 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Title cap height, vh.",
+        "min": 2.3,
+        "max": 2.7
+      }
+    },
+    {
+      "id": "hud-centre-popup",
+      "description": "Lower-centre activation popup.",
+      "target": {
+        "topVh": 57,
+        "bottomVh": 82,
+        "wVh": 47.6,
+        "life": 5.5
+      },
+      "unit": "vh; s",
+      "tolerance": "1; 0.5",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 599-605 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Bottom edge, vh from the top; does not cover the buff row.",
+        "min": 70,
+        "max": 82
+      }
+    },
+    {
+      "id": "hud-level-up",
+      "description": "Level-up text in the top fifth of the screen.",
+      "target": {
+        "cyVh": 15.7,
+        "capVh": 1.8,
+        "life": 3.5
+      },
+      "unit": "vh; s",
+      "tolerance": "1; 0.5",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 125-129, 510.5 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Text centre, vh from the top.",
+        "min": 14.7,
+        "max": 20
+      }
+    },
+    {
+      "id": "hud-subtitle",
+      "description": "Speech line on a soft dark plate above the buff row.",
+      "target": {
+        "nameCyVh": 74,
+        "lineCyVh": 77.1,
+        "plateHVh": 3.5
+      },
+      "unit": "vh",
+      "tolerance": 0.4,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 270 s; plate alpha 0.7 is an estimate",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Plate bottom, vh from the top.",
+        "min": 77,
+        "max": 80.5
+      }
+    },
+    {
+      "id": "hud-log",
+      "description": "Message log bottom left in a plain sans face, no plate, 6 lines at most.",
+      "target": {
+        "leftPctW": 1.2,
+        "bottomVh": 6,
+        "fontVh": 1.8,
+        "lineVh": 2.14
+      },
+      "unit": "vh",
+      "tolerance": 0.2,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 45, 150, 420 s; fade-out time not measured",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Right edge of the block, % of screen width.",
+        "min": 5,
+        "max": 23
+      }
+    },
+    {
+      "id": "hud-panel",
+      "description": "Character and inventory panel docked right. World is not dimmed and the camera does not move.",
+      "target": {
+        "rightVh": 0.7,
+        "wVh": 63.5,
+        "hVh": 100
+      },
+      "unit": "vh",
+      "tolerance": 1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 363, 374, 387, 861 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Panel width at 16:9, % of screen width.",
+        "min": 35,
+        "max": 36.5
+      }
+    },
+    {
+      "id": "hud-inventory-grid",
+      "description": "Inventory 11 x 3; equipment slots 5.0 x 7.5 in two side columns.",
+      "target": {
+        "cols": 11,
+        "rows": 3,
+        "cellW": 4.8,
+        "cellH": 7.2,
+        "pitchX": 5.1,
+        "pitchY": 7.5
+      },
+      "unit": "vh",
+      "tolerance": 0.15,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 861 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Cell width divided by cell height.",
+        "min": 0.64,
+        "max": 0.69
+      }
+    },
+    {
+      "id": "hud-panel-colours",
+      "description": "Panel palette: red only for active tab, close and primary buttons.",
+      "target": {
+        "back": "#0b0d0e",
+        "row": "#1e2221",
+        "frame": "#101615",
+        "tab": "#990e0c",
+        "title": "#f2d0c9",
+        "label": "#bec0c1",
+        "value": "#b2a98a"
+      },
+      "unit": "sRGB hex",
+      "tolerance": "10 units",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 861 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Mean luma of the panel background.",
+        "min": 10,
+        "max": 25
+      }
+    },
+    {
+      "id": "hud-tooltip",
+      "description": "Item tooltip: rarity-coloured border, title in display capitals, comparison tooltip to its left.",
+      "target": {
+        "wVh": 36.5,
+        "titleCapVh": 1.55,
+        "lineVh": 2.3,
+        "body": "#a39a96"
+      },
+      "unit": "vh",
+      "tolerance": 1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 357, 571, 861.6 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Tooltip width, vh.",
+        "min": 35.5,
+        "max": 37.5
+      }
+    },
+    {
+      "id": "hud-choice-dialog",
+      "description": "Choice dialog, centred; the header strip is the only light surface.",
+      "target": {
+        "wVh": 47.8,
+        "topVh": 28.5,
+        "rowVh": 8.6,
+        "rowPitchVh": 9.4
+      },
+      "unit": "vh",
+      "tolerance": 1,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 357 s (right edge hidden)",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Dialog width, vh.",
+        "min": 46,
+        "max": 50
+      }
+    },
+    {
+      "id": "hud-skill-tree",
+      "description": "Skill tree node sizes: hub, active skill, upgrade. The unlocked path is the only large red element.",
+      "target": {
+        "hub": 9.7,
+        "skill": 5.6,
+        "upgrade": 3.9
+      },
+      "unit": "vh",
+      "tolerance": 0.4,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 291 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Skill node size divided by hub size.",
+        "min": 0.52,
+        "max": 0.62
+      }
+    },
+    {
+      "id": "hud-type-scale",
+      "description": "Cap heights: body 1.4, counts 1.25, kicker 1.15 (spacing 0.12 em), popup title 1.55, toast title 1.67, banner title 2.5. Font size is cap height / 0.70.",
+      "target": {
+        "body": 1.4,
+        "count": 1.25,
+        "kicker": 1.15,
+        "popupTitle": 1.55,
+        "toastTitle": 1.67,
+        "bannerTitle": 2.5
+      },
+      "unit": "vh cap height",
+      "tolerance": 0.1,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "about 55 text samples",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Smallest cap height of any HUD text in px at 1280x720 (level number excepted at 0.9 vh).",
+        "min": 8
+      }
+    },
+    {
+      "id": "hud-low-health",
+      "description": "Low-life warning. The reference never drops below about 56 % life, so ours is a free design: red edge vignette that starts at 35 % life, pulse 1 Hz.",
+      "target": {
+        "startPct": 35,
+        "pulseHz": 1
+      },
+      "unit": "% of life; Hz",
+      "tolerance": 5,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "absent in A",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Extra red in the outer 10 % of the frame at 20 % life, sRGB units.",
+        "min": 15,
+        "max": 60
+      }
+    },
+    {
+      "id": "hud-clear-centre",
+      "description": "The middle half of the screen holds no persistent HUD.",
+      "target": 0,
+      "unit": "elements",
+      "tolerance": 0,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A whole video",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Persistent HUD elements that overlap the central 50 % x 50 % of the screen.",
+        "min": 0,
+        "max": 0
+      }
+    }
+  ],
+  "loot": [
+    {
+      "id": "loot-flight",
+      "description": "Launch to landing 0.42 s, settle 0.10 s, beam and flash at 0.50 s.",
+      "target": {
+        "flight": 0.42,
+        "settle": 0.1,
+        "beam": 0.5
+      },
+      "unit": "s",
+      "tolerance": 0.04,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 362.47-363.4, 924.33-924.98 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Launch event until the beam starts, s.",
+        "min": 0.47,
+        "max": 0.55
+      }
+    },
+    {
+      "id": "loot-spacing",
+      "description": "Items from one source launch 60-120 ms apart.",
+      "target": 90,
+      "unit": "ms",
+      "tolerance": 30,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 362.47-363.4 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Mean launch interval in a multi-item drop, ms.",
+        "min": 60,
+        "max": 120
+      }
+    },
+    {
+      "id": "loot-distance",
+      "description": "Landing distance from the source (190 px).",
+      "target": 2.7,
+      "unit": "m",
+      "tolerance": 0.6,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 362.47-363.4 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Mean landing distance, m.",
+        "min": 2,
+        "max": 3.4
+      }
+    },
+    {
+      "id": "loot-beam-growth",
+      "description": "Beam reaches full height within 1 frame, is widest at +67 ms and thin and steady at 350-400 ms.",
+      "target": {
+        "peakMs": 67,
+        "steadyMs": 375
+      },
+      "unit": "ms",
+      "tolerance": 40,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 362.9-363.4 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Beam width at 400 ms divided by its peak width.",
+        "min": 0.1,
+        "max": 0.4
+      }
+    },
+    {
+      "id": "loot-beam-height",
+      "description": "Visible beam height: 33 % of screen height, soft top.",
+      "target": 4.4,
+      "unit": "m",
+      "tolerance": 0.6,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 363, 369, 379, 382, 545, 548 s (two specialists: 4.4 m and 33 %)",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Visible beam height at zoom 1.0, % of screen height.",
+        "min": 28,
+        "max": 41
+      }
+    },
+    {
+      "id": "loot-beam-width",
+      "description": "Core width at half maximum; glow 3-5 % of screen height.",
+      "target": 0.8,
+      "unit": "% of screen height",
+      "tolerance": 0.2,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 363, 379, 382, 545, 548 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Core full width at half maximum at mid height, % of screen height.",
+        "min": 0.6,
+        "max": 1
+      }
+    },
+    {
+      "id": "loot-beam-colour",
+      "description": "Legendary beam: pale amber core, orange-brown glow. Kept yellower than danger red-orange.",
+      "target": {
+        "core": "#fdcb8c",
+        "mid": "#cf9170",
+        "glow": "#8a5439",
+        "ground": "#8e5231"
+      },
+      "unit": "sRGB hex",
+      "tolerance": "15 units",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 363, 379, 382, 545, 548 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Luma of the core in the lowest third; hue 24-40.",
+        "min": 170,
+        "max": 215
+      }
+    },
+    {
+      "id": "loot-landing-flash",
+      "description": "Flash at the base on landing.",
+      "target": {
+        "core": "#fff3c6",
+        "halfRadius": 0.42
+      },
+      "unit": "sRGB hex; m",
+      "tolerance": "0.1 m",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 363.0 s (one frame)",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Peak luma of the flash core.",
+        "min": 230
+      }
+    },
+    {
+      "id": "loot-label-time",
+      "description": "Label starts 33 ms after the beam and is opaque at 67 ms.",
+      "target": 67,
+      "unit": "ms",
+      "tolerance": 33,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 363.0, 924.50 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Beam start until the label is opaque, ms.",
+        "min": 0,
+        "max": 100
+      }
+    },
+    {
+      "id": "loot-label-geometry",
+      "description": "Ground labels: serif 2.05 vh on a dark plate 2.4 vh high, stacked at 2.7 vh, never overlapping. Hover turns the plate solid.",
+      "target": {
+        "fontVh": 2.05,
+        "plateVh": 2.4,
+        "pitchVh": 2.7,
+        "plateAlpha": 0.55
+      },
+      "unit": "vh",
+      "tolerance": 0.15,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 381, 533 s; alpha is an estimate",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Pairs of label plates that overlap with 10 items on the ground.",
+        "min": 0,
+        "max": 0
+      }
+    },
+    {
+      "id": "loot-rarity-colours",
+      "description": "Label colours by rarity.",
+      "target": {
+        "common": "#e9e1de",
+        "magic": "#88aebe",
+        "rare": "#dfda80",
+        "legendary": "#d08a4a",
+        "unique": "#7fccb8"
+      },
+      "unit": "sRGB hex",
+      "tolerance": "15 units",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 381, 533 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Largest channel difference between computed colour and target.",
+        "min": 0,
+        "max": 15
+      }
+    },
+    {
+      "id": "loot-tray",
+      "description": "Recent pickups: cells 3.9 vh, pitch 4.17 vh, centre y 71.4 vh, first left edge -39 vh; same item raises the count and restarts the timer.",
+      "target": {
+        "cellVh": 3.9,
+        "pitchVh": 4.17,
+        "cyVh": 71.4,
+        "leftVh": -39,
+        "life": 5.7
+      },
+      "unit": "vh; s",
+      "tolerance": "0.2 s",
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 121-128, 383 s",
+      "acceptance": {
+        "type": "dom-metric",
+        "check": "Last update until the cell disappears, s.",
+        "min": 5.4,
+        "max": 6
+      }
+    },
+    {
+      "id": "loot-pickup-range",
+      "description": "Pickup radius for gold and life globes. Not measured.",
+      "target": {
+        "gold": 3.2,
+        "globe": 2.4,
+        "item": 1.4
+      },
+      "unit": "m",
+      "tolerance": 0.4,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "design",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Gold magnet radius at base stats, m.",
+        "min": 2.8,
+        "max": 3.6
+      }
+    }
+  ],
+  "world": [
+    {
+      "id": "world-floor-scales",
+      "description": "Crypt floor uses nested stone sizes: small tile 0.35, slab 0.75 rotated 45 deg, border strip 0.45, medallion 3.3 inner and 3.9 outer, tomb slab 0.8 x 2.2, round rug 4.2, runner 1.9.",
+      "target": {
+        "tile": 0.35,
+        "slab": 0.75,
+        "border": 0.45,
+        "medallion": 3.9,
+        "tomb": [
+          0.8,
+          2.2
+        ],
+        "rug": 4.2,
+        "runner": 1.9
+      },
+      "unit": "m",
+      "tolerance": "10 %",
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "B 242, 262, 407, 409 s; runner low",
+      "acceptance": {
+        "type": "manual",
+        "check": "Every crypt screenshot shows at least 3 of the 4 stone scales, and each room has a rug or runner."
+      }
+    },
+    {
+      "id": "world-floor-variation",
+      "description": "Tile-to-tile luma variation (luma / 45 px blur).",
+      "target": 0.17,
+      "unit": "std / mean",
+      "tolerance": 0.05,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "B 242 s: 0.13 small, 0.20 slabs, 0.24 medallion",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Std / mean of blur-normalised luma on a 1080p floor crop.",
+        "min": 0.12,
+        "max": 0.22
+      }
+    },
+    {
+      "id": "world-occluder-share",
+      "description": "Dark foreground silhouettes in the lower half; never in the central 40 % x 40 %.",
+      "target": 11,
+      "unit": "% of lower half below luma 12",
+      "tolerance": 8,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 20 cavern frames: mean 11, p90 25",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Mean share of occluder pixels in the lower half while walking crypt or arena, %.",
+        "min": 5,
+        "max": 25
+      }
+    },
+    {
+      "id": "world-occluder-fade",
+      "description": "Tall geometry over the play area fades out; parts below 1.2 m stay.",
+      "target": 0.15,
+      "unit": "s",
+      "tolerance": 0.03,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 701.7-702.4 s (one event)",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Opacity 1 to 0.05 for an occluder that crosses the hero capsule, s.",
+        "min": 0.12,
+        "max": 0.2
+      }
+    },
+    {
+      "id": "world-light-spacing",
+      "description": "Distance between neighbouring warm fixtures; 3-6 visible per crypt screen.",
+      "target": 5.3,
+      "unit": "m",
+      "tolerance": 1.2,
+      "confidence": "low",
+      "basis": "measured",
+      "evidence": "B 52, 262 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Level data: median nearest-neighbour distance of warm fixtures in crypt rooms, m.",
+        "min": 4.5,
+        "max": 7
+      }
+    },
+    {
+      "id": "world-wall-variety",
+      "description": "Walls follow many directions; there is no 45 deg diagonal grid.",
+      "target": 0.5,
+      "unit": "share in one 10 deg bin",
+      "tolerance": 0.1,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 2, 3, 705, 753 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Level data: largest share of long walls inside one 10 deg direction bin.",
+        "min": 0,
+        "max": 0.5
+      }
+    },
+    {
+      "id": "world-motes",
+      "description": "Dust motes in crypt and arena, 1-3 px at 720p, 0.3-0.7 m/s.",
+      "target": 70,
+      "unit": "per screen",
+      "tolerance": 30,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 642.3-643.0 s: 35 counted, about 100 if spread evenly",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Bright moving specks, HUD off, frame difference over 1 s.",
+        "min": 40,
+        "max": 100
+      }
+    },
+    {
+      "id": "world-snowfall",
+      "description": "Snowflakes per screen. Gameplay shows almost none; the count comes from an exterior shot in B.",
+      "target": 120,
+      "unit": "per screen",
+      "tolerance": 40,
+      "confidence": "low",
+      "basis": "measured",
+      "evidence": "B 312 s; speed not measured",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Live flakes inside the view frustum.",
+        "min": 60,
+        "max": 160
+      }
+    },
+    {
+      "id": "world-enemy-heights",
+      "description": "Standing height relative to the hero (2.05 m): husk 0.76, votary 0.83, soldier 0.93, elite 1.10, hauler 1.27.",
+      "target": {
+        "husk": 1.55,
+        "votary": 1.7,
+        "oathbound": 1.9,
+        "elite": 2.25,
+        "hauler": 2.6
+      },
+      "unit": "m",
+      "tolerance": "5 %",
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "reference sizes A 57, 87, 207 s: corpse 0.63-0.74, brute 1.12 of the hero",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Rest-pose bounding box height of the husk divided by 2.05 m.",
+        "min": 0.7,
+        "max": 0.8
+      }
+    },
+    {
+      "id": "world-boss-size",
+      "description": "Boss size. The reference creature is 7.9 m tall with an 8.8 m leg span once the 1.5x zoom is included (a first estimate of 5.5 m ignored the zoom). Ours is solo-sized.",
+      "target": {
+        "height": 7,
+        "shoulder": 5.5,
+        "armSpan": 8.5
+      },
+      "unit": "m",
+      "tolerance": "10 %",
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "A 411, 483 s, recomputed by the lead",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Boss width at boss zoom, % of screen width (reference 34-46).",
+        "min": 25,
+        "max": 40
+      }
+    },
+    {
+      "id": "world-silhouette-enemy",
+      "description": "Enemies are darker than the lit floor.",
+      "target": 0.5,
+      "unit": "body luma / floor luma",
+      "tolerance": 0.15,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 57, 87, 207 s: 0.29-0.56; B 242, 262 s: 0.60",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Mean body luma divided by mean luma of the lit floor around it, per enemy type.",
+        "min": 0.1,
+        "max": 0.65
+      }
+    },
+    {
+      "id": "world-silhouette-hero",
+      "description": "The hero is brighter than a dark floor.",
+      "target": 2.2,
+      "unit": "body luma / floor luma",
+      "tolerance": 0.4,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 765 s",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Mean hero luma divided by floor luma in crypt and arena.",
+        "min": 1.8
+      }
+    },
+    {
+      "id": "world-foot-ring",
+      "description": "Hero foot ring: thin broken arcs that turn slowly, never brighter than the torso (72.5 px).",
+      "target": 1.03,
+      "unit": "m diameter",
+      "tolerance": 0.06,
+      "confidence": "high",
+      "basis": "measured",
+      "evidence": "A 555, 918 s averaged; another pass read 1.11 m",
+      "acceptance": {
+        "type": "screenshot-metric",
+        "check": "Ring width at zoom 1.0 in px at 1280x720.",
+        "min": 69,
+        "max": 77
+      }
+    },
+    {
+      "id": "world-arena",
+      "description": "Boss arena diameter. At boss zoom the view is 26.7 m wide at mid-height, so the whole ring is visible.",
+      "target": 26,
+      "unit": "m",
+      "tolerance": 1,
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "design, checked against zoom-boss",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Arena walkable diameter, m.",
+        "min": 25,
+        "max": 27
+      }
+    },
+    {
+      "id": "world-fight-space",
+      "description": "Clear space for fights; props go to walls and pillar bases.",
+      "target": 9,
+      "unit": "m",
+      "tolerance": 1,
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "A field and dungeon stills",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Level data: smallest inscribed circle diameter of any combat room, m.",
+        "min": 9
+      }
+    },
+    {
+      "id": "world-corpses",
+      "description": "Corpses visible after a pack fight.",
+      "target": 12,
+      "unit": "count",
+      "tolerance": 6,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 57, 87 s: 9-12",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Corpses in view 3 s after clearing a pack of 12.",
+        "min": 8,
+        "max": 20
+      }
+    },
+    {
+      "id": "world-portal",
+      "description": "Portal: glowing rim, dull centre, mist.",
+      "target": {
+        "height": 3.9,
+        "width": 2.9
+      },
+      "unit": "m",
+      "tolerance": 0.3,
+      "confidence": "medium",
+      "basis": "measured",
+      "evidence": "A 390-396 s",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Portal height, m.",
+        "min": 3.6,
+        "max": 4.2
+      }
+    }
+  ],
+  "performance": [
+    {
+      "id": "perf-fps-load",
+      "description": "60 FPS with 40 enemies, 20 projectiles, 12 active VFX and 60 decals, HUD on, 1920x1080, quality high, on the development machine (Apple M4, WebGPU).",
+      "target": 60,
+      "unit": "FPS",
+      "tolerance": 0,
+      "confidence": "high",
+      "basis": "design",
+      "evidence": "project gate; engine spike measured 3.4 ms with 40 skinned instances",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Stress scene (40 enemies, 20 projectiles, 12 active VFX and 60 decals) for 60 s after warm-up: average FPS on a 60 Hz display.",
+        "min": 59.5
+      }
+    },
+    {
+      "id": "perf-frame-p95",
+      "description": "Frame time in the same scene.",
+      "target": 16.67,
+      "unit": "ms, 95th percentile",
+      "tolerance": 0,
+      "confidence": "high",
+      "basis": "design",
+      "evidence": "project gate",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Stress scene for 60 s: 95th percentile of CPU+GPU frame time, ms. Report median, p99 and worst frame too.",
+        "max": 16.67
+      }
+    },
+    {
+      "id": "perf-sim-step",
+      "description": "One 1/60 s sim step in the same scene.",
+      "target": 2,
+      "unit": "ms, 95th percentile",
+      "tolerance": 0,
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "estimate",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "stepWorld in Node with the stress population: 95th percentile, ms.",
+        "max": 2
+      }
+    },
+    {
+      "id": "perf-memory-growth",
+      "description": "Zero unbounded growth of renderer.info.memory over 10 resets.",
+      "target": 0,
+      "unit": "objects",
+      "tolerance": 0,
+      "confidence": "high",
+      "basis": "design",
+      "evidence": "project gate",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Reset the floor 10 times and play 10 s each time: geometries, textures and programs after reset 10 minus after reset 2; total bytes must not rise in 3 consecutive resets.",
+        "min": 0,
+        "max": 0
+      }
+    },
+    {
+      "id": "perf-pipelines-combat",
+      "description": "No render pipeline is created in combat. Warm-up draws every effect once into the real render target.",
+      "target": 0,
+      "unit": "pipelines",
+      "tolerance": 0,
+      "confidence": "high",
+      "basis": "design",
+      "evidence": "studio trial: compileAsync alone left 20 pipelines to build",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Wrap device.createRenderPipeline and createRenderPipelineAsync: calls in 60 s of combat after warm-up.",
+        "min": 0,
+        "max": 0
+      }
+    },
+    {
+      "id": "perf-pools-fixed",
+      "description": "Pools never grow; a full pool drops or recycles.",
+      "target": 0,
+      "unit": "new objects",
+      "tolerance": 0,
+      "confidence": "high",
+      "basis": "design",
+      "evidence": "architecture rule 3 and 4",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Spawn twice the pool capacity of every type: change of pool array lengths.",
+        "min": 0,
+        "max": 0
+      }
+    },
+    {
+      "id": "perf-draw-calls",
+      "description": "Draw calls in the stress scene, including shadow passes.",
+      "target": 300,
+      "unit": "calls",
+      "tolerance": 50,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "estimate; not measured",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "renderer.info.render.drawCalls in the stress scene.",
+        "max": 350
+      }
+    },
+    {
+      "id": "perf-webgl2-fallback",
+      "description": "WebGL2 fallback in the same scene at quality medium.",
+      "target": 30,
+      "unit": "FPS",
+      "tolerance": 0,
+      "confidence": "low",
+      "basis": "design",
+      "evidence": "spike: 14 ms on the fallback with 40 skinned instances",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Stress scene with forceWebGL: average FPS.",
+        "min": 30
+      }
+    },
+    {
+      "id": "perf-no-glsl",
+      "description": "TSL node materials only.",
+      "target": 0,
+      "unit": "matches",
+      "tolerance": 0,
+      "confidence": "high",
+      "basis": "design",
+      "evidence": "WebGPURenderer rejects ShaderMaterial and ignores onBeforeCompile",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "grep -rE \"ShaderMaterial|onBeforeCompile\" src: number of matches.",
+        "min": 0,
+        "max": 0
+      }
+    },
+    {
+      "id": "perf-audio-voices",
+      "description": "Voice limits hold in dense combat.",
+      "target": {
+        "hitLightVoices": 4,
+        "cooldownMs": 24,
+        "pitchJitter": 0.065
+      },
+      "unit": "count; ms; fraction",
+      "tolerance": "exact",
+      "confidence": "medium",
+      "basis": "design",
+      "evidence": "studio registry values, not tuned for hordes",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "20 hits in 100 ms: simultaneous voices per cue never above maxConcurrent, never the same variant twice in a row.",
+        "min": 0,
+        "max": 4
+      }
+    },
+    {
+      "id": "asset-character-contract",
+      "description": "Characters: metres, Y up, facing +Z, soles at y = 0, identity root, five sockets.",
+      "target": [
+        "Socket_RightHand",
+        "Socket_LeftHand",
+        "Socket_Chest",
+        "Socket_Head",
+        "Socket_Ground"
+      ],
+      "unit": "node names",
+      "tolerance": "exact",
+      "confidence": "high",
+      "basis": "design",
+      "evidence": "src/contracts/asset-manifest.schema.ts",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "validateCharacter returns no problems, abs(rest-pose min y) is at most 0.01 m and height is within 3 % of the record: number of problems.",
+        "min": 0,
+        "max": 0
+      }
+    },
+    {
+      "id": "asset-licence-lock",
+      "description": "Every shipped file has origin, licence and hash; no private studio file is shipped.",
+      "target": 0,
+      "unit": "files",
+      "tolerance": 0,
+      "confidence": "high",
+      "basis": "design",
+      "evidence": "studio audit",
+      "acceptance": {
+        "type": "sim-test",
+        "check": "Files under public/assets without an entry in assets/manifest.json, or with licence user-private.",
+        "min": 0,
+        "max": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,463 @@
+# Blender export specification
+
+This is what a file must look like so that it replaces the figure or piece the game draws now, without a change in code. Look and style are in `art-bible.md`. How files get in from aaa-studio is in `studio-contract.md`.
+
+The tables between `<!-- table -->` marks are written by `pnpm exec tsx scripts/export-spec.ts` from the code that uses the files (`contracts/kit.ts`, `sim/tuning.ts`, `core/ids.ts`, the stand-ins in `character-loader.ts` and `kit-loader.ts`). Change the code first, then run the script. `--check` tells whether a table is behind.
+
+## 1. How a file replaces a stand-in
+
+| What | Path under `public/assets` | Without it |
+|---|---|---|
+| Character | `characters/<id>/<id>.glb` and `characters/<id>/anim-events.json` | a figure built in code |
+| Weapon | `characters/weapon-<base>/weapon-<base>.glb` | a weapon built in code |
+| Kit | `env/arch.glb`, `env/props.glb` | each missing piece is built in code, the others come from the file |
+
+Same path, same names, and the next page load shows it. When a character breaks a rule of section 4, the game writes the reasons to the console and keeps the stand-in.
+
+After every export:
+
+```
+pnpm exec tsx scripts/asset-manifest.ts            # hashes, sizes, licence -> public/assets/manifest.json
+pnpm exec tsx scripts/asset-manifest.ts --check    # everything below that a machine can check
+pnpm exec tsx scripts/export-spec.ts               # refreshes section 8
+```
+
+## 2. Space
+
+| | In Blender | In the file and in the game |
+|---|---|---|
+| Unit | 1 = 1 m, unit scale 1.0 | 1 = 1 m |
+| Up | +Z | +Y |
+| A figure looks to | -Y | +Z |
+| Its left hand is on | +X | +X |
+
+* Apply location, rotation and scale on every mesh and on the armature. The dye of the helmet and the glow of a blade read raw vertex heights, so a scaled node shows wrong colours even though its size looks right.
+* Characters: root bone at the origin without rotation, soles at 0 (1 cm at most).
+* Names are case-sensitive. A dot is removed by the loader (`hand.R` becomes `handR`): use `_L` and `_R`.
+
+## 3. Export settings
+
+`tools/blender/mg/export.py` holds these settings. Use `mg.export.character`, `mg.export.static` and `mg.export.events`; by hand, set the glTF 2.0 exporter like this:
+
+| Setting | Value | Why |
+|---|---|---|
+| Format | glTF Binary (.glb) | one file, nothing outside it |
+| Include | Selected Objects | no helpers, no high-poly source |
+| +Y Up | on | see section 2 |
+| Apply Modifiers | off for characters, on for static pieces | an applied armature freezes the pose |
+| UVs, Normals | on | |
+| Tangents, Shape Keys, Custom Properties, Cameras, Lights | off | not read, or a warning for every material |
+| Vertex Colors | off for characters; for the kit only if painted on purpose | the kit multiplies them into the colour |
+| Images | WebP, quality 90 | |
+| Compression (Draco, meshopt, quantisation) | off | the game loads GLBs without a decoder |
+| Skinning | deform bones only, 4 influences | the shader reads four |
+| Animation mode | Actions, one action per clip | the clip gets the name of the action |
+| Sampling | on, every frame, 30 fps | the crowd samples clips at 30 fps |
+| Rest position armature | on | bounds and sockets are measured in the rest pose |
+
+## 4. Characters
+
+### 4.1 Sizes and budgets
+
+Metres. "Height" is the highest point in the rest pose and goes into `anim-events.json` (3 % tolerance). "Sim height" places nameplates, damage numbers and hits; if a final figure differs from it by more than a tenth, change `ENEMIES[...].height` in `sim/tuning.ts` as well. Budgets are upper limits: more is a warning, the frame time decides.
+
+<!-- table:characters -->
+| File id | In the game | Height | Width | Sim height | Collider radius | Triangles | Joints | Materials | Texture |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `penitent` | hero, Penitent | 2.05 | shoulders 0.85 |  | 0.42 | 45,000 | 80 | 2 | 2048 |
+| `rimebinder` | hero, Rimebinder | 2.05 | slim, under 0.7 |  | 0.42 | 45,000 | 80 | 2 | 2048 |
+| `husk` | Starved Husk | 1.55 | arms reach the knees | 1.6 | 0.36 | 8,000 | 40 | 1 | 1024 |
+| `votary` | Wax Votary | 2.3 | candle rack 0.6 | 2 | 0.4 | 10,000 | 40 | 1 | 1024 |
+| `hauler` | Ossuary Hauler | 2.6 | back 1.5 | 2.9 | 0.85 | 16,000 | 40 | 1 | 1024 |
+| `oathbound` | Oathbound Soldier | 1.9 | shield 0.6 x 1.3 | 1.85 | 0.36 | 14,000 | 40 | 1 | 1024 |
+| `cantor` | Osmund, the Drowned Cantor | 7 | arm span 8.5 | 5 | 1.5 | 80,000 | 80 | 3 | 2048 |
+<!-- /table:characters -->
+
+* `oathbound` is both the soldier and the elite: the game scales champions by 1.12 and elites by 1.28 and adds the rim light. Model the soldier.
+* All meshes must be skinned to one armature. A mesh that is only parented to a bone is not drawn in a crowd: weight it to that bone instead.
+* Each material is one more draw call per enemy type, not per enemy.
+
+### 4.2 Skeleton
+
+`root` at the origin, then `hips`, `spine`, `chest`, `neck`, `head`; on each side `clavicle`, `upperarm`, `forearm`, `hand`, `thigh`, `shin`, `foot`, `toe` with `_L` or `_R`. Cloth, chains and hair are chains named `cape_1`, `cape_2` and so on below the bone that carries them.
+
+* Heroes need exactly `hips`, `spine` and `head`: legs keep running below the spine while the arms strike, and the helmet gets its dye above the pivot of `head`.
+* Other bones may differ, as long as all clips of a character use the same ones.
+* Rest pose: standing straight or in the natural hunch, arms 0 to 45 degrees below horizontal, never pointing forward.
+
+### 4.3 Sockets
+
+Empties (nodes without a mesh), each exactly once. Axes are given in the rest pose, in game space.
+
+| Name | Child of | Where | Axes |
+|---|---|---|---|
+| `Socket_RightHand` | `hand_R` | middle of the closed fist, in the palm | +Y out of the thumb side of the fist, where the blade points; +X along the fingers, where the cutting edge points |
+| `Socket_LeftHand` | `hand_L` | the same on the left | the same |
+| `Socket_Chest` | `chest` | middle of the ribcage | parallel to the world |
+| `Socket_Head` | `head` | top of the head without crest | parallel to the world |
+| `Socket_Ground` | `root` | the origin | none: position 0, rotation 0 |
+
+A weapon is attached to `Socket_RightHand` with no further offset, so the socket alone decides how it lies in the hand.
+
+### 4.4 Clips
+
+One glTF animation per clip, named as below.
+
+* **On the spot.** The sim moves the character. `root` and `hips` may sway but must end where they began.
+* **Stride.** `walk` and `run` carry their length per loop in `anim-events.json`; the game turns metres into clip time, so feet stand still when the number is right.
+* **Strike.** `hit_start` is the moment of contact. The game stretches the clip so that this moment falls on the damage frame, whatever the attack speed. Make the blow land where the table says; if yours lands elsewhere, write your own time into `anim-events.json` and it still fits.
+* **Loops** end in the pose they start with. Clips that play once hold their last pose; `death` stays on the ground for 14 s.
+* A clip may be left out if the last column names a replacement. Every clip in the file needs an entry in `anim-events.json` and the other way round; lengths may differ by one frame at 60 fps.
+
+Lengths are for attack speed 1. Times are shares of the clip, seconds in brackets.
+
+<!-- table:clips -->
+### `penitent`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 1.04 | yes |  |  |  | 1.45 | `run` |
+| `run` | fast way | 0.61 | yes |  |  |  | 2.75 | `walk` |
+| `attack1` | Penance | 0.5 |  | 0.26 (0.13 s) | 0.44 (0.22 s) | 0.68 (0.34 s) |  | must exist |
+| `attack2` | Penance | 0.5 |  | 0.26 (0.13 s) | 0.44 (0.22 s) | 0.68 (0.34 s) |  | `attack1` |
+| `attack3` | Penance | 0.7 |  | 0.33 (0.23 s) | 0.459 (0.32 s) | 0.713 (0.5 s) |  | `attack1` |
+| `core` | Cinder Cleave | 0.68 |  | 0.338 (0.23 s) | 0.471 (0.32 s) | 0.735 (0.5 s) |  | `attack1` |
+| `tactical` | Gallows Chains | 0.7 |  | 0.286 (0.2 s) | 0.571 (0.4 s) | 0.7 (0.49 s) |  | `core` |
+| `guard` | Reliquary Ward, Change of Vow | 0.38 |  | 0.316 (0.12 s) | 0.553 (0.21 s) | 0.579 (0.22 s) |  | `attack1` |
+| `ultimate` | Requiem | 1.9 |  | 0.321 (0.61 s) | 0.795 (1.51 s) | 0.897 (1.71 s) |  | `core` |
+| `evade` | evade | 0.35 |  |  |  |  |  | `run` |
+| `hit` | flinch | 0.3 |  |  |  |  |  | `idle` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+
+### `rimebinder`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 0.96 | yes |  |  |  | 1.35 | `run` |
+| `run` | fast way | 0.58 | yes |  |  |  | 2.6 | `walk` |
+| `attack1` | Rime Shards | 0.4 |  | 0.35 (0.14 s) | 0.575 (0.23 s) | 0.615 (0.25 s) |  | must exist |
+| `attack2` | Rime Shards | 0.39 |  | 0.333 (0.13 s) | 0.564 (0.22 s) | 0.605 (0.24 s) |  | `attack1` |
+| `attack3` | Rime Shards | 0.55 |  | 0.364 (0.2 s) | 0.527 (0.29 s) | 0.618 (0.34 s) |  | `attack1` |
+| `core` | Hollow Star | 0.6 |  | 0.4 (0.24 s) | 0.55 (0.33 s) | 0.7 (0.42 s) |  | `attack1` |
+| `tactical` | Winter's Grasp | 0.56 |  | 0.429 (0.24 s) | 0.607 (0.34 s) | 0.725 (0.41 s) |  | `core` |
+| `guard` | Shroud of Frost, Umbral Veil | 0.38 |  | 0.316 (0.12 s) | 0.553 (0.21 s) | 0.579 (0.22 s) |  | `attack1` |
+| `ultimate` | Black Blizzard | 1.05 |  | 0.476 (0.5 s) | 0.667 (0.7 s) | 0.833 (0.88 s) |  | `core` |
+| `evade` | evade | 0.35 |  |  |  |  |  | `run` |
+| `hit` | flinch | 0.3 |  |  |  |  |  | `idle` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+
+### `husk`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 0.79 | yes |  |  |  | 1.1 | `run` |
+| `run` | fast way | 0.47 | yes |  |  |  | 2.1 | `walk` |
+| `attack1` | claw | 0.9 |  | 0.389 (0.35 s) | 0.5 (0.45 s) |  |  | must exist |
+| `hit` | flinch | 0.3 |  |  |  |  |  | `idle` |
+| `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+| `spawn` | entering | 0.9 |  |  |  |  |  | `idle` |
+| `special1` | leap | 1.44 |  | 0.347 (0.5 s) | 0.583 (0.84 s) |  |  | `attack1` |
+| `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
+
+### `votary`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 0.71 | yes |  |  |  | 1 | `run` |
+| `run` | fast way | 0.36 | yes |  |  |  | 1.6 | `walk` |
+| `attack1` | bolt | 1.38 |  | 0.435 (0.6 s) | 0.5 (0.69 s) |  |  | must exist |
+| `hit` | flinch | 0.3 |  |  |  |  |  | `idle` |
+| `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+| `spawn` | entering | 0.9 |  |  |  |  |  | `idle` |
+| `special1` | mortar | 1.83 |  | 0.628 (1.15 s) | 0.678 (1.24 s) |  |  | `attack1` |
+| `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
+
+### `hauler`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 1.07 | yes |  |  |  | 1.5 | `run` |
+| `run` | fast way | 0.53 | yes |  |  |  | 2.4 | `walk` |
+| `attack1` | slam | 1.95 |  | 0.462 (0.9 s) | 0.538 (1.05 s) |  |  | must exist |
+| `attack2` | sweep | 1.48 |  | 0.473 (0.7 s) | 0.534 (0.79 s) |  |  | `attack1` |
+| `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+| `spawn` | entering | 0.9 |  |  |  |  |  | `idle` |
+| `special1` | charge | 2.6 |  | 0.346 (0.9 s) | 0.577 (1.5 s) |  |  | `attack1` |
+| `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
+
+### `oathbound`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 0.96 | yes |  |  |  | 1.35 | `run` |
+| `run` | fast way | 0.51 | yes |  |  |  | 2.3 | `walk` |
+| `attack1` | spear | 1.28 |  | 0.508 (0.65 s) | 0.578 (0.74 s) |  |  | must exist |
+| `attack2` | stab | 0.88 |  | 0.398 (0.35 s) | 0.5 (0.44 s) |  |  | `attack1` |
+| `hit` | flinch | 0.3 |  |  |  |  |  | `idle` |
+| `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+| `spawn` | entering | 0.9 |  |  |  |  |  | `idle` |
+| `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
+
+### `cantor`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 1.86 | yes |  |  |  | 2.6 | `run` |
+| `run` | fast way | 0.76 | yes |  |  |  | 3.4 | `walk` |
+| `attack1` | sweep | 1.72 |  | 0.494 (0.85 s) | 0.564 (0.97 s) |  |  | must exist |
+| `attack2` | bellslam | 2.25 |  | 0.511 (1.15 s) | 0.556 (1.25 s) |  |  | `attack1` |
+| `attack3` | chainline | 1.85 |  | 0.514 (0.95 s) | 0.568 (1.05 s) |  |  | `attack1` |
+| `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+| `spawn` | entering | 0.9 |  |  |  |  |  | `idle` |
+| `special1` | toll | 3.8 |  | 0.342 (1.3 s) | 0.763 (2.9 s) |  |  | `attack1` |
+| `special2` | cinderrain | 4.1 |  | 0.22 (0.9 s) | 0.805 (3.3 s) |  |  | `special1` |
+| `special3` | charge | 3 |  | 0.333 (1 s) | 0.6 (1.8 s) |  |  | `special1` |
+| `roar` | mourners, phase change | 2.2 |  | 0.5 (1.1 s) | 0.591 (1.3 s) |  |  | `idle` |
+| `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
+<!-- /table:clips -->
+
+### 4.5 anim-events.json
+
+```json
+{
+  "version": 1, "character": "husk", "height": 1.55, "triangles": 7800,
+  "clips": {
+    "run": { "duration": 0.6, "loop": true, "stride": 2.1, "events": [{ "type": "footstep", "t": 0.02, "socket": "Socket_Ground" }] },
+    "attack1": { "duration": 0.9, "loop": false, "events": [
+      { "type": "sfx_cue", "t": 0.33, "id": "enemy.husk.attack", "socket": "Socket_RightHand" },
+      { "type": "hit_start", "t": 0.389 }, { "type": "hit_end", "t": 0.5 },
+      { "type": "cancel_window", "t": 0.72, "end": 1 }
+    ] }
+  }
+}
+```
+
+Event types: `hit_start`, `hit_end`, `vfx_spawn` (id = effect), `sfx_cue` (id = cue in `game/audio/cues.ts`), `footstep`, `cancel_window` (with `end`). `t` runs from 0 to 1. The sim owns damage and cancelling (`sim/tuning.ts`); the file only tells the view when its picture shows them.
+
+### 4.6 Materials
+
+Metallic-roughness (Principled BSDF) with up to four textures, named after the character:
+
+| Texture | Channels | Colour space |
+|---|---|---|
+| `<id>_color` | base colour, no light painted in | sRGB |
+| `<id>_orm` | R ambient occlusion, G roughness, B metalness | Non-Color |
+| `<id>_normal` | tangent space, OpenGL (+Y) | Non-Color |
+| `<id>_emissive` | only what may glow | sRGB |
+
+* Alpha is not read: cut torn cloth into the mesh. Backface Culling belongs on; leave it off only for thin cloth.
+* Emission of enemies is raised about three times during the windup. Paint it only where the art bible allows a glow.
+* The hero's armour is recoloured by gear: metalness above 0.5 takes the metal dye, the rest takes the cloth dye.
+* Texel density near 512 px per metre on heroes and the boss, 350 on enemies; the hero is about 110 px tall on a 720p screen.
+
+## 5. Weapons
+
+Static GLB. The origin is the middle of the right hand, the blade points along +Y, the cutting edge along +X, the flat sides along ±Z. In Blender that is blade up (+Z), edge to +X.
+
+Two empties mark the ribbon of a swing: `Socket_Weapon_Base` where the blade begins and `Socket_Weapon_Tip` at its end, both on the Y axis. Without them the game takes the highest vertex and a third of it.
+
+The sizes are those of the stand-ins and fit the hands and the swing trails. The art bible gives the greatsword 1.65 m from pommel to tip and the rime staff 1.5 m; keep the grip at the origin and let them grow along Y.
+
+<!-- table:weapons -->
+Budget for each: 3,000 triangles, 1 material, textures up to 1024 px.
+
+| Base | Item | Class | Size x, y, z | Reaches along y | Socket_Weapon_Base / _Tip at y |
+| --- | --- | --- | --- | --- | --- |
+| `greatsword` | Grave Greatsword | Penitent | 0.36 x 1.7 x 0.12 | -0.25 to 1.44 | 0.3 / 1.32 |
+| `flail_censer` | Censer Flail | Penitent | 0.28 x 1.27 x 0.28 | -0.15 to 1.12 | 0.55 / 1.1 |
+| `warhammer` | Knell Maul | Penitent | 0.42 x 1.55 x 0.24 | -0.2 to 1.34 | 0.75 / 1.2 |
+| `falchion` | Gallows Falchion | Penitent | 0.26 x 1.07 x 0.05 | -0.12 to 0.95 | 0.18 / 0.98 |
+| `staff_rime` | Rime Staff | Rimebinder | 0.25 x 2.22 x 0.17 | -0.83 to 1.39 | 0.7 / 1.25 |
+| `orb_umbral` | Umbral Orb | Rimebinder | 0.32 x 0.4 x 0.38 | -0.02 to 0.38 | 0.05 / 0.4 |
+| `scythe_choir` | Choir Scythe | Rimebinder | 0.65 x 1.86 x 0.1 | -0.65 to 1.21 | 0.8 / 1.25 |
+| `mace_nail` | Nail Mace | both | 0.33 x 0.93 x 0.27 | -0.14 to 0.8 | 0.4 / 0.85 |
+<!-- /table:weapons -->
+
+## 6. Kit
+
+Two GLBs. Every id below is one node at the top of the scene with that exact name. Where the node stands in the file does not matter; its rotation and scale do, so apply them.
+
+* **Pivot.** `base centre`: middle of the footprint, on the ground. `top surface`: middle of the tile at walking height, the thickness goes down. The wedge has its tip at the pivot, runs along +Z to radius 13 and has its surface at y = 0; the first 2 m may be left open, `arena_center` lies there.
+* **+Z is the front**: the side of a wall that has the niche, of a banner that has the picture, of a torch that points into the room.
+* Sizes are outer sizes. Up to 5 cm or 12 % off is fine (whichever is more), but ends that meet a neighbour must be exact: tiles and walls sit on a 2 m grid.
+* Rock, drifts, trees and mounds should go 0.1 to 0.5 m below the ground, because the floor is not flat. That part does not count as height.
+* **Collision** comes from the table, not from the mesh. What sticks out of the solid footprint can be walked through.
+* **Fades**: such a piece dissolves above 1.2 m when it hides the hero. Close the mesh on all sides: the cut shows its inside, which the game paints dark.
+* **Fire.** An empty named `flame_1`, `flame_2`, ... below the node marks the root of each flame. Do not model the flame itself: the game adds fire, glow and light.
+* `chest_lid` turns around its pivot; `gate_grille` slides up; both are nodes of their own.
+
+Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth), with colour, ORM and normal textures up to 2048 px, density near 256 px per metre. The names of the materials are free. Snow, moss, damp, grime and the tint of each copy are added by the game: paint neutral, dry surfaces and no large stains. Vertex colour multiplies the base colour and is a good place for the tone of single stones.
+
+"Triangles" is the budget of one piece. "Flames" is how many the stand-in has.
+
+### 6.1 `env/arch.glb`
+
+<!-- table:kit-arch -->
+| Node | Width x depth x height | Pivot | Solid | Fades | Flames | Triangles |
+| --- | --- | --- | --- | --- | --- | --- |
+| `floor_tile_a` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_tile_b` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_tile_c` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_tile_d` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_slab_a` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_slab_b` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_slab_c` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_slab_d` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_cobble_a` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_cobble_b` | 2 x 2 x 0.15 | top surface |  |  |  | 3,000 |
+| `floor_border` | 2 x 0.5 x 0.15 | top surface |  |  |  | 800 |
+| `floor_border_corner` | 0.5 x 0.5 x 0.15 | top surface |  |  |  | 300 |
+| `floor_medallion` | 4 x 4 x 0.15 | top surface |  |  |  | 6,000 |
+| `floor_tomb` | 0.85 x 2.2 x 0.15 | top surface |  |  |  | 1,400 |
+| `floor_grate` | 1 x 1 x 0.15 | top surface |  |  |  | 800 |
+| `arena_wedge_a` | 6.8 x 13 x 0.35 | tip of the wedge, front +Z |  |  |  | 15,000 |
+| `arena_wedge_b` | 6.8 x 13 x 0.35 | tip of the wedge, front +Z |  |  |  | 15,000 |
+| `arena_center` | 4 x 4 x 0.2 | top surface |  |  |  | 6,000 |
+| `arena_rim` | 6.8 x 1.6 x 0.9 | base centre |  |  |  | 15,000 |
+| `wall_4` | 4 x 0.6 x 5 | base centre | 4 x 0.6 | yes |  | 8,000 |
+| `wall_2` | 2 x 0.6 x 5 | base centre | 2 x 0.6 | yes |  | 8,000 |
+| `wall_corner` | 0.9 x 0.9 x 5.2 | base centre | 0.9 x 0.9 | yes |  | 8,000 |
+| `wall_end` | 0.7 x 0.8 x 5 | base centre | 0.7 x 0.8 | yes |  | 8,000 |
+| `wall_low_4` | 4 x 0.6 x 1.1 | base centre | 4 x 0.6 |  |  | 8,000 |
+| `wall_low_2` | 2 x 0.6 x 0.9 | base centre | 2 x 0.6 |  |  | 4,000 |
+| `wall_ruin_4` | 4 x 0.6 x 3.2 | base centre | 4 x 0.6 | yes |  | 8,000 |
+| `wall_ruin_b_4` | 4 x 0.6 x 2.4 | base centre | 4 x 0.6 | yes |  | 8,000 |
+| `wall_niche_4` | 4 x 0.9 x 5 | base centre | 4 x 0.9 | yes | 5 | 8,000 |
+| `wall_window_4` | 4 x 0.6 x 5 | base centre | 4 x 0.6 | yes |  | 8,000 |
+| `arch_4` | 4 x 0.8 x 5 | base centre |  | yes |  | 8,000 |
+| `arch_broken_4` | 4 x 0.8 x 4.4 | base centre |  | yes |  | 8,000 |
+| `gate_frame` | 4 x 0.8 x 5 | base centre |  | yes |  | 8,000 |
+| `gate_grille` | 2.8 x 0.25 x 4 | base centre |  |  |  | 8,000 |
+| `gate_leaf` | 1.35 x 0.12 x 3.4 | base centre |  |  |  | 8,000 |
+| `pillar` | 2.4 x 2.4 x 6 | base centre | radius 1.05 | yes |  | 8,000 |
+| `pillar_slim` | 1.1 x 1.1 x 5 | base centre | radius 0.5 | yes |  | 8,000 |
+| `pillar_broken_a` | 2.4 x 2.4 x 2.6 | base centre | radius 1.05 | yes |  | 4,000 |
+| `pillar_broken_b` | 2.4 x 2.4 x 1.5 | base centre | radius 1.05 |  |  | 4,000 |
+| `pillar_drum` | 1.3 x 1.3 x 1.1 | base centre | radius 0.65 |  |  | 2,500 |
+| `stair_2` | 2 x 3 x 1.5 | base centre | 2 x 3 |  |  | 8,000 |
+| `stair_4` | 4 x 3 x 1.5 | base centre | 4 x 3 |  |  | 8,000 |
+| `stair_side` | 0.35 x 3 x 1.9 | base centre | 0.35 x 3 |  |  | 8,000 |
+| `railing_stone` | 2 x 0.25 x 1 | base centre | 2 x 0.25 |  |  | 4,000 |
+| `railing_timber` | 2 x 0.12 x 1.1 | base centre | 2 x 0.2 |  |  | 4,000 |
+| `cornice_broken` | 4 x 1 x 1.4 | base centre | 4 x 1 |  |  | 8,000 |
+| `finial` | 0.5 x 0.5 x 1.6 | base centre | radius 0.25 |  |  | 4,000 |
+| `buttress` | 1.2 x 2.2 x 5.5 | base centre | 1.2 x 2.2 | yes |  | 8,000 |
+| `facade` | 12 x 2.4 x 11 | base centre | 12 x 2.4 |  |  | 15,000 |
+| `cliff_a` | 6 x 3 x 7 | base centre |  |  |  | 15,000 |
+| `cliff_b` | 4 x 3 x 6 | base centre |  |  |  | 8,000 |
+| `rock_a` | 2.4 x 2 x 1.6 | base centre | radius 1 |  |  | 4,000 |
+| `rock_b` | 1.4 x 1.2 x 0.9 | base centre | radius 0.6 |  |  | 4,000 |
+| `snow_drift_a` | 3 x 2 x 0.4 | base centre |  |  |  | 8,000 |
+| `snow_drift_b` | 2 x 1.4 x 0.3 | base centre |  |  |  | 4,000 |
+| `snow_drift_c` | 4 x 1.4 x 0.6 | base centre |  |  |  | 8,000 |
+<!-- /table:kit-arch -->
+
+### 6.2 `env/props.glb`
+
+<!-- table:kit-props -->
+| Node | Width x depth x height | Pivot | Solid | Fades | Flames | Triangles |
+| --- | --- | --- | --- | --- | --- | --- |
+| `statue_ringer` | 2.2 x 2.2 x 3.65 | base centre | radius 1 | yes |  | 8,000 |
+| `statue_headless` | 2.2 x 2.2 x 3.2 | base centre | radius 1 | yes |  | 8,000 |
+| `sarcophagus` | 2.3 x 1 x 1.17 | base centre | 2.3 x 1 |  |  | 4,000 |
+| `sarcophagus_open` | 2.9 x 1.7 x 1.1 | base centre | 2.4 x 1.1 |  |  | 8,000 |
+| `altar` | 2.6 x 1.2 x 1.1 | base centre | 2.6 x 1.2 |  | 10 | 4,000 |
+| `dais` | 5 x 3.4 x 0.45 | base centre |  |  |  | 8,000 |
+| `pew` | 2.2 x 0.6 x 1 | base centre | 2.2 x 0.6 |  |  | 4,000 |
+| `pew_broken` | 2.2 x 1 x 0.8 | base centre | 2 x 0.7 |  |  | 4,000 |
+| `brazier` | 0.7 x 0.7 x 1.25 | base centre | radius 0.4 |  | 1 | 2,500 |
+| `lantern_floor` | 0.45 x 0.45 x 1.1 | base centre | radius 0.25 |  | 1 | 2,500 |
+| `torch_wall` | 0.15 x 0.35 x 0.7 | base centre |  |  | 1 | 2,500 |
+| `candelabra` | 0.6 x 0.6 x 1.6 | base centre | radius 0.25 |  | 7 | 4,000 |
+| `candles_a` | 0.5 x 0.4 x 0.25 | base centre |  |  | 6 | 800 |
+| `candles_b` | 0.8 x 0.5 x 0.35 | base centre |  |  | 9 | 2,500 |
+| `chandelier_fallen` | 1.8 x 1.8 x 0.8 | base centre | radius 0.8 |  | 3 | 4,000 |
+| `cage_hanging` | 0.8 x 0.8 x 1.9 | base centre | radius 0.4 | yes |  | 4,000 |
+| `banner_wall` | 0.9 x 0.08 x 3.2 | base centre |  |  |  | 8,000 |
+| `banner_field` | 1 x 0.6 x 5.5 | base centre | radius 0.15 |  |  | 8,000 |
+| `rug_runner` | 1.9 x 2 x 0.02 | base centre |  |  |  | 2,900 |
+| `rug_end` | 1.9 x 2 x 0.02 | base centre |  |  |  | 2,900 |
+| `rug_round` | 4.2 x 4.2 x 0.02 | base centre |  |  |  | 6,000 |
+| `urn` | 0.45 x 0.45 x 0.65 | base centre | radius 0.28 |  |  | 2,500 |
+| `crate` | 0.7 x 0.7 x 0.7 | base centre | 0.7 x 0.7 |  |  | 2,500 |
+| `barrel` | 0.6 x 0.6 x 0.9 | base centre | radius 0.32 |  |  | 2,500 |
+| `shard_urn_a` | 0.2 x 0.15 x 0.05 | base centre |  |  |  | 300 |
+| `shard_urn_b` | 0.15 x 0.12 x 0.05 | base centre |  |  |  | 300 |
+| `shard_wood_a` | 0.6 x 0.12 x 0.04 | base centre |  |  |  | 300 |
+| `shard_wood_b` | 0.35 x 0.1 x 0.04 | base centre |  |  |  | 300 |
+| `rubble_s` | 0.8 x 0.6 x 0.3 | base centre |  |  |  | 2,500 |
+| `rubble_m` | 1.6 x 1.2 x 0.55 | base centre | radius 0.65 |  |  | 4,000 |
+| `rubble_l` | 3 x 2.2 x 0.9 | base centre | radius 1.2 |  |  | 8,000 |
+| `headstone_a` | 0.7 x 0.18 x 1 | base centre | 0.7 x 0.25 |  |  | 2,500 |
+| `headstone_b` | 0.6 x 0.2 x 0.8 | base centre | 0.6 x 0.25 |  |  | 2,500 |
+| `cross_ring` | 0.8 x 0.2 x 1.5 | base centre | 0.5 x 0.25 |  |  | 4,000 |
+| `grave_mound` | 1 x 2.1 x 0.3 | base centre |  |  |  | 4,000 |
+| `fence_iron` | 2 x 0.08 x 1.45 | base centre | 2 x 0.2 |  |  | 4,000 |
+| `fence_bent` | 2 x 0.3 x 1.3 | base centre | 2 x 0.3 |  |  | 4,000 |
+| `fence_post` | 0.3 x 0.3 x 2 | base centre | radius 0.2 | yes |  | 4,000 |
+| `tree_dead_a` | 4 x 4 x 5.5 | base centre | radius 0.35 | yes |  | 8,000 |
+| `tree_dead_b` | 3 x 3 x 4.2 | base centre | radius 0.3 | yes |  | 8,000 |
+| `stump` | 0.9 x 0.9 x 0.6 | base centre | radius 0.4 |  |  | 2,500 |
+| `corpse_a` | 1.8 x 0.8 x 0.3 | base centre |  |  |  | 4,000 |
+| `corpse_b` | 1.6 x 0.9 x 0.35 | base centre |  |  |  | 4,000 |
+| `bones_pile` | 1.2 x 1 x 0.3 | base centre |  |  |  | 2,500 |
+| `roots` | 2.4 x 1.6 x 0.4 | base centre |  |  |  | 4,000 |
+| `bell_fallen` | 1.8 x 1.9 x 1.7 | base centre | radius 0.9 | yes |  | 4,000 |
+| `well` | 1.9 x 1.9 x 2.8 | base centre | radius 0.95 | yes |  | 8,000 |
+| `organ_pipes` | 3 x 0.9 x 4.5 | base centre | 3 x 0.9 | yes |  | 8,000 |
+| `weapon_rack` | 1.6 x 0.5 x 1.5 | base centre | 1.6 x 0.5 |  |  | 4,000 |
+| `book_stand` | 0.6 x 0.5 x 1.2 | base centre | radius 0.3 |  |  | 2,500 |
+| `table` | 1.8 x 0.9 x 0.85 | base centre | 1.8 x 0.9 |  | 1 | 4,000 |
+| `chest` | 1.1 x 0.7 x 0.75 | base centre | 1.1 x 0.7 |  |  | 2,500 |
+| `chest_lid` | 1.1 x 0.7 x 0.3 | middle, turns there |  |  |  | 2,500 |
+| `anvil` | 1.6 x 1 x 1.05 | base centre | 1.3 x 0.7 |  |  | 4,000 |
+| `stash_reliquary` | 1.4 x 0.8 x 1.7 | base centre | 1.4 x 0.8 | yes |  | 4,000 |
+| `waypoint` | 3 x 3 x 0.2 | base centre |  |  |  | 6,000 |
+| `shrine` | 1.2 x 1.2 x 2.3 | base centre | radius 0.55 | yes |  | 4,000 |
+| `portal_frame` | 2.6 x 0.8 x 3.6 | base centre |  |  |  | 8,000 |
+<!-- /table:kit-props -->
+
+## 7. Before you hand a file over
+
+1. Open the GLB in an empty Blender scene: does it stand on the ground, face -Y and carry the right names?
+2. `asset-manifest.ts --check` shows no line for it. `warn` lines are advice, `FAIL` lines are not.
+3. Look at it in the game from the game camera, on snow and in the crypt, standing and at the moment of the strike.
+4. The rest is taste, and the art bible has it.
+
+## 8. What is in the folder now
+
+Written by the script. "Stand-in" means that the code still draws it.
+
+<!-- table:state -->
+| File | Width x depth x height | Triangles | Joints | Clips |
+| --- | --- | --- | --- | --- |
+| `penitent` | stand-in |  |  |  |
+| `rimebinder` | stand-in |  |  |  |
+| `husk` | stand-in |  |  |  |
+| `votary` | stand-in |  |  |  |
+| `hauler` | stand-in |  |  |  |
+| `oathbound` | stand-in |  |  |  |
+| `cantor` | stand-in |  |  |  |
+| `weapon-greatsword` | stand-in |  |  |  |
+| `weapon-flail_censer` | stand-in |  |  |  |
+| `weapon-warhammer` | stand-in |  |  |  |
+| `weapon-falchion` | stand-in |  |  |  |
+| `weapon-staff_rime` | stand-in |  |  |  |
+| `weapon-orb_umbral` | stand-in |  |  |  |
+| `weapon-scythe_choir` | stand-in |  |  |  |
+| `weapon-mace_nail` | stand-in |  |  |  |
+| `env/arch` | stand-ins |  |  |  |
+| `env/props` | stand-ins |  |  |  |
+<!-- /table:state -->
