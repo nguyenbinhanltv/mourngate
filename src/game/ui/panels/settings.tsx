@@ -30,7 +30,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
       <Toggle label="Move with W A S D" hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
       <Choice label="Show loot from" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
       <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]}</small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
-      {asking && <Confirm title="Erase the saved game" text="Both heroes, every item in bags and stash, and all progress will be gone. This cannot be undone." yes="Erase everything" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.resetSave(); }} />}
+      {asking && <Confirm title="Erase the saved game" text="Both heroes, every item in bags and reliquary, and all progress will be gone. This cannot be undone." yes="Erase everything" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.resetSave(); }} />}
     </Sheet>
   );
 }
@@ -52,15 +52,18 @@ function Sheet({ title, active, onClose, children }: { title: string; active: 's
 
 const PadKey = ({ children, tone }: { children: ReactNode; tone?: string }): ReactNode => <kbd className="pad" data-tone={tone}>{children}</kbd>;
 type Keys = ReactNode;
-const CONTROLS: readonly (readonly [group: string, readonly (readonly [action: string, keys: Keys, pad: Keys])[]])[] = [
+type Controls = readonly (readonly [group: string, readonly (readonly [action: string, keys: Keys, pad: Keys])[]])[];
+/** The same table as core/input.ts. With W A S D the left button only strikes; without, it also walks and takes. */
+const controls = (wasd: boolean): Controls => [
   ['Move', [
-    ['Walk', <><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key><span>or hold</span><MouseGlyph button="left" /></>, <PadKey>Left stick</PadKey>],
-    ['Aim', 'Mouse', <PadKey>Right stick</PadKey>],
+    ['Walk', wasd ? <><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key></> : <><span>hold</span><MouseGlyph button="left" /></>, <PadKey>L stick</PadKey>],
+    ['Aim', 'Mouse', <PadKey>R stick</PadKey>],
     ['Evade', <Key>Space</Key>, <PadKey>RB</PadKey>],
     ['Zoom', <MouseGlyph button="wheel" />, null],
   ]],
   ['Fight', [
     ['Basic skill', <MouseGlyph button="left" />, <PadKey tone="a">A</PadKey>],
+    ['Strike in place', <><span>hold</span><Key>Shift</Key></>, null],
     ['Core skill', <MouseGlyph button="right" />, <PadKey tone="x">X</PadKey>],
     ['Tactical skill', <Key>Q</Key>, <PadKey>LB</PadKey>],
     ['Defensive skill', <Key>E</Key>, <PadKey tone="b">B</PadKey>],
@@ -69,8 +72,8 @@ const CONTROLS: readonly (readonly [group: string, readonly (readonly [action: s
     ['Drink a potion', <Key>F</Key>, <PadKey>Up</PadKey>],
   ]],
   ['World', [
-    ['Talk, open, pick up', <><Key>G</Key><span>or</span><MouseGlyph button="left" /></>, <PadKey>Down</PadKey>],
-    ['Show all loot names', <Key>Alt</Key>, null],
+    ['Talk, open, take', wasd ? <Key>G</Key> : <><Key>G</Key><span>or</span><MouseGlyph button="left" /></>, <PadKey>Down</PadKey>],
+    ['Show loot names', <><span>hold</span><Key>Alt</Key></>, null],
     ['Map', <><Key>Tab</Key><Key>M</Key></>, <PadKey>Back</PadKey>],
   ]],
   ['Panels', [
@@ -78,22 +81,28 @@ const CONTROLS: readonly (readonly [group: string, readonly (readonly [action: s
     ['Skill tree', <Key>K</Key>, <PadKey>Left</PadKey>],
     ['Paragon board', <Key>P</Key>, null],
     ['Controls', <Key>H</Key>, null],
-    ['Pause, close', <Key>Esc</Key>, <PadKey>Start</PadKey>],
+    ['Pause', <Key>Esc</Key>, <PadKey>Start</PadKey>],
+  ]],
+  ['In a panel', [
+    ['Move the focus', <><Key>Tab</Key><span>or arrows</span></>, <PadKey>D-pad</PadKey>],
+    ['Choose', <Key>Enter</Key>, <PadKey tone="a">A</PadKey>],
+    ['Next panel', null, <><PadKey>LB</PadKey><PadKey>RB</PadKey></>],
+    ['Close', <Key>Esc</Key>, <PadKey tone="b">B</PadKey>],
   ]],
   ['Items', [
     ['Equip or move', <><MouseGlyph button="right" /><Key>E</Key></>, <PadKey tone="x">X</PadKey>],
     ['Details', <><MouseGlyph button="left" /><Key>Enter</Key></>, <PadKey tone="a">A</PadKey>],
     ['Lock', <Key>L</Key>, <PadKey tone="y">Y</PadKey>],
     ['Drop', <><Key>Delete</Key><span>or drag out</span></>, null],
-    ['Switch tabs', 'Mouse', <><PadKey>LB</PadKey><PadKey>RB</PadKey></>],
   ]],
 ];
 
 export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
+  const { wasd } = useGame().profile.settings;
   return (
     <Sheet title="Controls" active="help" onClose={onClose}>
       <div className="controls" tabIndex={0} role="region" aria-label="All controls">
-        {CONTROLS.map(([group, rows]) => (
+        {controls(wasd).map(([group, rows]) => (
           <table key={group}>
             <thead><tr><th scope="col">{group}</th><th scope="col"><span className="sr">Keyboard and mouse</span></th><th scope="col"><Glyph name="pad" /><span className="sr">Gamepad</span></th></tr></thead>
             <tbody>{rows.map(([action, keys, pad]) => <tr key={action}><th scope="row">{action}</th><td>{keys}</td><td>{pad}</td></tr>)}</tbody>

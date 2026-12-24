@@ -1,12 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { HitFlag } from '@/game/core/events';
-import { Affix } from '@/game/core/ids';
+import { Ev, HitFlag } from '@/game/core/events';
+import { Affix, LootKind, Rarity } from '@/game/core/ids';
 import { SKILLS } from '@/game/sim/tuning';
 import { Notice } from '@/game/sim/director';
 import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-text';
 import { frameTint, ICON_IDS } from '@/game/ui/icons';
+import { MessageLog } from '@/game/ui/log';
 import { affixList, eliteName } from '@/game/ui/nameplates';
 import { Toast } from '@/game/ui/toasts';
+import type { World } from '@/game/sim/world';
 
 /** Drawing is judged in dev/hud.html; here a canvas that swallows every call is enough. */
 beforeAll(() => {
@@ -14,7 +16,8 @@ beforeAll(() => {
     get: (t, k) => (k === 'canvas' ? t.canvas : k === 'measureText' ? () => ({ width: 1 }) : () => ctx),
     set: () => true,
   });
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+  const element = (): object => ({ width: 0, height: 0, getContext: () => ctx, style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {} });
+  vi.stubGlobal('document', { createElement: element });
 });
 
 describe('number format', () => {
@@ -60,6 +63,40 @@ describe('damage numbers', () => {
     expect(t.count).toBe(60);
     t.clear();
     expect(t.count).toBe(0);
+  });
+});
+
+describe('message log', () => {
+  const setup = (): { log: MessageLog; shown: () => string[]; find: (kind: number, value: number, rarity?: number) => void } => {
+    const log = new MessageLog({ append() {} } as unknown as HTMLElement);
+    const lines = (log as unknown as { lines: { el: HTMLElement }[] }).lines;
+    const find = (kind: number, value: number, rarity = 0): void => {
+      log.onEvents({ events: { count: 1, items: [{ type: Ev.LootPickup, w: kind, b: rarity, v: value }] }, lootItems: new Map([[7, { name: 'Ash Heart', rarity: Rarity.Rare }]]) } as unknown as World, 12);
+    };
+    return { log, find, shown: () => lines.filter((l) => !l.el.hidden).map((l) => l.el.textContent!) };
+  };
+
+  it('counts coins of one burst together and starts a new line for the next', () => {
+    const { log, find, shown } = setup();
+    find(LootKind.Gold, 1100);
+    log.update(0.5);
+    find(LootKind.Material, 2);
+    find(LootKind.Gold, 140);
+    expect(shown()).toEqual(['+1,240 gold', '+2 ash']);
+    log.update(2);
+    find(LootKind.Gold, 5);
+    find(LootKind.Material, 1, Rarity.Legendary);
+    expect(shown()).toEqual(['+1,240 gold', '+2 ash', '+5 gold', '+1 grave sigil']);
+  });
+
+  it('keeps the newest six lines and lets them go after nine seconds', () => {
+    const { log, find, shown } = setup();
+    for (let i = 0; i < 8; i++) log.say(`line ${i}`, '#fff');
+    expect(shown()).toEqual(['line 2', 'line 3', 'line 4', 'line 5', 'line 6', 'line 7']);
+    log.update(5);
+    find(LootKind.Item, 7);
+    log.update(5);
+    expect(shown()).toEqual(['Ash Heart']);
   });
 });
 

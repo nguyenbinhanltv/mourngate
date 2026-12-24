@@ -4,13 +4,7 @@
  */
 .mg {
   --u: min(1vh, 0.75vw);
-  --c-ink: var(--ink, #0b0d0e);
-  --c-iron: var(--iron, #101615);
-  --c-iron-hi: var(--iron-hi, #38484f);
   --c-row: var(--row, #1e2221);
-  --c-red: var(--red, #8e1010);
-  --c-red-deep: var(--red-deep, #390602);
-  --c-red-lit: #c8141a;
   --c-cream: #ece6df;
   --c-title: #f7dcd5;
   --c-body: #bdbcb5;
@@ -18,12 +12,11 @@
   --c-gold: #cbbd93;
   --c-ok: var(--ok, #6dce6a);
   --c-bad: #e0555a;
-  --c-xp: #7db4d8;
 
   --r0: var(--rarity-0, #e9e1de);
-  --r1: var(--rarity-1, #93bed0);
-  --r2: var(--rarity-2, #e6df83);
-  --r3: var(--rarity-3, #e08a42);
+  --r1: var(--rarity-1, #88aebe);
+  --r2: var(--rarity-2, #dfda80);
+  --r3: var(--rarity-3, #d08a4a);
   --r4: var(--rarity-4, #7fccb8);
 
   --f-body: var(--font-body, 'PT Serif', 'Charter', 'Iowan Old Style', 'Source Serif 4', 'Noto Serif', Georgia, serif);
@@ -38,6 +31,4 @@
   --knot-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='48' fill='none'%3E%3Cg stroke-linecap='butt'%3E%3Cg id='a'%3E%3Cpath d='M-12 24C0 4 12 4 24 24S48 44 60 24 84 4 96 24' stroke='%23000' stroke-opacity='.55' stroke-width='8'/%3E%3Cpath d='M-12 24C0 4 12 4 24 24S48 44 60 24 84 4 96 24' stroke='%23566' stroke-width='5.6'/%3E%3Cpath d='M-12 24C0 4 12 4 24 24S48 44 60 24 84 4 96 24' stroke='%23141a1b' stroke-width='3.4'/%3E%3C/g%3E%3Cg%3E%3Cpath d='M-12 24C0 44 12 44 24 24S48 4 60 24 84 44 96 24' stroke='%23000' stroke-opacity='.55' stroke-width='8'/%3E%3Cpath d='M-12 24C0 44 12 44 24 24S48 4 60 24 84 44 96 24' stroke='%23566' stroke-width='5.6'/%3E%3Cpath d='M-12 24C0 44 12 44 24 24S48 4 60 24 84 44 96 24' stroke='%23141a1b' stroke-width='3.4'/%3E%3C/g%3E%3Cpath d='M18 17C22 20 26 28 30 31' stroke='%23000' stroke-opacity='.55' stroke-width='8'/%3E%3Cpath d='M17 16C22 20 26 28 31 32' stroke='%23566' stroke-width='5.6'/%3E%3Cpath d='M16 15C22 20 26 28 32 33' stroke='%23141a1b' stroke-width='3.4'/%3E%3Cpath d='M0 0H72M0 48H72' stroke='%23566' stroke-width='1.6'/%3E%3C/g%3E%3Cpath d='M42 19l4 5-4 5-4-5zM6 19l4 5-4 5-4-5z' fill='%23566'/%3E%3C/svg%3E");
   /* 9-slice frame: black seat, bevelled bar, nailed corner plates with a hooked thorn. */
   --frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cdefs%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23333e41'/%3E%3Cstop offset='.25' stop-color='%231b2224'/%3E%3Cstop offset='1' stop-color='%230a0d0e'/%3E%3C/linearGradient%3E%3ClinearGradient id='v' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%232d3739'/%3E%3Cstop offset='.3' stop-color='%23192021'/%3E%3Cstop offset='1' stop-color='%23090c0d'/%3E%3C/linearGradient%3E%3Cg id='c'%3E%3Cpath d='M2 2H44L38 14 30 18 26 26 18 30 14 38 2 44Z' fill='url(%23h)' stroke='%23000' stroke-width='2.5'/%3E%3Cpath d='M5 5H38M5 5V38' stroke='%23516064' stroke-width='2' fill='none'/%3E%3Ccircle cx='14.5' cy='14.5' r='5.5' fill='%230a0d0e'/%3E%3Cpath d='M14.5 9.5l4.4 5-4.4 5-4.4-5z' fill='%234a575a'/%3E%3Cpath d='M14.5 9.5l4.4 5h-8.8z' fill='%23718084'/%3E%3C/g%3E%3C/defs%3E%3Cpath d='M0 0H160V160H0ZM18 18V142H142V18Z' fill='%23040506' fill-rule='evenodd'/%3E%3Cpath d='M3 3H157V13H3Z' fill='url(%23h)'/%3E%3Cpath d='M3 147H157V157H3Z' fill='url(%23h)'/%3E%3Cpath d='M3 3H13V157H3Z' fill='url(%23v)'/%3E%3Cpath d='M147 3H157V157H147Z' fill='url(%23v)'/%3E%3Cpath d='M17 17H143V143H17Z' fill='none' stroke='%23283235' stroke-width='2'/%3E%3Cuse href='%23c'/%3E%3Cuse href='%23c' transform='matrix(-1 0 0 1 160 0)'/%3E%3Cuse href='%23c' transform='matrix(1 0 0 -1 0 160)'/%3E%3Cuse href='%23c' transform='matrix(-1 0 0 -1 160 160)'/%3E%3C/svg%3E");
-  /* Mottled heat for filled tree paths and the active paragon cells. */
-  --ember-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='i' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045' numOctaves='4' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1.9 0 0 0 -.12 .28 0 0 0 -.1 .3 0 0 0 -.1 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23i)'/%3E%3C/svg%3E");
 }

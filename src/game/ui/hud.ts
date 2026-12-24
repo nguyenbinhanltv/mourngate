@@ -14,6 +14,7 @@ import { CombatText } from './combat-text';
 import { Cursor } from './cursor';
 import { Globe, GLOBE, paintGlobeRing, paintHound, paintRinger, RESOURCE_NAMES } from './globes';
 import { css, FONT, frameTint, HUD_LIGHT, iconCanvas, makeCanvas, noise2, Relief, type Ctx, type Rgb } from './icons';
+import { MessageLog } from './log';
 import { drawKeycap, LootLabels, PickupTray } from './loot-labels';
 import { SidePanel } from './minimap';
 import { Frame, Nameplates, Overlay, TopBar } from './nameplates';
@@ -69,6 +70,9 @@ const BUFF_LOOK: readonly { id: number; icon: string; harm: boolean }[] = [
 /** Seconds a pressed icon stays dark, and the length of the ready ripple. ref: hud-slot-press, hud-ready-flash. */
 const PRESS = 5 / 60;
 const FLASH = 0.62;
+/** Metres around the anvil and the reliquary that count as the camp, unless an enemy is this close. */
+const CAMP = 9;
+const DANGER = 14;
 const SMALL = Array.from({ length: 100 }, (_, i) => String(i));
 
 export function createHud(root: HTMLElement, api: GameApi): Hud {
@@ -87,6 +91,7 @@ class HudView implements Hud {
   private readonly side: SidePanel;
   private readonly tray: PickupTray;
   private readonly toasts: Toasts;
+  private readonly log: MessageLog;
   private readonly watch: ResizeObserver;
   private world: World | null = null;
   private frame: Frame | null = null;
@@ -97,6 +102,8 @@ class HudView implements Hud {
   private lastHit = -1;
   private lastHitT = 0;
   private boss = -1;
+  private campT = 0;
+  private camp = false;
 
   constructor(root: HTMLElement, private readonly api: GameApi) {
     this.el.className = 'hud';
@@ -107,6 +114,7 @@ class HudView implements Hud {
     this.tray = new PickupTray(this.el);
     this.bar = new ActionBar(this.el, api, () => this.toggleMap());
     this.toasts = new Toasts(this.el);
+    this.log = new MessageLog(this.el);
     root.append(this.el);
     this.cursor = new Cursor(root);
     this.watch = new ResizeObserver(() => (this.staleSince = performance.now()));
@@ -129,6 +137,7 @@ class HudView implements Hud {
     if (w !== this.world) this.enter(w);
     if (this.api.profile.settings.damageNumbers) this.text.onEvents(w);
     this.toasts.onEvents(w, this.api.profile.level);
+    this.log.onEvents(w, this.api.profile.level);
     const q = w.events;
     for (let i = 0; i < q.count; i++) {
       const e = q.items[i]!;
@@ -152,7 +161,9 @@ class HudView implements Hud {
     this.text.clear();
     this.labels.clear();
     this.toasts.reset();
+    this.log.clear();
     this.tray.clear();
+    this.campT = 0;
     this.bar.reset();
     this.top.reset();
   }
@@ -182,10 +193,24 @@ class HudView implements Hud {
     }
     this.lastHitT += dt;
     this.top.update(w, this.focus(w), dt);
-    this.bar.update(w, dt);
+    this.bar.update(w, dt, this.inCamp(w, dt));
     this.side.update(w, dt, alpha);
     this.tray.update(dt);
     this.toasts.update(dt);
+    this.log.update(dt);
+  }
+
+  /** Looked up four times per second. */
+  private inCamp(w: World, dt: number): boolean {
+    this.campT -= dt;
+    if (this.campT > 0) return this.camp;
+    this.campT = 0.25;
+    const { x, z } = w.hero;
+    const near = (px: number, pz: number, r: number): boolean => (px - x) ** 2 + (pz - z) ** 2 < r * r;
+    this.camp = w.level.stations.some((s) => (s.kind === 'smith' || s.kind === 'stash') && near(s.x, s.z, CAMP));
+    const e = w.enemies;
+    for (let i = 0; i < e.used && this.camp; i++) if (e.life[i] === Life.Alive && near(e.x[i]!, e.z[i]!, DANGER)) this.camp = false;
+    return this.camp;
   }
 
   /** Enemy of the bar at the top: the boss, else the one under the cursor, else the last one hit. */
@@ -235,7 +260,14 @@ const WEDGE = 180;
 const FLASH_STEPS = 20;
 
 /** Every look of one skill square, painted once per class and size. */
-interface Tile { ready: HTMLCanvasElement; plate: HTMLCanvasElement; dark: HTMLCanvasElement; grey: HTMLCanvasElement }
+interface Tile {
+  ready: HTMLCanvasElement;
+  plate: HTMLCanvasElement;
+  dark: HTMLCanvasElement;
+  grey: HTMLCanvasElement;
+  /** Light of the ready picture, 1 = an average one. Cooldown and flash keep their distance to it. */
+  light: number;
+}
 
 class ActionBar {
   private readonly life = new Globe(true);
@@ -324,14 +356,15 @@ class ActionBar {
     this.procT = 1.1;
   }
 
-  update(w: World, dt: number): void {
+  /** In the camp the skills rest: their pictures lose colour and light. ref: hud-safe-zone. */
+  update(w: World, dt: number, camp: boolean): void {
     const h = w.hero;
     const s = w.stats;
     this.life.update(dt, h.hp / s.maxHp, h.barrier / s.maxHp, h.buffs);
     this.resource.update(dt, h.resource / s.maxResource, 0, null);
     if (this.procT > 0 && (this.procT -= dt) <= 0) this.proc.classList.remove('is-on');
     if (h.classId !== this.classId) this.setClass(h.classId);
-    for (let i = 0; i < ORDER.length; i++) this.drawSlot(w, i, dt);
+    for (let i = 0; i < ORDER.length; i++) this.drawSlot(w, i, dt, camp);
     for (let i = 0; i < ROUNDS.length; i++) this.drawRound(w, i, dt);
     this.drawBuffs(w);
     this.drawXp(dt);
@@ -365,10 +398,11 @@ class ActionBar {
     return ((((mode * 256 + turn) * 256 + (empty ? Math.min(99, Math.ceil(left)) : 0)) * 16 + Math.min(9, charges)) * 32 + flash) * 2 + (this.pressed[slot]! > 0 ? 1 : 0);
   }
 
-  private drawSlot(w: World, i: number, dt: number): void {
+  private drawSlot(w: World, i: number, dt: number, camp: boolean): void {
     const slot = ORDER[i]!;
     const h = w.hero;
-    const key = this.stateKey(w, slot, dt, !h.dead && skillCost(w, slot) <= h.resource);
+    const usable = !camp && !h.dead && skillCost(w, slot) <= h.resource;
+    const key = this.stateKey(w, slot, dt, usable);
     if (key === this.keys[i]) return;
     this.keys[i] = key;
     const c = this.live;
@@ -399,7 +433,6 @@ class ActionBar {
       c.fillStyle = secs <= 3 ? '#e2c878' : '#d3c4a6';
       c.fillText(SMALL[secs]!, mx, my + 0.76 * d);
     } else {
-      const usable = !h.dead && skillCost(w, slot) <= h.resource;
       c.drawImage(usable ? t.ready : t.grey, x, y);
       if (left > 0 && usable) hand(c, mx, my, turn, d);
       if (this.pressed[slot]! > 0) {
@@ -407,7 +440,7 @@ class ActionBar {
         c.fillRect(x, y, W, H);
       }
       const flash = this.ready[slot]! / FLASH;
-      if (flash < 1) ripple(c, x, y, W, H, flash, d);
+      if (flash < 1) ripple(c, x, y, W, H, flash, d, t.light);
     }
     if (h.chargesMax[slot]! > 1) count(c, SMALL[h.charges[slot]!]!, x + W - 0.55 * d, y + H - 0.6 * d, d);
   }
@@ -455,7 +488,7 @@ class ActionBar {
       c.beginPath();
       c.arc(x, y, R * 0.82, 0, TAU);
       c.clip();
-      ripple(c, x - R, y - R, R * 2, R * 2, flash, d);
+      ripple(c, x - R, y - R, R * 2, R * 2, flash, d, 1);
       c.restore();
     }
     if (slot === Slot.Potion) count(c, `${charges}/${h.chargesMax[slot]!}`, x + 1.55 * d, y + 2.35 * d, d);
@@ -596,7 +629,7 @@ function hand(c: Ctx, x: number, y: number, turn: number, d: number): void {
 }
 
 /** The struck bell: light swells over the icon and two rings run outwards. `t` 0..1. ref: hud-ready-flash. */
-function ripple(c: Ctx, x: number, y: number, w: number, h: number, t: number, d: number): void {
+function ripple(c: Ctx, x: number, y: number, w: number, h: number, t: number, d: number, light: number): void {
   const swell = clamp01(t / 0.22) * (1 - clamp01((t - 0.45) / 0.55)) ** 1.4;
   if (swell <= 0) return;
   c.save();
@@ -607,15 +640,15 @@ function ripple(c: Ctx, x: number, y: number, w: number, h: number, t: number, d
   const cx = x + w / 2;
   const cy = y + h / 2;
   const g = c.createRadialGradient(cx, cy, 0, cx, cy, w * 0.75);
-  g.addColorStop(0, `rgba(236,211,160,${0.5 * swell})`);
-  g.addColorStop(0.7, `rgba(214,170,104,${0.34 * swell})`);
-  g.addColorStop(1, `rgba(196,140,74,${0.22 * swell})`);
+  g.addColorStop(0, `rgba(236,211,160,${0.18 * swell * light})`);
+  g.addColorStop(0.7, `rgba(214,170,104,${0.12 * swell * light})`);
+  g.addColorStop(1, `rgba(196,140,74,${0.08 * swell * light})`);
   c.fillStyle = g;
   c.fillRect(x, y, w, h);
   for (let k = 0; k < 2; k++) {
     const p = t * 1.35 - k * 0.22;
     if (p <= 0 || p >= 1) continue;
-    c.strokeStyle = `rgba(255,238,200,${(1 - p) * 0.95})`;
+    c.strokeStyle = `rgba(255,238,200,${Math.min(1, (1 - p) * 0.58 * light)})`;
     c.lineWidth = (0.5 - 0.3 * p) * d;
     c.beginPath();
     c.arc(cx, cy, (0.4 + p * 3.2) * d, 0, TAU);
@@ -637,6 +670,8 @@ function count(c: Ctx, text: string, right: number, base: number, d: number): vo
   c.fillText(text, right, base);
 }
 
+/** Mean luma of a skill picture whose cooldown plate has the measured #3f2d23. */
+const AVERAGE = 104;
 function paintTile(id: string, d: number): Tile {
   const w = Math.round(SLOT.w * d);
   const h = Math.round(SLOT.h * d);
@@ -668,6 +703,9 @@ function paintTile(id: string, d: number): Tile {
     c.putImageData(img, 0, 0);
     return c.canvas;
   };
+  let sum = 0;
+  for (let p = 0; p < from.data.length; p += 4) sum += from.data[p]! * 0.2126 + from.data[p + 1]! * 0.7152 + from.data[p + 2]! * 0.0722;
+  const light = Math.max(0.5, Math.min(1.5, sum / (w * h) / AVERAGE));
   const put = (o: Uint8ClampedArray, p: number, r: number, g: number, b: number): void => {
     o[p] = r;
     o[p + 1] = g;
@@ -675,9 +713,10 @@ function paintTile(id: string, d: number): Tile {
   };
   return {
     ready: ready.canvas,
-    plate: variant((l, edge, o, p) => (edge ? put(o, p, body[0] * 0.36, body[1] * 0.34, body[2] * 0.32) : put(o, p, 56 + l * 0.11, 40 + l * 0.08, 30 + l * 0.06))),
-    dark: variant((l, edge, o, p) => (edge ? put(o, p, body[0] * 0.24, body[1] * 0.24, body[2] * 0.24) : put(o, p, 14 + l * 0.2, 14 + l * 0.18, 15 + l * 0.17))),
+    plate: variant((l, edge, o, p) => (edge ? put(o, p, body[0] * 0.36, body[1] * 0.34, body[2] * 0.32) : put(o, p, (50 + l * 0.11) * light, (36 + l * 0.08) * light, (28 + l * 0.06) * light))),
+    dark: variant((l, edge, o, p) => (edge ? put(o, p, body[0] * 0.24, body[1] * 0.24, body[2] * 0.24) : put(o, p, 5 * light + l * 0.09, 5 * light + l * 0.085, 6 * light + l * 0.08))),
     grey: variant((l, _edge, o, p) => put(o, p, 6 + l * 0.52, 7 + l * 0.52, 8 + l * 0.53)),
+    light,
   };
 }
 

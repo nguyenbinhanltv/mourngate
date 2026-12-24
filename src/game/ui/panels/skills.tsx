@@ -9,7 +9,7 @@ import { getIcon } from '../icons';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rule, type GlyphName } from './art';
 import { Marked, SLOT_NAMES, skillBody, skillLines, skillOf, typeName } from './skill-text';
-import { Btn, CLASSES, CloseBtn, Confirm, CUE, cx, Key, SLOT_KEYS, Tabs } from './ui';
+import { Btn, CLASSES, CloseBtn, Confirm, CUE, cx, Key, keyFocus, SLOT_KEYS, Tabs } from './ui';
 
 const STAT_GLYPH: Partial<Record<StatId, GlyphName>> = {
   hpPct: 'heart', maxHp: 'heart', hpRegen: 'heart', bleedDamage: 'blood', physicalDamage: 'sword', damagePct: 'swords', fireDamage: 'flame', frostDamage: 'flake', shadowDamage: 'moon', holyDamage: 'star',
@@ -279,7 +279,7 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
                   style={{ left: `calc(${wx(n)} * var(--u))`, top: `calc(${wy(n)} * var(--u))` }}
                   aria-label={`${n.name}, rank ${rank} of ${n.maxRank}${reason(classId, skills, n, state) && `. ${reason(classId, skills, n, state)}`}`}
                   onPointerEnter={(e) => { if (!grab.current?.moved) setTip({ id: n.id, rect: e.currentTarget.getBoundingClientRect() }); }} onPointerLeave={() => setTip(null)}
-                  onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) reveal(e.currentTarget, n); }} onBlur={() => setTip(null)}
+                  onFocus={(e) => { if (keyFocus(e.currentTarget)) reveal(e.currentTarget, n); }} onBlur={() => setTip(null)}
                   onClick={() => learn(n)} onContextMenu={(e) => { e.preventDefault(); game.refundSkill(n.id); }}
                   onKeyDown={(e) => { if (e.key === 'Backspace' || e.key === 'Delete') game.refundSkill(n.id); }} onAnimationEnd={() => setShaken(null)}
                 >

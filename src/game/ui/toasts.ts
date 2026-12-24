@@ -43,10 +43,16 @@ const TEXT: Readonly<Record<ToastId, ToastText>> = {
   [Toast.BagFull]: { form: 'line', icon: '', kicker: '', title: 'Your satchel can hold no more.' },
   [Toast.WaveStart]: { form: 'big', icon: 'requiem', kicker: 'The bell calls', title: 'Vigil' },
 };
-const PHASE_LINES = ['', 'The bell splits. Fire climbs through the cracks.', 'He kneels, and the water begins to burn.'] as const;
+/** What happens and what he says when the boss reaches a phase; the last pair is for his rage at the end. */
+const PHASES = [
+  null,
+  { seen: 'The bell splits. Fire climbs through the cracks.', said: 'You broke the bell. Now hear what it was keeping in.' },
+  { seen: 'He kneels, and the water begins to burn.', said: 'Kneel with me. The water knows the rest of the hymn.' },
+  { seen: 'The nave shakes. He will not end the hymn alone.', said: 'One last verse, and all of us will drown in it.' },
+] as const;
 
-/** Seconds on screen. ref: hud.md toast-timing, zone-reveal, top-banner, big-banner, levelup-text. */
-const LIFE = { side: 5.75, big: 5.6, line: 2.8, zone: 3.75, level: 3.5, boss: 3.6 } as const;
+/** Seconds on screen. ref: hud.md toast-timing, zone-reveal, top-banner, big-banner, levelup-text, subtitle. */
+const LIFE = { side: 5.75, big: 5.6, line: 2.8, zone: 3.75, level: 3.5, boss: 3.6, speech: 4.6 } as const;
 type Kind = keyof typeof LIFE;
 
 /** One reusable card. Its build-up is plain CSS animation, restarted by putting the element back into the document. */
@@ -94,6 +100,8 @@ class Card {
 }
 
 interface SideJob { text: ToastText; title: string; xp: number; gold: number }
+/** A message for the place at the top; `key` keeps the same one from standing in line twice. */
+interface TopJob { card: Card; key: string; fill: () => void }
 const QUEUE = 4;
 
 /** Every short message: completion toast, banners, zone name, level up, boss intro. */
@@ -104,8 +112,11 @@ export class Toasts {
   private readonly zone: Card;
   private readonly level: Card;
   private readonly boss: Card;
+  private readonly speech: Card;
   private readonly cards: Card[];
   private readonly queue: SideJob[] = [];
+  private readonly topQueue: TopJob[] = [];
+  private topKey = '';
   private sawTitle = false;
 
   constructor(parent: HTMLElement) {
@@ -115,7 +126,8 @@ export class Toasts {
     this.zone = new Card(parent, 'zone', ['title']);
     this.level = new Card(parent, 'level', ['sigil', 'title', 'sub']);
     this.boss = new Card(parent, 'boss', ['sigil', 'rail', 'medal', 'kicker', 'title', 'sub']);
-    this.cards = [this.side, this.big, this.line, this.zone, this.level, this.boss];
+    this.speech = new Card(parent, 'speech', ['kicker', 'title']);
+    this.cards = [this.side, this.big, this.line, this.zone, this.level, this.boss, this.speech];
   }
 
   /** Paints the iron for `u` device pixels per unit. */
@@ -139,17 +151,33 @@ export class Toasts {
     else if (this.queue.length < QUEUE) this.queue.push({ text: t, title: t.title, xp, gold });
   }
 
+  /** Banner, level up and event line share one place: one after the other. */
+  private atTop(card: Card, key: string, fill: () => void): void {
+    if (this.big.busy || this.level.busy || this.line.busy) {
+      if (key !== this.topKey && this.topQueue.length < QUEUE && !this.topQueue.some((j) => j.key === key)) this.topQueue.push({ card, key, fill });
+      return;
+    }
+    this.topKey = key;
+    fill();
+    card.show();
+  }
+
   message(text: string): void {
-    this.line.text('title', text).show();
+    this.atTop(this.line, text, () => this.line.text('title', text));
   }
   banner(kicker: string, title: string, icon: string, sub = ''): void {
-    this.big.text('kicker', kicker).text('title', title).text('xp', sub).art('medal', paintMedallion(this.unit, 5.4, icon, true)).show();
+    this.atTop(this.big, kicker + title, () => this.big.text('kicker', kicker).text('title', title).text('xp', sub).art('medal', paintMedallion(this.unit, 5.4, icon, true)));
+  }
+  /** Somebody speaks: a line above the buffs. */
+  say(speaker: string, words: string): void {
+    this.boss.hide();
+    this.speech.text('kicker', speaker).text('title', words).show();
   }
   zoneName(name: string): void {
     this.zone.text('title', name).show();
   }
   levelUp(level: number, sub: string): void {
-    this.level.text('title', `Level ${level}`).text('sub', sub).show();
+    this.atTop(this.level, `level ${level}`, () => this.level.text('title', `Level ${level}`).text('sub', sub));
   }
   bossIntro(name: string): void {
     const cut = name.indexOf(',');
@@ -167,9 +195,16 @@ export class Toasts {
       const e = q.items[i]!;
       if (e.type === Ev.Toast) this.toast(e.a as ToastId, e.b, e.v, e.w);
       else if (e.type === Ev.LevelUp) this.levelUp(e.a > 0 ? e.a : level, 'A skill point awaits');
-      else if (e.type === Ev.BossPhase && PHASE_LINES[e.b]) this.message(PHASE_LINES[e.b]!);
+      else if (e.type === Ev.BossPhase) this.phase(w, e.a, e.v > 0 ? PHASES.length - 1 : e.b);
       else if (e.type === Ev.ZoneEnter) this.enterZone(w, e.a);
     }
+  }
+
+  private phase(w: World, boss: number, index: number): void {
+    const p = PHASES[index];
+    if (!p) return;
+    this.message(p.seen);
+    this.say(shortName(w, boss), p.said);
   }
 
   /** The first zone of a level gets the title card, later ones only their quiet name. */
@@ -189,16 +224,20 @@ export class Toasts {
   /** Forget everything of the last level. */
   reset(): void {
     this.sawTitle = false;
-    this.queue.length = 0;
+    this.queue.length = this.topQueue.length = 0;
     for (const c of this.cards) c.hide();
   }
 
   bossAppears(w: World): void {
-    this.bossIntro(ENEMIES[w.enemies.type[w.boss]!]?.name ?? '');
+    this.bossIntro(nameOf(w, w.boss));
   }
 
   update(dt: number): void {
     for (const c of this.cards) c.update(dt);
+    if (this.topQueue.length > 0 && !this.big.busy && !this.level.busy && !this.line.busy) {
+      const j = this.topQueue.shift()!;
+      this.atTop(j.card, j.key, j.fill);
+    }
     if (this.queue.length > 0 && !this.side.busy) {
       const j = this.queue.shift()!;
       this.side
@@ -211,6 +250,8 @@ export class Toasts {
   }
 }
 
+const nameOf = (w: World, i: number): string => ENEMIES[w.enemies.type[i]!]?.name ?? '';
+const shortName = (w: World, i: number): string => nameOf(w, i).split(',')[0]!;
 const rewardLine = (xp: number, gold: number): string =>
   [xp > 0 ? `${formatNumber(xp)} XP` : '', gold > 0 ? `${formatNumber(gold)} gold` : ''].filter(Boolean).join('   ');
 

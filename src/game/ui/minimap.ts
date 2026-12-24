@@ -8,13 +8,15 @@ import { gateOpen } from '../sim/nav';
 import type { World } from '../sim/world';
 import { TIERS } from '../systems/tiers';
 import { css, fbm, FONT, iconCanvas, makeCanvas, noise2, paintGlyph, type Ctx } from './icons';
+import { STATION_NAMES } from './loot-labels';
 import type { Frame } from './nameplates';
 
 /** Units of 1 % of the screen height. ref: hud.md minimap. */
 const MAP = { w: 26.5, h: 19.4 } as const;
 /** Metres across the small map. */
 const SPAN = 46;
-const BIG = { w: 112, h: 78, head: 7 } as const;
+/** `head` and `foot` are kept free for the name of the level and the legend. */
+const BIG = { w: 112, h: 78, head: 7, foot: 8 } as const;
 /** Cells the hero sees around him; walls stop the sight. */
 const SIGHT = 19;
 /** Pixels of the explored mask per cell, and how far a seen cell uncovers its surroundings, in cells. */
@@ -24,7 +26,11 @@ const RATE = 1 / 30;
 const ICON_SIZE = 2.7;
 
 const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest' };
-const LEGEND = [['elite', 'Champion'], ['boss', 'The Cantor'], ['gate', 'Sealed gate'], ['smith', 'Anvil'], ['stash', 'Reliquary'], ['waypoint', 'Waystone'], ['chest', 'Chest'], ['shrine', 'Shrine'], ['exit', 'Way out']] as const;
+/** Two lines under the large map: who may be there, and the places. */
+const LEGEND: readonly (readonly (readonly [icon: string, name: string])[])[] = [
+  [['elite', 'Champion'], ['boss', 'The Cantor'], ['gate', 'Sealed Gate']],
+  (['smith', 'stash', 'waypoint', 'shrine', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
+];
 
 /** Map in the corner and its large copy. North (-z) is up. Ground appears where the hero has been. */
 export class Minimap {
@@ -36,6 +42,7 @@ export class Minimap {
   private readonly workBig: Ctx = makeCanvas(1, 1);
   private paper: HTMLCanvasElement | null = null;
   private paperBig: HTMLCanvasElement | null = null;
+  private words: HTMLCanvasElement | null = null;
   private level: LevelDef | null = null;
   /** Whole level drawn once, `ink` pixels per cell, and the explored cells as alpha. */
   private drawn: HTMLCanvasElement | null = null;
@@ -71,7 +78,9 @@ export class Minimap {
       c.canvas.height = Math.round(BIG.h * u);
     }
     this.paper = paintParchment(this.small.canvas.width, this.small.canvas.height, u, 3);
-    this.paperBig = null;
+    // Painted now, while the game loads: at the first look on the map it would cost four frames.
+    this.paperBig = paintParchment(this.large.canvas.width, this.large.canvas.height, u, 9);
+    this.words = null;
     const a = makeCanvas(3 * u, 3 * u, true);
     a.shadowColor = 'rgba(0,0,0,0.9)';
     a.shadowBlur = 0.4 * u;
@@ -92,6 +101,7 @@ export class Minimap {
     this.lastCell = -1;
     this.ink = Math.max(2, Math.min(6, Math.floor(3072 / Math.max(level.w, level.h))));
     this.drawn = drawLevel(level, this.ink);
+    this.words = null;
     this.mask = makeCanvas(level.w * MASK, level.h * MASK);
     this.mask.scale(MASK, MASK);
     this.mask.fillStyle = '#fff';
@@ -119,13 +129,12 @@ export class Minimap {
     if (!this.paper) return;
     const scale = this.small.canvas.width / SPAN;
     this.render(this.small, this.work, this.paper, w, hx, hz, h.yaw, hx, hz, scale, ICON_SIZE, 0);
-    if (!this.open) return;
+    if (!this.open || !this.paperBig) return;
     const l = w.level;
-    this.paperBig ??= paintParchment(this.large.canvas.width, this.large.canvas.height, this.u, 9);
-    const head = BIG.head * this.u;
-    const fit = Math.min((this.large.canvas.width - 6 * this.u) / (l.w * CELL), (this.large.canvas.height - head - 5 * this.u) / (l.h * CELL));
-    this.render(this.large, this.workBig, this.paperBig, w, hx, hz, h.yaw, l.originX + (l.w * CELL) / 2, l.originZ + (l.h * CELL) / 2, fit, ICON_SIZE * 1.15, head * 0.5);
-    this.legend(l);
+    const fit = Math.min((this.large.canvas.width - 6 * this.u) / (l.w * CELL), ((BIG.h - BIG.head - BIG.foot) * this.u) / (l.h * CELL));
+    this.render(this.large, this.workBig, this.paperBig, w, hx, hz, h.yaw, l.originX + (l.w * CELL) / 2, l.originZ + (l.h * CELL) / 2, fit, ICON_SIZE * 1.15, ((BIG.head - BIG.foot) / 2) * this.u);
+    this.words ??= this.legend(l);
+    this.large.drawImage(this.words, 0, 0);
   }
 
   /** Flood fill over open cells within sight; walls next to them show up too. */
@@ -233,10 +242,11 @@ export class Minimap {
     c.restore();
   }
 
-  private legend(l: LevelDef): void {
-    const c = this.large;
+  /** Name of the level and the legend, painted once per level and size. */
+  private legend(l: LevelDef): HTMLCanvasElement {
     const u = this.u;
-    const W = c.canvas.width;
+    const W = this.large.canvas.width;
+    const c = makeCanvas(W, this.large.canvas.height);
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
     c.shadowColor = 'rgba(0,0,0,0.9)';
@@ -247,14 +257,17 @@ export class Minimap {
     c.font = `${1.8 * u}px ${FONT.body}`;
     c.textAlign = 'left';
     c.fillStyle = '#b3ab98';
-    let x = 5 * u;
-    const y = c.canvas.height - 3 * u;
-    for (const [icon, name] of LEGEND) {
-      c.drawImage(iconCanvas(icon), x, y - 1.6 * u, 2.2 * u, 2.2 * u);
-      c.fillText(name, x + 2.5 * u, y);
-      x += 2.5 * u + c.measureText(name).width + 2 * u;
-    }
-    c.shadowColor = 'transparent';
+    LEGEND.forEach((row, i) => {
+      const y = c.canvas.height - (5.6 - i * 2.8) * u;
+      const widths = row.map(([, name]) => 2.5 * u + c.measureText(name).width);
+      let x = (W - widths.reduce((a, b) => a + b, (row.length - 1) * 2.4 * u)) / 2;
+      row.forEach(([icon, name], k) => {
+        c.drawImage(iconCanvas(icon), x, y - 1.6 * u, 2.2 * u, 2.2 * u);
+        c.fillText(name, x + 2.5 * u, y);
+        x += widths[k]! + 2.4 * u;
+      });
+    });
+    return c.canvas;
   }
 
   /** Share of the walkable ground already seen. */
@@ -580,7 +593,7 @@ function paintEmblem(c: Ctx, numeral: string, d: number): void {
   c.fillStyle = 'rgba(20,0,2,0.55)';
   c.fillRect(-1.32 * d, 2.18 * d, 2.64 * d, 0.14 * d);
   if (!numeral) return;
-  c.font = `bold ${1.55 * d}px ${FONT.body}`;
+  c.font = `bold ${1.65 * d}px ${FONT.body}`;
   c.textAlign = 'center';
   c.textBaseline = 'alphabetic';
   c.strokeStyle = '#240305';

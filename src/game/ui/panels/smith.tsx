@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ItemRef } from '../../api';
 import { Rarity, RARITY_NAMES, type RarityT } from '../../core/ids';
-import { CRAFT, canReroll, salvageYield } from '../../systems/crafting';
+import { CRAFT, canPay, canReroll, salvageYield, type CraftCost } from '../../systems/crafting';
 import { AFFIXES, ANY_CLASS, baseOf } from '../../systems/item-gen';
-import type { Item, Profile, StatId } from '../../systems/items';
+import type { Item, StatId } from '../../systems/items';
 import { itemAt } from '../../systems/profile';
 import { affixTotal, implicitOf, itemPower } from '../../systems/stats-compute';
+import { STATION_NAMES } from '../loot-labels';
 import { useGame } from '../use-game';
-import { AshPile, Coin, Glyph, Rule, SigilMark } from './art';
+import { AshPile, Coin, Glyph, Rule, SigilMark, type GlyphName } from './art';
 import { CharacterDock } from './character';
 import { ItemPicture } from './item-art';
 import { ItemsProvider, Pips, affixRange, implicitLabel, statName, statValue } from './items';
@@ -22,26 +23,32 @@ export function candidates(it: Item, index: number, classId: number): StatId[] {
   return AFFIXES.filter((d) => d.weights[it.slot] > 0 && d.notFor !== cls && !it.affixes.some((a, i) => i !== index && a.stat === d.stat)).map((d) => d.stat);
 }
 
-const sigilsOf = (cost: { gold: number; ash: number; sigils?: number }): number => cost.sigils ?? 0;
-function Cost({ cost }: { cost: { gold: number; ash: number; sigils?: number } }): ReactNode {
-  const { gold, ash, sigils } = useGame().profile;
-  const need = sigilsOf(cost);
+/** What a job costs, and the button that pays for it. `missing` says what else is still to be done first. */
+function WorkFoot({ cost, missing = '', glyph, label, onWork }: { cost: CraftCost; missing?: string; glyph: GlyphName; label: string; onWork: () => void }): ReactNode {
+  const { profile } = useGame();
+  const parts = [
+    { name: 'gold', need: cost.gold, mark: <Coin /> }, { name: 'ash', need: cost.ash, mark: <AshPile /> }, { name: 'sigils', need: cost.sigils, mark: <SigilMark /> },
+  ] as const;
+  const short = parts.filter((c) => profile[c.name] < c.need);
+  const why = missing || (short.length > 0 ? `Not enough ${short.map((c) => c.name).join(' and ')}` : '');
   return (
-    <p className="cost">
-      <span className="sr">Cost:</span>
-      <span className={cx(gold < cost.gold && 'down')}><Coin />{int(cost.gold)}<span className="sr"> gold</span></span>
-      <span className={cx(ash < cost.ash && 'down')}><AshPile />{int(cost.ash)}<span className="sr"> ash</span></span>
-      {need > 0 && <span className={cx(sigils < need && 'down')}><SigilMark />{need}<span className="sr"> sigils</span></span>}
-    </p>
+    <footer className="work-foot">
+      <div>
+        <p className="cost">
+          <span className="sr">Cost:</span>
+          {parts.map((c) => c.need > 0 && <span key={c.name} className={cx(short.includes(c) && 'down')}>{c.mark}{int(c.need)}<span className="sr"> {c.name}</span></span>)}
+        </p>
+        <p className={cx('work-why', !missing && 'down')} id="work-why">{why}</p>
+      </div>
+      <Btn kind="blood" glyph={glyph} disabled={missing !== '' || !canPay(profile, cost)} aria-describedby="work-why" onClick={onWork}>{label}</Btn>
+    </footer>
   );
 }
-const affordable = (p: Profile, c: { gold: number; ash: number; sigils?: number }): boolean => p.gold >= c.gold && p.ash >= c.ash && p.sigils >= sigilsOf(c);
 
 function Temper({ it, at }: { it: Item; at: ItemRef }): ReactNode {
   const game = useGame();
   const done = it.upgraded >= CRAFT.maxUpgrade;
   const next: Item = { ...it, upgraded: it.upgraded + 1 };
-  const cost = game.upgradeCost(it);
   const line = (key: string, label: string, now: string, then: string): ReactNode => (
     <div key={key}><dt>{label}</dt><dd>{now}</dd>{!done && <><dd aria-hidden="true" className="arrow" /><dd className="up">{then}</dd></>}</div>
   );
@@ -53,7 +60,7 @@ function Temper({ it, at }: { it: Item; at: ItemRef }): ReactNode {
         {line('implicit', implicitLabel(it.slot), int(implicitOf(it)), int(implicitOf(next)))}
         {it.affixes.map((a, i) => line(String(i), statName(a.stat), `+${statValue(a.stat, affixTotal(it, a))}`, `+${statValue(a.stat, affixTotal(next, a))}`))}
       </dl>
-      {!done && <footer className="work-foot"><Cost cost={cost} /><Btn kind="blood" glyph="hammer" disabled={!affordable(game.profile, cost)} onClick={() => game.upgrade(at)}>Temper</Btn></footer>}
+      {!done && <WorkFoot cost={game.upgradeCost(it)} glyph="hammer" label="Temper" onWork={() => game.upgrade(at)} />}
     </>
   );
 }
@@ -64,7 +71,6 @@ function Reforge({ it, at }: { it: Item; at: ItemRef }): ReactNode {
   const [picked, setPicked] = useState(-1);
   // Once an affix was reforged, only that one can be reforged again.
   const index = marked >= 0 ? marked : picked;
-  const cost = game.rerollCost(it);
   if (it.rarity === Rarity.Unique) return <p className="work-note">A unique item keeps its nature. It can be tempered, not reforged.</p>;
   if (it.affixes.length === 0) return <p className="work-note">There is nothing on this item to reforge.</p>;
   return (
@@ -83,7 +89,7 @@ function Reforge({ it, at }: { it: Item; at: ItemRef }): ReactNode {
           <ul>{candidates(it, index, game.profile.classId).map((s) => <li key={s}><span>{statName(s)}</span><small>{affixRange(it, s)}</small></li>)}</ul>
         </div>
       )}
-      <footer className="work-foot"><Cost cost={cost} /><Btn kind="blood" glyph="anvil" disabled={index < 0 || !affordable(game.profile, cost)} onClick={() => game.reroll(at, index)}>Reforge</Btn></footer>
+      <WorkFoot cost={game.rerollCost(it)} missing={index < 0 ? 'Choose an affix first' : ''} glyph="anvil" label="Reforge" onWork={() => game.reroll(at, index)} />
     </>
   );
 }
@@ -91,7 +97,7 @@ function Reforge({ it, at }: { it: Item; at: ItemRef }): ReactNode {
 function Break({ it, at }: { it: Item; at: ItemRef }): ReactNode {
   const game = useGame();
   const gain = salvageYield(it);
-  if (at.where !== 'inventory') return <p className="work-note">Take it off first. The forge breaks nothing that you wear.</p>;
+  if (at.where !== 'inventory') return <p className="work-note">Take it off first. The anvil breaks nothing that you wear.</p>;
   return (
     <>
       <p className="work-note">The item is gone for good. Half of the ash spent on tempering comes back.</p>
@@ -156,7 +162,7 @@ export function SmithPanel({ onClose }: { onClose: () => void }): ReactNode {
   return (
     <ItemsProvider mode="smith" chosen={at} onChoose={lay}>
       <section className="mg-panel dock dock-left smith" aria-label="Smith">
-        <HeadBar title="Forge">
+        <HeadBar title={STATION_NAMES.smith}>
           <Tabs label="Work" active={work} onSelect={setWork} tabs={WORKS} />
         </HeadBar>
         <div className="body">

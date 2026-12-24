@@ -144,8 +144,7 @@ export class Nameplates {
       const tier = e.tier[i]!;
       if (tier === Tier.Boss) continue;
       const share = clamp01(e.hp[i]! / Math.max(1, e.maxHp[i]!));
-      // The tail collapses within 0.1 s.
-      const lag = Math.max(share, this.tail[i]! - dt * Math.max(0.8, (this.tail[i]! - share) * 14));
+      const lag = collapse(this.tail[i]!, share, dt);
       this.tail[i] = this.tail[i]! < share ? share : lag;
       const elite = tier === Tier.Elite;
       if (share >= 1 && !(elite && e.state[i] !== EnemyState.Spawn && e.state[i] !== EnemyState.Idle)) continue;
@@ -242,6 +241,9 @@ export class Nameplates {
   }
 }
 
+/** The dark tail of a hit is gone after 50 to 100 ms, whatever its length. ref: hud-enemy-trail. */
+const collapse = (tail: number, share: number, dt: number): number => Math.max(share, tail - dt * Math.max(1.6, (tail - share) * 40));
+
 function bar(ctx: Ctx, x: number, y: number, w: number, h: number, share: number, tail: number, shield: number): void {
   const fill = Math.round(w * share);
   if (tail > share) {
@@ -264,6 +266,9 @@ function bar(ctx: Ctx, x: number, y: number, w: number, h: number, share: number
 
 const TOP = { half: 28, h: 9.4 } as const;
 const BOSS_FILL = { w: 45.8, y: 3.75, h: 1.3 } as const;
+/** Stagger line under the fill; the lower rail runs below it. */
+const STAGGER_Y = 5.8;
+const RAIL_Y = 6.55;
 const FOE_BOX = { w: 30.6, y: 3.3, h: 1.95 } as const;
 const FOE_FILL = { w: 29.6, h: 1.0 } as const;
 /** Slow light in the blood of the bar, pictures per second. */
@@ -350,7 +355,7 @@ export class TopBar {
       el.hidden = false;
     }
     const share = clamp01(e.hp[enemy]! / e.maxHp[enemy]!);
-    this.tail = Math.max(share, this.tail - dt * Math.max(0.6, (this.tail - share) * 14));
+    this.tail = collapse(this.tail, share, dt);
     const d = this.d;
     const width = (boss ? BOSS_FILL.w : FOE_FILL.w) * d;
     const fill = Math.round(share * width);
@@ -387,8 +392,8 @@ export class TopBar {
     }
     for (let i = 1; i < BOSS.phases.length; i++) mark(c, x + BOSS.phases[i]! * BOSS_FILL.w * d, y, share <= BOSS.phases[i]!, d);
     const half = stagger * (BOSS_FILL.w / 2) * d;
-    const sy = 5.62 * d;
-    const sh = Math.max(2, 0.42 * d);
+    const sy = Math.round(STAGGER_Y * d);
+    const sh = Math.max(2, Math.round(0.42 * d));
     if (half > 0) {
       const lit = stunned || stagger >= 1;
       const g = c.createLinearGradient(0, sy, 0, sy + sh);
@@ -458,7 +463,7 @@ export class TopBar {
     c.fillStyle = '#000004';
     c.fillRect(x, y, W, h);
     c.fillStyle = '#05080a';
-    c.fillRect(x, 5.55 * d, W, 0.56 * d);
+    c.fillRect(x, (STAGGER_Y - 0.07) * d, W, 0.56 * d);
     c.font = `${1.66 * d}px ${FONT.title}`;
     c.letterSpacing = `${0.13 * d}px`;
     c.textAlign = 'center';
@@ -575,18 +580,18 @@ function paintBossRails(d: number): HTMLCanvasElement {
   const m = TOP.half;
   const r = new Relief(W, TOP.h, d);
   r.limb(m - 23.6, 0.42, 0, 0.32, m + 23.6, 0.42, 0, 0.32, 'iron');
-  r.limb(m - 24.6, 6.35, 0, 0.24, m + 24.6, 6.35, 0, 0.24, 'iron');
+  r.limb(m - 24.6, RAIL_Y, 0, 0.24, m + 24.6, RAIL_Y, 0, 0.24, 'iron');
   for (const s of [-1, 1]) {
     r.nail(m + s * 22.6, 0.42, m + s * 24.4, 0.1, 0.55, 0.1);
-    r.nail(m + s * 22.9, 6.35, m + s * 27.3, 5.95, 0.85, 0.05).nail(m + s * 24.2, 5.4, m + s * 23.4, 7.2, 0.45, 0.2);
-    r.nail(m + s * 21.6, 5.8, m + s * 21.1, 7.0, 0.34, 0.2);
+    r.nail(m + s * 22.9, RAIL_Y, m + s * 27.3, RAIL_Y - 0.4, 0.85, 0.05).nail(m + s * 24.2, RAIL_Y - 0.95, m + s * 23.4, RAIL_Y + 0.85, 0.45, 0.2);
+    r.nail(m + s * 23.3, RAIL_Y - 0.55, m + s * 22.8, RAIL_Y + 0.65, 0.34, 0.2);
     r.chain(m + s * 1.7, 0.42, m + s * 6.6, 0.42, 0.1, 0.24, 0.62);
-    r.chain(m + s * 1.5, 6.5, m + s * 4.6, 6.38, 0.18, 0.24, 0.62);
+    r.chain(m + s * 1.5, RAIL_Y + 0.15, m + s * 4.6, RAIL_Y + 0.03, 0.18, 0.24, 0.62);
   }
   r.ball(m, 0.45, 0.1, 0.75, 0.42, 0.4, 0, 'iron');
-  r.ring(m, 5.75, 0.1, 0.42, 0.42, 0.14, 'iron');
-  r.turned(m, 5.95, 8.35, 0.25, (t) => (t < 0.1 ? 0.3 + t * 3 : 0.55 + 0.25 * t + 0.5 * t ** 4 + (t > 0.9 ? 0.08 : 0)), 'iron');
-  r.ball(m, 8.6, 0.2, 0.24, 0.24, 0.3, 0, 'iron');
+  r.ring(m, 5.85, 0.1, 0.42, 0.42, 0.14, 'iron');
+  r.turned(m, 6.05, 8.15, 0.25, (t) => (t < 0.1 ? 0.3 + t * 3 : 0.55 + 0.25 * t + 0.5 * t ** 4 + (t > 0.9 ? 0.08 : 0)), 'iron');
+  r.ball(m, 8.35, 0.2, 0.22, 0.22, 0.3, 0, 'iron');
   return r.render(0.25, HUD_LIGHT);
 }
 

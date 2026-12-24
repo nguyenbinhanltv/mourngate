@@ -31,7 +31,7 @@ const TEXT: Readonly<Record<string, (k: SkillDef, dmg: Dmg, barrier: (v: number)
   hollowstar: (k, d) => `A slow star passes through everything, dealing ${d(k.steps[0]!.coef)} every *${k.p.tick}* seconds. It ends in a burst for ${d(k.p.burstCoef!)} within *${one(k.p.burstRadius!)} m*.`,
   wintersgrasp: (k, d) => `Ice closes at the cursor for ${d(k.steps[0]!.coef)} damage and freezes everything within *${one(k.radius)} m* for *${k.p.freeze}* seconds. The ground stays cold for *${k.p.field}*.`,
   shroudoffrost: (k, d, b) => `Wrap yourself in rime for *${k.p.duration}* seconds: a barrier of ${b(k.p.barrier!)} maximum life and *${pct(k.p.reduction!)}* less damage taken. The burst deals ${d(k.steps[0]!.coef)} and chills.`,
-  blackblizzard: (k, d) => `Call a storm *${one(k.radius)} m* wide that follows the cursor for *${k.p.duration}* seconds and deals ${d(k.steps[0]!.coef)} every *${k.p.tick}* seconds.`,
+  starlesswinter: (k, d) => `Call a storm *${one(k.radius)} m* wide that follows the cursor for *${k.p.duration}* seconds and deals ${d(k.steps[0]!.coef)} every *${k.p.tick}* seconds.`,
   umbralveil: (k, d) => `Step through the veil: ${d(k.steps[0]!.coef)} damage around you and *${k.p.empower}* seconds of empowered spells.`,
 };
 const EVADE_TEXT = 'Dash through danger. You cannot be hit for most of the movement.';

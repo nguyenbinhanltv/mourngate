@@ -41,7 +41,7 @@ export const rerollCost = (it: Item): CraftCost => cost(it, CRAFT.reroll, 1, 0);
 export const upgradeCost = (it: Item): CraftCost =>
   cost(it, CRAFT.upgrade, it.upgraded + 1, Math.max(0, it.upgraded + 2 - CRAFT.sigilsFromUpgrade));
 
-const canPay = (p: Profile, c: CraftCost): boolean => p.gold >= c.gold && p.ash >= c.ash && p.sigils >= c.sigils;
+export const canPay = (p: Profile, c: CraftCost): boolean => p.gold >= c.gold && p.ash >= c.ash && p.sigils >= c.sigils;
 const pay = (p: Profile, c: CraftCost): void => {
   p.gold -= c.gold;
   p.ash -= c.ash;

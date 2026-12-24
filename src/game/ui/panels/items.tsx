@@ -9,7 +9,7 @@ import { affixTotal, compareItem, implicitOf, itemPower, type Comparison } from 
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rule } from './art';
 import { ItemPicture } from './item-art';
-import { Btn, CLASSES, CUE, cx, int, pct, rarityClass, signed, useEscape } from './ui';
+import { Btn, CLASSES, CUE, cx, int, keyFocus, pct, rarityClass, signed, useEscape } from './ui';
 
 /** What a click means depends on the panel next to the inventory. */
 export type ItemMode = 'character' | 'stash' | 'smith';
@@ -345,8 +345,9 @@ export function ItemCell({ at, tabIndex, onFocusCell }: { at: ItemRef; tabIndex?
   };
   const onKeyDown = (e: KeyboardEvent): void => {
     if (!it) return;
-    if (e.key === 'e') items.act(at);
-    else if (e.key === 'l' && at.where !== 'equipped') game.toggleLock(at);
+    const key = e.key.toLowerCase();
+    if (key === 'e') items.act(at);
+    else if (key === 'l' && at.where !== 'equipped') game.toggleLock(at);
     else if ((e.key === 'Delete' || e.key === 'Backspace') && at.where === 'inventory') { items.hide(); dropItem(game, at.index); }
     else return;
     e.preventDefault();
@@ -356,7 +357,7 @@ export function ItemCell({ at, tabIndex, onFocusCell }: { at: ItemRef; tabIndex?
       type="button" role={at.where === 'equipped' ? undefined : 'gridcell'} aria-label={label} tabIndex={tabIndex} data-drop={at.where === 'equipped' ? 'worn' : at.where === 'stash' ? 'stash' : 'bag'}
       className={cx('cell', it ? rarityClass(it.rarity) : 'empty', !usable && 'unusable', sameRef(items.pinned, at) && 'picked', sameRef(items.chosen, at) && 'chosen', sameRef(items.dragged, at) && 'lifted')}
       onPointerEnter={(e) => { if (!press.current) show(e.currentTarget); }} onPointerLeave={items.hide}
-      onFocus={(e) => { onFocusCell?.(); if (e.currentTarget.matches(':focus-visible')) show(e.currentTarget); }} onBlur={items.hide}
+      onFocus={(e) => { onFocusCell?.(); if (keyFocus(e.currentTarget)) show(e.currentTarget); }} onBlur={items.hide}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
       onClick={onClick} onDoubleClick={() => it && items.mode !== 'smith' && items.act(at)}
       onContextMenu={(e) => { e.preventDefault(); if (it) items.act(at); }} onKeyDown={onKeyDown}

@@ -577,7 +577,7 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     shard(c, 6, 72, -0.35, 34, 5);
     shard(c, 94, 72, 0.35, 34, 5);
   },
-  blackblizzard: (c) => {
+  starlesswinter: (c) => {
     for (let i = 0; i < 3; i++) spin(c, 50, 50, (i * TAU) / 3, () => brush(c, 3, -7, 32, -26, 6, -48, 13, 0.42));
     for (let i = 0; i < 3; i++) spin(c, 50, 50, (i * TAU) / 3 + 1.05, () => brush(c, 4, -14, 26, -28, 20, -46, 6, 0.4));
     disc(c, 50, 50, 8);
@@ -774,7 +774,7 @@ const FAMILIES: Readonly<Record<Family, FamilyLook>> = {
 };
 const SKILL_FAMILY: Readonly<Record<string, Family>> = {
   penance: 'cream', cindercleave: 'gold', gallowschains: 'violet', reliquaryward: 'teal', requiem: 'gold', changeofvow: 'cream',
-  rimeshards: 'frost', hollowstar: 'teal', wintersgrasp: 'frost', shroudoffrost: 'cream', blackblizzard: 'violet', umbralveil: 'violet',
+  rimeshards: 'frost', hollowstar: 'teal', wintersgrasp: 'frost', shroudoffrost: 'cream', starlesswinter: 'violet', umbralveil: 'violet',
 };
 /** Tint of round affix and status discs. */
 const DISC_TINT: Readonly<Record<string, Rgb>> = {

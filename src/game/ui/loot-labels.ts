@@ -9,7 +9,7 @@ import { FONT, getIcon, makeCanvas, type Ctx } from './icons';
 import type { Overlay } from './nameplates';
 
 /** Label colours per Rarity, the same as --rarity-* in theme.css. */
-export const RARITY_COLORS = ['#e9e1de', '#93bed0', '#e6df83', '#e08a42', '#7fccb8'] as const;
+export const RARITY_COLORS = ['#e9e1de', '#88aebe', '#dfda80', '#d08a4a', '#7fccb8'] as const;
 export const STATION_NAMES: Readonly<Record<StationKind, string>> = {
   smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Waystone', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest',
 };
@@ -23,7 +23,7 @@ const PITCH = 2.7;
 const MAX_WIDTH = 44;
 /** Seconds after touchdown until the label starts, and its fade. ref: combat.md loot_timing. */
 const DELAY = 0.11;
-const FADE = 0.067;
+const FADE = 0.034;
 const STATION_NEAR = 5.5;
 const STATION_REACH = 2.6;
 

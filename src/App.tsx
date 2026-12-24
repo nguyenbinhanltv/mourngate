@@ -10,7 +10,7 @@ import { HelpPanel, SettingsPanel } from './game/ui/panels/settings';
 import { SkillTree } from './game/ui/panels/skills';
 import { SmithPanel } from './game/ui/panels/smith';
 import { StashPanel } from './game/ui/panels/stash';
-import { CUE, moveFocus, runEscape, topScope, useFocusScope, useGamepad, ARROWS } from './game/ui/panels/ui';
+import { ARROWS, CUE, moveFocus, nextFocus, runEscape, topScope, useFocusKeeper, useFocusScope, useGamepad } from './game/ui/panels/ui';
 import { WaypointPanel } from './game/ui/panels/waypoint';
 import './game/ui/theme.css';
 import './game/ui/panels/iron.css';
@@ -37,8 +37,9 @@ export function App({ api }: { api: GameApi }): ReactNode {
   const close = useClose(api, screen);
   useGamepad(root, screen !== null && screen !== 'loading', close);
   useKeys(root, screen, close);
+  useFocusKeeper(root);
   useEffect(() => {
-    warmItemArt();
+    void warmItemArt();
     // The HUD's forged cursor, also over the panels.
     const image = (kind: CursorKind): string => `image-set(url(${paintCursor(kind, 1).toDataURL()}) 1x, url(${paintCursor(kind, 2).toDataURL()}) 2x) 2 2`;
     root.current!.style.setProperty('--cursor', `${image('point')}, default`);
@@ -106,13 +107,13 @@ function useKeys(root: RefObject<HTMLDivElement | null>, screen: Screen, close: 
         if (!e.repeat) close();
         return;
       }
-      // A control that vanished or was disabled takes the focus with it: the next arrow or Tab brings it back.
-      const lost = !root.current?.contains(document.activeElement);
-      if (lost && (e.key === 'Tab' || ARROWS[e.key])) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        moveFocus(topScope(root.current!), 'down');
-      }
+      // The focus is outside after a click on the bare page: Tab and the arrows bring it back.
+      const dir = ARROWS[e.key];
+      if ((!dir && e.key !== 'Tab') || root.current!.contains(document.activeElement)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (dir) moveFocus(topScope(root.current!), dir);
+      else nextFocus(topScope(root.current!), e.shiftKey);
     };
     addEventListener('keydown', onKey, true);
     return () => removeEventListener('keydown', onKey, true);

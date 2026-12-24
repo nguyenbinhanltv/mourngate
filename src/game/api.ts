@@ -1,4 +1,5 @@
 import type { World } from './sim/world';
+import type { CraftCost } from './systems/crafting';
 import type { EquipSlotT, Item, Profile } from './systems/items';
 import type { HeroStats } from './systems/stats';
 
@@ -61,9 +62,9 @@ export interface GameApi {
   salvage(index: number): boolean;
   /** Salvages every unlocked inventory item up to and including this rarity; returns the count. */
   salvageAll(maxRarity: number): number;
-  rerollCost(item: Item): { gold: number; ash: number };
+  rerollCost(item: Item): CraftCost;
   reroll(ref: ItemRef, affixIndex: number): boolean;
-  upgradeCost(item: Item): { gold: number; ash: number };
+  upgradeCost(item: Item): CraftCost;
   upgrade(ref: ItemRef): boolean;
   setLootFilter(minRarity: number): void;
 

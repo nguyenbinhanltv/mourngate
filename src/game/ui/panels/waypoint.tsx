@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { RunKind } from '../../api';
 import { Rng } from '../../core/rng';
 import { TIERS, dungeonAffixesOf, isTierUnlocked, monsterLevel, rollDungeonAffixes, type DungeonAffixId } from '../../systems/tiers';
+import { STATION_NAMES } from '../loot-labels';
 import { useGame } from '../use-game';
 import { Glyph, Rail, Rule, type GlyphName } from './art';
 import { Btn, clock, CloseBtn, CUE, Strip, int } from './ui';
@@ -34,7 +35,7 @@ export function WaypointPanel({ onClose }: { onClose: () => void }): ReactNode {
     <div className="veil" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="dialog roads" role="dialog" aria-modal="true" aria-labelledby="roads-title">
         <Rail className="dialog-rail" />
-        <Strip id="roads-title">Waypoint</Strip>
+        <Strip id="roads-title">{STATION_NAMES.waypoint}</Strip>
         <CloseBtn onClose={onClose} />
         <div className="roads-in">
           <div className="roads-list" role="radiogroup" aria-label="Destination">

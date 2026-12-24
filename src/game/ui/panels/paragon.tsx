@@ -3,7 +3,7 @@ import { GLYPH, PARAGON_BOARDS, PARAGON_LEVEL, PARAGON_SIZE, PARAGON_SOCKET, PAR
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rule } from './art';
 import { PointsCard, TreeScreen, statGlyph } from './skills';
-import { Btn, CLASSES, Confirm, cx } from './ui';
+import { Btn, CLASSES, Confirm, cx, keyFocus } from './ui';
 
 const KIND_NAME: Readonly<Record<number, string>> = {
   [ParagonKind.Start]: 'Threshold', [ParagonKind.Normal]: 'Common Stone', [ParagonKind.Magic]: 'Etched Stone', [ParagonKind.Rare]: 'Gilded Stone', [ParagonKind.Socket]: 'Heartstone', [ParagonKind.Gate]: 'Gate',
@@ -94,7 +94,7 @@ export function ParagonBoard({ onClose }: { onClose: () => void }): ReactNode {
                       className={cx('pcell', `k${c.kind}`, on && 'on', state === 'ok' && 'open', glyphOn && inGlyph(c) && 'lit', joined(1) && 'jr', joined(PARAGON_SIZE) && 'jd')}
                       aria-label={`${c.name}, ${KIND_NAME[c.kind]}${on ? ', learned' : state === 'ok' ? ', can be learned' : ''}`}
                       onPointerEnter={(e) => setTip({ id: c.id, rect: e.currentTarget.getBoundingClientRect() })} onPointerLeave={() => setTip(null)}
-                      onFocus={(e) => { setCurrent(c.id); if (e.relatedTarget && e.currentTarget.matches(':focus-visible')) setTip({ id: c.id, rect: e.currentTarget.getBoundingClientRect() }); }} onBlur={() => setTip(null)}
+                      onFocus={(e) => { setCurrent(c.id); if (e.relatedTarget && keyFocus(e.currentTarget)) setTip({ id: c.id, rect: e.currentTarget.getBoundingClientRect() }); }} onBlur={() => setTip(null)}
                       onClick={() => game.allocateParagon(c.id)}
                     >
                       <Glyph name={c.kind === ParagonKind.Start ? 'door' : c.kind === ParagonKind.Gate ? 'gate' : c.kind === ParagonKind.Socket ? 'paragon' : statGlyph(c.bonuses[0]!.stat)} />

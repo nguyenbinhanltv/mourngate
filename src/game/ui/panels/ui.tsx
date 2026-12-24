@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ClassId, Slot, type RarityT } from '../../core/ids';
 import type { PanelId } from '../../api';
+import { RESOURCE_NAMES } from '../globes';
 import { useGame } from '../use-game';
 import { Glyph, type GlyphName } from './art';
 
@@ -16,8 +17,8 @@ export const CUE = { open: 'ui.open', close: 'ui.close', click: 'ui.click', sele
 
 export interface ClassText { id: number; name: string; weapon: string; line: string; resource: string }
 export const CLASSES: readonly ClassText[] = [
-  { id: ClassId.Penitent, name: 'Penitent', weapon: 'Greatsword and ember', line: 'Walks into the crowd and makes it kneel. Heavy blows, chains and holy ground.', resource: 'Fervour' },
-  { id: ClassId.Rimebinder, name: 'Rimebinder', weapon: 'Bone staff and frost', line: 'Freezes the dead where they stand and breaks them from afar.', resource: 'Hoar' },
+  { id: ClassId.Penitent, name: 'Penitent', weapon: 'Greatsword and ember', line: 'Walks into the crowd and makes it kneel. Heavy blows, chains and holy ground.', resource: RESOURCE_NAMES[ClassId.Penitent] },
+  { id: ClassId.Rimebinder, name: 'Rimebinder', weapon: 'Bone staff and frost', line: 'Freezes the dead where they stand and breaks them from afar.', resource: RESOURCE_NAMES[ClassId.Rimebinder] },
 ];
 
 /** Key caps per action-bar slot, as bound in core/input.ts. */
@@ -51,14 +52,29 @@ export function runEscape(): boolean {
 export type Direction = 'left' | 'right' | 'up' | 'down';
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select, a[href], [tabindex]:not([data-scope])';
 const visible = (el: Element): boolean => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+/** Focus that came by key or gamepad, not by a click: it shows its ring and its tooltip. */
+export const keyFocus = (el: Element): boolean => el.matches(':focus-visible, [data-pad] :focus');
+
+/** Where the last focused control stood. If it vanishes, the next move starts from here. */
+let trace: DOMRect | null = null;
+
+/** A focused text region scrolls first, and lets the focus go on at its end. */
+function scrollText(el: Element, ay: number): boolean {
+  if (!ay || el.scrollHeight <= el.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(el).overflowY)) return false;
+  const top = el.scrollTop;
+  el.scrollTop += ay * el.clientHeight * 0.35;
+  return Math.abs(el.scrollTop - top) >= 1;
+}
 
 /** Moves focus to the nearest control in a direction; shared by the arrow keys and the gamepad. */
 export function moveFocus(root: HTMLElement, dir: Direction): void {
   const all = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(visible);
-  const from = all.includes(document.activeElement as HTMLElement) ? document.activeElement!.getBoundingClientRect() : null;
+  const here = all.includes(document.activeElement as HTMLElement) ? document.activeElement! : null;
+  const from = here?.getBoundingClientRect() ?? trace;
   if (!from) return void all[0]?.focus();
   const ax = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
   const ay = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+  if (here && scrollText(here, ay)) return;
   let best: HTMLElement | null = null;
   let score = Infinity;
   for (const el of all) {
@@ -73,7 +89,7 @@ export function moveFocus(root: HTMLElement, dir: Direction): void {
     const s = along + across * 3 + Math.abs(ax ? dy : dx) * 0.2;
     if (s < score) { score = s; best = el; }
   }
-  best?.focus();
+  (best ?? (here ? null : all[0]))?.focus();
 }
 
 export const ARROWS: Readonly<Record<string, Direction>> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
@@ -81,12 +97,48 @@ export const ARROWS: Readonly<Record<string, Direction>> = { ArrowLeft: 'left', 
 /** The innermost open dialog. */
 export const topScope = (root: HTMLElement): HTMLElement => [...root.querySelectorAll<HTMLElement>('[data-scope]')].at(-1) ?? root;
 
+/**
+ * A control that vanishes or is switched off while it has the focus would leave the keyboard with nothing. The dialog
+ * takes the focus then, not a neighbour: the next Enter must not press something else.
+ */
+export function useFocusKeeper(root: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const box = root.current!;
+    let last: HTMLElement | null = null;
+    const onFocus = (e: FocusEvent): void => {
+      last = e.target as HTMLElement;
+      if (!last.hasAttribute('data-scope')) trace = last.getBoundingClientRect();
+    };
+    const watch = new MutationObserver(() => {
+      if (!last || (last.isConnected && !last.matches(':disabled') && visible(last))) return;
+      const scope = topScope(box);
+      const now = document.activeElement;
+      last = null;
+      if (scope !== box && (now === null || !scope.contains(now) || now.matches(':disabled'))) scope.focus({ preventScroll: true });
+    });
+    box.addEventListener('focusin', onFocus);
+    watch.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'hidden'] });
+    return () => {
+      watch.disconnect();
+      box.removeEventListener('focusin', onFocus);
+    };
+  }, [root]);
+}
+
+/** Tab order with wrap-around. */
+export function nextFocus(root: HTMLElement, back: boolean): void {
+  const all = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.tabIndex >= 0 && visible(el));
+  const at = all.indexOf(document.activeElement as HTMLElement);
+  all[(at + (back ? (at < 0 ? 0 : -1) : 1) + all.length) % all.length]?.focus();
+}
+
 /** Focus lives inside the returned element: first control on mount, Tab wraps around, arrows move, the old focus comes back. */
 export function useFocusScope<T extends HTMLElement>(): RefObject<T | null> {
   const ref = useRef<T>(null);
   useEffect(() => {
     const root = ref.current!;
     const before = document.activeElement;
+    trace = null;
     (root.querySelector<HTMLElement>('[data-autofocus]') ?? root).focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent): void => {
       const dir = ARROWS[e.key];
@@ -95,12 +147,8 @@ export function useFocusScope<T extends HTMLElement>(): RefObject<T | null> {
       if (dir && (own || (range && (dir === 'left' || dir === 'right')))) return;
       if ((e.key === ' ' || e.key === 'Enter') && e.target !== root) return e.stopPropagation();
       if (dir) moveFocus(root, dir);
-      else if (e.key === 'Tab') {
-        const all = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.tabIndex >= 0 && visible(el));
-        const at = all.indexOf(document.activeElement as HTMLElement);
-        const next = all[(at + (e.shiftKey ? (at < 0 ? 0 : -1) : 1) + all.length) % all.length];
-        next?.focus();
-      } else return;
+      else if (e.key === 'Tab') nextFocus(root, e.shiftKey);
+      else return;
       e.preventDefault();
       e.stopPropagation();
     };
@@ -115,11 +163,15 @@ export function useFocusScope<T extends HTMLElement>(): RefObject<T | null> {
 
 // ------------------------------------------------------------------ controls
 
-interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> { kind?: 'iron' | 'blood' | 'bare'; glyph?: GlyphName }
-export function Btn({ kind = 'iron', glyph, className, children, onClick, type = 'button', ...rest }: BtnProps): ReactNode {
+interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> { kind?: 'iron' | 'blood'; glyph?: GlyphName }
+/** A disabled one keeps the focus and only refuses, so that keyboard and gamepad never lose their place. */
+export function Btn({ kind = 'iron', glyph, className, children, onClick, disabled = false, type = 'button', ...rest }: BtnProps): ReactNode {
   const game = useGame();
   return (
-    <button {...rest} type={type} className={cx('btn', `btn-${kind}`, className)} onClick={(e) => { game.playUi(CUE.click); onClick?.(e); }}>
+    <button
+      {...rest} type={type} aria-disabled={disabled || undefined} className={cx('btn', `btn-${kind}`, className)}
+      onClick={(e) => { game.playUi(disabled ? CUE.denied : CUE.click); if (!disabled) onClick?.(e); }}
+    >
       {glyph && <Glyph name={glyph} />}{children && <span>{children}</span>}
     </button>
   );
@@ -131,7 +183,7 @@ export function CloseBtn({ onClose }: { onClose: () => void }): ReactNode {
 
 export const Key = ({ children }: { children: ReactNode }): ReactNode => <kbd className="key">{children}</kbd>;
 
-export interface TabDef<T extends string> { id: T; label: string; glyph?: GlyphName; badge?: boolean }
+export interface TabDef<T extends string> { id: T; label: string; glyph?: GlyphName; badge?: boolean; hotkey?: string }
 /** Tab row. With glyphs only the picture shows and the label becomes its name. */
 export function Tabs<T extends string>({ tabs, active, onSelect, label, className }: { tabs: readonly TabDef<T>[]; active: T; onSelect: (id: T) => void; label: string; className?: string }): ReactNode {
   const game = useGame();
@@ -139,7 +191,7 @@ export function Tabs<T extends string>({ tabs, active, onSelect, label, classNam
     <div className={cx('tabs', className)} role="tablist" aria-label={label}>
       {tabs.map((t) => (
         <button
-          key={t.id} type="button" role="tab" aria-selected={t.id === active} aria-label={t.glyph ? t.label : undefined} title={t.glyph ? t.label : undefined}
+          key={t.id} type="button" role="tab" aria-selected={t.id === active} aria-label={t.glyph ? t.label : undefined} title={t.glyph ? t.label + (t.hotkey ? ` (${t.hotkey})` : '') : undefined}
           className={cx('tab', t.glyph && 'tab-glyph')} onClick={() => { if (t.id === active) return; game.playUi(CUE.click); onSelect(t.id); }}
         >
           {t.glyph ? <Glyph name={t.glyph} /> : t.label}
@@ -182,12 +234,12 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 // ------------------------------------------------------------------ frames
 
 /** Header bar of docked panels: title, its key and the way to the sibling panels. */
-const PANEL_TABS: readonly (TabDef<PanelId> & { key: string })[] = [
-  { id: 'character', label: 'Character', glyph: 'helm', key: 'C' },
-  { id: 'skills', label: 'Skill Tree', glyph: 'tree', key: 'K' },
-  { id: 'paragon', label: 'Paragon Board', glyph: 'paragon', key: 'P' },
-  { id: 'settings', label: 'Settings', glyph: 'gear', key: 'Esc' },
-  { id: 'help', label: 'Controls', glyph: 'book', key: 'H' },
+const PANEL_TABS: readonly TabDef<PanelId>[] = [
+  { id: 'character', label: 'Character', glyph: 'helm', hotkey: 'C' },
+  { id: 'skills', label: 'Skill Tree', glyph: 'tree', hotkey: 'K' },
+  { id: 'paragon', label: 'Paragon Board', glyph: 'paragon', hotkey: 'P' },
+  { id: 'settings', label: 'Settings', glyph: 'gear' },
+  { id: 'help', label: 'Controls', glyph: 'book', hotkey: 'H' },
 ];
 export function HeadBar({ title, hotkey, active, badges, children }: { title: string; hotkey?: string; active?: PanelId; badges?: Partial<Record<PanelId, boolean>>; children?: ReactNode }): ReactNode {
   const game = useGame();
@@ -222,7 +274,17 @@ export function Confirm({ title, text, yes, onYes, onNo }: { title: string; text
 
 const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
 const PAD_DIRS: readonly (readonly [Direction, number, number, number])[] = [['up', PAD.up, 1, -1], ['down', PAD.down, 1, 1], ['left', PAD.left, 0, -1], ['right', PAD.right, 0, 1]];
-/** D-pad or left stick moves focus, A activates, X is the right-click action, Y locks, B and Start close, LB/RB change the tab. */
+/** One step of a slider, as the arrow keys do it. */
+function slide(input: HTMLInputElement, more: boolean): void {
+  if (more) input.stepUp();
+  else input.stepDown();
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * D-pad or left stick moves focus, A activates, X is the right-click action, Y locks, B and Start close, LB/RB change the tab.
+ * A, B and Start act when they are let go: they may close the panel, and the same press would then reach the hero.
+ */
 export function useGamepad(root: RefObject<HTMLElement | null>, active: boolean, close: () => void): void {
   const onClose = useRef(close);
   useEffect(() => { onClose.current = close; });
@@ -230,8 +292,11 @@ export function useGamepad(root: RefObject<HTMLElement | null>, active: boolean,
     if (!active) return;
     let raf = 0;
     let old = -1;
+    /** Buttons pressed while the panel was open. The press that opened it must not count. */
+    let armed = 0;
     let heldDir = '';
     let repeatAt = 0;
+    const onMouse = (e: PointerEvent): void => { if (e.movementX || e.movementY || e.type === 'pointerdown') delete root.current?.dataset.pad; };
     const tick = (now: number): void => {
       raf = requestAnimationFrame(tick);
       const pad = navigator.getGamepads?.().find((p) => p?.connected);
@@ -239,16 +304,23 @@ export function useGamepad(root: RefObject<HTMLElement | null>, active: boolean,
       const el = topScope(root.current);
       let bits = 0;
       for (let i = 0; i < pad.buttons.length && i < 20; i++) if (pad.buttons[i]!.pressed) bits |= 1 << i;
-      // The press that opened the panel must not count.
-      const down = old < 0 ? 0 : bits & ~old;
-      const up = old < 0 ? 0 : old & ~bits;
+      const focus = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
+      const first = old < 0;
+      const down = first ? 0 : bits & ~old;
+      const up = armed & ~bits;
+      armed = (armed | down) & bits;
       old = bits;
       const hit = (mask: number, b: number): boolean => (mask & (1 << b)) !== 0;
       const dir = PAD_DIRS.find(([, b, axis, sign]) => hit(bits, b) || (pad.axes[axis] ?? 0) * sign > 0.6)?.[0] ?? '';
-      if (dir && (dir !== heldDir || now >= repeatAt)) { moveFocus(el, dir); repeatAt = now + (dir === heldDir ? 110 : 340); }
+      if (down || (dir && !first)) root.current.dataset.pad = '';
+      if (first) repeatAt = Infinity;
+      else if (dir && (dir !== heldDir || now >= repeatAt)) {
+        if (focus instanceof HTMLInputElement && (dir === 'left' || dir === 'right')) slide(focus, dir === 'right');
+        else moveFocus(el, dir);
+        repeatAt = now + (dir === heldDir ? 110 : 340);
+      }
       heldDir = dir;
-      const focus = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
-      if (hit(down, PAD.a)) focus?.click();
+      if (hit(up, PAD.a)) focus?.click();
       if (hit(down, PAD.x)) focus?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       if (hit(down, PAD.y)) focus?.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
       if (hit(down, PAD.lb) || hit(down, PAD.rb)) {
@@ -256,10 +328,15 @@ export function useGamepad(root: RefObject<HTMLElement | null>, active: boolean,
         const at = tabs.findIndex((t) => t.ariaSelected === 'true' || t.getAttribute('aria-selected') === 'true');
         tabs[at + (hit(down, PAD.rb) ? 1 : -1)]?.click();
       }
-      // On release: otherwise the same press would reach the game as a skill.
       if (hit(up, PAD.b) || hit(up, PAD.start)) onClose.current();
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    addEventListener('pointermove', onMouse);
+    addEventListener('pointerdown', onMouse);
+    return () => {
+      cancelAnimationFrame(raf);
+      removeEventListener('pointermove', onMouse);
+      removeEventListener('pointerdown', onMouse);
+    };
   }, [active, root]);
 }
