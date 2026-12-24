@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -6,6 +7,8 @@ export default defineConfig({
   plugins: [react()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5188 },
+  // Several checks may run at the same time on one desktop.
+  test: { maxWorkers: 3 },
   build: {
     target: 'es2023',
     chunkSizeWarningLimit: 1600,

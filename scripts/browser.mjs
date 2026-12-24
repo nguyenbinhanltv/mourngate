@@ -16,7 +16,7 @@ export function chromiumPath() {
 
 /** vsync false lifts the 60 Hz cap so frame cost can be measured. */
 export async function launch({ vsync = true } = {}) {
-  const args = ['--mute-audio', '--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
+  const args = ['--mourngate-check', '--mute-audio', '--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
   if (!vsync) args.push('--disable-frame-rate-limit', '--disable-gpu-vsync');
   const executablePath = chromiumPath();
   return chromium.launch({ headless: true, timeout: 20000, args, ...(executablePath ? { executablePath } : { channel: 'chrome' }) });

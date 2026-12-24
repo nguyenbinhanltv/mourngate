@@ -1,4 +1,5 @@
 """Low-poly, UV atlas, Cycles bakes and the final glTF material. All parts of an asset end in ONE mesh with ONE material."""
+import os
 import heapq
 import json
 import math
@@ -15,10 +16,13 @@ from .sculpt import finish, remesh, smooth
 from .util import apply_mods, co, dup, edges, get_attr, join, log, normals, remove, select, set_attr, set_co, smooth_field, tri_count, unit
 
 
-def cycles(samples=16, gpu=True):
-    """Cycles on the Metal GPU with few samples (needed after --factory-startup)."""
+def cycles(samples=16, gpu=os.environ.get('MG_GPU') == '1'):
+    """Cycles with few samples (needed after --factory-startup). On half of the CPU: baking on the GPU beside the browser
+    checks starves the window server of the desktop. MG_GPU=1 is faster on a machine that does nothing else."""
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
+    sc.render.threads_mode = 'FIXED'
+    sc.render.threads = max(2, (os.cpu_count() or 4) // 2)
     if 'cycles' not in bpy.context.preferences.addons:
         import addon_utils
         addon_utils.enable('cycles')
