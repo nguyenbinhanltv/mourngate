@@ -96,7 +96,7 @@ function denial(w: World, slot: number, grace: number): number {
   return skillCost(w, slot) > h.resource ? Denied.Resource : Denied.No;
 }
 
-/** Fresh hero for a new level: full life and charges, everything else at rest. Call again after a class change. */
+/** Fresh hero for a new level: full life and charges, everything else at rest. */
 export function resetHero(w: World): void {
   const h = w.hero;
   h.hp = w.stats.maxHp;
@@ -105,6 +105,26 @@ export function resetHero(w: World): void {
   h.cooldown.fill(0);
   h.cooldownMax.fill(0);
   for (let slot = 0; slot < SLOT_COUNT; slot++) h.charges[slot] = h.chargesMax[slot] = maxCharges(w, slot);
+}
+
+/**
+ * Another class in the middle of a run. What was spent stays spent: potions, charges, running cooldowns, and the given
+ * shares of life and resource. w.stats must be those of the new class.
+ */
+export function changeClass(w: World, classId: number, life: number, resource: number): void {
+  const h = w.hero;
+  if (h.state === HeroState.Attack) leaveAttack(h);
+  // The combos of the classes differ in length.
+  h.combo = h.comboT = h.bufferSlot = 0;
+  h.classId = classId;
+  h.hp = w.stats.maxHp * clamp01(life);
+  h.resource = w.stats.maxResource * clamp01(resource);
+  for (let slot = 0; slot < SLOT_COUNT; slot++) {
+    const max = maxCharges(w, slot);
+    const rested = slot !== Slot.Potion && h.cooldown[slot] === 0;
+    h.charges[slot] = rested ? max : Math.min(h.charges[slot]!, max);
+    h.chargesMax[slot] = max;
+  }
 }
 
 // ------------------------------------------------------------------------------------------------------------- intent

@@ -1,0 +1,153 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PanelId, RunOptions } from '@/game/api';
+import { ClassId, Slot } from '@/game/core/ids';
+import type { Hotkey } from '@/game/core/input';
+import { Game } from '@/game/game';
+import { RunRules } from '@/game/run-rules';
+import { createWorld } from '@/game/sim/create';
+import { createDirector } from '@/game/sim/director';
+import { resetHero } from '@/game/sim/hero';
+import type { World } from '@/game/sim/world';
+import { buildArena } from '@/game/systems/levels/arena';
+import { createProfile } from '@/game/systems/profile';
+import { computeStats } from '@/game/systems/stats-compute';
+
+/** What the tests reach of the class beyond its public face. */
+interface Inside {
+  hotkey(k: Hotkey): void;
+  rules: RunRules | null;
+  input: unknown;
+  build(opts: RunOptions, from: number): Promise<void>;
+}
+
+let game: Game;
+let inside: Inside;
+let w: World;
+let hudVisible: boolean;
+let saves: number;
+
+/** A game without a picture: the views and the input layer do nothing. */
+beforeEach(() => {
+  game = new Game();
+  inside = game as unknown as Inside;
+  const hud = { setVisible: (v: boolean) => { hudVisible = v; }, setLabels: () => {}, toggleMap: () => false };
+  game.views = { hud, frame: () => {}, wear: () => {}, settings: () => {}, audio: { play: () => {} }, level: { setStation: () => {} } } as unknown as Game['views'];
+  inside.input = { poll: () => {}, consume: () => {} };
+  game.profile = createProfile();
+  computeStats(game.profile, game.stats);
+  const level = buildArena('crypt', { boss: true });
+  w = createWorld(level, game.stats, 1);
+  w.director = createDirector(level, 'bossrush');
+  resetHero(w);
+  game.world = w;
+  game.run = { kind: 'bossrush', tier: 0 };
+  inside.rules = new RunRules(w, game.profile, game.run);
+  game.loading = 1;
+  game.openPanel(null);
+  saves = 0;
+  vi.spyOn(game, 'save').mockImplementation(() => { saves++; });
+});
+const seconds = (n: number): void => { for (let i = 0; i < n * 60; i++) game.advance(1 / 60); };
+
+describe('title', () => {
+  it('lets the hero breathe before a run without starting its clock', () => {
+    game.openPanel('title');
+    const { tick } = w;
+    seconds(1);
+    expect(w.tick - tick).toBeGreaterThan(55);
+    expect(w.run.time).toBe(0);
+  });
+
+  it('holds a run that has begun, and lets it go on afterwards', () => {
+    seconds(1);
+    w.director.victory = 1;
+    const { time } = w.run;
+    game.openPanel('title');
+    game.changed(false);
+    game.openPanel('settings');
+    game.openPanel('title');
+    expect(saves).toBe(1);
+    const ending = vi.spyOn(inside.rules!, 'ending');
+    seconds(9);
+    expect(w.run.time).toBe(time);
+    expect(ending).not.toHaveBeenCalled();
+    expect([game.panel, game.summary]).toEqual(['title', null]);
+    game.openPanel(null);
+    seconds(1);
+    expect(w.run.time).toBeGreaterThan(time + 0.9);
+  });
+});
+
+describe('hotkeys on settings and controls', () => {
+  const after = (from: PanelId | null, sheet: PanelId, key: Hotkey): PanelId | null => {
+    game.openPanel(from);
+    game.openPanel(sheet);
+    inside.hotkey(key);
+    return game.panel;
+  };
+
+  it('never leave the title behind the player\'s back', () => {
+    expect(after('title', 'help', 'help')).toBe('title');
+    expect(after('title', 'settings', 'escape')).toBe('title');
+    for (const key of ['skills', 'character', 'paragon', 'map', 'interact'] as const) expect(after('title', 'settings', key), key).toBe('settings');
+    expect(after('title', 'settings', 'help')).toBe('help');
+    inside.hotkey('help');
+    expect(game.panel).toBe('title');
+  });
+
+  it('lead back to the pause menu, or to the game', () => {
+    expect(after('pause', 'help', 'help')).toBe('pause');
+    expect(after(null, 'help', 'help')).toBe(null);
+  });
+
+  it('keep the HUD away while the title is behind them', () => {
+    game.openPanel('title');
+    game.openPanel('settings');
+    expect(hudVisible).toBe(false);
+    game.openPanel('title');
+    game.openPanel(null);
+    expect(hudVisible).toBe(true);
+  });
+});
+
+describe('class change', () => {
+  it('gives nothing back in the middle of a run', () => {
+    seconds(1);
+    const h = w.hero;
+    h.charges[Slot.Potion] = 0;
+    h.hp = w.stats.maxHp * 0.4;
+    h.resource = 0;
+    h.combo = 2;
+    for (const slot of [Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Evade]) {
+      h.charges[slot] = 0;
+      h.cooldown[slot] = h.cooldownMax[slot] = 30;
+    }
+    game.openPanel('skills');
+    game.selectClass(ClassId.Rimebinder);
+    expect([h.classId, h.combo]).toEqual([ClassId.Rimebinder, 0]);
+    game.selectClass(ClassId.Penitent);
+    for (const slot of [Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Evade]) expect([h.charges[slot], h.cooldown[slot]], `slot ${slot}`).toEqual([0, 30]);
+    expect([h.charges[Slot.Potion], h.resource]).toEqual([0, 0]);
+    expect(h.hp / w.stats.maxHp).toBeCloseTo(0.4, 5);
+    expect(h.charges[Slot.Swap]).toBe(1);
+  });
+
+  it('starts fresh before the run', () => {
+    game.openPanel('title');
+    game.selectClass(ClassId.Rimebinder);
+    expect(w.hero.hp).toBe(w.stats.maxHp);
+    expect(w.hero.charges[Slot.Potion]).toBe(w.stats.potionMax);
+    expect(w.run.time).toBe(0);
+  });
+});
+
+it('keeps the settings when the save is erased', () => {
+  inside.build = () => Promise.resolve();
+  game.setSettings({ muted: true, wasd: false, shake: 0 });
+  game.profile.gold = 500;
+  saves = 0;
+  game.resetSave();
+  expect(game.profile.gold).toBe(0);
+  expect(game.profile.settings).toMatchObject({ muted: true, wasd: false, shake: 0 });
+  expect(saves).toBe(1);
+});

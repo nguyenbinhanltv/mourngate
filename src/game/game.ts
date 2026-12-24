@@ -5,9 +5,9 @@ import { Loop } from './core/loop';
 import { Rng } from './core/rng';
 import { createWorld } from './sim/create';
 import { createDirector } from './sim/director';
-import { resetHero, respawnHero } from './sim/hero';
+import { changeClass, resetHero, respawnHero } from './sim/hero';
 import { dropItem } from './sim/loot';
-import { stepWorld } from './sim/step';
+import { idleWorld, stepWorld } from './sim/step';
 import { HERO } from './sim/tuning';
 import { createInput, type HeroInput, type World } from './sim/world';
 import * as craft from './systems/crafting';
@@ -32,6 +32,8 @@ export type Autopilot = (w: World, out: HeroInput, dt: number) => void;
 
 const HOT_PANEL: Readonly<Partial<Record<Hotkey, PanelId>>> = { character: 'character', skills: 'skills', paragon: 'paragon', help: 'help', escape: 'pause' };
 const STATION_PANEL: Readonly<Record<string, PanelId>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint' };
+/** Pages of a menu: closing one leads back to the menu it was opened from. */
+const isSheet = (id: PanelId | null): boolean => id === 'settings' || id === 'help';
 const nextFrame = (): Promise<unknown> => Promise.race([new Promise(requestAnimationFrame), new Promise((r) => setTimeout(r, 60))]);
 /** Seeds of runs nobody named. Everything after the seed is deterministic. */
 const newSeed = (): number => (Math.random() * 0x7fffffff) | 0;
@@ -67,6 +69,8 @@ export class Game implements GameApi {
   private dirty = false;
   private saveT = 0;
   private busy = false;
+  /** The menu that the open sheet belongs to. */
+  private back: PanelId | null = null;
   private leaving = false;
   private readonly stop = new AbortController();
   readonly debugKeys = new Set<() => void>();
@@ -109,9 +113,15 @@ export class Game implements GameApi {
 
   private timeScale(): number {
     if (this.busy || !this.world || this.loading < 1) return 0;
-    // Behind the title the hero breathes and nothing else happens; after death the world goes on.
-    const runs = this.panel === null || this.panel === 'title' || this.panel === 'death';
-    return runs && !this.summary ? this.speed : 0;
+    if (this.summary) return 0;
+    // A run that has begun holds still behind the title; after death the world goes on.
+    if (this.atTitle) return this.world.run.time > 0 ? 0 : this.speed;
+    return this.panel === null || this.panel === 'death' ? this.speed : 0;
+  }
+
+  /** The title or one of its sheets is open. */
+  private get atTitle(): boolean {
+    return this.panel === 'title' || (this.back === 'title' && isSheet(this.panel));
   }
 
   private tick(): void {
@@ -125,7 +135,7 @@ export class Game implements GameApi {
   advance(dt: number): void {
     const w = this.world!;
     w.timeScale = this.timeScale();
-    w.debug.freezeAi = this.panel === 'title' || this.frozen;
+    w.debug.freezeAi = this.frozen;
     this.input.poll(this.intent);
     this.simMs = 0;
     this.loop.advance(dt);
@@ -137,7 +147,8 @@ export class Game implements GameApi {
     const w = this.world!;
     const t0 = performance.now();
     if (this.autopilot && !this.blocked) this.autopilot(w, this.intent, dt);
-    stepWorld(w, this.intent, dt);
+    if (this.atTitle) idleWorld(w, dt);
+    else stepWorld(w, this.intent, dt);
     this.input.consume(this.intent);
     this.simMs += performance.now() - t0;
   }
@@ -149,7 +160,7 @@ export class Game implements GameApi {
     if (changed) this.changed((changed & Changed.Stats) !== 0);
     this.useStation(w, rules);
     this.watchRun(w, rules, dt);
-    this.views.frame(w, alpha, dt, w.timeScale, this.panel === 'title');
+    this.views.frame(w, alpha, dt, w.timeScale, this.atTitle);
     rules.sweep();
     w.events.clear();
     if (this.dirty && (this.saveT -= dt) <= 0) this.save();
@@ -175,7 +186,7 @@ export class Game implements GameApi {
       w.level.stations.forEach((s, i) => { if (s.kind === 'exit') this.views.level!.setStation(i, true); });
     }
     if (h.dead && this.panel === null && !w.director.over && h.stateT >= HERO.respawnTime + 0.5) this.openPanel('death');
-    if (this.summary) return;
+    if (this.summary || this.atTitle) return;
     const end = rules.ending(dt * w.timeScale, this.leaving);
     if (!end) return;
     this.leaving = false;
@@ -258,10 +269,14 @@ export class Game implements GameApi {
 
   private hotkey(k: Hotkey): void {
     if (k === 'debug') return this.debugKeys.forEach((f) => f());
-    if (this.loading < 1) return;
     const { hud } = this.views;
     if (k === 'labels-on' || k === 'labels-off') return hud.setLabels(k === 'labels-on');
+    if (this.loading < 1) return;
     if (this.summary || this.panel === 'title' || this.panel === 'death') return;
+    if (isSheet(this.panel)) {
+      if (k === 'escape' || (k === 'help' && this.panel === 'help')) return this.openPanel(this.back);
+      if (k !== 'help' && this.atTitle) return;
+    }
     if (k === 'map') return void (this.panel === null && hud.toggleMap());
     const id = HOT_PANEL[k];
     if (!id) return;
@@ -270,7 +285,9 @@ export class Game implements GameApi {
   }
 
   openPanel(id: PanelId | null): void {
+    if (!isSheet(this.panel)) this.back = this.panel === 'title' || this.panel === 'pause' ? this.panel : null;
     this.panel = id;
+    if (id === 'title' && this.dirty) this.save();
     this.notify();
   }
   togglePanel(id: PanelId): void {
@@ -283,7 +300,7 @@ export class Game implements GameApi {
   }
   private notify(): void {
     this.version++;
-    const playing = this.loading >= 1 && this.panel !== 'title' && !this.summary;
+    const playing = this.loading >= 1 && !this.atTitle && !this.summary;
     this.views?.hud.setVisible(playing);
     for (const cb of this.subs) cb();
   }
@@ -368,14 +385,15 @@ export class Game implements GameApi {
   }
 
   selectClass(classId: number): void {
+    const w = this.world;
+    const life = w ? w.hero.hp / Math.max(1, w.stats.maxHp) : 1;
+    const resource = w ? w.hero.resource / Math.max(1, w.stats.maxResource) : 1;
     if (!prof.selectClass(this.profile, classId)) return;
     this.changed();
-    const w = this.world;
     if (!w) return;
-    const life = w.hero.hp / Math.max(1, w.stats.maxHp);
+    if (w.run.time > 0) return changeClass(w, classId, life, resource);
     w.hero.classId = classId;
     resetHero(w);
-    if (this.panel !== 'title') w.hero.hp = w.stats.maxHp * Math.min(1, life);
   }
 
   setSettings(patch: Partial<GameSettings>): void {
@@ -386,7 +404,11 @@ export class Game implements GameApi {
 
   resetSave(): void {
     clearSave();
+    const { settings } = this.profile;
     this.profile = prof.createProfile();
+    // How the game looks, sounds and is played belongs to the person, not to the heroes.
+    this.profile.settings = settings;
+    this.save();
     this.run = null;
     this.views.settings(this.profile.settings);
     void this.build({ kind: 'campaign', tier: 0 }, 0).then(() => this.openPanel('title'));

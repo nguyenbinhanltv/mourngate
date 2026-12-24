@@ -34,6 +34,19 @@ const PICK_PX = 30;
 const _ground = { x: 0, z: 0 };
 const _scr = { x: 0, y: 0, visible: false };
 
+function readPad(): Gamepad | null {
+  const pads = navigator.getGamepads?.();
+  const pad = pads ? pads[0] ?? pads[1] ?? null : null;
+  return pad?.connected ? pad : null;
+}
+
+/** The buttons of a gamepad that are down, one bit each. */
+function padDown(pad: Gamepad | null): number {
+  let buttons = 0;
+  if (pad) for (let i = 0; i < pad.buttons.length && i < 20; i++) if (pad.buttons[i]!.pressed) buttons |= 1 << i;
+  return buttons;
+}
+
 export class InputLayer {
   private readonly keys = new Set<string>();
   private mouse = 0;
@@ -54,9 +67,10 @@ export class InputLayer {
     addEventListener('keyup', this.onKeyUp, o);
     addEventListener('blur', () => this.release(), o);
     document.addEventListener('visibilitychange', () => document.hidden && this.release(), o);
-    addEventListener('pointermove', (e) => { this.px = e.clientX; this.py = e.clientY; this.mode = 'mouse'; }, o);
+    addEventListener('pointermove', this.onMove, o);
     canvas.addEventListener('pointerdown', this.onDown, o);
     addEventListener('pointerup', this.onUp, o);
+    addEventListener('pointercancel', this.onUp, o);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), o);
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.host.cam.zoomBy(Math.sign(e.deltaY)); }, { ...o, passive: false });
   }
@@ -64,10 +78,12 @@ export class InputLayer {
   get cursorX(): number { return this.px; }
   get cursorY(): number { return this.py; }
 
+  /** The window lost the focus: no key or button that is down now will report its release. */
   private release(): void {
     this.keys.clear();
     this.mouse = this.held = this.pressed = 0;
     this.interact = false;
+    this.host.hotkey('labels-off');
   }
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
@@ -110,14 +126,26 @@ export class InputLayer {
     if (this.host.blocked()) return;
     this.px = e.clientX;
     this.py = e.clientY;
-    if (e.button === 0) { this.mouse |= 1; this.pressed |= bit(Slot.Basic); }
-    if (e.button === 2) { this.mouse |= 2; this.pressed |= bit(Slot.Core); }
+    this.press(e.buttons);
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
   };
-  private readonly onUp = (e: PointerEvent): void => {
-    if (e.button === 0) this.mouse &= ~1;
-    if (e.button === 2) this.mouse &= ~2;
+  /** The first button arrives as pointerdown and the last one leaves as pointerup; every change between them is a move. */
+  private readonly onMove = (e: PointerEvent): void => {
+    this.px = e.clientX;
+    this.py = e.clientY;
+    this.mode = 'mouse';
+    this.mouse &= e.buttons;
+    if (e.button >= 0 && e.target === this.canvas && !this.host.blocked()) this.press(e.buttons);
   };
+  private readonly onUp = (e: PointerEvent): void => { this.mouse &= e.buttons; };
+
+  /** Takes the buttons that are down, as in PointerEvent.buttons: 1 left, 2 right. */
+  private press(buttons: number): void {
+    const fresh = buttons & ~this.mouse;
+    if (fresh & 1) this.pressed |= bit(Slot.Basic);
+    if (fresh & 2) this.pressed |= bit(Slot.Core);
+    this.mouse = buttons & 3;
+  }
 
   /** Once per frame, before the fixed steps. */
   poll(out: HeroInput): void {
@@ -130,6 +158,8 @@ export class InputLayer {
       out.interact = false;
       out.clickMove = false;
       out.hoverEnemy = out.hoverLoot = out.hoverStation = -1;
+      // What is still down when the panel closes was meant for the panel.
+      this.padButtons = padDown(readPad());
       return;
     }
     const w = this.host.world();
@@ -172,7 +202,7 @@ export class InputLayer {
     const e = w.enemies;
     let best = -1;
     let bestD = 1;
-    for (let i = 0; i < e.used; i++) {
+    for (let i = 0; i < e.cap; i++) {
       if (e.life[i] !== Life.Alive) continue;
       const size = e.radius[i]! / 0.36;
       this.host.cam.worldToScreen(e.x[i]!, 0.85 * e.scale[i]! * Math.min(size, 2.4), e.z[i]!, _scr);
@@ -192,16 +222,14 @@ export class InputLayer {
   }
 
   private pollPad(out: HeroInput, w: World | null): void {
-    const pads = navigator.getGamepads?.();
-    const pad = pads ? pads[0] ?? pads[1] ?? null : null;
-    if (!pad || !pad.connected) return;
+    const pad = readPad();
+    if (!pad) return;
     const lx = pad.axes[0] ?? 0;
     const ly = pad.axes[1] ?? 0;
     const rx = pad.axes[2] ?? 0;
     const ry = pad.axes[3] ?? 0;
     const l = Math.hypot(lx, ly);
-    let buttons = 0;
-    for (let i = 0; i < pad.buttons.length && i < 20; i++) if (pad.buttons[i]!.pressed) buttons |= 1 << i;
+    const buttons = padDown(pad);
     if (l > DEAD_ZONE || buttons || Math.hypot(rx, ry) > DEAD_ZONE) this.mode = 'pad';
     if (this.mode !== 'pad') { this.padButtons = buttons; return; }
     if (l > DEAD_ZONE) {
@@ -231,7 +259,7 @@ export class InputLayer {
     let best = -1;
     let score = 1e9;
     const e = w.enemies;
-    for (let i = 0; i < e.used; i++) {
+    for (let i = 0; i < e.cap; i++) {
       if (e.life[i] !== Life.Alive) continue;
       const dx = e.x[i]! - h.x;
       const dz = e.z[i]! - h.z;

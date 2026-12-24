@@ -36,6 +36,12 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   stepStatuses(w, dt);
 }
 
+/** Behind the title of a run that has not begun: bodies breathe, and nothing else happens. */
+export function idleWorld(w: World, dt: number): void {
+  w.time += dt;
+  w.tick++;
+}
+
 /** Views interpolate between the previous and the current transform; a frozen step makes both the same. */
 function keepPrevious(w: World): void {
   const h = w.hero;
