@@ -1,0 +1,749 @@
+import {
+  BufferAttribute, BufferGeometry, DynamicDrawUsage, type EventDispatcher, Frustum, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshStandardNodeMaterial, Quaternion, Vector3,
+  type Node,
+} from 'three/webgpu';
+import { cameraPosition, cameraViewMatrix, float, mix, mrt, normalize, positionWorld, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
+import { KIT, type KitPiece, type KitPieceId } from '@/contracts/kit';
+import { CellType, type LevelDef, type LightDef, type StationKind } from '@/contracts/level';
+import { CAP, CELL } from '../core/constants';
+import { BreakableKind } from '../core/ids';
+import { clamp01 } from '../core/math';
+import { Rng } from '../core/rng';
+import { gateOpen } from '../sim/nav';
+import type { World } from '../sim/world';
+import { createFixtures, GlyphKind, type Fixtures, type FlameSize, type FlameSpec, type GlyphSpec, type MistSpec, type ShaftSpec } from './fixtures';
+import type { Kit, KitAsset } from './kit-loader';
+import { bakeGlow, bakeMask, cellAt, distanceField, fbm, OCCLUDER_KEEP, SHAFT_RADIUS, type EnvRole, type LevelFields } from './materials-env';
+import { createTerrain } from './terrain';
+import type { LevelView, Stage } from './types';
+import { HERO_SHADOW_LAYER, U } from './uniforms';
+
+const STATION_PIECE: Readonly<Record<StationKind, KitPieceId>> = {
+  smith: 'anvil', stash: 'stash_reliquary', waypoint: 'waypoint', exit: 'portal_frame', shrine: 'shrine', chest: 'chest',
+};
+const BREAKABLE_PIECE: readonly KitPieceId[] = ['urn', 'crate', 'barrel'];
+
+/** Black water of the arena, below the floor. */
+const WATER_LEVEL = -0.35;
+/** Extra radius for culling, so that casters just outside the picture keep their shadow in it. */
+const CULL_MARGIN = 3.4;
+/** The visible sets are rebuilt when the camera has moved this far, metres. */
+const CULL_STEP = 0.7;
+/** World height above everything, for parts of the role clip that are never cut. */
+const NO_CLIP = 1e4;
+/** Seconds for an occluder to vanish or come back. */
+const FADE_TIME = 0.18;
+
+const UP = new Vector3(0, 1, 0);
+const _q = new Quaternion();
+const _q2 = new Quaternion();
+const _v = new Vector3();
+const _m = new Matrix4();
+const _frustum = new Frustum();
+
+// --------------------------------------------------------------------------------------------------------- instances
+
+/**
+ * All instances of one kit piece in one role, drawn with one call per part. The instance buffers hold only what is
+ * near the view: `refresh` compacts the visible ones to the front, so draw calls depend on the number of different
+ * pieces in sight, not on the size of the level.
+ */
+class PieceBatch {
+  readonly meshes: Mesh[] = [];
+  private readonly a: Float32Array;
+  private readonly b: Float32Array;
+  private readonly c: Float32Array;
+  private readonly radius: Float32Array;
+  private readonly hidden: Uint8Array;
+  /** Position in the GPU buffers, -1 = culled. */
+  private readonly slot: Int32Array;
+  private readonly gpuA: InstancedBufferAttribute;
+  private readonly gpuB: InstancedBufferAttribute;
+  private readonly gpuC: InstancedBufferAttribute;
+  private readonly ranges = [{ start: 0, count: 0 }, { start: 0, count: 0 }, { start: 0, count: 0 }];
+  private readonly geometries: InstancedBufferGeometry[] = [];
+  count = 0;
+
+  constructor(readonly asset: KitAsset, kit: Kit, role: EnvRole, readonly capacity: number, shadow: boolean) {
+    this.a = new Float32Array(capacity * 4);
+    this.b = new Float32Array(capacity * 4);
+    this.c = new Float32Array(capacity * 4);
+    this.radius = new Float32Array(capacity);
+    this.hidden = new Uint8Array(capacity);
+    this.slot = new Int32Array(capacity).fill(-1);
+    const gpu = (): InstancedBufferAttribute => new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
+    this.gpuA = gpu();
+    this.gpuB = gpu();
+    this.gpuC = gpu();
+    for (const part of asset.parts) {
+      const g = new InstancedBufferGeometry();
+      g.index = part.geometry.index;
+      for (const [k, attr] of Object.entries(part.geometry.attributes)) g.setAttribute(k, attr);
+      g.setAttribute('iA', this.gpuA);
+      g.setAttribute('iB', this.gpuB);
+      g.setAttribute('iC', this.gpuC);
+      g.instanceCount = 0;
+      const mesh = new Mesh(g, kit.material(part.source, role));
+      mesh.name = `${asset.id}:${role}`;
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+      mesh.castShadow = shadow;
+      // After walls and actors: what they hide is then rejected by depth.
+      if (isGround(role)) mesh.renderOrder = 1;
+      mesh.receiveShadow = true;
+      if (shadow && KIT[asset.id].size[2] < 1.3) mesh.layers.enable(HERO_SHADOW_LAYER);
+      this.geometries.push(g);
+      this.meshes.push(mesh);
+    }
+  }
+
+  /** `extra`: clip height for the role clip, else how much of the snow stays on it. */
+  add(x: number, y: number, z: number, yaw: number, scale: number, tint: number, seed: number, extra = 1): number {
+    const i = this.count++;
+    this.c.set([tint, seed, 0, extra], i * 4);
+    this.move(i, x, y, z, _q.setFromAxisAngle(UP, yaw), scale);
+    this.radius[i] = this.asset.radius * scale;
+    return i;
+  }
+  /** Writes a transform; visible at once when the instance is in the buffers. */
+  move(i: number, x: number, y: number, z: number, q: Quaternion, scale: number): void {
+    const o = i * 4;
+    this.a[o] = x; this.a[o + 1] = y; this.a[o + 2] = z; this.a[o + 3] = scale;
+    this.b[o] = q.x; this.b[o + 1] = q.y; this.b[o + 2] = q.z; this.b[o + 3] = q.w;
+    const s = this.slot[i]!;
+    if (s < 0) return;
+    this.copy(this.a, i, this.gpuA, s);
+    this.copy(this.b, i, this.gpuB, s);
+    this.upload(this.gpuA, 0);
+    this.upload(this.gpuB, 1);
+  }
+  fade(i: number, v: number): void {
+    this.c[i * 4 + 2] = v;
+    const s = this.slot[i]!;
+    if (s < 0) return;
+    this.gpuC.array[s * 4 + 2] = v;
+    this.upload(this.gpuC, 2);
+  }
+  /** Takes effect with the next refresh. */
+  hide(i: number, on: boolean): void {
+    this.hidden[i] = on ? 1 : 0;
+  }
+
+  /** Without a frustum everything is drawn, hidden or not: that is for compiling ahead of time. */
+  refresh(frustum: Frustum | null): void {
+    let n = 0;
+    const { a } = this, planes = frustum?.planes;
+    for (let i = 0; i < this.count; i++) {
+      this.slot[i] = -1;
+      const o = i * 4;
+      if (planes) {
+        if (this.hidden[i]) continue;
+        const r = this.radius[i]! + CULL_MARGIN;
+        let out = false;
+        // The first four planes are the sides; near and far do not matter for this camera.
+        for (let k = 0; k < 4 && !out; k++) {
+          const p = planes[k]!;
+          out = p.normal.x * a[o]! + p.normal.y * a[o + 1]! + p.normal.z * a[o + 2]! + p.constant < -r;
+        }
+        if (out) continue;
+      }
+      this.copy(this.a, i, this.gpuA, n);
+      this.copy(this.b, i, this.gpuB, n);
+      this.copy(this.c, i, this.gpuC, n);
+      this.slot[i] = n++;
+    }
+    for (const g of this.geometries) g.instanceCount = n;
+    for (const mesh of this.meshes) mesh.visible = n > 0;
+    if (n === 0) return;
+    this.upload(this.gpuA, 0, n);
+    this.upload(this.gpuB, 1, n);
+    this.upload(this.gpuC, 2, n);
+  }
+
+  private copy(from: Float32Array, i: number, to: InstancedBufferAttribute, s: number): void {
+    const t = to.array as Float32Array, o = i * 4, p = s * 4;
+    t[p] = from[o]!; t[p + 1] = from[o + 1]!; t[p + 2] = from[o + 2]!; t[p + 3] = from[o + 3]!;
+  }
+  private upload(attr: InstancedBufferAttribute, which: number, n = this.geometries[0]!.instanceCount): void {
+    const range = this.ranges[which]!;
+    range.count = n * 4;
+    if (attr.updateRanges.length === 0) attr.updateRanges.push(range);
+    attr.needsUpdate = true;
+  }
+
+  dispose(): void {
+    for (const g of this.geometries) g.dispose();
+    // The materials live on with the kit, so three only frees what it keeps per mesh when the mesh itself says goodbye.
+    for (const mesh of this.meshes) (mesh as unknown as EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' });
+  }
+}
+
+class Batches {
+  readonly all: PieceBatch[] = [];
+  private readonly byKey = new Map<string, PieceBatch>();
+  private readonly wanted = new Map<string, number>();
+
+  constructor(private readonly kit: Kit, private readonly ground: Group, private readonly props: Group) {}
+
+  /** First pass: count, so buffers are allocated once at their final size. */
+  want(id: KitPieceId, role: EnvRole, n = 1): void {
+    const key = `${id}/${role}`;
+    this.wanted.set(key, (this.wanted.get(key) ?? 0) + n);
+  }
+  get(id: KitPieceId, role: EnvRole): PieceBatch {
+    const key = `${id}/${role}`;
+    let batch = this.byKey.get(key);
+    if (!batch) {
+      batch = new PieceBatch(this.kit.get(id), this.kit, role, this.wanted.get(key)!, !isGround(role) && castsShadow(id));
+      this.byKey.set(key, batch);
+      this.all.push(batch);
+      (isGround(role) ? this.ground : this.props).add(...batch.meshes);
+    }
+    return batch;
+  }
+}
+
+const FLOOR_PIECE = /^(floor_|arena_wedge|arena_center)/;
+const isGround = (role: EnvRole): boolean => role === 'floor' || role === 'cloth';
+const roleOf = (id: KitPieceId, y: number, scale: number, forced: boolean | undefined): EnvRole => {
+  if (id.startsWith('rug_')) return 'cloth';
+  if (id.startsWith('snow_drift')) return 'drift';
+  if (FLOOR_PIECE.test(id)) return 'floor';
+  const kit: KitPiece = KIT[id];
+  // Things that hang on walls have to leave together with the wall.
+  const hangs = kit.solid === 0 && y > 0.5;
+  return forced ?? (kit.occluder || hangs || (kit.solid !== 0 && y + kit.size[2] * scale > 1.6 && !NEVER_FADES.has(id))) ? 'occluder' : 'prop';
+};
+const NEVER_FADES: ReadonlySet<string> = new Set<KitPieceId>(['facade', 'cliff_a', 'cliff_b', 'stair_2', 'stair_4', 'stair_side', 'portal_frame']);
+/** Fell after the last snow. */
+const FRESH = /^(corpse|bones|skull|bell)/;
+/** Flat litter gains nothing from a shadow but costs a draw in the shadow pass. */
+const castsShadow = (id: KitPieceId): boolean => KIT[id].size[2] >= 0.45 && !id.startsWith('cliff') && !id.startsWith('snow_drift');
+
+// ------------------------------------------------------------------------------------------------------------- floors
+
+interface FloorModule { id: KitPieceId; x: number; y: number; z: number; yaw: number; tint: number; seed: number }
+
+const hash2 = (x: number, z: number, s: number): number => {
+  const v = Math.sin(x * 127.1 + z * 311.7 + s * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/**
+ * 2 m modules for the built zones. Small tiles run along the walls, turned slabs fill the middle of rooms, a border
+ * strip separates the two, and worn patches fall back to cobbles.
+ */
+function layFloors(level: LevelDef): FloorModule[] {
+  const out: FloorModule[] = [];
+  const built = level.zones.map((z) => z.mood !== 'snow');
+  const { d: toWall } = distanceField(level, (c) => level.cells[c] === CellType.Wall || level.cells[c] === CellType.Pit, 8);
+  const arena = level.boss && level.props.some((p) => p.piece.startsWith('arena_wedge')) ? level.boss : null;
+  const S = 2 / CELL;
+  const i0 = Math.floor(level.originX / 2), j0 = Math.floor(level.originZ / 2);
+  const ni = Math.ceil((level.w * CELL) / 2) + 1, nj = Math.ceil((level.h * CELL) / 2) + 1;
+  /** 0 none, 1 tile, 2 slab, 3 cobble */
+  const kind = new Uint8Array(ni * nj);
+  for (let j = 0; j < nj; j++) {
+    for (let i = 0; i < ni; i++) {
+      const x = (i0 + i) * 2, z = (j0 + j) * 2;
+      let used = false;
+      let room = 0;
+      for (let k = 0; k < S * S; k++) {
+        const px = x + ((k % S) + 0.5) * CELL, pz = z + (Math.floor(k / S) + 0.5) * CELL;
+        const c = cellAt(level, px, pz);
+        if (c < 0 || !built[level.zone[c]!]) continue;
+        room = Math.max(room, toWall[c]!);
+        const cell = level.cells[c]!;
+        if ((cell === CellType.Floor || cell === CellType.Low) && !(arena && (px - arena.x) ** 2 + (pz - arena.z) ** 2 < (arena.arenaRadius + 0.6) ** 2)) used = true;
+      }
+      if (!used) continue;
+      const worn = fbm(x / 34 + 0.13, z / 34 + 0.57, 5, 3, 41);
+      kind[j * ni + i] = worn > 0.74 ? 3 : room > 2.9 ? 2 : 1;
+    }
+  }
+  const at = (i: number, j: number): number => (i < 0 || j < 0 || i >= ni || j >= nj ? 0 : kind[j * ni + i]!);
+  const letter = (n: number, count: number): string => 'abcd'[Math.min(count - 1, Math.floor(n * count))]!;
+  for (let j = 0; j < nj; j++) {
+    for (let i = 0; i < ni; i++) {
+      const k = at(i, j);
+      if (k === 0) continue;
+      const x = (i0 + i) * 2 + 1, z = (j0 + j) * 2 + 1;
+      const id = (k === 1 ? `floor_tile_${letter(hash2(x, z, 1), 4)}` : k === 2 ? `floor_slab_${letter(hash2(x, z, 1), 4)}` : `floor_cobble_${letter(hash2(x, z, 1), 2)}`) as KitPieceId;
+      const dark = hash2(x, z, 5) < 0.14 ? 0.8 : 1;
+      out.push({ id, x, y: 0, z, yaw: Math.floor(hash2(x, z, 2) * 4) * (Math.PI / 2), tint: (1 + (hash2(x, z, 3) - 0.5) * 0.34) * dark, seed: hash2(x, z, 4) });
+      // Strips lie on the edge between field and frame.
+      const strip = (sx: number, sz: number, yaw: number): void => void out.push({ id: 'floor_border', x: sx, y: 0.012, z: sz, yaw, tint: 0.86 + hash2(sx, sz, 6) * 0.22, seed: hash2(sx, sz, 7) });
+      const right = at(i + 1, j), below = at(i, j + 1);
+      const frame = (p: number, q: number): boolean => (p === 2) !== (q === 2) && p !== 0 && q !== 0;
+      if (frame(k, right)) strip(x + 1, z, Math.PI / 2);
+      if (frame(k, below)) strip(x, z + 1, 0);
+      if ((frame(k, right) || frame(below, at(i + 1, j + 1))) && (frame(k, below) || frame(right, at(i + 1, j + 1)))) {
+        out.push({ id: 'floor_border_corner', x: x + 1, y: 0.02, z: z + 1, yaw: 0, tint: 0.9, seed: hash2(x, z, 8) });
+      }
+    }
+  }
+  return out;
+}
+
+function createWater(level: LevelDef, fields: LevelFields): { mesh: Mesh; dispose(): void } | null {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let c = 0; c < level.cells.length; c++) {
+    if (level.cells[c] !== CellType.Pit || level.zones[level.zone[c]!]?.mood !== 'boss') continue;
+    const x = level.originX + (c % level.w) * CELL, z = level.originZ + Math.floor(c / level.w) * CELL;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x + CELL); z0 = Math.min(z0, z); z1 = Math.max(z1, z + CELL);
+  }
+  if (x0 > x1) return null;
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, island = float(level.boss ? level.boss.arenaRadius - 0.3 : 0), r = Math.max(x1 - x0, z1 - z0) / 2 + 1;
+  const SEG = 40;
+  const position = new Float32Array((SEG + 1) * 3), normal = new Float32Array((SEG + 1) * 3);
+  const index: number[] = [];
+  position.set([cx, WATER_LEVEL, cz]);
+  normal.set([0, 1, 0]);
+  for (let i = 0; i < SEG; i++) {
+    const t = (i / SEG) * Math.PI * 2;
+    position.set([cx + Math.sin(t) * r, WATER_LEVEL, cz + Math.cos(t) * r], (i + 1) * 3);
+    normal.set([0, 1, 0], (i + 1) * 3);
+    index.push(0, i + 1, ((i + 1) % SEG) + 1);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new BufferAttribute(normal, 3));
+  geometry.setIndex(index);
+
+  const m = new MeshStandardNodeMaterial();
+  m.name = 'black-water';
+  const g = positionWorld.xz;
+  const h = (ox: number, oz: number): Node<'float'> => {
+    const p = g.add(vec2(ox, oz));
+    return fields.noiseAt(p.mul(0.16).add(vec2(U.time.mul(0.011), U.time.mul(0.007))) as Node<'vec2'>).r
+      .add(fields.noiseAt(p.mul(0.41).sub(vec2(U.time.mul(0.017), U.time.mul(-0.012))) as Node<'vec2'>).r.mul(0.45));
+  };
+  const E = 0.12;
+  const mid = h(0, 0).toVar();
+  const n = normalize(vec3(mid.sub(h(E, 0)).mul(1.3), 1, mid.sub(h(0, E)).mul(1.3)));
+  m.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
+  const toEye = cameraPosition.sub(positionWorld).normalize();
+  const fresnel = n.dot(toEye).max(0).oneMinus().pow(4);
+  // Under the island the plane is only the dark behind the joints between the slabs.
+  const open = step(island, g.sub(vec2(cx, cz)).length());
+  m.colorNode = vec4(vec3(0.006, 0.011, 0.01).mul(open), 1);
+  m.roughnessNode = mix(float(1), float(0.24), open);
+  // The sky of a vaultless hall: a faint reflection of the haze. It is not a light source, so it must not bloom.
+  const away = positionWorld.sub(cameraPosition).xz.normalize();
+  const bank = fields.glowAt(g.add(away.mul(2.2)).add(vec2(n.x, n.z).mul(3)) as Node<'vec2'>).rgb;
+  m.emissiveNode = U.fogColor.mul(fresnel.mul(0.5).add(smoothstep(float(0.62), float(1.05), mid).mul(0.16)).add(0.02)).add(bank.mul(0.07)).mul(open);
+  m.mrtNode = mrt({ emissive: vec4(0, 0, 0, 1) });
+  m.lightMapNode = fields.glowAt(g).rgb;
+  const mesh = new Mesh(geometry, m);
+  mesh.name = 'black-water';
+  mesh.renderOrder = 1;
+  mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  return { mesh, dispose: () => { geometry.dispose(); m.dispose(); } };
+}
+
+// --------------------------------------------------------------------------------------------------------- occluders
+
+/** Sight lines from the hero and his surroundings to the camera: x, y, z offsets. */
+const PROBES = [0, 0.3, 0, 0, 1.1, 0, 0, 1.95, 0, 1.3, 0.2, 0, -1.3, 0.2, 0, 0, 0.1, 1.4] as const;
+/** Bare branches hide less than their box. */
+const SPARSE = /^tree_/;
+
+class Occluders {
+  private readonly list: { batch: PieceBatch; i: number; x: number; z: number; sin: number; cos: number; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; leader: number; flame0: number; flame1: number }[] = [];
+  private level = new Float32Array(0);
+  private want = new Uint8Array(0);
+
+  /** `flame0..flame1` are the flames that burn on this piece. */
+  add(batch: PieceBatch, i: number, x: number, y: number, z: number, yaw: number, scale: number, flame0: number, flame1: number): void {
+    const { min, max, id } = batch.asset;
+    const k = scale * (SPARSE.test(id) ? 0.55 : 1);
+    this.list.push({
+      batch, i, x, z, sin: Math.sin(yaw), cos: Math.cos(yaw), x0: min.x * k, x1: max.x * k, z0: min.z * k, z1: max.z * k,
+      y0: Math.max(OCCLUDER_KEEP, y), y1: y + max.y * scale, leader: -1, flame0, flame1,
+    });
+  }
+  /** Torches and banners follow the wall they hang on. */
+  link(): void {
+    this.level = new Float32Array(this.list.length);
+    this.want = new Uint8Array(this.list.length);
+    for (const o of this.list) {
+      if (KIT[o.batch.asset.id].solid !== 0) continue;
+      let best = 1.1;
+      this.list.forEach((w, k) => {
+        if (w === o || KIT[w.batch.asset.id].solid === 0) return;
+        const dx = o.x - w.x, dz = o.z - w.z;
+        const lx = Math.max(0, w.x0 - (dx * w.cos - dz * w.sin), dx * w.cos - dz * w.sin - w.x1);
+        const lz = Math.max(0, w.z0 - (dx * w.sin + dz * w.cos), dx * w.sin + dz * w.cos - w.z1);
+        const d = Math.hypot(lx, lz);
+        if (d < best) { best = d; o.leader = k; }
+      });
+    }
+  }
+
+  update(hx: number, hz: number, cx: number, cy: number, cz: number, dt: number, fixtures: Fixtures): void {
+    const { list, level, want } = this;
+    for (let k = 0; k < list.length; k++) {
+      const o = list[k]!;
+      const dx = o.x - hx, dz = o.z - hz;
+      want[k] = dx * dx + dz * dz < 121 && hides(o, hx, hz, cx, cy, cz) ? 1 : 0;
+    }
+    const step = dt / FADE_TIME;
+    for (let k = 0; k < list.length; k++) {
+      const o = list[k]!;
+      const target = want[k] || (o.leader >= 0 && want[o.leader]) ? 1 : 0;
+      const now = level[k]!;
+      if (now === target) continue;
+      const next = target > now ? Math.min(1, now + step) : Math.max(0, now - step);
+      level[k] = next;
+      o.batch.fade(o.i, next);
+      if (o.flame1 > o.flame0) fixtures.setFlames(o.flame0, o.flame1, 1 - next);
+    }
+  }
+}
+
+function hides(o: { x: number; z: number; sin: number; cos: number; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number }, hx: number, hz: number, cx: number, cy: number, cz: number): boolean {
+  for (let p = 0; p < PROBES.length; p += 3) {
+    const px = hx + PROBES[p]!, py = PROBES[p + 1]!, pz = hz + PROBES[p + 2]!;
+    const ax = px - o.x, az = pz - o.z, bx = cx - px, by = cy - py, bz = cz - pz;
+    const lx = ax * o.cos - az * o.sin, lz = ax * o.sin + az * o.cos, dx = bx * o.cos - bz * o.sin, dz = bx * o.sin + bz * o.cos;
+    let t0 = 0, t1 = 1;
+    // Slab test per axis, written out: this runs for every tall piece near the hero in every frame.
+    let u = (o.x0 - lx) / dx, v = (o.x1 - lx) / dx;
+    t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+    u = (o.z0 - lz) / dz; v = (o.z1 - lz) / dz;
+    t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+    u = (o.y0 - py) / by; v = (o.y1 - py) / by;
+    t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+    if (t0 < t1) return true;
+  }
+  return false;
+}
+
+// ------------------------------------------------------------------------------------------------------------- shards
+
+const SHARD_FLIGHT = 0.5;
+const SHARD_REST = 6;
+const SHARD_SINK = 0.5;
+const SHARDS_PER_PIECE = 40;
+const SHARD_PIECES = ['shard_urn_a', 'shard_urn_b', 'shard_wood_a', 'shard_wood_b'] as const;
+
+/** Pieces of smashed urns, crates and barrels: a short throw, six seconds on the ground, then they sink. */
+class Shards {
+  private readonly t = new Float32Array(SHARDS_PER_PIECE * SHARD_PIECES.length).fill(1e4);
+  /** Per shard: from xz, throw xz, height, size, spin axis xz, turns. */
+  private readonly d = new Float32Array(SHARDS_PER_PIECE * SHARD_PIECES.length * 9);
+  private readonly next = [0, 0, 0, 0];
+  private readonly rng = new Rng(33);
+  private busy = 0;
+  private readonly batches: PieceBatch[];
+
+  constructor(batches: Batches) {
+    this.batches = SHARD_PIECES.map((id) => {
+      const b = batches.get(id, 'clip');
+      for (let i = 0; i < SHARDS_PER_PIECE; i++) b.hide(b.add(0, -50, 0, 0, 0.001, this.rng.range(0.8, 1.15), this.rng.next(), NO_CLIP), true);
+      return b;
+    });
+  }
+
+  /** Wakes hidden instances: the visible sets must be rebuilt afterwards. */
+  burst(kind: number, x: number, z: number, dx: number, dz: number): void {
+    const wood = kind !== BreakableKind.Urn;
+    const n = wood ? 9 : 8;
+    for (let k = 0; k < n; k++) {
+      const piece = (wood ? 2 : 0) + (k % 3 === 2 ? 1 : 0);
+      const s = piece * SHARDS_PER_PIECE + this.next[piece]!;
+      this.next[piece] = (this.next[piece]! + 1) % SHARDS_PER_PIECE;
+      const a = (k / n) * Math.PI * 2 + this.rng.range(-0.4, 0.4), push = this.rng.range(0.35, 1.25), o = s * 9;
+      this.t[s] = -k * 0.004;
+      this.d[o] = x + Math.cos(a) * 0.12;
+      this.d[o + 1] = z + Math.sin(a) * 0.12;
+      this.d[o + 2] = Math.cos(a) * push + dx * 0.9;
+      this.d[o + 3] = Math.sin(a) * push + dz * 0.9;
+      this.d[o + 4] = this.rng.range(0.45, 1.1);
+      this.d[o + 5] = this.rng.range(0.8, 1.35);
+      this.d[o + 6] = Math.cos(a + 1.2);
+      this.d[o + 7] = Math.sin(a + 1.2);
+      this.d[o + 8] = this.rng.range(3, 9) * (this.rng.chance(0.5) ? 1 : -1);
+      this.batches[piece]!.hide(s % SHARDS_PER_PIECE, false);
+    }
+    this.busy = SHARD_FLIGHT + SHARD_REST + SHARD_SINK + 0.2;
+  }
+
+  /** Returns true when a shard went away. */
+  update(dt: number): boolean {
+    if (this.busy <= 0) return false;
+    this.busy -= dt;
+    let gone = false;
+    for (let s = 0; s < this.t.length; s++) {
+      const was = this.t[s]!;
+      if (was > SHARD_FLIGHT + SHARD_REST + SHARD_SINK) continue;
+      const t = (this.t[s] = was + dt);
+      const batch = this.batches[Math.floor(s / SHARDS_PER_PIECE)]!, i = s % SHARDS_PER_PIECE, o = s * 9, { d } = this;
+      if (t > SHARD_FLIGHT + SHARD_REST + SHARD_SINK) {
+        batch.hide(i, true);
+        gone = true;
+        continue;
+      }
+      // Lying still costs nothing.
+      if (was > SHARD_FLIGHT && t < SHARD_FLIGHT + SHARD_REST) continue;
+      const k = clamp01(t / SHARD_FLIGHT), slide = 1 - (1 - k) * (1 - k);
+      const sink = clamp01((t - SHARD_FLIGHT - SHARD_REST) / SHARD_SINK);
+      const y = 0.02 + d[o + 4]! * 4 * k * (1 - k) + 0.3 * (1 - k) * (1 - k) - sink * 0.08;
+      _q.setFromAxisAngle(_v.set(d[o + 6]!, 0, d[o + 7]!), d[o + 8]! * (1 - k) * (1 - k * 0.4)).multiply(_q2.setFromAxisAngle(UP, d[o + 8]! * 1.7));
+      batch.move(i, d[o]! + d[o + 2]! * slide, y, d[o + 1]! + d[o + 3]! * slide, _q, d[o + 5]! * (1 - sink * 0.6));
+    }
+    return gone;
+  }
+}
+
+// --------------------------------------------------------------------------------------------------------------- view
+
+const FLAME_OF: Readonly<Partial<Record<KitPieceId, FlameSize>>> = { brazier: 'brazier', torch_wall: 'torch', lantern_floor: 'lantern' };
+const LIGHT_FLAME: Readonly<Partial<Record<LightDef['kind'], FlameSize>>> = { brazier: 'brazier', torch: 'torch', fire: 'fire' };
+/** Grilles disappear into the wall above the arch. */
+const GATE_CLIP = 4.85;
+const GATE_RISE = 3.85;
+const LID_TIME = 0.7;
+
+/** Builds the place from its description. Also hands the fixtures to the light pool. */
+export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelView {
+  const ground = new Group(), props = new Group();
+  ground.name = 'level-ground';
+  props.name = 'level-props';
+  const batches = new Batches(kit, ground, props);
+  const known = level.props.filter((p) => p.piece in KIT) as (LevelDef['props'][number] & { piece: KitPieceId })[];
+  if (known.length < level.props.length) console.warn(`level ${level.id}: ${level.props.length - known.length} props use unknown pieces`);
+  const floors = layFloors(level);
+  const breakCount = Math.min(level.breakables.length, CAP.breakables);
+  const breakPiece = (i: number): KitPieceId => BREAKABLE_PIECE[level.breakables[i]!.kind] ?? 'urn';
+
+  for (const f of floors) batches.want(f.id, 'floor');
+  for (const p of known) batches.want(p.piece, roleOf(p.piece, p.y ?? 0, p.scale ?? 1, p.occluder));
+  for (let i = 0; i < breakCount; i++) batches.want(breakPiece(i), 'prop');
+  for (const s of level.stations) {
+    const id = STATION_PIECE[s.kind];
+    batches.want(id, roleOf(id, 0, 1, undefined));
+    if (s.kind === 'chest') batches.want('chest_lid', 'clip');
+  }
+  if (level.gates.length > 0) batches.want('gate_grille', 'clip', level.gates.length);
+  for (const id of SHARD_PIECES) batches.want(id, 'clip', SHARDS_PER_PIECE);
+
+  const terrain = createTerrain(level, kit.fields, kit.ground);
+  const occluders = new Occluders();
+  const flames: FlameSpec[] = [];
+  const clusterLights: LightDef[] = [];
+  const rng = new Rng(level.seed);
+
+  const place = (id: KitPieceId, x: number, y: number, z: number, yaw: number, scale: number, occluder?: boolean): void => {
+    const role = roleOf(id, y, scale, occluder);
+    const batch = batches.get(id, role);
+    const i = batch.add(x, y, z, yaw, scale, rng.range(0.88, 1.12), rng.next(), FRESH.test(id) ? 0.3 : 1);
+    const { flames: anchors } = kit.get(id);
+    if (role === 'occluder') occluders.add(batch, i, x, y, z, yaw, scale, flames.length, flames.length + anchors.length / 3);
+    if (anchors.length === 0) return;
+    const size = FLAME_OF[id] ?? 'candle';
+    const cos = Math.cos(yaw) * scale, sin = Math.sin(yaw) * scale;
+    for (let k = 0; k < anchors.length; k += 3) {
+      const ax = anchors[k]!, az = anchors[k + 2]!;
+      const halo = k > 0 ? 0 : size === 'candle' ? Math.min(1.2, 0.5 + anchors.length * 0.025) : 1;
+      flames.push({ x: x + ax * cos + az * sin, y: y + anchors[k + 1]! * scale, z: z - ax * sin + az * cos, size, halo });
+    }
+    if (size === 'candle' && !level.lights.some((l) => l.kind !== 'moonshaft' && (l.x - x) ** 2 + (l.z - z) ** 2 < 1)) clusterLights.push({ kind: 'candles', x, y: y + 0.55, z, intensity: 1.9, radius: 2.2 });
+  };
+
+  for (const f of floors) batches.get(f.id, 'floor').add(f.x, f.y, f.z, f.yaw, 1, f.tint, f.seed);
+  for (const p of known) {
+    const flat = KIT[p.piece].solid === 0 && !isGround(roleOf(p.piece, 0, 1, undefined)) && p.y === undefined;
+    place(p.piece, p.x, flat && terrain && onSnow(level, p.x, p.z) ? terrain.heightAt(p.x, p.z) : p.y ?? 0, p.z, p.rotY ?? 0, p.scale ?? 1, p.occluder);
+  }
+
+  // Breakables: `where[i]` is the instance inside its piece batch.
+  const where = new Int32Array(breakCount), alive = new Uint8Array(breakCount).fill(1);
+  const breakBatch: PieceBatch[] = [];
+  for (let i = 0; i < breakCount; i++) {
+    const b = level.breakables[i]!;
+    const batch = batches.get(breakPiece(i), 'prop');
+    breakBatch.push(batch);
+    where[i] = batch.add(b.x, 0, b.z, b.rotY, rng.range(0.94, 1.08), rng.range(0.85, 1.15), rng.next());
+  }
+  const shards = new Shards(batches);
+
+  // Stations.
+  const glyphs: GlyphSpec[] = [];
+  const glyphOf = new Int16Array(level.stations.length).fill(-1);
+  const lids: { i: number; x: number; z: number; yaw: number; station: number; open: boolean; t: number }[] = [];
+  const lidBatch = level.stations.some((s) => s.kind === 'chest') ? batches.get('chest_lid', 'clip') : null;
+  const lidY = kit.get('chest').max.y - 0.01, lidBack = kit.get('chest_lid').min.z;
+  level.stations.forEach((s, i) => {
+    const yaw = s.rotY ?? 0;
+    place(STATION_PIECE[s.kind], s.x, 0, s.z, yaw, 1);
+    const kind = s.kind === 'waypoint' ? GlyphKind.Waypoint : s.kind === 'shrine' ? GlyphKind.Shrine : s.kind === 'exit' ? GlyphKind.Portal : -1;
+    if (kind >= 0) glyphOf[i] = glyphs.push({ kind, x: s.x, y: kind === GlyphKind.Waypoint ? kit.get('waypoint').max.y + 0.03 : kind === GlyphKind.Shrine ? 1.1 : 0.05, z: s.z, yaw }) - 1;
+    if (s.kind === 'chest') lids.push({ i: lidBatch!.add(s.x, lidY, s.z, yaw, 1, 1, 0.5, NO_CLIP), x: s.x, z: s.z, yaw, station: i, open: false, t: 0 });
+  });
+
+  // Gates: y = height of the grille, v = its speed while falling.
+  const grilles = level.gates.length > 0 ? batches.get('gate_grille', 'clip') : null;
+  const gates = level.gates.map((g) => {
+    const open = g.needs.length === 0;
+    return { i: grilles!.add(g.x, open ? GATE_RISE : 0, g.z, g.rotY, 1, 1, 0.5, GATE_CLIP), x: g.x, z: g.z, yaw: g.rotY, y: open ? GATE_RISE : 0, v: 0, t: 0, fresh: true };
+  });
+
+  for (const l of level.lights) {
+    const size = LIGHT_FLAME[l.kind];
+    if (size && !flames.some((f) => (f.x - l.x) ** 2 + (f.z - l.z) ** 2 < 1.4)) flames.push({ x: l.x, y: Math.max(0.05, l.y - 0.5), z: l.z, size, halo: 1 });
+  }
+  const shaftList: ShaftSpec[] = level.lights.filter((l) => l.kind === 'moonshaft').map((l) => ({ x: l.x, z: l.z, radius: SHAFT_RADIUS, color: l.color ?? 0xc9d2a0 }));
+  const fixtures = createFixtures({ flames, shafts: shaftList, mist: mistOver(level), glyphs }, kit.fields);
+  const water = createWater(level, kit.fields);
+
+  const mask = bakeMask(level), glow = bakeGlow(level, clusterLights);
+  kit.fields.setLevel(mask, glow, level.originX, level.originZ, level.w * CELL, level.h * CELL);
+  stage.lights.setStatic(level.lights);
+  occluders.link();
+
+  // Everything visible until the first update, so that a precompile sees the whole level.
+  for (const b of batches.all) b.refresh(null);
+  if (terrain) ground.add(terrain.object);
+  if (water) ground.add(water.mesh);
+  stage.layers.ground.add(ground);
+  stage.layers.props.add(props);
+  stage.layers.fx.add(fixtures.object);
+
+  const seenFrom = new Vector3(Infinity, 0, 0);
+  let seenProjection = 0;
+  let stale = true;
+  let first = true;
+
+  const cull = (): void => {
+    const { camera } = stage.cam;
+    const at = camera.position;
+    // Zoom, resize and free orbit change what is visible without a long move.
+    const view = camera.projectionMatrix.elements[0]! * 7 + camera.matrixWorld.elements[8]! * 3 + camera.matrixWorld.elements[10]!;
+    if (!stale && seenFrom.distanceToSquared(at) < CULL_STEP * CULL_STEP && Math.abs(view - seenProjection) < 0.02) return;
+    seenFrom.copy(at);
+    seenProjection = view;
+    stale = false;
+    _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    for (const b of batches.all) b.refresh(_frustum);
+  };
+
+  const syncBreakables = (w: World): void => {
+    const { breakables } = w;
+    for (let i = 0; i < breakCount && i < breakables.count; i++) {
+      const now = breakables.alive[i]!;
+      if (now === alive[i]) continue;
+      alive[i] = now;
+      breakBatch[i]!.hide(where[i]!, now === 0);
+      stale = true;
+      if (now || first) continue;
+      const b = level.breakables[i]!;
+      const dx = b.x - U.hero.value.x, dz = b.z - U.hero.value.z, len = Math.hypot(dx, dz) || 1;
+      shards.burst(b.kind, b.x, b.z, dx / len, dz / len);
+      fixtures.puff(b.x, 0.2, b.z, 0.45, 6, dx / len, dz / len);
+    }
+  };
+
+  const syncGates = (w: World, dt: number): void => {
+    for (let i = 0; i < gates.length; i++) {
+      const g = gates[i]!;
+      const open = gateOpen(w.nav, i);
+      const goal = open ? GATE_RISE : 0;
+      if (g.fresh) {
+        g.fresh = false;
+        g.y = goal;
+      } else if (g.y === goal) {
+        g.t = 0;
+        g.v = 0;
+        continue;
+      } else if (open) {
+        // Winched up: a heavy start, small jerks of the ratchet.
+        if (g.t === 0) fixtures.puff(g.x, 0.05, g.z, 0.7, 8, 0, 0);
+        g.t += dt;
+        g.y = Math.min(goal, g.y + dt * 2.9 * Math.min(1, g.t * 2.2) * (1 + 0.55 * Math.sin(g.t * 26)));
+      } else {
+        g.v += 22 * dt;
+        g.y = Math.max(0, g.y - g.v * dt);
+        if (g.y === 0) for (let k = -1; k <= 1; k++) fixtures.puff(g.x + Math.cos(g.yaw) * k, 0.05, g.z - Math.sin(g.yaw) * k, 0.95, 6, 0, 0);
+      }
+      grilles!.move(g.i, g.x, g.y, g.z, _q.setFromAxisAngle(UP, g.yaw), 1);
+    }
+  };
+
+  const syncLids = (dt: number): void => {
+    for (let k = 0; k < lids.length; k++) {
+      const l = lids[k]!;
+      const goal = l.open ? 1 : 0;
+      if (l.t === goal) continue;
+      l.t = l.open ? Math.min(1, l.t + dt / LID_TIME) : 0;
+      // Swings past the stop and settles.
+      const e = 1 - (1 - l.t) ** 3 + Math.sin(l.t * Math.PI) * 0.12;
+      const angle = -1.75 * e;
+      _q.setFromAxisAngle(UP, l.yaw);
+      // Hinge = lower back edge of the lid.
+      _v.set(0, -Math.sin(angle) * -lidBack, lidBack - Math.cos(angle) * lidBack).applyQuaternion(_q);
+      lidBatch!.move(l.i, l.x + _v.x, lidY + _v.y, l.z + _v.z, _q.multiply(_q2.setFromAxisAngle(_v.set(1, 0, 0), angle)), 1);
+    }
+  };
+
+  return {
+    level,
+    update(w, dt) {
+      const hero = U.hero.value, eye = stage.cam.camera.position;
+      syncBreakables(w);
+      syncGates(w, dt);
+      syncLids(dt);
+      if (shards.update(dt)) stale = true;
+      cull();
+      occluders.update(hero.x, hero.z, eye.x, eye.y, eye.z, first ? 1 : dt, fixtures);
+      terrain?.update(hero.x, hero.z, U.time.value);
+      first = false;
+    },
+    setStation(i, active) {
+      const kind = level.stations[i]?.kind;
+      if (kind === 'chest') {
+        const lid = lids.find((l) => l.station === i);
+        if (!lid || lid.open === active) return;
+        lid.open = active;
+        if (active) {
+          stage.lights.flash(lid.x, 1.1, lid.z, 0xffd08a, 14, 5, 1.1);
+          fixtures.puff(lid.x, 0.6, lid.z, 0.4, 7, Math.sin(lid.yaw) * 0.6, Math.cos(lid.yaw) * 0.6);
+        }
+      } else if (glyphOf[i]! >= 0) fixtures.setGlyph(glyphOf[i]!, kind === 'shrine' ? (active ? 0 : 1) : active ? 1 : 0);
+    },
+    dispose() {
+      for (const b of batches.all) b.dispose();
+      ground.removeFromParent();
+      props.removeFromParent();
+      fixtures.object.removeFromParent();
+      fixtures.dispose();
+      terrain?.dispose();
+      water?.dispose();
+      kit.fields.clear();
+      mask.dispose();
+      glow.dispose();
+    },
+  };
+}
+
+function onSnow(level: LevelDef, x: number, z: number): boolean {
+  const c = cellAt(level, x, z);
+  return c >= 0 && level.zones[level.zone[c]!]?.mood === 'snow';
+}
+
+/** Fog sheets over drops and black water, spaced so that neighbours overlap a little. */
+function mistOver(level: LevelDef): MistSpec[] {
+  const out: MistSpec[] = [];
+  const rng = new Rng(level.seed ^ 0x51);
+  for (let z = level.originZ; z < level.originZ + level.h * CELL; z += 5) {
+    for (let x = level.originX; x < level.originX + level.w * CELL; x += 5) {
+      const px = x + rng.range(0, 5), pz = z + rng.range(0, 5);
+      const c = cellAt(level, px, pz);
+      if (c < 0 || level.cells[c] !== CellType.Pit) continue;
+      const wet = level.zones[level.zone[c]!]?.mood === 'boss';
+      out.push({ x: px, y: wet ? WATER_LEVEL + rng.range(0.08, 0.2) : rng.range(-2.6, -0.7), z: pz, size: rng.range(8, 13) });
+    }
+  }
+  return out;
+}

@@ -1,0 +1,666 @@
+import {
+  AdditiveBlending, AnimationMixer, Color, DataTexture, DynamicDrawUsage, FloatType, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, LoopRepeat,
+  Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NearestFilter, PlaneGeometry, RGBAFormat,
+  type BufferGeometry, type MeshStandardMaterial, type Node, type Object3D, type SkinnedMesh, type Texture,
+} from 'three/webgpu';
+import {
+  Fn, If, attribute, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalWorld, normalize, positionGeometry, positionLocal, positionViewDirection, smoothstep,
+  texture, textureLoad, uv, vec2, vec3, vec4,
+} from 'three/tsl';
+import { CAP } from '../core/constants';
+import { Affix, Anim, ANIM_COUNT, ENEMY_TYPE_COUNT, EnemyState, Life, Status, Tier } from '../core/ids';
+import { clamp01, lerp, lerpAngle, smoothstep as smooth } from '../core/math';
+import { COMBAT, ENEMIES } from '../sim/tuning';
+import type { World } from '../sim/world';
+import type { CharacterAsset, ClipInfo } from './character-loader';
+import { NOISE, U } from './uniforms';
+
+type F = Node<'float'>;
+type V2 = Node<'vec2'>;
+type V3 = Node<'vec3'>;
+type V4 = Node<'vec4'>;
+
+const SAMPLE_FPS = 30;
+
+/* ------------------------------------------------------------------------------------------------ baked animation */
+
+export interface BakedClips {
+  /** One row per frame, 3 texels (3x4 matrix rows) per bone. */
+  texture: DataTexture;
+  /** By Anim id: first row, and number of intervals (rows - 1). */
+  first: Int32Array;
+  frames: Int32Array;
+}
+
+/** Writes the 3x4 rows of `m` at texel `at` of a bone texture. */
+export function writeRows(m: Matrix4, out: Float32Array, at: number): void {
+  const e = m.elements;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) out[(at + r) * 4 + c] = e[c * 4 + r]!;
+}
+
+export function boneTexture(data: Float32Array<ArrayBuffer>, bones: number, rows: number): DataTexture {
+  const t = new DataTexture(data, bones * 3, rows, RGBAFormat, FloatType);
+  t.magFilter = t.minFilter = NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Samples every distinct clip at 30 fps. Clips that share a fallback share their rows. */
+export function bakeClips(c: CharacterAsset, mesh: SkinnedMesh): BakedClips {
+  const { bones, boneInverses } = mesh.skeleton;
+  const first = new Int32Array(ANIM_COUNT);
+  const frames = new Int32Array(ANIM_COUNT);
+  const at = new Map<ClipInfo, number>();
+  let rows = 0;
+  c.clips.forEach((clip, id) => {
+    if (!at.has(clip)) {
+      at.set(clip, rows);
+      rows += Math.max(1, Math.round(clip.duration * SAMPLE_FPS)) + 1;
+    }
+    first[id] = at.get(clip)!;
+    frames[id] = Math.max(1, Math.round(clip.duration * SAMPLE_FPS));
+  });
+  const data = new Float32Array(rows * bones.length * 12);
+  const mixer = new AnimationMixer(c.root);
+  const m = new Matrix4();
+  for (const [clip, row] of at) {
+    const action = mixer.clipAction(clip.clip).setLoop(LoopRepeat, Infinity).play();
+    const n = Math.max(1, Math.round(clip.duration * SAMPLE_FPS));
+    for (let f = 0; f <= n; f++) {
+      action.time = (f / n) * clip.clip.duration;
+      mixer.update(0);
+      c.root.updateMatrixWorld(true);
+      bones.forEach((b, i) => writeRows(m.multiplyMatrices(b.matrixWorld, boneInverses[i]!).multiply(mesh.bindMatrix), data, ((row + f) * bones.length + i) * 3));
+    }
+    action.stop();
+  }
+  mixer.uncacheRoot(c.root);
+  c.root.updateMatrixWorld(true);
+  return { texture: boneTexture(data, bones.length, rows), first, frames };
+}
+
+const CHANNELS = ['x', 'y', 'z', 'w'] as const;
+
+/** The three matrix rows of this vertex' weighted bones in texture row `row`. */
+export function boneRows(tex: DataTexture, row: Node<'int'>): [V4, V4, V4] {
+  const idx = attribute('skinIndex', 'uvec4');
+  const w = attribute('skinWeight', 'vec4');
+  const at = (k: number): V4 => CHANNELS
+    .map((c) => (textureLoad(tex, ivec2(int(idx[c]).mul(3).add(k), row)) as unknown as V4).mul(w[c]) as V4)
+    .reduce((a, b) => a.add(b) as V4);
+  return [at(0), at(1), at(2)];
+}
+export const applyRows = (r: readonly [V4, V4, V4], v: V4): V3 => vec3(r[0].dot(v), r[1].dot(v), r[2].dot(v)) as V3;
+export const turnY = (v: V3, s: F, c: F): V3 => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s))) as V3;
+
+/* --------------------------------------------------------------------------------------------------- pure mapping */
+
+/** Maps sim progress to clip time so that the strike of the sim (simHit) lands exactly on the strike of the clip. */
+export function warpStrike(t: number, simHit: number, clipHit: number): number {
+  if (simHit <= 0 || clipHit <= 0 || simHit >= 1) return clamp01(t);
+  return t < simHit ? (t / simHit) * clipHit : Math.min(1, clipHit + ((t - simHit) / (1 - simHit)) * (1 - clipHit));
+}
+
+/** Loop phase gained by moving (dx, dz) while facing `yaw`: backwards steps run the clip backwards. */
+export function stridePhase(dx: number, dz: number, yaw: number, stride: number): number {
+  const d = Math.hypot(dx, dz);
+  // Longer jumps are teleports, not steps.
+  if (stride <= 0 || d > 1.5) return 0;
+  return ((dx * Math.sin(yaw) + dz * Math.cos(yaw) < -0.3 * d ? -1 : 1) * d) / stride;
+}
+
+/** 0..1: near white for two frames, gone after the third. */
+export const flashCurve = (flash: number): number => smooth(0.05, 0.6, flash);
+
+const FROZEN_START = 0.04;
+const FROZEN_SECONDS = 0.5;
+/** Corpses lie until COMBAT.corpseTime; those killed while frozen fall apart at once. */
+export function dissolveAt(age: number, frozen: boolean): number {
+  return frozen ? clamp01((age - FROZEN_START) / FROZEN_SECONDS) : clamp01((age - COMBAT.corpseTime) / COMBAT.dissolveTime);
+}
+
+const wrap = (v: number): number => v - Math.floor(v);
+
+/* ------------------------------------------------------------------------------------------------------- material */
+
+/** Floats per instance: six vec4, see INST. */
+const STRIDE = 24;
+const INST = ['iPose', 'iAnim', 'iFx', 'iStatus', 'iRim', 'iMore'] as const;
+
+const smoothF = (a: number, b: number, v: F): F => smoothstep(float(a), float(b), v) as F;
+
+export interface SurfaceMaps {
+  base: V4;
+  rough: F;
+  metal: F;
+  glow: V3;
+}
+/** The colour, roughness, metalness and emission of a loaded glTF material as nodes. */
+export function surfaceOf(src: MeshStandardMaterial): SurfaceMaps {
+  const tap = (t: Texture | null): V4 | null => (t ? (texture(t) as unknown as V4) : null);
+  const base = tap(src.map);
+  const rough = tap(src.roughnessMap);
+  const metal = tap(src.metalnessMap);
+  const glow = tap(src.emissiveMap);
+  const tint = vec4(src.color.r, src.color.g, src.color.b, 1) as V4;
+  const heat = vec3(src.emissive.r, src.emissive.g, src.emissive.b).mul(src.emissiveIntensity) as V3;
+  return {
+    base: base ? (base.mul(tint) as V4) : tint,
+    rough: (rough ? rough.g.mul(src.roughness) : float(src.roughness)) as F,
+    // The scene has no environment map: full metal would be black wherever no light is mirrored.
+    metal: (metal ? metal.b : float(1)).mul(src.metalness * 0.6) as F,
+    glow: (glow ? glow.rgb.mul(heat) : heat) as V3,
+  };
+}
+export function copyNormalMap(src: MeshStandardMaterial, to: MeshStandardNodeMaterial): void {
+  if (src.normalMap) to.normalNode = normalMap(texture(src.normalMap), vec2(src.normalScale.x, src.normalScale.y));
+  if (src.aoMap) to.aoNode = texture(src.aoMap).r;
+}
+
+export const fresnel = (power: number): F => (normalView.dot(positionViewDirection) as F).saturate().oneMinus().pow(power) as F;
+
+/** Noise that sticks to the bind pose, about `metres` per tile. */
+export const bodyNoise = (metres: number): V4 => {
+  const p = positionGeometry;
+  return texture(NOISE, vec2(p.x.add(p.z.mul(0.73)), p.y.add(p.z.mul(0.41))).div(metres)) as unknown as V4;
+};
+
+function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: number, dissolving: boolean): MeshStandardNodeMaterial {
+  const [pose, anim, fx, status, rim, more] = INST.map((n) => attribute(n, 'vec4') as unknown as V4) as [V4, V4, V4, V4, V4, V4];
+  const m = new MeshStandardNodeMaterial();
+  m.name = `crowd ${src.name}${dissolving ? ' dissolving' : ''}`;
+  m.side = src.side;
+
+  m.positionNode = Fn(() => {
+    const sample = (row: F): [V4, V4, V4] => {
+      const at = int(row.floor()) as Node<'int'>;
+      const f = row.fract();
+      const a = boneRows(baked.texture, at);
+      const b = boneRows(baked.texture, at.add(1) as Node<'int'>);
+      return [mix(a[0], b[0], f), mix(a[1], b[1], f), mix(a[2], b[2], f)] as unknown as [V4, V4, V4];
+    };
+    const now = sample(anim.y as F);
+    const r0 = now[0].toVar();
+    const r1 = now[1].toVar();
+    const r2 = now[2].toVar();
+    If(anim.w.greaterThan(0), () => {
+      const old = sample(anim.z as F);
+      r0.assign(mix(r0, old[0], anim.w));
+      r1.assign(mix(r1, old[1], anim.w));
+      r2.assign(mix(r2, old[2], anim.w));
+    });
+    const rows = [r0, r1, r2] as unknown as [V4, V4, V4];
+    const s = pose.w.sin().toVar() as F;
+    const c = pose.w.cos().toVar() as F;
+    const p = applyRows(rows, vec4(positionLocal, 1) as V4);
+    const n = applyRows(rows, vec4(normalLocal, 0) as V4);
+    normalLocal.assign(normalize(turnY(n.toVar() as V3, s, c)));
+    return turnY(p.mul(anim.x).toVar() as V3, s, c).add(pose.xyz);
+  })();
+
+  const flash = fx.x as F;
+  const dissolve = fx.y as F;
+  const frostEdge = fx.z as F;
+  const windup = fx.w as F;
+  const [chill, frozen, burn, venom] = [status.x, status.y, status.z, status.w] as [F, F, F, F];
+  const seed = rim.w as F;
+  const surface = surfaceOf(src);
+  const noise = bodyNoise(height * 0.55).toVar() as V4;
+  const grain = noise.b.mul(0.55).add(noise.r.mul(0.45)).sub(0.24).div(0.52).saturate() as F;
+  const facing = fresnel(1).toVar() as F;
+  const edge = facing.pow(3) as F;
+
+  if (dissolving) m.maskNode = grain.greaterThan(dissolve.mul(1.04).sub(0.02));
+
+  const skin = Fn(() => {
+    const c = surface.base.rgb.toVar() as V3;
+    // Same hue family, different dirt: value +-14 %, a slight warm or cold drift.
+    c.mulAssign(seed.mul(0.28).add(0.86));
+    c.mulAssign(mix(vec3(1.07, 1, 0.92), vec3(0.94, 1, 1.05), seed.mul(7.31).fract()));
+    const luma = c.dot(vec3(0.3, 0.5, 0.2));
+    c.assign(mix(c, vec3(0.42, 0.62, 0.86).mul(luma.mul(1.7).add(0.03)), chill.mul(0.62)));
+    c.assign(mix(c, vec3(0.45, 0.63, 0.05).mul(luma.mul(1.5).add(0.02)), venom.mul(0.42)));
+    c.assign(mix(c, vec3(0.012, 0.009, 0.008), burn.mul(smoothF(0.35, 0.75, noise.r as F)).mul(0.7)));
+    const ice = mix(vec3(0.1, 0.24, 0.36), vec3(0.62, 0.8, 0.9), smoothF(0.42, 0.7, grain)).mul(luma.mul(1.4).add(0.55));
+    c.assign(mix(c, ice, frozen.mul(0.86)));
+    return vec4(mix(c, vec3(1, 0.93, 0.78), flash.mul(0.7)), 1);
+  })();
+  m.colorNode = skin;
+  m.roughnessNode = mix(mix(surface.rough, 0.14, frozen.mul(0.8)), 0.4, chill.mul(0.4));
+  m.metalnessNode = surface.metal.mul(frozen.oneMinus());
+
+  m.emissiveNode = Fn(() => {
+    const pulse = U.time.mul(17).add(seed.mul(20)).sin().mul(0.18).add(0.82);
+    const e = surface.glow.mul(windup.mul(4).add(more.x).mul(frozen.mul(0.85).oneMinus())).toVar() as V3;
+    e.addAssign(vec3(1, 0.24, 0.06).mul(edge.mul(windup).mul(pulse).mul(0.34)));
+    // Dark bodies on a dark floor keep an outline in the colour of the air.
+    e.addAssign(U.ambient.rgb.mul(edge).mul(0.14));
+    // Elite and champion rim from above and behind; polished trim picks the colour up too.
+    const lit = normalWorld.y.mul(0.5).add(0.62).saturate();
+    e.addAssign(rim.rgb.mul(edge.mul(lit).mul(0.8).add(surface.metal.mul(0.07))));
+    const flow = texture(NOISE, vec2(positionGeometry.x.add(positionGeometry.z), positionGeometry.y.sub(U.time.mul(0.55))).mul(0.9)).g as unknown as F;
+    const ember = smoothF(0.53, 0.8, flow.mul(0.6).add(grain.mul(0.4)) as F);
+    e.addAssign(mix(vec3(0.8, 0.11, 0.015), vec3(1, 0.5, 0.14), ember).mul(ember.mul(burn).mul(1.25)));
+    e.addAssign(vec3(0.3, 0.68, 1).mul(facing.pow(2).mul(frozen).mul(0.75).add(edge.mul(chill).mul(0.28))));
+    e.addAssign(vec3(0.42, 0.75, 0.08).mul(edge.mul(venom).mul(0.4)));
+    e.addAssign(vec3(1, 0.9, 0.74).mul(edge.mul(more.y).mul(0.6)));
+    if (dissolving) {
+      const burnLine = smoothF(0.1, 0, grain.sub(dissolve) as F).mul(smoothF(0, 0.02, dissolve));
+      e.addAssign(mix(vec3(1.6, 0.5, 0.1), vec3(0.45, 0.95, 1.6), frostEdge).mul(burnLine).mul(1.6));
+    }
+    e.addAssign(mix(vec3(0.8, 0.36, 0.1), vec3(1, 0.86, 0.6), flash).mul(flash).mul(facing.mul(0.75).add(0.2)));
+    return e;
+  })();
+  copyNormalMap(src, m);
+  return m;
+}
+
+/* ------------------------------------------------------------------------------------------------------ one draw */
+
+/**
+ * One enemy type (one mesh of it): static geometry of the asset plus an instance buffer that is refilled every frame.
+ * Dissolving bodies have a draw of their own: a material that discards costs the GPU its hidden surface removal, which
+ * made 40 enemies 1.5 ms slower on an M4. The draw has no instances most of the time.
+ */
+class CrowdMesh {
+  readonly mesh: Mesh;
+  readonly data: Float32Array;
+  count = 0;
+  private readonly buffer: InstancedInterleavedBuffer;
+  private readonly geometry: InstancedBufferGeometry;
+  private readonly material: MeshStandardNodeMaterial;
+
+  constructor(baked: BakedClips, src: SkinnedMesh, height: number, dissolving: boolean) {
+    this.data = new Float32Array((CAP.enemies + CORPSE_SLOTS) * STRIDE);
+    this.geometry = instancedFrom(src.geometry);
+    this.buffer = new InstancedInterleavedBuffer(this.data, STRIDE);
+    this.buffer.setUsage(DynamicDrawUsage);
+    INST.forEach((n, i) => this.geometry.setAttribute(n, new InterleavedBufferAttribute(this.buffer, 4, i * 4)));
+    this.geometry.instanceCount = 0;
+    this.material = crowdMaterial(src.material as MeshStandardMaterial, baked, height, dissolving);
+    this.mesh = new Mesh(this.geometry, this.material);
+    this.mesh.name = this.material.name;
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+  }
+
+  commit(): void {
+    this.geometry.instanceCount = this.count;
+    if (this.count > 0) this.buffer.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.geometry.dispose();
+    this.material.dispose();
+  }
+}
+
+/** Shares the vertex data of `g`: nothing is uploaded twice. */
+export function instancedFrom(g: BufferGeometry): InstancedBufferGeometry {
+  const out = new InstancedBufferGeometry();
+  out.setIndex(g.index);
+  for (const n of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) {
+    const a = g.getAttribute(n);
+    if (a) out.setAttribute(n, a);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------------------ elite aura */
+
+const AURA_STRIDE = 8;
+const AURA_CAP = 24;
+
+/** Ring accent per affix bit; crimson without one. None is the red-orange of ground danger. */
+const CRIMSON = new Color(0xd01828);
+const AFFIX_TINT: readonly Color[] = [0x4fb6ff, 0xffb02e, 0xe0142c, 0xb39a70, 0xffe27a, 0x7f92ff, 0x86d13c, 0x9d6bff].map((c) => new Color(c));
+function affixColor(bits: number): Color {
+  for (let b = 0; b < AFFIX_TINT.length; b++) if (bits & (1 << b)) return AFFIX_TINT[b]!;
+  return CRIMSON;
+}
+
+/** Thin crimson ring with slowly turning arcs in the affix colour under every elite. One draw. */
+class EliteAura {
+  private readonly data = new Float32Array(AURA_CAP * AURA_STRIDE);
+  private readonly buffer = new InstancedInterleavedBuffer(this.data, AURA_STRIDE);
+  private readonly geometry = new InstancedBufferGeometry();
+  private readonly material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending });
+  private readonly mesh: Mesh;
+  private count = 0;
+
+  constructor(parent: Object3D) {
+    const quad = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    this.geometry.setIndex(quad.index);
+    this.geometry.setAttribute('position', quad.getAttribute('position'));
+    this.geometry.setAttribute('uv', quad.getAttribute('uv'));
+    this.buffer.setUsage(DynamicDrawUsage);
+    this.geometry.setAttribute('aPlace', new InterleavedBufferAttribute(this.buffer, 4, 0));
+    this.geometry.setAttribute('aTint', new InterleavedBufferAttribute(this.buffer, 4, 4));
+    this.geometry.instanceCount = 0;
+    const place = attribute('aPlace', 'vec4') as unknown as V4;
+    const tint = attribute('aTint', 'vec4') as unknown as V4;
+    const m = this.material;
+    m.name = 'elite aura';
+    m.fog = false;
+    m.positionNode = positionLocal.mul(vec3(place.w, 1, place.w)).add(vec3(place.x, float(0.035).add(instanceIndex.toFloat().mul(0.0008)), place.y));
+    const p = uv().sub(0.5).mul(2).toVar() as V2;
+    const r = p.length().toVar() as F;
+    const a = p.y.atan(p.x) as F;
+    const line = (at: number, w: number): F => smoothF(w, 0, r.sub(at).abs() as F);
+    const spin = U.time.mul(0.55).add(place.z.mul(6.28));
+    const arcs = smoothF(0.1, 0.55, a.mul(3).add(spin).sin() as F);
+    const nails = smoothF(0.975, 0.997, a.mul(4).sub(spin.mul(0.8)).cos() as F).mul(smoothF(0.12, 0.09, r.sub(0.72).abs() as F));
+    const wear = (texture(NOISE, p.mul(0.35).add(place.z)) as unknown as V4).b.mul(0.7).add(0.55);
+    const crimson = vec3(0.86, 0.035, 0.05).mul(line(0.93, 0.028).add(line(0.93, 0.12).mul(0.22)));
+    const accent = tint.rgb.mul(line(0.84, 0.03).mul(arcs).add(nails).add(smoothF(1, 0.35, r).mul(smoothF(0.2, 0.9, r)).mul(0.05)));
+    const glow = crimson.add(accent).mul(wear).mul(tint.w).toVar() as V3;
+    m.colorNode = vec4(glow.mul(1.1), 1);
+    m.mrtNode = mrt({ normal: vec4(0), emissive: vec4(glow.mul(0.8), 1) });
+    this.mesh = new Mesh(this.geometry, m);
+    this.mesh.name = 'elite aura';
+    this.mesh.frustumCulled = false;
+    parent.add(this.mesh);
+  }
+
+  begin(): void {
+    this.count = 0;
+  }
+  push(x: number, z: number, radius: number, seed: number, c: Color, strength: number): void {
+    if (this.count >= AURA_CAP) return;
+    const o = this.count++ * AURA_STRIDE;
+    const d = this.data;
+    d[o] = x;
+    d[o + 1] = z;
+    d[o + 2] = seed;
+    d[o + 3] = radius;
+    d[o + 4] = c.r;
+    d[o + 5] = c.g;
+    d[o + 6] = c.b;
+    d[o + 7] = strength;
+  }
+  end(): void {
+    this.geometry.instanceCount = this.count;
+    if (this.count > 0) this.buffer.needsUpdate = true;
+  }
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.geometry.dispose();
+    this.material.dispose();
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------------------- crowd */
+
+/** Lying bodies outside the enemy pool. Beyond this many the oldest one starts to dissolve. */
+export const CORPSES = 40;
+const CORPSE_SLOTS = CORPSES + 8;
+/** Metres from the hero beyond which nothing can be on screen or cast a visible shadow. */
+const DRAW_RADIUS = 27;
+const FADE_LOCO = 0.15;
+const FADE_ACTION = 0.1;
+const FADE_HIT = 0.08;
+
+const ease = (a: Float32Array, i: number, to: number, up: number, down: number): void => {
+  a[i] = a[i]! + (to - a[i]!) * (to > a[i]! ? up : down);
+};
+
+/** What the view remembers per pool slot between frames. */
+function createMemory(n: number) {
+  const f = (): Float32Array => new Float32Array(n);
+  return {
+    life: new Uint8Array(n), type: new Uint8Array(n), anim: new Uint8Array(n), frozenDeath: new Uint8Array(n), seed: f(),
+    /** Last drawn transform: also what a corpse inherits. */
+    x: f(), y: f(), z: f(), yaw: f(), scale: f(),
+    /** Fractional texture rows: current clip, and the frozen pose that fades out with `fade` 1..0. */
+    row: f(), oldRow: f(), fade: f(), fadeRate: f(),
+    phase: f(), animT: f(), step: f(), age: f(),
+    chill: f(), frozen: f(), burn: f(), venom: f(), glow: f(),
+  };
+}
+
+export class Crowd {
+  /** Enemies and corpses drawn this frame. */
+  drawn = 0;
+  /** By enemy type, one entry per mesh of the asset. */
+  private readonly solid: CrowdMesh[][];
+  private readonly dissolving: CrowdMesh[][];
+  private readonly all: CrowdMesh[];
+  /** One per enemy type: the meshes of a character share their skeleton. */
+  private readonly baked: BakedClips[];
+  private readonly clips: ClipInfo[][];
+  /** Share of an attack that is wind-up, by type and Anim id. */
+  private readonly strikeAt = new Float32Array(ENEMY_TYPE_COUNT * ANIM_COUNT);
+  private readonly m = createMemory(CAP.enemies);
+  private readonly c = createMemory(CORPSE_SLOTS);
+  private readonly aura: EliteAura;
+  private world: World | null = null;
+  private tick = 0;
+  private hover = -1;
+
+  constructor(parent: Object3D, fx: Object3D, assets: readonly CharacterAsset[]) {
+    this.clips = assets.map((a) => a.clips);
+    this.baked = assets.map((a) => bakeClips(a, a.meshes[0]!));
+    const make = (dissolves: boolean): CrowdMesh[][] => assets.map((a, t) => a.meshes.map((mesh) => new CrowdMesh(this.baked[t]!, mesh, a.height, dissolves)));
+    this.solid = make(false);
+    this.dissolving = make(true);
+    this.all = [...this.solid, ...this.dissolving].flat();
+    for (const d of this.all) parent.add(d.mesh);
+    this.aura = new EliteAura(fx);
+    for (let t = 0; t < ENEMY_TYPE_COUNT; t++) for (const a of ENEMIES[t]!.attacks) this.strikeAt[t * ANIM_COUNT + a.anim] = a.windup / (a.windup + a.active + a.recover);
+  }
+
+  /** Enemy under the cursor, or -1. */
+  setHover(i: number): void {
+    this.hover = i;
+  }
+
+  sync(w: World, alpha: number, dt: number): void {
+    if (w !== this.world) this.forget(w);
+    const steps = w.tick - this.tick;
+    this.tick = w.tick;
+    for (const d of this.all) d.count = 0;
+    this.aura.begin();
+    this.drawn = 0;
+    const e = w.enemies;
+    const m = this.m;
+    for (let i = 0; i < e.cap; i++) {
+      const life = e.life[i]!;
+      if (m.life[i] === Life.Dying && (life !== Life.Dying || e.seed[i] !== m.seed[i])) this.bury(i);
+      if (life === Life.Free) m.life[i] = Life.Free;
+      else {
+        this.animate(w, i, alpha, dt, steps);
+        this.draw(w, i);
+      }
+    }
+    this.syncCorpses(w, dt);
+    for (const d of this.all) d.commit();
+    this.aura.end();
+  }
+
+  private forget(w: World): void {
+    this.world = w;
+    this.tick = w.tick;
+    this.m.life.fill(Life.Free);
+    this.c.life.fill(Life.Free);
+    this.hover = -1;
+  }
+
+  /** Advances the clip rows and smoothed effects of one enemy. */
+  private animate(w: World, i: number, alpha: number, dt: number, steps: number): void {
+    const e = w.enemies;
+    const m = this.m;
+    const type = e.type[i]!;
+    const anim = e.anim[i]!;
+    const seed = e.seed[i]!;
+    const fresh = m.life[i] === Life.Free || m.seed[i] !== seed;
+    const x = lerp(e.px[i]!, e.x[i]!, alpha);
+    const z = lerp(e.pz[i]!, e.z[i]!, alpha);
+    const yaw = lerpAngle(e.pyaw[i]!, e.yaw[i]!, alpha);
+    const scale = e.scale[i] || 1;
+    const clip = this.clips[type]![anim]!;
+    const baked = this.baked[type]!;
+    const simT = e.animT[i]!;
+
+    if (fresh) {
+      m.seed[i] = seed;
+      m.type[i] = type;
+      m.fade[i] = 0;
+      m.step[i] = 0;
+      m.phase[i] = seed;
+      m.chill[i] = m.frozen[i] = m.burn[i] = m.venom[i] = m.glow[i] = 0;
+      m.frozenDeath[i] = 0;
+    } else if (anim !== m.anim[i] || (!clip.loop && simT < m.animT[i]! - 0.2)) {
+      // Mid-fade the older pose is still the visible one: keep it instead of popping to a pose nobody saw.
+      if (m.fade[i]! < 0.5) m.oldRow[i] = m.row[i]!;
+      m.fade[i] = 1;
+      m.fadeRate[i] = 1 / (anim === Anim.Hit || anim === Anim.Death || anim === Anim.Death2 ? FADE_HIT : anim <= Anim.Run ? FADE_LOCO : FADE_ACTION);
+      m.step[i] = 0;
+      if (anim === Anim.Walk || anim === Anim.Run) {
+        if (m.anim[i] !== Anim.Walk && m.anim[i] !== Anim.Run) m.phase[i] = seed;
+      }
+    } else if (steps > 0) m.step[i] = Math.max(0, (simT - m.animT[i]!) / steps);
+
+    const t = Math.max(0, simT - m.step[i]! * (1 - alpha));
+    let phase: number;
+    if (clip.stride > 0) phase = m.phase[i] = wrap(m.phase[i]! + (fresh ? 0 : stridePhase(x - m.x[i]!, z - m.z[i]!, yaw, clip.stride * scale)));
+    else if (clip.loop) phase = wrap(t / clip.duration + seed);
+    else phase = warpStrike(t, this.strikeAt[type * ANIM_COUNT + anim]!, clip.hitStart);
+    m.row[i] = baked.first[anim]! + phase * baked.frames[anim]!;
+    m.anim[i] = anim;
+    m.animT[i] = simT;
+    if (m.fade[i]! > 0) m.fade[i] = Math.max(0, m.fade[i]! - dt * m.fadeRate[i]!);
+    m.x[i] = x;
+    m.z[i] = z;
+    m.y[i] = e.y[i]!;
+    m.yaw[i] = yaw;
+    m.scale[i] = scale;
+
+    if (e.life[i] === Life.Dying && m.life[i] !== Life.Dying) m.frozenDeath[i] = m.frozen[i]! > 0.4 ? 1 : 0;
+    m.life[i] = e.life[i]!;
+    m.age[i] = e.deathT[i]!;
+
+    const s = e.status[i]!;
+    const dying = e.life[i] === Life.Dying;
+    const up = 1 - Math.exp(-14 * dt);
+    const down = 1 - Math.exp(-(dying ? 1.6 : 6) * dt);
+    ease(m.chill, i, s & Status.Chill ? 1 : 0, up, down);
+    if (s & Status.Frozen) m.frozen[i] = Math.min(1, m.frozen[i]! + dt * 16);
+    else ease(m.frozen, i, 0, up, down);
+    ease(m.burn, i, s & Status.Burn ? 1 : 0, up, down);
+    ease(m.venom, i, e.affix[i]! & Affix.Plagued && !dying ? 0.8 : 0, up, down);
+    const winding = e.state[i] === EnemyState.Windup && !dying;
+    ease(m.glow, i, winding ? 0.3 + 0.7 * clamp01(e.stateT[i]! / Math.max(0.05, e.stateDur[i]!)) : 0, up, down);
+  }
+
+  private draw(w: World, i: number): void {
+    const e = w.enemies;
+    const m = this.m;
+    const dying = m.life[i] === Life.Dying;
+    const flash = flashCurve(e.flash[i]!);
+    // A killed body keeps a warm afterglow for about ten frames.
+    const heat = dying ? Math.max(flash, 0.34 * (1 - clamp01(m.age[i]! / 0.18))) : flash;
+    const type = m.type[i]!;
+    const boss = e.tier[i] === Tier.Boss;
+    if (!this.emit(w, m, i, heat, boss ? 0.35 + 0.65 * e.phase[i]! : 1, i === this.hover && !dying ? 1 : 0)) return;
+    const tier = e.tier[i]!;
+    if (dying || (tier !== Tier.Elite && tier !== Tier.Champion && e.shield[i]! <= 0)) return;
+    // Crimson for all of them, so that "elite" reads at once: the ring on the ground tells the affix.
+    const k = tier === Tier.Elite ? 0.75 : tier === Tier.Champion ? 0.3 : 0;
+    const ward = e.shield[i]! > 0 ? 0.8 + 0.2 * Math.sin(w.time * 5) : 0;
+    for (const d of this.solid[type]!) {
+      const o = (d.count - 1) * STRIDE + 16;
+      d.data[o] = CRIMSON.r * k + 0.2 * ward;
+      d.data[o + 1] = CRIMSON.g * k + 0.3 * ward;
+      d.data[o + 2] = CRIMSON.b * k + 0.7 * ward;
+    }
+    if (tier === Tier.Elite) this.aura.push(m.x[i]!, m.z[i]!, Math.max(0.78, e.radius[i]! * 1.15 + 0.32), m.seed[i]!, affixColor(e.affix[i]!), clamp01(m.y[i]! + 1));
+  }
+
+  /** Appends one body to the draws of its type. Returns false when it is out of range or fully dissolved. */
+  private emit(w: World, s: ReturnType<typeof createMemory>, i: number, flash: number, glow: number, hover: number): boolean {
+    const dx = s.x[i]! - w.hero.x;
+    const dz = s.z[i]! - w.hero.z;
+    const gone = s.life[i] === Life.Dying ? dissolveAt(s.age[i]!, s.frozenDeath[i] === 1) : 0;
+    if (gone >= 1 || dx * dx + dz * dz > DRAW_RADIUS * DRAW_RADIUS) return false;
+    const fade = s.fade[i]!;
+    for (const mesh of (gone > 0 ? this.dissolving : this.solid)[s.type[i]!]!) {
+      const d = mesh.data;
+      const o = mesh.count++ * STRIDE;
+      d[o] = s.x[i]!;
+      d[o + 1] = s.y[i]! - gone * 0.12;
+      d[o + 2] = s.z[i]!;
+      d[o + 3] = s.yaw[i]!;
+      d[o + 4] = s.scale[i]!;
+      d[o + 5] = s.row[i]!;
+      d[o + 6] = s.oldRow[i]!;
+      d[o + 7] = fade * fade * (3 - 2 * fade);
+      d[o + 8] = flash;
+      d[o + 9] = gone;
+      d[o + 10] = s.frozenDeath[i]!;
+      d[o + 11] = s.glow[i]!;
+      d[o + 12] = s.chill[i]!;
+      d[o + 13] = s.frozen[i]!;
+      d[o + 14] = s.burn[i]!;
+      d[o + 15] = s.venom[i]!;
+      d[o + 16] = d[o + 17] = d[o + 18] = 0;
+      d[o + 19] = s.seed[i]!;
+      d[o + 20] = s.life[i] === Life.Dying ? glow * Math.max(0, 1 - s.age[i]! * 1.5) : glow;
+      d[o + 21] = hover;
+      d[o + 22] = d[o + 23] = 0;
+    }
+    this.drawn++;
+    return true;
+  }
+
+  /** The pool slot is free again: the body moves to the corpse ring in the pose it was last drawn in. */
+  private bury(i: number): void {
+    const { m, c } = this;
+    if (dissolveAt(m.age[i]!, m.frozenDeath[i] === 1) >= 1) return;
+    let slot = 0;
+    for (let k = 0; k < CORPSE_SLOTS; k++) {
+      if (c.life[k] === Life.Free) {
+        slot = k;
+        break;
+      }
+      if (c.age[k]! > c.age[slot]!) slot = k;
+    }
+    for (const key in c) {
+      const k = key as keyof typeof c;
+      c[k][slot] = m[k][i]!;
+    }
+    c.life[slot] = Life.Dying;
+    c.glow[slot] = 0;
+  }
+
+  private syncCorpses(w: World, dt: number): void {
+    const c = this.c;
+    let lying = 0;
+    let oldest = -1;
+    for (let k = 0; k < CORPSE_SLOTS; k++) {
+      if (c.life[k] === Life.Free) continue;
+      c.age[k] = c.age[k]! + dt;
+      c.fade[k] = Math.max(0, c.fade[k]! - dt * c.fadeRate[k]!);
+      const cool = Math.exp(-1.6 * dt);
+      c.burn[k] = c.burn[k]! * cool;
+      c.chill[k] = c.chill[k]! * cool;
+      const gone = dissolveAt(c.age[k]!, c.frozenDeath[k] === 1);
+      if (gone >= 1) {
+        c.life[k] = Life.Free;
+        continue;
+      }
+      if (gone === 0) {
+        lying++;
+        if (oldest < 0 || c.age[k]! > c.age[oldest]!) oldest = k;
+      }
+      this.emit(w, c, k, 0, 0, 0);
+    }
+    if (lying > CORPSES) c.age[oldest] = COMBAT.corpseTime;
+  }
+
+  dispose(): void {
+    for (const d of this.all) d.dispose();
+    for (const b of this.baked) b.texture.dispose();
+    this.aura.dispose();
+  }
+}

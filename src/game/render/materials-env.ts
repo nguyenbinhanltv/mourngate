@@ -1,0 +1,576 @@
+import {
+  BackSide, ClampToEdgeWrapping, Color, DataTexture, DataUtils, DoubleSide, FrontSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace,
+  RepeatWrapping, RGBAFormat, UnsignedByteType, Vector4, type Texture,
+} from 'three/webgpu';
+import {
+  attribute, bool, cameraViewMatrix, cross, float, Fn, frontFacing, interleavedGradientNoise, mix, mrt, normalLocal, normalMap, normalViewGeometry, normalWorldGeometry,
+  positionLocal, positionWorld, screenCoordinate, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4,
+} from 'three/tsl';
+import type { Node } from 'three/webgpu';
+import { KIT, type KitPiece } from '@/contracts/kit';
+import { CellType, type LevelDef, type LightDef } from '@/contracts/level';
+import { CELL } from '../core/constants';
+import { clamp01, smoothstep as ramp } from '../core/math';
+import { createNav, findPath } from '../sim/nav';
+import { LIGHT_DEFAULTS } from './lights';
+import { U } from './uniforms';
+
+type F = Node<'float'>;
+type V2 = Node<'vec2'>;
+type V3 = Node<'vec3'>;
+type V4 = Node<'vec4'>;
+
+// ------------------------------------------------------------------------------------------------------ shared noise
+
+const N = 256;
+const wrap = (v: number, p: number): number => ((v % p) + p) % p;
+function hash(x: number, y: number, seed: number): number {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function valueNoise(x: number, y: number, period: number, seed: number): number {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const x0 = wrap(ix, period), x1 = wrap(ix + 1, period), y0 = wrap(iy, period), y1 = wrap(iy + 1, period);
+  const a = hash(x0, y0, seed), b = hash(x1, y0, seed), c = hash(x0, y1, seed), d = hash(x1, y1, seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+/** Tileable fbm on the unit square, stretched to use most of 0..1. */
+export function fbm(u: number, v: number, period: number, octaves: number, seed: number): number {
+  let sum = 0, amp = 0.5, norm = 0, p = period;
+  for (let o = 0; o < octaves; o++) {
+    sum += valueNoise(u * p, v * p, p, seed + o) * amp;
+    norm += amp;
+    amp *= 0.5;
+    p *= 2;
+  }
+  return Math.min(1, Math.max(0, (sum / norm - 0.5) * 1.7 + 0.5));
+}
+
+/** R soft fbm, G distance to the nearest cell border (cracks, cobbles), B fine grain, A random value per cell. */
+function createNoiseTexture(): DataTexture {
+  const data = new Uint8Array(N * N * 4);
+  const cells = 9;
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const u = i / N, v = j / N;
+      const wu = u + (fbm(u, v, 6, 3, 91) - 0.5) * 0.035, wv = v + (fbm(u, v, 6, 3, 47) - 0.5) * 0.035;
+      const gx = Math.floor(wu * cells), gy = Math.floor(wv * cells);
+      let d1 = 9, d2 = 9, id = 0;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const cx = wrap(gx + ox, cells), cy = wrap(gy + oy, cells);
+          const px = gx + ox + 0.15 + hash(cx, cy, 11) * 0.7 - wu * cells, py = gy + oy + 0.15 + hash(cx, cy, 23) * 0.7 - wv * cells;
+          const d = Math.sqrt(px * px + py * py);
+          if (d < d1) { d2 = d1; d1 = d; id = hash(cx, cy, 37); } else if (d < d2) d2 = d;
+        }
+      }
+      const k = (j * N + i) * 4;
+      data[k] = fbm(u, v, 4, 5, 3) * 255;
+      data[k + 1] = Math.min(1, (d2 - d1) * 1.6) * 255;
+      data[k + 2] = fbm(u, v, 32, 3, 71) * 255;
+      data[k + 3] = id * 255;
+    }
+  }
+  const t = new DataTexture(data, N, N, RGBAFormat, UnsignedByteType);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.colorSpace = NoColorSpace;
+  t.name = 'env-noise';
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Slopes baked once, so relief costs a single lookup. */
+function createRelief(): DataTexture {
+  const n = 256;
+  const snow = new Float32Array(n * n), stone = new Float32Array(n * n);
+  const cells = 9;
+  const rnd = (x: number, y: number, s: number): number => {
+    const v = Math.sin((((x % cells) + cells) % cells) * 127.1 + (((y % cells) + cells) % cells) * 311.7 + s * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const u = i / n, v = j / n;
+      const crust = fbm(u, v, 5, 5, 29);
+      snow[j * n + i] = crust * 0.7 + Math.abs(fbm(u, v, 9, 3, 53) - 0.5) * 0.9;
+      const gx = Math.floor(u * cells), gy = Math.floor(v * cells);
+      let d1 = 9, d2 = 9;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const dx = gx + ox + 0.2 + rnd(gx + ox, gy + oy, 1) * 0.6 - u * cells, dy = gy + oy + 0.2 + rnd(gx + ox, gy + oy, 2) * 0.6 - v * cells;
+          const d = Math.hypot(dx, dy);
+          if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+        }
+      }
+      stone[j * n + i] = Math.sqrt(Math.min(1, (d2 - d1) * 1.9)) + crust * 0.15;
+    }
+  }
+  const data = new Uint8Array(n * n * 4);
+  const slope = (f: Float32Array, i: number, j: number, dx: number, dy: number, k: number): number => {
+    const a = f[((j + dy) % n) * n + ((i + dx) % n)]!, b = f[((j - dy + n) % n) * n + ((i - dx + n) % n)]!;
+    return Math.min(255, Math.max(0, 128 + (a - b) * k));
+  };
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = (j * n + i) * 4;
+      data[k] = slope(snow, i, j, 1, 0, 900);
+      data[k + 1] = slope(snow, i, j, 0, 1, 900);
+      data[k + 2] = slope(stone, i, j, 1, 0, 420);
+      data[k + 3] = slope(stone, i, j, 0, 1, 420);
+    }
+  }
+  const t = new DataTexture(data, n, n, RGBAFormat);
+  t.name = 'ground-relief';
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 2;
+  t.colorSpace = NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+// ------------------------------------------------------------------------------------------------------ level fields
+
+/**
+ * World-space maps of the current level, read by every environment material. Materials are compiled once with the kit;
+ * a new level only swaps the textures.
+ * mask: R snow, G closeness to walls (0 open floor .. 1 against a wall), B worn path, A boss zone.
+ * glow: baked irradiance of all fixtures and shafts with wall shadows.
+ */
+export interface LevelFields {
+  setLevel(mask: DataTexture, glow: DataTexture, minX: number, minZ: number, sizeX: number, sizeZ: number): void;
+  clear(): void;
+  noiseAt(p: V2): V4;
+  /** Ready-made slopes around 0: RG crusted snow or worn stone, BA rounded cobbles. */
+  reliefAt(p: V2): V4;
+  maskAt(p: V2): V4;
+  glowAt(p: V2): V4;
+  dispose(): void;
+}
+
+function placeholder(type: typeof HalfFloatType | typeof UnsignedByteType): DataTexture {
+  return fieldTexture(type === HalfFloatType ? new Uint16Array(4) : new Uint8Array(4), 1, 1);
+}
+/** Clamped, linear, no mips: every level field and its placeholder share one format so pipelines never change. */
+export function fieldTexture(data: Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer>, w: number, h: number): DataTexture {
+  const t = new DataTexture(data, w, h, RGBAFormat, data instanceof Uint16Array ? HalfFloatType : UnsignedByteType);
+  t.wrapS = t.wrapT = ClampToEdgeWrapping;
+  t.magFilter = t.minFilter = LinearFilter;
+  t.colorSpace = NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+export function createLevelFields(): LevelFields {
+  const noise = createNoiseTexture(), relief = createRelief();
+  const noMask = placeholder(UnsignedByteType), noGlow = placeholder(HalfFloatType);
+  const noiseTex = texture(noise), reliefTex = texture(relief), maskTex = texture(noMask), glowTex = texture(noGlow);
+  const rect = uniform(new Vector4(0, 0, 1, 1));
+  const toUv = (p: V2): V2 => p.sub(rect.xy).mul(rect.zw) as V2;
+  return {
+    setLevel(mask, glow, minX, minZ, sizeX, sizeZ) {
+      maskTex.value = mask;
+      glowTex.value = glow;
+      rect.value.set(minX, minZ, 1 / sizeX, 1 / sizeZ);
+    },
+    clear() {
+      maskTex.value = noMask;
+      glowTex.value = noGlow;
+    },
+    noiseAt: (p) => noiseTex.sample(p) as V4,
+    reliefAt: (p) => reliefTex.sample(p).sub(0.5) as V4,
+    maskAt: (p) => maskTex.sample(toUv(p)) as V4,
+    glowAt: (p) => glowTex.sample(toUv(p)) as V4,
+    dispose() {
+      noise.dispose();
+      relief.dispose();
+      noMask.dispose();
+      noGlow.dispose();
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------------ level bakes
+
+/** Mask pixels per nav cell. */
+const MASK_RES = 2;
+
+export function cellAt(level: LevelDef, x: number, z: number): number {
+  const cx = Math.floor((x - level.originX) / CELL), cz = Math.floor((z - level.originZ) / CELL);
+  return cx < 0 || cz < 0 || cx >= level.w || cz >= level.h ? -1 : cz * level.w + cx;
+}
+
+/**
+ * Distance in metres from every cell to the nearest cell for which `hit` is true (3-4 chamfer), and which one it is.
+ * `cap` ends the search.
+ */
+export function distanceField(level: LevelDef, hit: (c: number) => boolean, cap = 40): { d: Float32Array; near: Int32Array } {
+  const { w, h } = level;
+  const d = new Float32Array(w * h).fill(cap), near = new Int32Array(w * h).fill(-1);
+  for (let c = 0; c < d.length; c++) if (hit(c)) { d[c] = 0; near[c] = c; }
+  const relax = (c: number, x: number, z: number, step: number): void => {
+    if (x < 0 || z < 0 || x >= w || z >= h) return;
+    const o = z * w + x;
+    if (d[o]! + step < d[c]!) { d[c] = d[o]! + step; near[c] = near[o]!; }
+  };
+  const S = CELL, D = CELL * Math.SQRT2;
+  for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) { const c = z * w + x; relax(c, x - 1, z, S); relax(c, x, z - 1, S); relax(c, x - 1, z - 1, D); relax(c, x + 1, z - 1, D); }
+  for (let z = h - 1; z >= 0; z--) for (let x = w - 1; x >= 0; x--) { const c = z * w + x; relax(c, x + 1, z, S); relax(c, x, z + 1, S); relax(c, x + 1, z + 1, D); relax(c, x - 1, z + 1, D); }
+  return { d, near };
+}
+
+/** Where feet have worn the snow away: walks from the hero spawn to every goal, plus trampled fighting spaces. */
+function wornPaths(level: LevelDef, mw: number, mh: number): Float32Array {
+  const out = new Float32Array(mw * mh);
+  const px = CELL / MASK_RES;
+  const stamp = (x: number, z: number, r: number, v: number): void => {
+    const x0 = Math.max(0, Math.floor((x - r - level.originX) / px)), x1 = Math.min(mw - 1, Math.ceil((x + r - level.originX) / px));
+    const z0 = Math.max(0, Math.floor((z - r - level.originZ) / px)), z1 = Math.min(mh - 1, Math.ceil((z + r - level.originZ) / px));
+    for (let j = z0; j <= z1; j++) {
+      for (let i = x0; i <= x1; i++) {
+        const d = Math.hypot(level.originX + (i + 0.5) * px - x, level.originZ + (j + 0.5) * px - z) / r;
+        if (d < 1) out[j * mw + i] = Math.max(out[j * mw + i]!, v * (1 - d * d));
+      }
+    }
+  };
+  const nav = createNav(level);
+  const way = new Float32Array(128);
+  const { x: sx, z: sz } = level.heroSpawn;
+  const goals = [...level.stations.map((s) => [s.x, s.z]), ...level.gates.map((g) => [g.x + Math.sin(g.rotY) * 1.2, g.z + Math.cos(g.rotY) * 1.2]), ...level.spawns.map((s) => [s.x, s.z])] as [number, number][];
+  for (const [gx, gz] of goals) {
+    const n = findPath(nav, sx, sz, gx, gz, way);
+    let ax = sx, az = sz, walked = 0;
+    for (let k = 0; k < n; k++) {
+      const bx = way[k * 2]!, bz = way[k * 2 + 1]!;
+      const len = Math.hypot(bx - ax, bz - az) || 1;
+      for (let t = 0; t < len; t += 0.4) {
+        // People do not walk along rulers.
+        const sway = Math.sin((walked + t) * 0.35) * 0.55 + Math.sin((walked + t) * 0.13 + 2) * 0.5;
+        stamp(ax + ((bx - ax) * t) / len - ((bz - az) / len) * sway, az + ((bz - az) * t) / len + ((bx - ax) / len) * sway, 1.5 + 0.35 * Math.sin((walked + t) * 0.8), 1);
+      }
+      walked += len;
+      ax = bx;
+      az = bz;
+    }
+  }
+  for (const s of level.spawns) stamp(s.x, s.z, s.spread + 1.2, 0.62);
+  return out;
+}
+
+export function bakeMask(level: LevelDef): DataTexture {
+  const { w, h } = level;
+  const mw = w * MASK_RES, mh = h * MASK_RES;
+  const mood = level.zones.map((z) => z.mood);
+  const { d: toWall } = distanceField(level, (c) => level.cells[c] === CellType.Wall, 3);
+  const { d: toLow } = distanceField(level, (c) => level.cells[c] === CellType.Low, 3);
+  const cellSnow = new Float32Array(w * h), cellBoss = new Float32Array(w * h);
+  for (let c = 0; c < w * h; c++) {
+    cellSnow[c] = mood[level.zone[c]!] === 'snow' ? 1 : 0;
+    cellBoss[c] = mood[level.zone[c]!] === 'boss' ? 1 : 0;
+  }
+  const path = wornPaths(level, mw, mh);
+  // Bilinear read of a cell field at a mask pixel.
+  const read = (f: Float32Array, i: number, j: number): number => {
+    const x = Math.min(w - 1.001, Math.max(0, (i + 0.5) / MASK_RES - 0.5)), z = Math.min(h - 1.001, Math.max(0, (j + 0.5) / MASK_RES - 0.5));
+    const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, c = iz * w + ix;
+    return (f[c]! * (1 - fx) + f[c + 1]! * fx) * (1 - fz) + (f[c + w]! * (1 - fx) + f[c + w + 1]! * fx) * fz;
+  };
+  const data = new Uint8Array(mw * mh * 4);
+  for (let j = 0; j < mh; j++) {
+    for (let i = 0; i < mw; i++) {
+      const k = (j * mw + i) * 4;
+      const wall = Math.max(clamp01(1.15 - read(toWall, i, j) / 1.7), 0.55 * clamp01(1.1 - read(toLow, i, j) / 0.9));
+      data[k] = read(cellSnow, i, j) * 255;
+      data[k + 1] = wall * wall * 255;
+      data[k + 2] = clamp01(path[j * mw + i]!) * 255;
+      data[k + 3] = read(cellBoss, i, j) * 255;
+    }
+  }
+  const t = fieldTexture(data, mw, mh);
+  t.name = 'level-mask';
+  return t;
+}
+
+/** Share of a real light that the bake adds. The nearest fixtures also get real lights, all others live from this. */
+const GLOW_SHARE = 0.5;
+/** Radius of the cold pool under a moon shaft, metres. */
+export const SHAFT_RADIUS = 2.3;
+
+/** Irradiance on the ground from all fixtures plus `extra`, one texel per cell, shadowed by walls and pillars. */
+export function bakeGlow(level: LevelDef, extra: readonly LightDef[]): DataTexture {
+  const { w, h } = level;
+  const block = new Uint8Array(w * h);
+  for (let c = 0; c < block.length; c++) block[c] = level.cells[c] === CellType.Wall ? 1 : 0;
+  for (const p of level.props) {
+    const kit = (KIT as Readonly<Record<string, KitPiece>>)[p.piece];
+    if (!kit || kit.solid === 0 || !('r' in kit.solid) || kit.size[2] < 2 || kit.solid.r < 0.45) continue;
+    const r = kit.solid.r * (p.scale ?? 1) * 0.85;
+    for (let z = p.z - r; z <= p.z + r; z += CELL / 2) for (let x = p.x - r; x <= p.x + r; x += CELL / 2) if ((x - p.x) ** 2 + (z - p.z) ** 2 <= r * r) { const c = cellAt(level, x, z); if (c >= 0) block[c] = 1; }
+  }
+  const sum = new Float32Array(w * h * 3);
+  const colour = new Color();
+  for (const l of [...level.lights, ...extra]) {
+    const base = LIGHT_DEFAULTS[l.kind];
+    colour.setHex(l.color ?? base.color);
+    const power = (l.intensity ?? base.intensity) * GLOW_SHARE;
+    const reach = l.kind === 'moonshaft' ? SHAFT_RADIUS * 1.5 : (l.radius ?? base.radius) * 1.15;
+    addLight(level, block, sum, l, colour, power, reach);
+  }
+  const data = new Uint16Array(w * h * 4);
+  for (let c = 0; c < w * h; c++) {
+    for (let k = 0; k < 3; k++) data[c * 4 + k] = DataUtils.toHalfFloat(sum[c * 3 + k]!);
+    data[c * 4 + 3] = DataUtils.toHalfFloat(1);
+  }
+  const t = fieldTexture(data, w, h);
+  t.name = 'level-glow';
+  return t;
+}
+
+function addLight(level: LevelDef, block: Uint8Array, sum: Float32Array, l: LightDef, colour: Color, power: number, reach: number): void {
+  const { w, h, originX, originZ } = level;
+  const x0 = Math.max(0, Math.floor((l.x - reach - originX) / CELL)), x1 = Math.min(w - 1, Math.ceil((l.x + reach - originX) / CELL));
+  const z0 = Math.max(0, Math.floor((l.z - reach - originZ) / CELL)), z1 = Math.min(h - 1, Math.ceil((l.z + reach - originZ) / CELL));
+  const high = Math.max(0.8, l.y);
+  for (let j = z0; j <= z1; j++) {
+    for (let i = x0; i <= x1; i++) {
+      const x = originX + (i + 0.5) * CELL, z = originZ + (j + 0.5) * CELL;
+      const dx = l.x - x, dz = l.z - z;
+      const flat = Math.hypot(dx, dz);
+      if (flat > reach) continue;
+      let e: number;
+      if (l.kind === 'moonshaft') e = power * 0.13 * (1 - ramp(SHAFT_RADIUS * 0.55, SHAFT_RADIUS * 1.25, flat));
+      else {
+        const d2 = flat * flat + high * high;
+        e = ((power * high) / (d2 * Math.sqrt(d2))) * (1 - (flat / reach) ** 2) ** 2;
+        // Three rays to a slightly spread source give soft shadow edges.
+        let seen = 0;
+        for (let s = -1; s <= 1; s++) seen += clear(level, block, x, z, l.x - (dz / (flat + 0.01)) * s * 0.3, l.z + (dx / (flat + 0.01)) * s * 0.3) ? 1 : 0;
+        e *= seen / 3;
+      }
+      const k = (j * w + i) * 3;
+      sum[k] = sum[k]! + e * colour.r;
+      sum[k + 1] = sum[k + 1]! + e * colour.g;
+      sum[k + 2] = sum[k + 2]! + e * colour.b;
+    }
+  }
+}
+
+function clear(level: LevelDef, block: Uint8Array, ax: number, az: number, bx: number, bz: number): boolean {
+  const len = Math.hypot(bx - ax, bz - az);
+  const steps = Math.ceil(len / (CELL * 0.7));
+  // The last stretch is skipped: fixtures hang on walls and stand against pillars.
+  for (let s = 0; s < steps && len * (1 - s / steps) > 0.9; s++) {
+    const c = cellAt(level, ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps);
+    if (c >= 0 && block[c] === 1 && s > 0) return false;
+  }
+  return true;
+}
+
+// ------------------------------------------------------------------------------------------------- instance transform
+
+/** Instance attributes: iA = position + uniform scale, iB = rotation quaternion, iC = tint, seed, fade 0..1, and
+ * clip height (role clip) or share of snow that stays on it (all others). */
+const iA = attribute('iA', 'vec4') as V4;
+const iB = attribute('iB', 'vec4') as V4;
+const iC = attribute('iC', 'vec4') as V4;
+const rotate = (v: V3): V3 => v.add(cross(iB.xyz, cross(iB.xyz, v).add(v.mul(iB.w))).mul(2)) as V3;
+
+/** The shadow pass reuses positionNode, so the whole transform including the normal lives here. */
+export const instancePosition = Fn(() => {
+  normalLocal.assign(rotate(normalLocal));
+  return rotate(positionLocal.mul(iA.w) as V3).add(iA.xyz);
+})();
+
+export const INSTANCE = { a: iA, b: iB, c: iC, rotate };
+
+// --------------------------------------------------------------------------------------------------------- materials
+
+/** floor: puddles, no fade. cloth: rugs. drift: snow heaps, melt into the ground at the rim. prop: plain. occluder: upper part dissolves with iC.z. clip: hidden above iC.w (gate grilles). */
+export type EnvRole = 'floor' | 'cloth' | 'drift' | 'prop' | 'occluder' | 'clip';
+
+export interface EnvSource {
+  name: string;
+  color: Color;
+  roughness: number;
+  metalness: number;
+  emissive: Color;
+  map: Texture | null;
+  normalMap: Texture | null;
+  roughnessMap: Texture | null;
+  metalnessMap: Texture | null;
+  aoMap: Texture | null;
+  emissiveMap: Texture | null;
+  /** Stand-in pieces: no textures; uv carries roughness and metalness, detail comes from noise. */
+  procedural: boolean;
+}
+
+/** Height below which an occluder never fades. */
+export const OCCLUDER_KEEP = 1.27;
+
+const SNOW_COLOR = new Color(0xb4b6b2);
+const OLD_SNOW = new Color(0x98a2a2);
+
+/** Clean snow, greyer where it is thin; the ground and the caps on props share it. */
+export const snowTone = (broad: F, mid: F): V3 => mix(vec3(OLD_SNOW.r, OLD_SNOW.g, OLD_SNOW.b), vec3(SNOW_COLOR.r, SNOW_COLOR.g, SNOW_COLOR.b), broad.mul(0.5).add(mid.mul(0.6)).clamp(0, 1)) as V3;
+
+/** Snow throws the light of the open sky back at itself and at everything that stands in it. */
+export const skyBounce = (snow: F): V3 => U.ambient.rgb.mul(snow.mul(0.55)) as V3;
+
+/** Slow brightness wander of all baked fixture light. */
+export const flicker = U.time.mul(9.1).sin().mul(0.05).add(U.time.mul(5.3).sin().mul(0.05)).add(1) as F;
+
+export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFields): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial();
+  m.name = `env-${src.name}-${role}`;
+  m.positionNode = instancePosition;
+
+  const p = positionWorld;
+  const seed = varying(iC.y) as F;
+  const tint = varying(iC.x) as F;
+  const up = normalWorldGeometry.y;
+  // One plane, skewed on steep faces only, stands in for triplanar mapping without two more lookups.
+  const skew = p.y.mul(smoothstep(float(0.8), float(0.3), up.abs()));
+  const flat = vec2(p.x.add(skew.mul(0.83)), p.z.add(skew.mul(0.47))) as V2;
+  const broad = fields.noiseAt(flat.mul(0.11) as V2);
+  const mid = fields.noiseAt(flat.mul(0.53).add(vec2(seed.mul(3.7), seed.mul(5.1))) as V2);
+  const mask = fields.maskAt(p.xz as V2);
+  const baked = fields.glowAt(p.xz as V2).rgb;
+  const st = uv() as V2;
+
+  let albedo = attribute('color', 'vec3').mul(vec3(src.color.r, src.color.g, src.color.b)) as V3;
+  let rough = float(src.roughness) as F;
+  let metal = float(src.metalness) as F;
+  let ao = float(1) as F;
+  if (src.map) albedo = albedo.mul(texture(src.map, st).rgb) as V3;
+  // Occlusion, roughness and metalness usually share one image: read it once.
+  const reads = new Map<Texture, V4>();
+  const read = (t: Texture): V4 => {
+    let node = reads.get(t);
+    if (!node) reads.set(t, (node = texture(t, st).toVar() as V4));
+    return node;
+  };
+  if (src.roughnessMap) rough = rough.mul(read(src.roughnessMap).g) as F;
+  if (src.metalnessMap) metal = metal.mul(read(src.metalnessMap).b) as F;
+  if (src.aoMap) ao = read(src.aoMap).r as F;
+  if (src.procedural) {
+    rough = st.x as F;
+    metal = st.y as F;
+    const fine = fields.noiseAt(flat.mul(1.9) as V2);
+    albedo = albedo.mul(fine.b.mul(0.5).add(fine.r.mul(0.45)).add(0.52)) as V3;
+    rough = rough.add(fine.b.sub(0.5).mul(0.25)) as F;
+  }
+
+  // Tint per instance (lightness and a hint of warm or cold), then stains that ignore piece borders, so repeated
+  // modules do not read as copies.
+  albedo = albedo.mul(tint).mul(mix(vec3(1.07, 1, 0.9), vec3(0.95, 1.01, 1.04), seed)).mul(broad.r.mul(0.7).add(0.62)) as V3;
+  const wall = mask.g;
+  const low = smoothstep(float(1.5), float(0), p.y).mul(up.abs().oneMinus()) as F;
+  const grime = wall.mul(up.max(0)).mul(0.75).add(low.mul(0.6)).mul(mid.r.mul(0.7).add(0.55)).clamp(0, 0.85) as F;
+  albedo = mix(albedo, albedo.mul(vec3(0.3, 0.265, 0.21)), grime) as V3;
+  ao = ao.mul(grime.mul(0.6).oneMinus()) as F;
+
+  // Moss likes shade, upward faces and wall feet. None grows on snow or metal.
+  const moss = smoothstep(float(0.56), float(0.8), broad.a.mul(0.12).add(mid.r.mul(0.55)).add(wall.mul(0.26)).add(up.mul(0.1)))
+    .mul(mask.r.oneMinus()).mul(metal.oneMinus()).mul(0.7) as F;
+  albedo = mix(albedo, vec3(0.028, 0.036, 0.015).mul(mid.b.add(0.55)), moss) as V3;
+  rough = mix(rough, float(0.95), moss) as F;
+
+  // Snow lies on what faces up, thicker where the noise is high, thin on worn paths.
+  const lie = up.add(mid.r.sub(0.5).mul(0.62)).add(mid.b.sub(0.5).mul(0.2));
+  const rest = role === 'clip' ? float(1) : varying(iC.w);
+  const snow = smoothstep(float(0.42), float(0.86), lie).mul(mask.r).mul(role === 'floor' ? mask.b.mul(0.85).oneMinus() : rest) as F;
+  albedo = mix(albedo, snowTone(broad.r as F, mid.r as F).mul(mid.b.mul(0.16).add(0.86)), snow) as V3;
+  rough = mix(rough, float(0.82), snow) as F;
+  metal = metal.mul(snow.oneMinus()) as F;
+
+  // Damp everywhere to a degree; cracks and standing water only on floors.
+  const damp = smoothstep(float(0.5), float(0.82), broad.r.add(mid.r.mul(0.22)).add(U.wetness.mul(0.3)).sub(0.1)).mul(snow.oneMinus()) as F;
+  const soaked = role === 'cloth' ? damp.mul(0.5) : damp;
+  albedo = albedo.mul(soaked.mul(0.3).oneMinus()) as V3;
+  rough = mix(rough, rough.mul(0.6), role === 'cloth' ? float(0) : damp) as F;
+  let puddle: F | null = null;
+  let glow: V3 | null = null;
+  let sheen: V3 | null = null;
+  if (role === 'cloth') {
+    // Dust and tread wear take the colour out of old carpets, most of all in the middle of the way.
+    const worn = mid.r.mul(0.55).add(broad.r.mul(0.5)).clamp(0, 0.85);
+    albedo = mix(albedo, albedo.dot(vec3(0.5, 0.35, 0.15)).add(0.006).mul(vec3(1, 0.82, 0.66)), worn.mul(0.8)).mul(mid.b.mul(0.5).add(0.72)) as V3;
+  } else if (role === 'floor') {
+    const vein = broad.g;
+    const broken = smoothstep(float(0.5), float(0.68), broad.a.mul(0.1).add(broad.r.mul(0.5)).add(mid.r.mul(0.38)).add(mask.a.mul(0.1)));
+    const crack = smoothstep(float(0.075), float(0.02), vein).mul(broken).mul(up.max(0)).mul(snow.oneMinus()) as F;
+    albedo = albedo.mul(crack.mul(0.72).oneMinus()) as V3;
+    // The bell wakes: fire under the choir shows through the cracks.
+    const heat = U.bossPhase.mul(0.6).clamp(0, 1).mul(mask.a).mul(broken);
+    const pulse = U.time.mul(1.7).add(broad.r.mul(9)).sin().mul(0.18).add(0.82);
+    glow = vec3(1, 0.115, 0.045).mul(smoothstep(float(0.055), float(0.01), vein).mul(3.4).add(smoothstep(float(0.4), float(0), vein).pow(2).mul(0.16))).mul(heat).mul(pulse) as V3;
+
+    puddle = smoothstep(float(0.66), float(0.8), broad.r.mul(0.72).add(mid.r.mul(0.24)).add(U.wetness.mul(0.2)).add(mask.a.mul(0.05)).add(crack.mul(0.06)))
+      .mul(snow.oneMinus()).mul(smoothstep(float(0.6), float(0.9), up)) as F;
+    rough = mix(rough, float(0.16), puddle) as F;
+    albedo = albedo.mul(puddle.mul(0.5).oneMinus()) as V3;
+    // Water mirrors the haze and the fires around it.
+    sheen = U.fogColor.mul(0.055).add(baked.mul(0.05)).mul(puddle.mul(0.85).add(damp.mul(0.15))).mul(mid.b.mul(0.5).add(0.75)) as V3;
+  }
+
+  // Tall pieces nearer to the camera than the hero turn into dark silhouettes that frame the picture. Not in the snow:
+  // the open sky lights everything there.
+  const near = smoothstep(float(3.5), float(8), p.z.sub(U.hero.z)).mul(smoothstep(float(0.4), float(1.6), p.y));
+  albedo = albedo.mul(near.mul(mask.r.mul(-0.62).add(0.82)).oneMinus()) as V3;
+
+  if (role === 'occluder') {
+    // The cut looks into dark rubble instead of an empty shell.
+    albedo = frontFacing.select(albedo, albedo.mul(0.3).min(0.03)) as V3;
+    m.side = DoubleSide;
+  } else m.side = FrontSide;
+  m.shadowSide = BackSide;
+
+  let normal: V3;
+  if (src.normalMap) normal = normalMap(texture(src.normalMap, st), vec2(1.15, 1.15)) as unknown as V3;
+  else if (src.procedural) {
+    const r = fields.reliefAt(flat.mul(0.43) as V2);
+    normal = cameraViewMatrix.mul(vec4(normalWorldGeometry.sub(vec3(r.x, r.x.add(r.y).mul(0.5), r.y).mul(0.5)), 0)).xyz.normalize() as V3;
+  }
+  else normal = normalViewGeometry as V3;
+  if (role === 'drift') normal = mix(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, normal, smoothstep(float(0.02), float(0.2), p.y.sub(varying(iA.y)))) as V3;
+  const smooth = puddle ? snow.mul(0.6).max(puddle.mul(0.94)) : snow.mul(0.6);
+  m.normalNode = mix(normal, normalViewGeometry, smooth).normalize();
+
+  m.colorNode = vec4(albedo, 1);
+  m.roughnessNode = rough.clamp(0.06, 1);
+  m.metalnessNode = metal;
+  m.aoNode = ao;
+  // The bake is made for the ground; it thins out with height and on faces that look away from the floor.
+  m.lightMapNode = baked.mul(p.y.max(0).mul(-0.38).exp()).mul(up.mul(0.3).add(0.7)).mul(mask.r.mul(-0.5).add(1)).mul(flicker).add(skyBounce(mask.r as F));
+  let light: V3 | null = glow;
+  const own = vec3(src.emissive.r, src.emissive.g, src.emissive.b) as V3;
+  if (src.emissiveMap) light = (light ?? vec3(0)).add(texture(src.emissiveMap, st).rgb.mul(own)) as V3;
+  else if (src.emissive.r + src.emissive.g + src.emissive.b > 0) light = (light ?? vec3(0)).add(own) as V3;
+  if (sheen) {
+    m.emissiveNode = light ? light.add(sheen) : sheen;
+    // A reflection is no light source: it stays out of the bloom input.
+    m.mrtNode = mrt({ emissive: vec4(light ?? vec3(0), 1) });
+  } else if (light) m.emissiveNode = light;
+
+  if (role === 'occluder') {
+    const fade = varying(iC.z) as F;
+    const above = p.y.sub(OCCLUDER_KEEP).sub(mid.r.mul(0.05));
+    m.maskNode = above.lessThan(0).or(interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(fade));
+    // A faded pillar still throws its shadow: the hero knows it is there.
+    m.maskShadowNode = bool(true);
+  } else if (role === 'drift') {
+    // A crumbly rim instead of the outline of a solid.
+    m.maskNode = p.y.sub(varying(iA.y)).greaterThan(fields.noiseAt(p.xz.mul(0.9) as V2).b.mul(0.09).add(mid.r.mul(0.09)).sub(0.045));
+  } else if (role === 'clip') {
+    m.maskNode = p.y.lessThan(varying(iC.w));
+  }
+  return m;
+}

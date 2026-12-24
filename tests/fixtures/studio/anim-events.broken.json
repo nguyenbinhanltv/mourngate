@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "height": 0,
+  "clips": {
+    "idle": { "duration": 0, "loop": "yes", "events": [] },
+    "run": { "duration": 1, "loop": true },
+    "attack1": {
+      "duration": 1, "loop": false,
+      "events": [
+        { "type": "hit_start", "t": 0.5 },
+        { "type": "hit_end", "t": 0.4 },
+        { "type": "cancel_window", "t": 0.7, "end": 0.6 },
+        { "type": "explode", "t": 2, "socket": "Socket_Tail" }
+      ]
+    }
+  }
+}

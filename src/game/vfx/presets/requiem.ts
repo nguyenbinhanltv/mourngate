@@ -1,0 +1,111 @@
+import { mix, select, vec2, vec3 } from 'three/tsl';
+import { E, R } from '../particles';
+import { decal, easeOut, emit, emitRing, GOLD, light, line, noise, preset, ramp, rgb, ring, rotZ, span, sq, ss, TAU, type Ctx, type F, type FxInstance, type V2, type V3 } from '../shared';
+import { cracks, pillar } from './looks';
+
+const DURATION = 2.6;
+/** 0.61 s of wind-up, then the tolls of the sim: seconds after impact, and radius over the largest. */
+const HIT = 0.61 / DURATION;
+const TOLLS = [[0, 4.5 / 8.5], [0.35, 6.5 / 8.5], [0.8, 1]] as const;
+const at = (n: number): number => HIT + TOLLS[n]![0] / DURATION;
+const PILLARS = 9;
+
+/** Fast flash and slow afterglow since toll `n`. */
+const since = (p: F, n: number, seconds: number): F => ss(at(n) - 0.004, at(n), p).mul(span(p, at(n), at(n) + seconds / DURATION).oneMinus()) as F;
+const tollNow = (p: F, seconds: number): F => since(p, 0, seconds).add(since(p, 1, seconds)).add(since(p, 2, seconds)).clamp(0, 1) as F;
+/** Which toll strikes pillar `i`: one in the middle, then rings of four. */
+const strike = (i: F): F => select(i.lessThan(0.5), at(0), select(i.lessThan(4.5), at(1), at(2))) as unknown as F;
+const foot = (c: Ctx): V3 => {
+  const outer = ss(4, 5, c.i);
+  const a = c.i.mul(TAU / 4).add(outer.mul(TAU / 8)).add(c.seed.mul(TAU));
+  const r = mix(0.42, 0.72, outer).mul(ss(0, 1, c.i)).mul(c.radius);
+  return vec3(a.sin().mul(r), 0, a.cos().mul(r)) as unknown as V3;
+};
+const swing = (c: Ctx): F => {
+  const s = c.t.sub(0.61);
+  return s.mul(TAU / 0.8).cos().mul(0.5).mul(ss(HIT - 0.12, HIT, c.p)).mul(span(c.p, 0.5, 0.95).oneMinus().mul(0.8).add(0.2)) as F;
+};
+const HANG = 3.3;
+const SIZE = 2.7;
+
+function toll(n: number): (i: FxInstance) => void {
+  return (i) => {
+    const r = i.radius * TOLLS[n]![1];
+    ring(R.shock, i.x, 0.05, i.z, r * 1.05, 0.5);
+    ring(R.goldFlash, i.x, 0.04, i.z, r * 0.55, 0.2);
+    emitRing(E.dust, i.x, 0.1, i.z, r * 0.6, 12, 1, 0.12, 1.4);
+    emitRing(E.spark, i.x, 0.3, i.z, r * 0.7, 14, 1, 0.5, 1.1);
+    emit(E.holyMote, i.x, 0.3, i.z, 10, 0, 1, 0, 1.4);
+    light(i.x, 2.6, i.z, 0xffecc8, 70 + n * 15, 12, 0.34);
+  };
+}
+
+/** A bell of light swings above the hero; each of its three tolls drops pillars and drives a ring further out. */
+export default preset({
+  id: 'requiem', duration: DURATION, impactAt: HIT, pool: 1,
+  build(b) {
+    b.ground('sigil', {
+      reach: 1.06,
+      look(g) {
+        const m = g.q.mul(g.radius) as V2;
+        const charge = ss(0, HIT * 0.8, g.p).mul(ss(HIT + 0.03, HIT, g.p));
+        const draw = easeOut(g.p, 0, HIT, 2);
+        const arc = ss(draw, draw.sub(0.05) as F, g.a.div(TAU).add(0.5) as F);
+        const thin = line(g.r, 0.5, 0.006).add(line(g.r, 0.53, 0.003)).add(line(g.r, 0.2, 0.005)).mul(arc).mul(charge).mul(0.62);
+        const gather = line(g.r, draw.oneMinus().mul(0.95) as F, 0.05).mul(charge).mul(0.24);
+        const lit = ss(0.62, 0, g.r).mul(tollNow(g.p, 0.4)).mul(0.36);
+        const heat = tollNow(g.p, 0.9).mul(ss(1, 0.2, g.r));
+        const split = cracks(m, g.seed, heat as F).mul(heat.pow(1.6)).mul(0.5);
+        const scorch = ss(0.95, 0.3, g.r.add(noise(m.mul(0.1) as V2).r.sub(0.5).mul(0.4)) as F).mul(ss(HIT, HIT + 0.03, g.p)).mul(ss(1, 0.75, g.p)).mul(0.42) as F;
+        return { glow: ramp(thin.add(gather).add(lit).add(split).clamp(0, 1) as F, GOLD), paint: rgb(0x0b0a09), alpha: scorch };
+      },
+    });
+    b.ground('rings', {
+      reach: 1.12, order: 24,
+      look(g) {
+        const rag = noise(vec2(g.a.div(TAU).mul(4), g.seed) as V2).b;
+        let heat = ss(0, 1, g.p).mul(0) as F;
+        for (let n = 0; n < TOLLS.length; n++) {
+          const f = easeOut(g.p, at(n), at(n) + 0.17, 2).mul(TOLLS[n]![1]);
+          const fade = since(g.p, n, 0.62);
+          const crest = line(g.r, f as F, 0.016).mul(0.95).add(line(g.r, f.mul(0.94) as F, 0.05).mul(rag).mul(0.5));
+          heat = heat.add(crest.mul(fade).mul(rag.mul(0.5).add(0.65))) as F;
+        }
+        return { glow: ramp(heat.clamp(0, 1) as F, GOLD) };
+      },
+    });
+    b.card('pillars', {
+      count: PILLARS, at: foot,
+      width: (c) => mix(1.15, 2.2, ss(0.6, 0.4, c.i)) as unknown as F,
+      height: (c) => easeOut(c.p, strike(c.i).sub(0.012) as F, strike(c.i).add(0.008) as F, 2).mul(9.5) as F,
+      look(c, x, y) {
+        const s = strike(c.i);
+        const k = c.p.sub(s).mul(DURATION);
+        const core = ss(-0.02, 0.01, k as F).mul(ss(0.34, 0.12, k as F)) as F;
+        const ghost = ss(0.06, 0.16, k as F).mul(ss(0.85, 0.3, k as F)) as F;
+        return pillar(x, y, c.t, c.seed.add(c.i.mul(0.217)) as F, core, ghost, GOLD);
+      },
+    });
+    b.ghost('bell', {
+      geometry: 'bell',
+      place(c, p, n) {
+        const a = swing(c);
+        const hung = p.sub(vec3(0, 0.95, 0)) as V3;
+        return { p: rotZ(hung, a).mul(SIZE).add(vec3(0, HANG + SIZE * 0.95, 0)) as V3, n: rotZ(n, a) };
+      },
+      look(c, p, f) {
+        const here = ss(0.02, HIT * 0.8, c.p).mul(ss(0.95, 0.6, c.p));
+        const bands = line(p.y, 0.12, 0.02).add(line(p.y, 0.62, 0.014)).mul(0.35);
+        const rim = f.oneMinus().pow(1.8);
+        const ringing = tollNow(c.p, 0.3);
+        const veil = noise(vec2(p.x.add(p.z).mul(0.4), p.y.mul(0.5).sub(c.t.mul(0.12))) as V2).r;
+        const heat = rim.mul(0.5).add(bands).add(sq(f).mul(0.1)).mul(veil.mul(0.6).add(0.5)).mul(ringing.mul(1).add(0.75)).mul(here);
+        return { glow: ramp(heat.clamp(0, 1) as F, GOLD), body: rgb(0x6e5a34), alpha: here.mul(0.24) as F };
+      },
+    });
+    b.stream(0, HIT, 42, (i) => emitRing(E.holyMote, i.x, 0.1, i.z, i.radius * 0.5, 1, -0.7, 0.7, 1));
+    TOLLS.forEach((_, n) => b.cue(at(n), toll(n)));
+    b.stream(HIT, 0.8, 24, (i) => emitRing(E.holyMote, i.x, 0.1, i.z, i.radius * 0.55, 1, 0.1, 1, 1.1));
+    b.cue(at(2), (i) => decal('scorch', i.x, i.z, i.yaw, i.radius * 0.6, 7));
+  },
+});

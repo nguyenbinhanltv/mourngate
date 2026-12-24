@@ -1,0 +1,15 @@
+{
+  "schema": "mourngate-import/1",
+  "licence": { "licence": "project-made", "origin": "test figure, made in tests/fixtures/studio/humanoid.ts", "approvedOn": "2026-12-25" },
+  "assets": [
+    {
+      "id": "husk", "kind": "character", "file": "figure.glb", "height": 1.6, "events": "clips.json",
+      "clips": { "cheer": null },
+      "cues": { "slash": { "type": "vfx_spawn", "id": "slash" } }
+    },
+    {
+      "id": "sounds", "kind": "audio", "file": "slots.json",
+      "licence": { "licence": "third-party", "origin": "test tones", "terms": "CC0-1.0" }
+    }
+  ]
+}

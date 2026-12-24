@@ -1,0 +1,383 @@
+import { InterleavedBufferAttribute, Group, Mesh, Vector3, type InstancedBufferGeometry } from 'three/webgpu';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { validateAnimEvents, validateCharacter } from '@/contracts/asset-manifest.schema';
+import { CAP, FIXED_DT } from '@/game/core/constants';
+import { Ev, EventQueue } from '@/game/core/events';
+import { Anim, ANIM_COUNT, ANIM_NAMES, ENEMY_ASSET, HeroState, Life, LootKind, Rarity, Status } from '@/game/core/ids';
+import { createActors, type ActorsView } from '@/game/render/actors';
+import { buildStandIn, HERO_ASSET, loadCharacter, loadWeapon, resolveClips, standInEvents, WEAPON_BASES, type ActorAssets, type ClipInfo } from '@/game/render/character-loader';
+import { bakeClips, CORPSES, dissolveAt, flashCurve, stridePhase, warpStrike } from '@/game/render/crowd';
+import { GEAR_LOOKS } from '@/game/render/hero-view';
+import { BEAM_START, beamWidth, dropHeight, SETTLE } from '@/game/render/loot-view';
+import { TRAIL_LIFE, WeaponTrail } from '@/game/render/weapon-trail';
+import { COMBAT, ENEMIES, LOOT, SKILLS } from '@/game/sim/tuning';
+import { createEnemyPool, createHeroSim, createLootPool, type World } from '@/game/sim/world';
+import { BASES } from '@/game/systems/item-gen';
+
+const ids = [...ENEMY_ASSET, ...HERO_ASSET];
+
+describe('stand-in characters', () => {
+  it.each(ids)('%s passes the same contract as a real file', (id) => {
+    const events = standInEvents(id);
+    expect(validateAnimEvents(events)).toEqual([]);
+    const c = buildStandIn(id);
+    const names: string[] = [];
+    c.root.traverse((o) => names.push(o.name));
+    expect(validateCharacter(names, Object.keys(events.clips), events)).toEqual([]);
+    expect(c.clips).toHaveLength(ANIM_COUNT);
+    // A zero normal would be NaN on the GPU.
+    for (const { geometry } of c.meshes) {
+      const n = geometry.getAttribute('normal');
+      let shortest = 1;
+      for (const v of geometry.index!.array) shortest = Math.min(shortest, Math.hypot(n.getX(v), n.getY(v), n.getZ(v)));
+      expect(shortest).toBeGreaterThan(0.99);
+    }
+  });
+
+  it('strikes when the sim does', () => {
+    for (const [t, id] of ENEMY_ASSET.entries()) {
+      const c = buildStandIn(id);
+      for (const a of ENEMIES[t]!.attacks) expect(c.clips[a.anim]!.hitStart).toBeCloseTo(a.windup / (a.windup + a.active + a.recover), 5);
+    }
+  });
+
+  it('keeps the feet near the ground while standing and lies flat when dead', () => {
+    const c = buildStandIn('husk');
+    const baked = bakeClips(c, c.meshes[0]!);
+    const bones = c.meshes[0]!.skeleton.bones;
+    const head = bones.findIndex((b) => b.name === 'head');
+    const rest = bones[head]!.getWorldPosition(new Vector3());
+    const data = baked.texture.image.data as Float32Array;
+    const headY = (row: number): number => {
+      const o = (row * bones.length + head) * 12 + 4;
+      return data[o]! * rest.x + data[o + 1]! * rest.y + data[o + 2]! * rest.z + data[o + 3]!;
+    };
+    expect(headY(baked.first[Anim.Idle]!)).toBeGreaterThan(1);
+    expect(headY(baked.first[Anim.Death]! + baked.frames[Anim.Death]!)).toBeLessThan(0.5);
+  });
+});
+
+describe('files', () => {
+  /** What GLTFExporter needs of a browser. */
+  class Reader {
+    result: ArrayBuffer | null = null;
+    onloadend: (() => void) | null = null;
+    readAsArrayBuffer(b: Blob): void {
+      void b.arrayBuffer().then((r) => {
+        this.result = r;
+        this.onloadend?.();
+      });
+    }
+  }
+  const serve = (files: Record<string, BodyInit>): void => {
+    vi.stubGlobal('FileReader', Reader);
+    // Like a dev server: index.html for everything that is missing.
+    vi.stubGlobal('fetch', async (url: string) => new Response(files[url] ?? '<!doctype html><title>page</title>'));
+  };
+  const toGlb = async (id: string): Promise<ArrayBuffer> => {
+    const c = buildStandIn(id);
+    // Images need a canvas, which node has not.
+    for (const m of c.meshes) Object.assign(m.material, { map: null, roughnessMap: null, metalnessMap: null, emissiveMap: null });
+    const animations = c.clips.map((k, a) => Object.assign(k.clip.clone(), { name: ANIM_NAMES[a]! }));
+    return await new GLTFExporter().parseAsync(c.root, { binary: true, animations }) as ArrayBuffer;
+  };
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('loads a real character and bakes the same poses', async () => {
+    vi.stubGlobal('FileReader', Reader);
+    const glb = await toGlb('oathbound');
+    serve({ '/c/oathbound/oathbound.glb': glb, '/c/oathbound/anim-events.json': JSON.stringify(standInEvents('oathbound')) });
+    const c = await loadCharacter('oathbound', '/c');
+    const own = buildStandIn('oathbound');
+    expect(c.standIn).toBe(false);
+    expect(c.height).toBe(own.height);
+    expect(c.clips.map((k) => k.hitStart)).toEqual(own.clips.map((k) => k.hitStart));
+    const [a, b] = [bakeClips(c, c.meshes[0]!), bakeClips(own, own.meshes[0]!)];
+    const [x, y] = [a.texture.image.data as Float32Array, b.texture.image.data as Float32Array];
+    const floats = c.meshes[0]!.skeleton.bones.length * 12;
+    let worst = 0;
+    for (let clip = 0; clip < ANIM_COUNT; clip++) {
+      // glTF keeps times as float32, which can round a clip one frame shorter: first and last poses are the same anyway.
+      expect(Math.abs(a.frames[clip]! - b.frames[clip]!)).toBeLessThanOrEqual(1);
+      for (const [ra, rb] of [[a.first[clip]!, b.first[clip]!], [a.first[clip]! + a.frames[clip]!, b.first[clip]! + b.frames[clip]!]] as const) {
+        for (let k = 0; k < floats; k++) worst = Math.max(worst, Math.abs(x[ra * floats + k]! - y[rb * floats + k]!));
+      }
+    }
+    expect(worst).toBeLessThan(0.001);
+  });
+
+  it('uses the stand-in for missing and for broken files', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    serve({});
+    expect((await loadCharacter('husk', '/c')).standIn).toBe(true);
+    expect((await loadWeapon('flail_censer', '/c')).bladeTo).toBeGreaterThan(0.3);
+    expect(warn).not.toHaveBeenCalled();
+    const glb = await toGlb('husk');
+    serve({ '/c/husk/husk.glb': glb, '/c/husk/anim-events.json': '{"version":1,"clips":{}}' });
+    expect((await loadCharacter('husk', '/c')).standIn).toBe(true);
+    expect(warn.mock.calls.filter(([text]) => String(text).startsWith('character husk'))).toHaveLength(1);
+    warn.mockRestore();
+  });
+});
+
+describe('clips', () => {
+  const clip = (loop: boolean): ClipInfo => ({ clip: null as never, duration: 1, loop, stride: 0, hitStart: -1, hitEnd: -1 });
+
+  it('fills every anim from the fallbacks', () => {
+    const idle = clip(true);
+    const attack = clip(false);
+    const all = resolveClips(new Map([['idle', idle], ['attack1', attack]]));
+    expect(all).toHaveLength(ANIM_COUNT);
+    expect(all[Anim.Special3]).toBe(attack);
+    expect(all[Anim.Death]).toBe(idle);
+    expect(() => resolveClips(new Map())).toThrow();
+  });
+
+  it('puts the strike of the sim on the strike of the clip', () => {
+    expect(warpStrike(0.3, 0.3, 0.55)).toBeCloseTo(0.55);
+    expect(warpStrike(0, 0.3, 0.55)).toBe(0);
+    expect(warpStrike(1, 0.3, 0.55)).toBeCloseTo(1);
+    expect(warpStrike(1.3, 0.3, 0.55)).toBe(1);
+    expect(warpStrike(0.4, 0, 0.5)).toBe(0.4);
+    let last = -1;
+    for (let t = 0; t <= 1; t += 0.05) {
+      const p = warpStrike(t, 0.7, 0.2);
+      expect(p).toBeGreaterThan(last);
+      last = p;
+    }
+  });
+
+  it('moves the walk cycle by the ground covered, backwards when stepping back', () => {
+    expect(stridePhase(0, 0.5, 0, 2)).toBeCloseTo(0.25);
+    expect(stridePhase(0, -0.5, 0, 2)).toBeCloseTo(-0.25);
+    expect(stridePhase(0, 9, 0, 2)).toBe(0);
+  });
+});
+
+describe('timing against the reference', () => {
+  it('flash is over after three to four frames', () => {
+    const at = (frame: number): number => flashCurve(Math.max(0, 1 - COMBAT.flashDecay * FIXED_DT * frame));
+    expect(at(0)).toBe(1);
+    expect(at(1)).toBeGreaterThan(0.9);
+    expect(at(4)).toBe(0);
+  });
+
+  it('corpses lie at least 11.5 s', () => {
+    expect(dissolveAt(11.5, false)).toBe(0);
+    expect(dissolveAt(COMBAT.corpseTime + COMBAT.dissolveTime, false)).toBeCloseTo(1, 9);
+    expect(dissolveAt(1, true)).toBe(1);
+  });
+
+  it('drops land after 0.42 s, hop once and start their beam 0.5 s after launch', () => {
+    expect(LOOT.arc).toBeCloseTo(0.42);
+    expect(dropHeight(LOOT.arc / 2, LOOT.arc)).toBeGreaterThan(1);
+    expect(dropHeight(LOOT.arc, LOOT.arc)).toBeCloseTo(0);
+    expect(dropHeight(LOOT.arc + SETTLE / 2, LOOT.arc)).toBeGreaterThan(0.05);
+    expect(dropHeight(LOOT.arc + SETTLE, LOOT.arc)).toBeCloseTo(0);
+    expect(BEAM_START).toBeGreaterThanOrEqual(0.47);
+    expect(BEAM_START).toBeLessThanOrEqual(0.55);
+  });
+
+  it('the beam is widest at 67 ms and thin at 400 ms', () => {
+    const peak = beamWidth(0.067);
+    for (let t = 0; t < 1; t += 0.01) expect(beamWidth(t)).toBeLessThanOrEqual(peak + 1e-9);
+    expect(beamWidth(0.4) / peak).toBeLessThanOrEqual(0.4);
+    expect(beamWidth(0.4) / peak).toBeGreaterThanOrEqual(0.1);
+  });
+});
+
+it('every helm, armour and weapon base has a look', () => {
+  for (const b of BASES) {
+    if (b.slot === 0) expect(WEAPON_BASES as readonly string[]).toContain(b.id);
+    if (b.slot === 1 || b.slot === 2) expect(GEAR_LOOKS[b.id], b.id).toBeDefined();
+  }
+});
+
+describe('weapon trail', () => {
+  const drawn = (t: WeaponTrail): number => (t.mesh.geometry as InstancedBufferGeometry).instanceCount;
+  it('lives for the strike and at most 0.2 s after it', () => {
+    const t = new WeaponTrail(new Group());
+    const base = new Vector3(0, 1, 0);
+    const tip = new Vector3();
+    for (let k = 0; k < 5; k++) t.update(base, tip.set(Math.sin(k), 1, Math.cos(k)), true, 1, FIXED_DT);
+    expect(drawn(t)).toBe(1);
+    t.update(base, tip, false, 0, 0);
+    expect(drawn(t)).toBe(1);
+    let life = 0;
+    while (drawn(t) && life < 1) {
+      t.update(base, tip, false, 0, FIXED_DT);
+      life += FIXED_DT;
+    }
+    expect(life).toBeGreaterThanOrEqual(0.1);
+    expect(life).toBeLessThanOrEqual(TRAIL_LIFE + 0.05);
+    expect(TRAIL_LIFE).toBeLessThanOrEqual(0.2);
+    t.dispose();
+  });
+});
+
+/* ------------------------------------------------------------------------------------------------------- whole view */
+
+interface Setup { w: World; view: ActorsView; layers: Record<'ground' | 'props' | 'actors' | 'fx', Group>; dispose(): void }
+function setup(): Setup {
+  const layers = { ground: new Group(), props: new Group(), actors: new Group(), fx: new Group() };
+  const assets: ActorAssets = {
+    enemies: ENEMY_ASSET.map(buildStandIn), heroes: HERO_ASSET.map(buildStandIn), weapons: new Map(), dispose: () => {},
+  };
+  const w = {
+    events: new EventQueue(), time: 0, tick: 0, hitstop: 0, timeScale: 1,
+    hero: createHeroSim(), stats: { maxHp: 100 }, enemies: createEnemyPool(), loot: createLootPool(), lootItems: new Map(),
+  } as unknown as World;
+  const view = createActors({ layers, cam: { camera: new Mesh() } } as never, assets);
+  return { w, view, layers, dispose: () => view.dispose() };
+}
+/** First instance of the draw with this name: floats of the instance buffer. */
+function instances(g: Group, name: string): { count: number; data: Float32Array } {
+  const mesh = g.getObjectByName(name) as Mesh;
+  const geometry = mesh.geometry as InstancedBufferGeometry;
+  const attr = Object.values(geometry.attributes).find((a) => a instanceof InterleavedBufferAttribute) as InterleavedBufferAttribute;
+  return { count: geometry.instanceCount, data: attr.data.array as Float32Array };
+}
+const tick = (s: Setup, n = 1): void => {
+  for (let k = 0; k < n; k++) {
+    s.w.tick++;
+    s.w.time += FIXED_DT;
+    s.view.sync(s.w, 0, FIXED_DT);
+    s.w.events.clear();
+  }
+};
+const spawn = (w: World, i: number, x = 1): void => {
+  const e = w.enemies;
+  e.life[i] = Life.Alive;
+  e.type[i] = 0;
+  e.scale[i] = 1;
+  e.seed[i] = 0.1 + i / 200;
+  e.x[i] = e.px[i] = x;
+};
+const kill = (w: World, i: number): void => {
+  const e = w.enemies;
+  e.life[i] = Life.Dying;
+  e.anim[i] = Anim.Death;
+  e.animT[i] = 1;
+  e.deathT[i] = 1;
+  e.status[i] = 0;
+};
+
+describe('actors view', () => {
+  it('interpolates the hero and every enemy', () => {
+    const s = setup();
+    const { hero, enemies } = s.w;
+    hero.px = 1;
+    hero.x = 2;
+    spawn(s.w, 0);
+    enemies.px[0] = 3;
+    enemies.x[0] = 4;
+    s.view.sync(s.w, 0.25, FIXED_DT);
+    expect(s.view.hero.x).toBeCloseTo(1.25);
+    expect(s.view.drawn).toBe(1);
+    expect(instances(s.layers.actors, s.layers.actors.children.find((c) => c.name.startsWith('crowd'))!.name).data[0]).toBeCloseTo(3.25);
+    s.dispose();
+  });
+
+  it('keeps corpses when the sim reuses their slots, up to a fixed number', () => {
+    const s = setup();
+    const { w } = s;
+    for (let round = 0; round < 60; round++) {
+      spawn(w, 0);
+      w.enemies.seed[0] = 0.01 + round / 100;
+      tick(s);
+      kill(w, 0);
+      tick(s);
+    }
+    w.enemies.life[0] = Life.Free;
+    tick(s, 60 * 2);
+    expect(s.view.drawn).toBeLessThanOrEqual(CORPSES);
+    expect(s.view.drawn).toBeGreaterThan(CORPSES * 0.8);
+    tick(s, Math.ceil((COMBAT.corpseTime + COMBAT.dissolveTime) / FIXED_DT));
+    expect(s.view.drawn).toBe(0);
+    s.dispose();
+  });
+
+  it('lets bodies killed while frozen fall apart at once', () => {
+    const s = setup();
+    spawn(s.w, 0);
+    s.w.enemies.status[0] = Status.Frozen;
+    tick(s, 20);
+    kill(s.w, 0);
+    s.w.enemies.deathT[0] = 0;
+    tick(s);
+    expect(s.view.drawn).toBe(1);
+    s.w.enemies.deathT[0] = 0.7;
+    tick(s);
+    expect(s.view.drawn).toBe(0);
+    s.dispose();
+  });
+
+  it('holds still in a pause', () => {
+    const s = setup();
+    spawn(s.w, 0);
+    tick(s);
+    kill(s.w, 0);
+    tick(s);
+    s.w.enemies.life[0] = Life.Free;
+    tick(s);
+    for (let k = 0; k < 60 * 20; k++) s.view.sync(s.w, 0, FIXED_DT);
+    expect(s.view.drawn).toBe(1);
+    s.dispose();
+  });
+
+  it('shows drops, their beams and the streak of a pickup, and hides filtered ones', () => {
+    const s = setup();
+    const l = s.w.loot;
+    l.active[0] = l.used = 1;
+    l.kind[0] = LootKind.Item;
+    l.rarity[0] = Rarity.Legendary;
+    l.arc[0] = LOOT.arc;
+    l.t[0] = 0.3;
+    tick(s);
+    expect(instances(s.layers.fx, 'loot beams').count).toBe(0);
+    l.t[0] = 0.6;
+    tick(s);
+    expect(instances(s.layers.fx, 'loot beams').count).toBe(1);
+    l.hidden[0] = 1;
+    tick(s);
+    expect(instances(s.layers.fx, 'loot beams').count).toBe(0);
+    l.active[0] = l.used = 0;
+    s.w.events.push(Ev.LootPickup, 0, Rarity.Legendary, 1, 1, 0, 0, 1, LootKind.Item);
+    tick(s, 3);
+    expect(instances(s.layers.fx, 'loot streaks').count).toBe(1);
+    tick(s, 20);
+    expect(instances(s.layers.fx, 'loot streaks').count).toBe(0);
+    s.dispose();
+  });
+
+  it('survives every state, a full pool and a class change, and leaves empty layers', () => {
+    const s = setup();
+    const { w } = s;
+    for (let i = 0; i < CAP.enemies; i++) {
+      spawn(w, i, (i % 10) - 5);
+      w.enemies.type[i] = i % ENEMY_ASSET.length;
+      w.enemies.anim[i] = i % ANIM_NAMES.length;
+      w.enemies.tier[i] = i % 4;
+      w.enemies.affix[i] = 1 << (i % 8);
+    }
+    for (const classId of [0, 1]) {
+      w.hero.classId = classId;
+      for (let slot = 0; slot < SKILLS[classId]!.length; slot++) {
+        w.hero.state = HeroState.Attack;
+        w.hero.slot = slot;
+        w.hero.anim = SKILLS[classId]![slot]!.steps[0]?.anim ?? Anim.Idle;
+        for (let t = 0; t <= 1; t += 0.1) {
+          w.hero.animT = t;
+          tick(s);
+        }
+      }
+    }
+    expect(s.view.drawn).toBe(CAP.enemies);
+    const at = { x: NaN, y: NaN, z: NaN };
+    s.view.heroSocket('right', at);
+    expect(Number.isFinite(at.x + at.y + at.z)).toBe(true);
+    s.dispose();
+    for (const layer of Object.values(s.layers)) expect(layer.children).toHaveLength(0);
+  });
+});

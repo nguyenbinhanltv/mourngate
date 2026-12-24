@@ -1,0 +1,53 @@
+import { Vector3 } from 'three/webgpu';
+import { describe, expect, it } from 'vitest';
+import { KIT, type KitPieceId } from '@/contracts/kit';
+import { createKit } from '@/game/render/kit-loader';
+
+const kit = createKit(new Map());
+const IDS = Object.keys(KIT) as KitPieceId[];
+
+describe('kit stand-ins', () => {
+  it('covers every piece of the contract', () => {
+    expect(kit.missing.length).toBe(IDS.length);
+    for (const id of IDS) expect(kit.get(id).parts[0]!.geometry.index!.count, id).toBeGreaterThan(0);
+  });
+
+  it('winds triangles towards their normals', () => {
+    const [a, b, c, n, m, t] = Array.from({ length: 6 }, () => new Vector3()) as [Vector3, Vector3, Vector3, Vector3, Vector3, Vector3];
+    for (const id of IDS) {
+      const g = kit.get(id).parts[0]!.geometry;
+      const p = g.getAttribute('position'), q = g.getAttribute('normal'), ix = g.index!;
+      let bad = 0, area = 0;
+      for (let i = 0; i < ix.count; i += 3) {
+        const [i0, i1, i2] = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)];
+        a.fromBufferAttribute(p, i0);
+        b.fromBufferAttribute(p, i1).sub(a);
+        c.fromBufferAttribute(p, i2).sub(a);
+        n.crossVectors(b, c);
+        m.set(0, 0, 0);
+        for (const k of [i0, i1, i2]) m.add(t.fromBufferAttribute(q, k));
+        area += n.length();
+        if (n.dot(m) < 0) bad += n.length();
+      }
+      expect(bad / area, id).toBeLessThan(0.05);
+    }
+  });
+
+  it('keeps to the contract size', () => {
+    for (const id of IDS) {
+      const { min, max } = kit.get(id);
+      const [w, d, h] = KIT[id].size;
+      const flat = max.y <= 0.13 || id.startsWith('arena');
+      // Its pole leans by design.
+      if (id === 'banner_field') continue;
+      expect(max.x - min.x, `${id} width`).toBeLessThan(w * 1.25 + 0.15);
+      expect(max.z - min.z, `${id} depth`).toBeLessThan(d * 1.4 + 0.25);
+      if (!flat) expect(max.y, `${id} height`).toBeGreaterThan(h * 0.6);
+      expect(max.y, `${id} height`).toBeLessThan(h * 1.25 + 0.15);
+    }
+  });
+
+  it('gives fire pieces their flames', () => {
+    for (const id of ['brazier', 'torch_wall', 'candelabra', 'candles_a', 'candles_b', 'lantern_floor'] as const) expect(kit.get(id).flames.length, id).toBeGreaterThan(0);
+  });
+});

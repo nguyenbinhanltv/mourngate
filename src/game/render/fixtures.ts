@@ -1,0 +1,413 @@
+import {
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, type Node,
+  NormalBlending, PlaneGeometry, Vector3,
+} from 'three/webgpu';
+import {
+  attribute, cameraPosition, cameraWorldMatrix, float, Fn, fract, mix, mrt, normalize, positionGeometry, positionWorld, select, smoothstep, uv, varying, vec2, vec3, vec4,
+} from 'three/tsl';
+import { Rng } from '../core/rng';
+import type { LevelFields } from './materials-env';
+import { U } from './uniforms';
+import { pooledLight } from './weather';
+
+type F = Node<'float'>;
+type V2 = Node<'vec2'>;
+type V3 = Node<'vec3'>;
+type V4 = Node<'vec4'>;
+
+/** What burns. Sizes in metres: flame height, flame width, radius of the soft halo in the air. */
+export type FlameSize = 'brazier' | 'torch' | 'lantern' | 'candle' | 'fire';
+const FLAMES: Readonly<Record<FlameSize, { height: number; width: number; halo: number; layers: number; embers: number }>> = {
+  brazier: { height: 0.95, width: 0.72, halo: 1.5, layers: 3, embers: 8 },
+  fire: { height: 1.15, width: 1, halo: 1.8, layers: 4, embers: 10 },
+  torch: { height: 0.62, width: 0.4, halo: 1.05, layers: 2, embers: 4 },
+  lantern: { height: 0.24, width: 0.17, halo: 0.75, layers: 1, embers: 0 },
+  candle: { height: 0.13, width: 0.075, halo: 0.34, layers: 1, embers: 0 },
+};
+/** `halo` scales the glow in the air; candles of one cluster share a single one. */
+export interface FlameSpec { x: number; y: number; z: number; size: FlameSize; halo: number }
+export interface ShaftSpec { x: number; z: number; radius: number; color: number }
+export interface MistSpec { x: number; y: number; z: number; size: number }
+export const GlyphKind = { Waypoint: 0, Shrine: 1, Portal: 2 } as const;
+export interface GlyphSpec { kind: number; x: number; y: number; z: number; yaw: number }
+
+export interface FixtureSpecs { flames: readonly FlameSpec[]; shafts: readonly ShaftSpec[]; mist: readonly MistSpec[]; glyphs: readonly GlyphSpec[] }
+export interface Fixtures {
+  readonly object: Group;
+  /** Dust that rolls out over the ground. dx, dz = push direction (0 = all round). */
+  puff(x: number, y: number, z: number, size: number, count: number, dx: number, dz: number): void;
+  /** Dims the flames from..to (indices into FixtureSpecs.flames), for torches on a wall that fades. */
+  setFlames(from: number, to: number, level: number): void;
+  /** 0 off .. 1 on, takes effect at once; the shader breathes by itself. */
+  setGlyph(i: number, level: number): void;
+  dispose(): void;
+}
+
+/** Shafts lean like the key light (stage.ts): from the upper left, slightly in front. */
+const SHAFT_DIR = new Vector3(-11, 22, 5).normalize();
+const SHAFT_HEIGHT = 7.5;
+const PUFFS = 72;
+const PUFF_LIFE = 1.5;
+
+/** Column of the camera matrix: 0 right, 1 up. The published types miss `element` on matrix uniforms. */
+const axis = (i: number): V3 => (cameraWorldMatrix as unknown as { element(i: number): V4 }).element(i).xyz;
+
+const instanced = (base: BufferGeometry, count: number, attrs: Record<string, InstancedBufferAttribute>): InstancedBufferGeometry => {
+  const g = new InstancedBufferGeometry();
+  g.index = base.index;
+  for (const [k, a] of Object.entries(base.attributes)) g.setAttribute(k, a);
+  for (const [k, a] of Object.entries(attrs)) g.setAttribute(k, a);
+  g.instanceCount = count;
+  return g;
+};
+const glowMaterial = (name: string): MeshBasicNodeMaterial => {
+  const m = new MeshBasicNodeMaterial();
+  m.name = name;
+  m.transparent = true;
+  m.depthWrite = false;
+  m.fog = false;
+  m.side = FrontSide;
+  return m;
+};
+/** Additive light: `glow` feeds the picture, `bloom` of it also the bloom input. Occlusion stays untouched. */
+const additive = (m: MeshBasicNodeMaterial, glow: V3, bloom: number): void => {
+  m.blending = AdditiveBlending;
+  m.colorNode = vec4(glow, 1);
+  m.mrtNode = mrt({ normal: vec4(0), emissive: vec4(glow.mul(bloom), 1) });
+};
+
+export function createFixtures(specs: FixtureSpecs, fields: LevelFields): Fixtures {
+  const object = new Group();
+  object.name = 'fixtures';
+  const plane = new PlaneGeometry(1, 1);
+  const trash: { dispose(): void }[] = [plane];
+  const add = (geometry: BufferGeometry, material: MeshBasicNodeMaterial, order: number): Mesh => {
+    const mesh = new Mesh(geometry, material);
+    mesh.name = material.name;
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.renderOrder = order;
+    object.add(mesh);
+    trash.push(geometry, material);
+    return mesh;
+  };
+
+  if (specs.mist.length > 0) add(...mistSheets(plane, specs.mist, fields), 2);
+  if (specs.shafts.length > 0) add(...shafts(specs.shafts, fields, trash), 3);
+  const glyphData = new Float32Array(Math.max(1, specs.glyphs.length) * 4);
+  const glyphAttr = new InstancedBufferAttribute(glyphData, 4).setUsage(DynamicDrawUsage);
+  if (specs.glyphs.length > 0) add(...glyphs(plane, specs.glyphs, glyphData, glyphAttr, fields), 4);
+  let dim: Fixtures['setFlames'] = () => {};
+  if (specs.flames.length > 0) {
+    const fire = flames(plane, specs.flames, fields);
+    add(...fire.drawable, 6);
+    dim = fire.dim;
+    const sparks = embers(plane, specs.flames);
+    if (sparks) add(...sparks, 7);
+  }
+  const dust = createPuffs(plane, fields);
+  add(dust.geometry, dust.material, 5);
+
+  return {
+    object,
+    puff: dust.puff,
+    setFlames: dim,
+    setGlyph(i, level) {
+      if (glyphData[i * 4 + 1] === level) return;
+      glyphData[i * 4 + 1] = level;
+      glyphAttr.needsUpdate = true;
+    },
+    dispose() {
+      for (const t of trash) t.dispose();
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------------------ flames
+
+type Drawable = [BufferGeometry, MeshBasicNodeMaterial];
+
+/** All fire of the level in one draw: tongues, candle drops and the halos around both. */
+function flames(plane: BufferGeometry, list: readonly FlameSpec[], fields: LevelFields): { drawable: Drawable; dim: Fixtures['setFlames'] } {
+  const rng = new Rng(4711);
+  const a: number[] = [], b: number[] = [];
+  /** First quad of each flame. */
+  const first = new Uint32Array(list.length + 1);
+  for (const [n, f] of list.entries()) {
+    first[n] = a.length / 4;
+    const s = FLAMES[f.size];
+    const small = f.size === 'candle' || f.size === 'lantern';
+    // Halo first, so it lies behind the flame.
+    if (f.halo > 0) {
+      a.push(f.x, f.y + s.height * 0.4, f.z, s.halo * 2);
+      b.push(s.halo * 2, rng.next(), 2, f.halo);
+    }
+    for (let k = 0; k < s.layers; k++) {
+      const off = k === 0 ? 0 : s.width * 0.22;
+      const turn = rng.range(0, Math.PI * 2);
+      const scale = k === 0 ? 1 : rng.range(0.55, 0.8);
+      a.push(f.x + Math.cos(turn) * off, f.y - s.height * 0.06, f.z + Math.sin(turn) * off, s.height * scale * rng.range(0.92, 1.1));
+      b.push(s.width * scale * 1.5, rng.next(), small ? 1 : 0, k === 0 ? 1 : 0.7);
+    }
+  }
+  first[list.length] = a.length / 4;
+  const power0 = Float32Array.from({ length: a.length / 4 }, (_, i) => b[i * 4 + 3]!);
+  const live = new InstancedBufferAttribute(new Float32Array(b), 4).setUsage(DynamicDrawUsage);
+  const geometry = instanced(plane, a.length / 4, { fA: new InstancedBufferAttribute(new Float32Array(a), 4), fB: live });
+  const fA = attribute('fA', 'vec4') as V4, fB = attribute('fB', 'vec4') as V4;
+  const m = glowMaterial('flames');
+  const halo = fB.z.greaterThan(1.5);
+  // Flames stand upright but lean back a little, otherwise the steep camera squashes them.
+  const rise = normalize(vec3(0, 1, 0).mul(0.75).add(axis(1).mul(0.55)));
+  const lift = select(halo, positionGeometry.y, positionGeometry.y.add(0.5));
+  m.positionNode = fA.xyz.add(axis(0).mul(positionGeometry.x.mul(fB.x))).add(select(halo, axis(1), rise).mul(lift.mul(fA.w)));
+
+  const seed = varying(fB.y) as F, kind = varying(fB.z) as F, power = varying(fB.w) as F;
+  const q = uv();
+  const x = q.x.sub(0.5).mul(2), y = q.y;
+  const t = U.time.add(seed.mul(37));
+
+  const slow = fields.noiseAt(vec2(x.mul(0.13).add(seed.mul(3.1)), y.mul(0.24).sub(t.mul(0.42))) as V2).r;
+  const quick = fields.noiseAt(vec2(x.mul(0.24).add(seed.mul(5.7)), y.mul(0.46).sub(t.mul(0.8))) as V2).r;
+  const bend = slow.sub(0.5).mul(y).mul(1.5);
+  const girth = smoothstep(float(-0.05), float(0.2), y).mul(y.oneMinus().max(0).pow(0.75)).mul(0.66).add(0.02);
+  const body = x.add(bend).abs().div(girth).oneMinus();
+  const heat = body.mul(0.95).add(y.oneMinus().mul(0.3)).sub(quick.mul(y.mul(1.25).add(0.25))).add(0.12) as F;
+
+  // Candle: a still drop that shivers now and then.
+  const shiver = t.mul(2.3).sin().mul(t.mul(7.1).sin()).mul(0.16);
+  const drop = vec2(x.add(shiver.mul(y)).mul(1.9), select(y.lessThan(0.34), y.sub(0.34).mul(2.8), y.sub(0.34).mul(1.55))).length().oneMinus().mul(1.5) as F;
+
+  const isCandle = kind.greaterThan(0.5).and(kind.lessThan(1.5));
+  const h = select(isCandle, drop, heat) as F;
+  const cover = smoothstep(float(0.02), float(0.3), h);
+  const red = vec3(0.9, 0.16, 0.02), amber = vec3(1.9, 0.72, 0.13), core = vec3(3.6, 2.5, 1.05);
+  const fire = mix(mix(red, amber, smoothstep(float(0.08), float(0.42), h)), core, smoothstep(float(0.4), float(0.92), h)).mul(cover).mul(power);
+
+  const r = q.sub(0.5).length().mul(2);
+  const breath = t.mul(8.3).sin().mul(0.07).add(t.mul(3.1).sin().mul(0.06)).add(0.95);
+  const air = vec3(1, 0.42, 0.11).mul(r.oneMinus().max(0).pow(2.6)).mul(0.17).mul(breath).mul(power);
+
+  const isHalo = kind.greaterThan(1.5);
+  const glow = select(isHalo, air, fire) as V3;
+  // Fire hides a little of what is behind it, so it also reads against snow.
+  const alpha = select(isHalo, float(0), cover.mul(0.55).mul(power.min(1))) as F;
+  m.premultipliedAlpha = true;
+  m.blending = NormalBlending;
+  m.outputNode = vec4(glow, alpha);
+  m.mrtNode = mrt({ normal: vec4(0), emissive: vec4(glow, alpha) });
+  return {
+    drawable: [geometry, m],
+    dim(from, to, level) {
+      for (let i = first[from]!; i < first[to]!; i++) live.array[i * 4 + 3] = power0[i]! * level;
+      live.needsUpdate = true;
+    },
+  };
+}
+
+/** Sparks above every big fire; closed form, nothing to update. */
+function embers(plane: BufferGeometry, list: readonly FlameSpec[]): Drawable | null {
+  const rng = new Rng(815);
+  const a: number[] = [], b: number[] = [];
+  for (const f of list) {
+    const s = FLAMES[f.size];
+    for (let i = 0; i < s.embers; i++) {
+      a.push(f.x + rng.range(-0.3, 0.3) * s.width, f.y + s.height * 0.35, f.z + rng.range(-0.3, 0.3) * s.width, rng.next());
+      b.push(rng.range(1.3, 2.9), rng.range(0.9, 2.1) * (0.5 + s.height * 0.6), rng.range(0, 6.28), rng.range(0.011, 0.024));
+    }
+  }
+  if (a.length === 0) return null;
+  const geometry = instanced(plane, a.length / 4, { eA: new InstancedBufferAttribute(new Float32Array(a), 4), eB: new InstancedBufferAttribute(new Float32Array(b), 4) });
+  const eA = attribute('eA', 'vec4') as V4, eB = attribute('eB', 'vec4') as V4;
+  const m = glowMaterial('embers');
+  const k = fract(U.time.div(eB.x).add(eA.w));
+  const swirl = eB.z.add(k.mul(7)).add(U.time.mul(0.6));
+  const p = eA.xyz.add(vec3(swirl.sin().mul(0.2).mul(k).add(U.wind.x.mul(0.05).mul(k)), k.mul(eB.y), swirl.mul(1.3).cos().mul(0.2).mul(k)));
+  const size = eB.w.mul(k.oneMinus().mul(0.7).add(0.3));
+  m.positionNode = p.add(axis(0).mul(positionGeometry.x.mul(size))).add(axis(1).mul(positionGeometry.y.mul(size).mul(1.7)));
+  const fade = varying(smoothstep(float(0), float(0.08), k).mul(smoothstep(float(1), float(0.45), k))) as F;
+  const dot = uv().sub(0.5).length().mul(2).oneMinus().max(0);
+  additive(m, vec3(4.2, 1.5, 0.3).mul(dot).mul(fade) as V3, 1);
+  return [geometry, m];
+}
+
+// ------------------------------------------------------------------------------------------------------- light shafts
+
+/** Leaning cones of dusty light, bright where one looks along their edge of dust, gone near the camera. */
+function shafts(list: readonly ShaftSpec[], fields: LevelFields, trash: { dispose(): void }[]): Drawable {
+  const SEG = 28;
+  const position = new Float32Array((SEG + 1) * 2 * 3);
+  const index: number[] = [];
+  for (let i = 0; i <= SEG; i++) {
+    const t = (i / SEG) * Math.PI * 2;
+    position.set([Math.cos(t), 0, Math.sin(t), Math.cos(t), 1, Math.sin(t)], i * 6);
+    if (i < SEG) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+  }
+  const cone = new BufferGeometry();
+  cone.setAttribute('position', new BufferAttribute(position, 3));
+  cone.setIndex(index);
+  trash.push(cone);
+  const a: number[] = [], b: number[] = [];
+  const c = new Color();
+  list.forEach((s, i) => {
+    c.setHex(s.color);
+    a.push(s.x, s.z, s.radius, i * 0.37);
+    b.push(c.r, c.g, c.b);
+  });
+  const geometry = instanced(cone, list.length, { sA: new InstancedBufferAttribute(new Float32Array(a), 4), sB: new InstancedBufferAttribute(new Float32Array(b), 3) });
+  const sA = attribute('sA', 'vec4') as V4, sB = attribute('sB', 'vec3') as V3;
+  const m = glowMaterial('light-shafts');
+  const lean = vec3(SHAFT_DIR.x, SHAFT_DIR.y, SHAFT_DIR.z);
+  const k = positionGeometry.y;
+  const ring = vec3(positionGeometry.x, 0, positionGeometry.z);
+  m.positionNode = vec3(sA.x, 0.02, sA.y).add(lean.mul(k.mul(SHAFT_HEIGHT / SHAFT_DIR.y))).add(ring.mul(sA.z.mul(mix(float(1), float(0.5), k))));
+  const side = varying(ring.sub(lean.mul(ring.dot(lean)))) as V3;
+  const high = varying(k) as F, seed = varying(sA.w) as F, tone = varying(sB) as V3;
+  const toEye = cameraPosition.sub(positionWorld);
+  // The camera looks steeply along the shaft; 0.62 is the most that a side can face it.
+  const facing = normalize(side).dot(normalize(toEye)).max(0).div(0.62).min(1);
+  const turn = side.x.mul(0.55).add(side.z.mul(0.3));
+  const rays = fields.noiseAt(vec2(turn.add(seed), high.mul(0.05).add(U.time.mul(0.006))) as V2).r;
+  const dust = fields.noiseAt(vec2(turn.mul(0.7).sub(U.time.mul(0.012)), high.mul(0.55).add(U.time.mul(0.016)).add(seed)) as V2).r;
+  const body = facing.pow(1.8).mul(smoothstep(float(0), float(0.12), high)).mul(smoothstep(float(1), float(0.3), high));
+  const nearFade = smoothstep(float(3), float(8), toEye.length());
+  additive(m, tone.mul(body).mul(rays.pow(2).mul(1.9).add(0.15)).mul(dust.mul(0.6).add(0.62)).mul(nearFade).mul(0.34) as V3, 0.12);
+  return [geometry, m];
+}
+
+// --------------------------------------------------------------------------------------------------------------- mist
+
+/** Slow fog sheets that lie in drops and on black water. */
+function mistSheets(plane: BufferGeometry, list: readonly MistSpec[], fields: LevelFields): Drawable {
+  const a = new Float32Array(list.length * 4), b = new Float32Array(list.length);
+  const rng = new Rng(99);
+  list.forEach((s, i) => {
+    a.set([s.x, s.y, s.z, s.size], i * 4);
+    b[i] = rng.next();
+  });
+  const geometry = instanced(plane, list.length, { mA: new InstancedBufferAttribute(a, 4), mB: new InstancedBufferAttribute(b, 1) });
+  const mA = attribute('mA', 'vec4') as V4, seed = varying(attribute('mB', 'float')) as F;
+  const m = glowMaterial('mist-sheets');
+  m.blending = NormalBlending;
+  const sway = U.time.mul(0.11).add(seed.mul(40)).sin().mul(0.7);
+  m.positionNode = vec3(positionGeometry.x.mul(mA.w).add(mA.x).add(sway), mA.y, positionGeometry.y.negate().mul(mA.w).mul(0.75).add(mA.z));
+  const g = positionWorld.xz;
+  const drift = U.windShift.xz;
+  const n = fields.noiseAt(g.mul(0.045).sub(drift.mul(0.012)).add(seed) as V2).r.mul(0.62).add(fields.noiseAt(g.mul(0.11).sub(drift.mul(0.03)).add(seed.mul(2.3)) as V2).r.mul(0.5));
+  const r = uv().sub(0.5).length().mul(2);
+  const alpha = smoothstep(float(1), float(0.15), r).mul(smoothstep(float(0.42), float(0.95), n)).mul(0.62);
+  m.colorNode = vec4(mix(U.fogColor, U.voidColor, 0.35).mul(1.12), alpha);
+  m.mrtNode = mrt({ normal: vec4(0), emissive: vec4(0) });
+  return [geometry, m];
+}
+
+// ------------------------------------------------------------------------------------------------------ dust on demand
+
+function createPuffs(plane: BufferGeometry, fields: LevelFields): { geometry: BufferGeometry; material: MeshBasicNodeMaterial; puff: Fixtures['puff'] } {
+  const a = new Float32Array(PUFFS * 4), b = new Float32Array(PUFFS * 4);
+  for (let i = 0; i < PUFFS; i++) a[i * 4 + 3] = -1e4;
+  const attrA = new InstancedBufferAttribute(a, 4).setUsage(DynamicDrawUsage), attrB = new InstancedBufferAttribute(b, 4).setUsage(DynamicDrawUsage);
+  const geometry = instanced(plane, PUFFS, { pA: attrA, pB: attrB });
+  const pA = attribute('pA', 'vec4') as V4, pB = attribute('pB', 'vec4') as V4;
+  const m = glowMaterial('dust-puffs');
+  m.blending = NormalBlending;
+  const k = U.time.sub(pA.w).div(PUFF_LIFE).clamp(0, 1);
+  // Fast at first, then the air stops it.
+  const reach = k.oneMinus().pow(3).oneMinus();
+  const centre = pA.xyz.add(vec3(pB.x, pB.y, pB.z).mul(reach)).toVar();
+  const live = U.time.sub(pA.w).lessThan(PUFF_LIFE);
+  const size = select(live, pB.w.mul(reach.mul(1.5).add(0.45)), float(0));
+  m.positionNode = centre.add(axis(0).mul(positionGeometry.x.mul(size))).add(axis(1).mul(positionGeometry.y.mul(size)));
+  const lit = varying(pooledLight(centre as V3)) as V3;
+  const age = varying(k) as F, seed = varying(pA.x.mul(3.7).add(pA.w.mul(1.3))) as F;
+  const q = uv();
+  const n = fields.noiseAt(q.mul(0.23).add(vec2(seed, seed.mul(0.7).sub(age.mul(0.05)))) as V2).r;
+  const r = q.sub(0.5).length().mul(2);
+  const alpha = smoothstep(float(1), float(0.1), r.add(n.sub(0.5).mul(0.9))).mul(age.oneMinus().pow(1.4)).mul(0.5);
+  m.colorNode = vec4(vec3(0.3, 0.27, 0.22).mul(lit).mul(0.32), alpha);
+  m.mrtNode = mrt({ normal: vec4(0), emissive: vec4(0) });
+
+  const rng = new Rng(5);
+  let at = 0;
+  return {
+    geometry,
+    material: m,
+    puff(x, y, z, size, count, dx, dz) {
+      const now = U.time.value;
+      for (let i = 0; i < count; i++) {
+        const turn = rng.range(0, Math.PI * 2), push = size * rng.range(0.5, 1.5), o = at * 4;
+        a[o] = x + Math.cos(turn) * size * 0.3;
+        a[o + 1] = y + rng.range(0, size * 0.3);
+        a[o + 2] = z + Math.sin(turn) * size * 0.3;
+        a[o + 3] = now + i * 0.012;
+        b[o] = Math.cos(turn) * push + dx * size;
+        b[o + 1] = rng.range(0.15, 0.6) * size;
+        b[o + 2] = Math.sin(turn) * push + dz * size;
+        b[o + 3] = size * rng.range(0.7, 1.3);
+        at = (at + 1) % PUFFS;
+      }
+      attrA.needsUpdate = true;
+      attrB.needsUpdate = true;
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------------ station glyphs
+
+/** Waypoint ring on the ground, shrine aura, portal veil. gB = kind, level, yaw, seed. */
+function glyphs(plane: BufferGeometry, list: readonly GlyphSpec[], data: Float32Array, live: InstancedBufferAttribute, fields: LevelFields): Drawable {
+  const a = new Float32Array(list.length * 3);
+  list.forEach((g, i) => {
+    a.set([g.x, g.y, g.z], i * 3);
+    data.set([g.kind, 1, g.yaw, i * 0.61], i * 4);
+  });
+  const geometry = instanced(plane, list.length, { gA: new InstancedBufferAttribute(a, 3), gB: live });
+  const gA = attribute('gA', 'vec3') as V3, gB = attribute('gB', 'vec4') as V4;
+  const m = glowMaterial('station-glyphs');
+  const isRing = gB.x.lessThan(0.5), isPortal = gB.x.greaterThan(1.5);
+  const px = positionGeometry.x, py = positionGeometry.y;
+  const flat = vec3(px.mul(3), 0, py.mul(-3));
+  const veil = vec3(px.mul(2.05).mul(gB.z.cos()), py.add(0.5).mul(3.3), px.mul(-2.05).mul(gB.z.sin()));
+  const aura = axis(0).mul(px.mul(2.2)).add(vec3(0, 1, 0).mul(py.add(0.5).mul(3.2)));
+  m.positionNode = gA.add(select(isRing, flat, select(isPortal, veil, aura)));
+
+  const kind = varying(gB.x) as F, level = varying(gB.y) as F, seed = varying(gB.w) as F;
+  // Wakes up when the hero comes close.
+  const near = varying(smoothstep(float(6), float(2), gA.xz.sub(U.hero.xz).length())) as F;
+  const breath = U.time.mul(1.4).add(seed.mul(9)).sin().mul(0.12).add(0.88);
+  const q = uv().sub(0.5).mul(2);
+  const shade = Fn(() => {
+    const r = q.length();
+    // Ring: two circles, sixteen nails pointing inwards, a slow inner wheel.
+    const band = (at: number, w: number): F => smoothstep(float(w), float(0), r.sub(at).abs()) as F;
+    const sector = (n: number, spin: F): F => {
+      const c = spin.cos(), s = spin.sin();
+      const p = vec2(q.x.mul(c).sub(q.y.mul(s)), q.x.mul(s).add(q.y.mul(c)));
+      const th = p.y.atan(p.x).div(Math.PI * 2).mul(n);
+      return fract(th.add(0.5)).sub(0.5).abs().div(n).mul(Math.PI * 2).mul(r) as F;
+    };
+    const nails = smoothstep(float(0.02), float(0.006), sector(16, float(0) as F).sub(smoothstep(float(0.68), float(0.8), r).mul(0.016)))
+      .mul(smoothstep(float(0.6), float(0.62), r)).mul(smoothstep(float(0.82), float(0.8), r));
+    const wheel = smoothstep(float(0.02), float(0.005), sector(5, U.time.mul(0.16) as F)).mul(smoothstep(float(0.18), float(0.2), r)).mul(smoothstep(float(0.5), float(0.48), r));
+    const worn = fields.noiseAt(q.mul(0.31).add(seed) as V2).r.mul(0.9).add(0.35);
+    const ring = band(0.86, 0.014).add(band(0.58, 0.012)).add(band(0.52, 0.007)).add(nails).add(wheel.mul(0.7)).mul(worn).add(smoothstep(float(1), float(0.3), r).mul(0.05));
+
+    // Shrine: a soft column with sparks climbing in it.
+    const up = q.y.mul(0.5).add(0.5);
+    const lane = fields.noiseAt(vec2(q.x.mul(0.35).add(seed), up.mul(0.5).sub(U.time.mul(0.09))) as V2);
+    const column = smoothstep(float(0.85), float(0), q.x.abs()).pow(2).mul(smoothstep(float(0), float(0.22), up)).mul(smoothstep(float(1), float(0.35), up));
+    const spark = smoothstep(float(0.93), float(1), fields.noiseAt(vec2(q.x.mul(0.62).add(seed), up.mul(0.9).sub(U.time.mul(0.12))) as V2).b);
+    const shrine = column.mul(lane.r.mul(0.42).add(spark.mul(1.2)));
+
+    // Portal: a pointed sheet of pale mist, brightest where it licks along the frame.
+    const edge = q.x.abs().add(smoothstep(float(0.05), float(1), q.y).pow(1.5).mul(0.95));
+    const churn = fields.noiseAt(vec2(q.x.mul(0.22).add(q.y.mul(0.1)).add(U.time.mul(0.03)), q.y.mul(0.36).sub(U.time.mul(0.055))) as V2).r;
+    const inside = smoothstep(float(1), float(0.72), edge).mul(smoothstep(float(-1), float(-0.55), q.y).mul(0.8).add(0.2));
+    const portal = inside.mul(churn.pow(2).mul(0.6).add(smoothstep(float(0.25), float(0.9), edge.add(churn.sub(0.5).mul(0.8))).mul(0.42)));
+
+    const cold = vec3(0.86, 0.95, 0.78), warm = vec3(1, 0.72, 0.38), pale = vec3(0.93, 0.94, 0.8);
+    return select(kind.lessThan(0.5), cold.mul(ring).mul(near.mul(1.3).add(0.45)), select(kind.greaterThan(1.5), pale.mul(portal).mul(1.1), warm.mul(shrine).mul(near.mul(0.6).add(0.6)))).mul(level).mul(breath);
+  });
+  additive(m, shade() as V3, 0.8);
+  return [geometry, m];
+}

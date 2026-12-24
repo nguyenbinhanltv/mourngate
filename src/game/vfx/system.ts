@@ -1,0 +1,591 @@
+import type { VfxParams, VfxPreset } from '@/contracts/vfx-preset';
+import { Ev, HitFlag, type GameEvent } from '../core/events';
+import { BreakableKind, BuffId, ClassId, DamageType, EnemyType, HazardKind, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import type { Stage, Vfx } from '../render/types';
+import { U } from '../render/uniforms';
+import { ENEMIES, SKILLS } from '../sim/tuning';
+import type { World } from '../sim/world';
+import { Particles } from './particles';
+import { PRESETS } from './presets';
+import { STORM_FADE } from './presets/blackblizzard';
+import footring from './presets/footring';
+import { createAfflictions } from './presets/live-afflictions';
+import { createProjectileView } from './presets/live-projectiles';
+import { SHELL_END } from './presets/looks';
+import { FxInstance, setFxHost, type FxDecalKind } from './shared';
+
+/** Heavy effects have their own meshes. Hits, deaths and debris are particles and rings only, and are not counted. */
+export const HEAVY_BUDGET = 12;
+/** Contact effects per frame: beyond this nobody can tell them apart. */
+const HITS_PER_FRAME = 12;
+/** Seconds a mortar is visible in the air. */
+const METEOR_FALL = 0.42;
+/** An effect that waits for the sim holds this close to its impact. */
+const HOLD = 1e-4;
+/** `rimeshards` variant that charges the Hollow Star. */
+const STAR_CAST = 3;
+/** Metres above the floor where missiles burst. */
+const SHOT_HEIGHT = 1.05;
+
+export interface VfxOptions {
+  /** Marks on the floor. Wire it to DecalRing.add. */
+  decal?: (kind: FxDecalKind, x: number, z: number, yaw: number, size: number, life: number) => void;
+}
+
+export interface VfxSystem extends Vfx {
+  readonly particles: Particles;
+  /** Running effects with own meshes, at most HEAVY_BUDGET. */
+  readonly heavy: number;
+  /** Stops everything at once (level change, tools). */
+  clear(): void;
+}
+
+const Follow = { None: 0, Hero: 1, Storm: 2 } as const;
+
+interface Entry {
+  readonly preset: VfxPreset;
+  readonly inst: FxInstance;
+  readonly heavy: boolean;
+  on: boolean;
+  /** Start order: the lowest is the oldest. */
+  born: number;
+  p: number;
+  duration: number;
+  /** Seconds of anticipation: the real wind-up of the skill or hazard. */
+  windup: number;
+  /** Skill slot whose wind-up this shows, or -1. It dies with the wind-up. */
+  skill: number;
+  /** Hazard whose wind-up this shows, or -1. */
+  hazard: number;
+  /** Holds before the impact until the sim reports it. */
+  waits: boolean;
+  follow: number;
+}
+
+const SKILL_FX: Readonly<Record<number, readonly string[]>> = {
+  [ClassId.Penitent]: ['penance', 'cindercleave', 'gallowschains', 'reliquaryward', 'requiem', 'changeofvow'],
+  [ClassId.Rimebinder]: ['rimeshards', 'rimeshards', 'wintersgrasp', 'shroudoffrost', 'blackblizzard', 'umbralveil'],
+};
+const REACTION_FX: Readonly<Record<number, string>> = {
+  [Reaction.Shatter]: 'shatter', [Reaction.Thermal]: 'thermal', [Reaction.Hemorrhage]: 'hemorrhage', [Reaction.Detonate]: 'detonate',
+};
+/** Hazards whose whole wind-up is an effect of its own. */
+const FUSE_FX: Readonly<Record<number, string>> = {
+  [HazardKind.VolatileOrb]: 'volatileorb', [HazardKind.FrostBomb]: 'frostbomb', [HazardKind.LightningMark]: 'lightningmark',
+};
+
+export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
+  const parent = stage.layers.fx;
+  const particles = new Particles();
+  const bolts = createProjectileView();
+  const afflictions = createAfflictions();
+  const aura = footring.create() as FxInstance;
+  parent.add(particles.object, bolts.object, afflictions.object, aura.object);
+  setFxHost({
+    emit: (s, x, y, z, n, dx, dy, dz, scale) => particles.emit(s, x, y, z, n, dx, dy, dz, scale),
+    ring: (s, x, y, z, radius, life, yaw) => particles.ring(s, x, y, z, radius, life, yaw),
+    light: (x, y, z, color, intensity, radius, life) => stage.lights.flash(x, y, z, color, intensity, radius, life),
+    decal: opts.decal ?? (() => undefined),
+  });
+
+  const pools = new Map<string, Entry[]>();
+  for (const preset of PRESETS) {
+    pools.set(preset.id, Array.from({ length: preset.pool }, () => {
+      const inst = preset.create() as FxInstance;
+      return { preset, inst, heavy: inst.object.children.length > 0, on: false, born: 0, p: 0, duration: 1, windup: 0, skill: -1, hazard: -1, waits: false, follow: Follow.None };
+    }));
+  }
+  const running: Entry[] = [];
+  let order = 0;
+  let heavy = 0;
+  let hits = 0;
+  let empowered = 0;
+  /** Hazard index -> 1 once its meteor is in the air. */
+  const falling = new Uint8Array(256);
+
+  // ---------------------------------------------------------------------------------------------------- playback
+
+  const params: VfxParams = { x: 0, y: 0, z: 0, yaw: 0, radius: 1, tx: 0, ty: 0, tz: 0, power: 1, variant: 0, duration: 0 };
+  /** Fills the shared parameter record. (dx, dz) is a unit direction or zero. */
+  const fill = (x: number, z: number, dx: number, dz: number, radius: number): VfxParams => {
+    params.x = params.tx = x;
+    params.z = params.tz = z;
+    params.y = params.ty = 0;
+    params.yaw = dx === 0 && dz === 0 ? 0 : Math.atan2(dx, dz);
+    params.radius = radius;
+    params.power = 1;
+    params.variant = params.duration = 0;
+    return params;
+  };
+
+  const stop = (s: Entry): void => {
+    if (!s.on) return;
+    s.on = false;
+    if (s.heavy) heavy--;
+    s.inst.object.removeFromParent();
+    const last = running.pop()!;
+    if (last !== s) running[running.indexOf(s)] = last;
+  };
+
+  /** Makes room by ending the effect that is closest to its end. Shells and storms belong to a state and stay. */
+  const retire = (): void => {
+    let best: Entry | null = null;
+    for (let i = 0; i < running.length; i++) {
+      const s = running[i]!;
+      if (s.heavy && s.follow === Follow.None && (!best || s.p > best.p)) best = s;
+    }
+    if (best) stop(best);
+  };
+
+  const flash = (s: Entry): void => {
+    const l = s.preset.light;
+    if (l) stage.lights.flash(s.inst.x, 1.5, s.inst.z, l.color, l.intensity, l.radius, Math.min(0.7, Math.max(0.16, s.duration * (1 - s.preset.impactAt))));
+  };
+
+  const start = (id: string, p: Readonly<VfxParams>, from = 0): Entry | null => {
+    const pool = pools.get(id);
+    if (!pool) return null;
+    let s = pool[0]!;
+    for (let i = 0; i < pool.length && s.on; i++) if (!pool[i]!.on || pool[i]!.born < s.born) s = pool[i]!;
+    stop(s);
+    if (s.heavy && heavy >= HEAVY_BUDGET) retire();
+    s.on = true;
+    s.born = ++order;
+    s.duration = p.duration > 0 ? p.duration : s.preset.duration;
+    s.windup = s.duration * s.preset.impactAt;
+    s.skill = s.hazard = -1;
+    s.waits = false;
+    s.follow = Follow.None;
+    s.p = from;
+    s.inst.trigger(p);
+    if (from > 0) s.inst.skipTo(from);
+    s.inst.update(0, from);
+    if (from >= s.preset.impactAt) flash(s);
+    if (s.heavy) {
+      heavy++;
+      parent.add(s.inst.object);
+    }
+    running.push(s);
+    return s;
+  };
+
+  /** The wind-up behind this effect was broken off. */
+  const cancelled = (w: World, s: Entry): boolean =>
+    (s.skill >= 0 && w.hero.slot !== s.skill) || (s.hazard >= 0 && (!w.hazards.active[s.hazard] || w.hazards.fired[s.hazard] === 1));
+
+  const advance = (w: World, s: Entry, dt: number): void => {
+    const hit = s.preset.impactAt;
+    const before = s.p;
+    if (before < hit) {
+      if (cancelled(w, s)) {
+        stop(s);
+        return;
+      }
+      s.p = Math.min(before + (dt * hit) / Math.max(s.windup, 1e-3), s.waits ? hit - HOLD : hit);
+      if (s.p >= hit) flash(s);
+    } else s.p = before + dt / s.duration;
+    s.inst.update(dt, Math.min(1, s.p));
+    if (s.p >= 1) stop(s);
+  };
+
+  /** The announced moment is here: the next update plays the impact. */
+  const release = (s: Entry): void => {
+    s.waits = false;
+    s.skill = s.hazard = -1;
+    s.p = Math.max(s.p, s.preset.impactAt - HOLD);
+    s.windup = Math.min(s.windup, 1e-3);
+  };
+
+  // ------------------------------------------------------------------------------------------------------ skills
+
+  const cast = (w: World, e: GameEvent): void => {
+    const h = w.hero;
+    const id = SKILL_FX[h.classId]?.[e.a];
+    if (!id) return;
+    const def = SKILLS[h.classId]![e.a]!;
+    const p = fill(e.x, e.z, e.dx, e.dz, def.shape === 'arc' ? def.range : def.shape === 'shot' ? 1 : def.radius);
+    if (def.shape === 'ground') {
+      // Ground skills announce themselves where they will erupt.
+      const d = Math.hypot(h.aimX - e.x, h.aimZ - e.z);
+      const k = d > def.range ? def.range / d : 1;
+      p.x = e.x + (h.aimX - e.x) * k;
+      p.z = e.z + (h.aimZ - e.z) * k;
+    }
+    p.variant = def.id === 'hollowstar' ? STAR_CAST : def.slot === Slot.Swap ? 1 - h.stance : e.b;
+    const s = start(id, p);
+    if (!s) return;
+    s.windup = e.v;
+    s.skill = e.a;
+    // Shots are released without an event of their own.
+    s.waits = def.shape !== 'shot';
+    if (def.moveWhile > 0 && def.shape !== 'ground') s.follow = Follow.Hero;
+  };
+
+  const impact = (w: World, e: GameEvent): void => {
+    const h = w.hero;
+    const rime = h.classId === ClassId.Rimebinder;
+    const p = fill(e.x, e.z, e.dx, e.dz, e.v);
+    if (e.a === Slot.Evade || (e.a === Slot.Guard && e.b === 1)) {
+      start(rime ? 'frostnova' : 'impactring', p);
+      return;
+    }
+    if (rime && e.a === Slot.Core) {
+      start('hollowstar', p);
+      return;
+    }
+    if (!rime && e.a === Slot.Ultimate && e.b > 0) {
+      // The second and third toll belong to the running effect; an extra one needs its own ring.
+      if (e.b >= SKILLS[ClassId.Penitent]![Slot.Ultimate]!.p.pulses!) start('impactring', p);
+      return;
+    }
+    const id = SKILL_FX[h.classId]?.[e.a];
+    if (!id) return;
+    const def = SKILLS[h.classId]![e.a]!;
+    // The event carries the first reach; some effects are drawn at the full one.
+    const radius = def.id === 'cindercleave' ? (e.v * def.range) / def.radius : def.id === 'requiem' ? (e.v * def.radius) / def.p.r0! : e.v;
+    let s: Entry | null = null;
+    for (let i = 0; i < running.length; i++) if (running[i]!.skill === e.a) s = running[i]!;
+    if (s) s.inst.aim(e.x, e.z, Math.atan2(e.dx, e.dz), radius);
+    else {
+      p.radius = radius;
+      p.variant = e.b;
+      s = start(id, p);
+      if (!s) return;
+    }
+    release(s);
+    if (def.id === 'blackblizzard') {
+      s.follow = Follow.Storm;
+      s.duration = s.inst.duration = (stormTime(w) + STORM_FADE) / (1 - s.preset.impactAt);
+    }
+  };
+
+  const stormAt = (w: World): number => {
+    const h = w.hazards;
+    for (let i = 0; i < h.cap; i++) if (h.active[i] && h.kind[i] === HazardKind.HeroFrostField && h.slot[i] === Slot.Ultimate) return i;
+    return -1;
+  };
+  const stormTime = (w: World): number => {
+    const i = stormAt(w);
+    return i < 0 ? SKILLS[ClassId.Rimebinder]![Slot.Ultimate]!.p.duration! : w.hazards.windup[i]! + w.hazards.dur[i]! - w.hazards.t[i]!;
+  };
+
+  const buff = (w: World, e: GameEvent): void => {
+    if (e.a !== BuffId.Aegis) return;
+    const id = w.hero.classId === ClassId.Rimebinder ? 'frostshell' : 'wardshell';
+    for (let i = running.length - 1; i >= 0; i--) {
+      const s = running[i]!;
+      if (s.preset.id !== id || s.p >= SHELL_END) continue;
+      if (e.b === 0) s.p = SHELL_END - HOLD;
+      else stop(s);
+    }
+    if (e.b === 0) return;
+    const p = fill(e.x, e.z, 0, 1, 1.2);
+    // The shell breaks at SHELL_END, which must be the moment the buff runs out.
+    p.duration = e.v / SHELL_END;
+    const s = start(id, p);
+    if (s) s.follow = Follow.Hero;
+  };
+
+  // ------------------------------------------------------------------------------------------------------ combat
+
+  const contact = (w: World, e: GameEvent): void => {
+    if (e.flags & HitFlag.Dot || hits >= HITS_PER_FRAME) return;
+    hits++;
+    const foe = w.enemies;
+    const r = foe.radius[e.a]!;
+    const type = foe.type[e.a]!;
+    const p = fill(e.x - e.dx * r, e.z - e.dz * r, e.dx, e.dz, r);
+    p.y = ENEMIES[type]!.height * foe.scale[e.a]! * 0.55 + foe.y[e.a]!;
+    p.power = e.flags & HitFlag.Blocked ? 0.45 : e.flags & (HitFlag.Heavy | HitFlag.Overpower) ? 1.3 : 1;
+    p.variant = e.b;
+    start(e.flags & HitFlag.Crit ? 'critburst' : 'hitspark', p);
+    if (type !== EnemyType.Husk || e.flags & HitFlag.Kill || (e.b !== DamageType.Physical && e.b !== DamageType.Bleed)) return;
+    p.power = 0.35;
+    start('bloodburst', p);
+  };
+
+  const death = (w: World, e: GameEvent): void => {
+    const p = fill(e.x, e.z, e.dx, e.dz, 1);
+    if (e.b === EnemyType.Boss) {
+      p.radius = 9;
+      p.variant = 3;
+      start('bosstoll', p);
+      return;
+    }
+    p.y = ENEMIES[e.b]!.height * 0.45;
+    p.power = 0.85 + e.v * 0.5 + (e.w >= Tier.Elite ? 0.4 : 0) + (e.b === EnemyType.Hauler ? 0.5 : 0);
+    start(e.b === EnemyType.Votary ? 'waxsplash' : e.b === EnemyType.Husk ? 'bloodburst' : 'boneburst', p);
+    if (w.enemies.tier[e.a]! < Tier.Elite && !(e.flags & HitFlag.Crit)) return;
+    p.y = 0;
+    start('emberdeath', p);
+  };
+
+  const shotEnds = (e: GameEvent): void => {
+    const p = fill(e.x, e.z, e.dx, e.dz, Math.max(e.v, 0.4));
+    p.y = SHOT_HEIGHT;
+    if (e.a === ProjectileKind.WaxOrb || e.a === ProjectileKind.BossOrb) {
+      p.power = e.a === ProjectileKind.BossOrb ? 1.4 : 0.7;
+      p.variant = 1;
+      start('waxsplash', p);
+    } else if (e.a === ProjectileKind.BoneSpear) {
+      p.power = 0.5;
+      start('boneburst', p);
+    } else if (e.a === ProjectileKind.FrostShard) {
+      p.variant = DamageType.Frost;
+      start('hitspark', p);
+    } else if (e.a === ProjectileKind.HolyLance || e.a === ProjectileKind.Ember) {
+      p.variant = DamageType.Fire;
+      start('hitspark', p);
+    }
+  };
+
+  /** Shows a wind-up that the sim will report with HazardFire. */
+  const arm = (id: string, i: number, p: Readonly<VfxParams>, windup: number): void => {
+    const s = start(id, p);
+    if (!s) return;
+    s.hazard = i;
+    s.waits = true;
+    s.windup = windup;
+  };
+
+  const hazardBorn = (e: GameEvent): void => {
+    falling[e.a] = 0;
+    // The row was given away in this very frame: its old wind-up never went off.
+    for (let i = running.length - 1; i >= 0; i--) if (running[i]!.hazard === e.a) stop(running[i]!);
+    const id = FUSE_FX[e.b];
+    if (id) arm(id, e.a, fill(e.x, e.z, e.dx, e.dz, e.w), e.v);
+  };
+
+  const hazardFires = (w: World, e: GameEvent): void => {
+    for (let i = 0; i < running.length; i++) {
+      if (running[i]!.hazard !== e.a) continue;
+      release(running[i]!);
+      return;
+    }
+    const h = w.hazards;
+    const p = fill(e.x, e.z, e.dx, e.dz, e.v);
+    switch (e.b) {
+      case HazardKind.SlamRed:
+        start('slamcrack', p);
+        break;
+      case HazardKind.ConeRed:
+        p.variant = 1;
+        p.power = h.r2[e.a]!;
+        start('slamcrack', p);
+        break;
+      case HazardKind.LineRed:
+        p.tx = e.x + e.dx * e.v;
+        p.tz = e.z + e.dz * e.v;
+        p.power = h.r2[e.a]!;
+        // The line of a charge only warns; the body does the harm, so no chains.
+        p.variant = h.damage[e.a]! > 0 ? 0 : 1;
+        start('chainline', p);
+        break;
+      case HazardKind.MortarRed:
+        start('cindermeteor', p, 0.36);
+        break;
+      case HazardKind.RingRed:
+      case HazardKind.BellToll:
+        start('bosstoll', p);
+        break;
+      case HazardKind.PoisonPool:
+        start('poisonpool', p);
+        break;
+      case HazardKind.FirePatch:
+        // A second wave of Cinder Cleave; the first one belongs to the running effect.
+        if (h.team[e.a] !== 0 || h.grow[e.a]! <= 0 || h.windup[e.a]! <= 0) break;
+        p.radius = SKILLS[ClassId.Penitent]![Slot.Core]!.range;
+        p.variant = 1;
+        start('cindercleave', p, 0.2);
+        break;
+      case HazardKind.HeroPillar:
+        p.variant = e.w;
+        start(e.w === DamageType.Frost ? 'frostnova' : e.w === DamageType.Shadow ? 'umbralburst' : 'impactring', p);
+        break;
+    }
+  };
+
+  /** Mortars are announced long before they land; the falling part starts METEOR_FALL before that. */
+  const watchMortars = (w: World): void => {
+    const h = w.hazards;
+    if (h.used === 0) return;
+    for (let i = 0; i < h.cap; i++) {
+      if (!h.active[i] || h.kind[i] !== HazardKind.MortarRed || falling[i] || h.fired[i]) continue;
+      const left = h.windup[i]! - h.t[i]!;
+      if (left > METEOR_FALL) continue;
+      falling[i] = 1;
+      arm('cindermeteor', i, fill(h.x[i]!, h.z[i]!, 0, 1, h.r[i]!), left);
+    }
+  };
+
+  // ------------------------------------------------------------------------------------------------------- world
+
+  const onHero = (id: string, radius: number, w: World): void => {
+    const s = start(id, fill(w.hero.x, w.hero.z, 0, 1, radius));
+    if (s) s.follow = Follow.Hero;
+  };
+
+  const handle = (w: World, e: GameEvent): void => {
+    switch (e.type) {
+      case Ev.SkillCast: return cast(w, e);
+      case Ev.SkillImpact: return impact(w, e);
+      case Ev.Buff: return buff(w, e);
+      case Ev.EnemyHit: return contact(w, e);
+      case Ev.EnemyDeath: return death(w, e);
+      case Ev.ProjectileHit: return shotEnds(e);
+      case Ev.HazardSpawn: return hazardBorn(e);
+      case Ev.HazardFire: return hazardFires(w, e);
+      case Ev.LevelUp: return onHero('levelup', 2.4, w);
+      case Ev.HeroRespawn: return onHero('levelup', 1.8, w);
+      case Ev.Potion: return onHero('potion', 1, w);
+      case Ev.Reaction: {
+        const id = REACTION_FX[e.b];
+        if (id) start(id, fill(e.x, e.z, 0, 1, e.v));
+        return;
+      }
+      case Ev.EnemySpawn:
+        if (e.v > 0) start('gravespawn', fill(e.x, e.z, e.dx, e.dz, 0.9));
+        return;
+      case Ev.LootDrop: {
+        if (e.w !== LootKind.Item || e.b < Rarity.Rare || w.loot.hidden[e.a]) return;
+        const p = fill(e.x, e.z, 0, 1, 1);
+        p.variant = e.b;
+        const s = start('lootflare', p);
+        if (s) s.windup = Math.max(0.02, w.loot.arc[e.a]! - w.loot.t[e.a]!);
+        return;
+      }
+      case Ev.LootPickup:
+        if (e.w === LootKind.HealthGlobe || e.w === LootKind.Potion) onHero('potion', 0.8, w);
+        return;
+      case Ev.Break: {
+        const p = fill(e.x, e.z, e.dx, e.dz, 0.6);
+        p.variant = e.b === BreakableKind.Urn ? 0 : 1;
+        start('breakage', p);
+        return;
+      }
+      case Ev.Evade: {
+        const p = fill(e.x, e.z, e.dx, e.dz, 1);
+        p.variant = w.hero.classId;
+        start('evade', p);
+        return;
+      }
+      case Ev.HeroHit: {
+        if (e.v <= 0 || e.flags & HitFlag.Dot) return;
+        const p = fill(e.x, e.z, e.dx, e.dz, 1);
+        p.y = 1.1;
+        p.power = e.flags & HitFlag.Heavy ? 0.7 : 0.4;
+        start('bloodburst', p);
+        return;
+      }
+      case Ev.HeroDeath:
+        start('herodeath', fill(e.x, e.z, 0, 1, 2.2));
+        return;
+      case Ev.BossPhase: {
+        const p = fill(e.x, e.z, 0, 1, 9);
+        p.variant = 1;
+        start('bosstoll', p);
+        return;
+      }
+      case Ev.BossStagger: {
+        const p = fill(e.x, e.z, 0, 1, 4);
+        p.variant = DamageType.Holy;
+        start('impactring', p);
+        p.y = 2.4;
+        p.power = 2.2;
+        start('critburst', p);
+        return;
+      }
+    }
+  };
+
+  const place = (w: World, s: Entry): void => {
+    if (s.follow === Follow.None) return;
+    if (s.follow === Follow.Hero) {
+      s.inst.object.position.x = U.hero.value.x;
+      s.inst.object.position.z = U.hero.value.z;
+      return;
+    }
+    const i = stormAt(w);
+    if (i < 0) return;
+    s.inst.object.position.x = w.hazards.x[i]!;
+    s.inst.object.position.z = w.hazards.z[i]!;
+  };
+
+  const system: VfxSystem = {
+    particles,
+    get active() {
+      return running.length;
+    },
+    get heavy() {
+      return heavy;
+    },
+    play(id, p) {
+      fill(p.x ?? 0, p.z ?? 0, 0, 1, 1);
+      Object.assign(params, p);
+      start(id, params);
+    },
+    onEvents(w) {
+      hits = 0;
+      for (let i = 0; i < w.events.count; i++) handle(w, w.events.items[i]!);
+    },
+    update(w, dt) {
+      watchMortars(w);
+      for (let i = running.length - 1; i >= 0; i--) {
+        const s = running[i]!;
+        place(w, s);
+        advance(w, s, dt);
+      }
+      const want = w.hero.dead ? 0 : w.hero.buffs[BuffId.Requiem]! > 0 ? 1 : 0.35;
+      empowered += (want - empowered) * Math.min(1, dt * 5);
+      aura.object.position.set(U.hero.value.x, 0, U.hero.value.z);
+      aura.fx.z = empowered;
+      aura.fx.w = w.hero.classId;
+      aura.object.visible = empowered > 0.02;
+      bolts.sync(w, dt);
+      afflictions.sync(w, dt);
+      particles.update(dt);
+    },
+    clear() {
+      while (running.length > 0) stop(running[running.length - 1]!);
+      falling.fill(0);
+      particles.clear();
+    },
+    async warmup() {
+      // Draws every pooled effect once through the real pipeline, a few per frame, so combat never compiles a shader.
+      const PER_FRAME = 6;
+      const views = [particles, bolts, afflictions];
+      const batch: Entry[] = [];
+      // The scene pass draws once per animation frame. The timer keeps a hidden tab from waiting forever.
+      const frame = (): Promise<unknown> => Promise.race([new Promise(requestAnimationFrame), new Promise((r) => setTimeout(r, 120))]);
+      const draw = async (): Promise<void> => {
+        await frame();
+        stage.render(0);
+        for (const s of batch) s.inst.object.removeFromParent();
+        batch.length = 0;
+      };
+      for (const v of views) v.warm(true);
+      for (const pool of pools.values()) {
+        for (const s of pool) {
+          if (!s.heavy || s.on) continue;
+          s.inst.trigger(fill(U.hero.value.x, U.hero.value.z, 0, 1, 2));
+          s.inst.fx.x = s.preset.impactAt + 0.05;
+          parent.add(s.inst.object);
+          if (batch.push(s) === PER_FRAME) await draw();
+        }
+      }
+      await draw();
+      for (const v of views) v.warm(false);
+    },
+    dispose() {
+      system.clear();
+      for (const pool of pools.values()) for (const s of pool) s.inst.dispose();
+      pools.clear();
+      aura.dispose();
+      bolts.dispose();
+      afflictions.dispose();
+      particles.dispose();
+      setFxHost(null);
+    },
+  };
+  return system;
+}

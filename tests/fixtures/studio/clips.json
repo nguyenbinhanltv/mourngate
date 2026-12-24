@@ -1,0 +1,9 @@
+{
+  "clips": [
+    { "name": "idle", "dur": 2, "loop": true },
+    { "name": "run", "dur": 0.6, "loop": true, "travel": 3.3, "footLocks": [[0, 0.05, 0.2], [1, 0.35, 0.5]] },
+    { "name": "atk1", "dur": 0.5, "loop": false, "hits": [0.2], "swings": [[0.15, 0.25]], "cancel": 0.35, "stops": [[0.2, 0.05]], "cues": [[0.14, "slash"], [0.2, "petal"]] },
+    { "name": "atk2", "fps": 60, "frames": 60, "loop": false, "hits": [24] },
+    { "name": "cheer", "dur": 1, "loop": false }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "mourngate-import/1",
+  "assets": [
+    { "id": "../husk", "kind": "character", "file": "a.glb", "height": 1.6 },
+    { "id": "a", "kind": "vehicle", "file": "a.glb" },
+    { "id": "b", "kind": "character", "file": "a.glb" },
+    { "id": "c", "kind": "icon", "file": "a.png", "target": "../../etc/a.png" },
+    { "id": "d", "kind": "character", "file": "a.glb", "height": 1, "clips": { "x": "backflip" } }
+  ]
+}

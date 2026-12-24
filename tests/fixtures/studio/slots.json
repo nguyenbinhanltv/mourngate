@@ -1,0 +1,5 @@
+[
+  { "key": "sfx_hit_light", "gain": 0.8, "pitchSpread": 0.05, "variants": 2, "maxVoices": 4, "cooldownMs": 30 },
+  { "key": "sfx_ui_click_confirm", "gain": 0.5, "pitchSpread": 0.02, "variants": 1, "maxVoices": 2, "cooldownMs": 40 },
+  { "key": "sfx_env_grapple_hook", "gain": 0.9, "pitchSpread": 0.02, "variants": 1, "maxVoices": 1, "cooldownMs": 60 }
+]

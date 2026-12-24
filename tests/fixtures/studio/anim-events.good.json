@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "character": "husk",
+  "height": 1.6,
+  "clips": {
+    "idle": { "duration": 2, "loop": true, "events": [] },
+    "run": { "duration": 0.6, "loop": true, "stride": 3.3, "events": [{ "type": "footstep", "t": 0, "socket": "Socket_Ground" }] },
+    "attack1": {
+      "duration": 0.9, "loop": false,
+      "events": [
+        { "type": "hit_start", "t": 0.39, "socket": "Socket_RightHand" },
+        { "type": "hit_end", "t": 0.5, "socket": "Socket_RightHand" },
+        { "type": "cancel_window", "t": 0.7, "end": 1 }
+      ]
+    }
+  }
+}
