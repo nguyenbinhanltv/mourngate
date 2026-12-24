@@ -124,9 +124,9 @@ const CHECKS = {
   async loot(page, note) {
     await enter(page);
     // An open square, after the name of the zone has faded.
-    await page.evaluate(() => { const w = __game.world; const s = w.level.stations.find((t) => t.kind === 'waypoint'); w.debug.freezeAi = true; __sim.placeHero(w, s.x + 1, s.z + 1.5, 0); });
+    await page.evaluate(() => { const w = __game.world; const s = w.level.stations.find((t) => t.kind === 'waypoint'); w.debug.god = true; __sim.placeHero(w, s.x + 1, s.z + 1.5, 0); });
     await page.waitForTimeout(5200);
-    await page.evaluate(() => __cmd.dropLegendary());
+    await page.evaluate(() => { __cmd.killAll(); __cmd.dropLegendary(); });
     await page.waitForTimeout(1500);
     await shot(page, '04a-loot');
     const onGround = await page.evaluate(() => __game.world.lootItems.size);

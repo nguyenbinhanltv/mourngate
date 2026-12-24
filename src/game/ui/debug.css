@@ -1,8 +1,8 @@
 .debug { position: fixed; left: 1vh; top: 1vh; z-index: 60; padding: 0.8vh 1vh; max-width: 62vh; color: #dee5e3; background: rgb(11 13 14 / 0.82); border: 1px solid #38484f; font: 12px/1.4 ui-monospace, Menlo, monospace; pointer-events: auto; }
 .debug pre { margin: 0 0 0.6vh; white-space: pre-wrap; }
 .debug div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.debug button { padding: 3px 7px; color: inherit; background: #1e2221; border: 1px solid #38484f; font: inherit; cursor: pointer; }
-.debug button:hover { border-color: #b2a98a; }
-.debug button:focus-visible { outline: 2px solid #b2a98a; outline-offset: 1px; }
+.debug button, .debug select { padding: 3px 7px; color: inherit; background: #1e2221; border: 1px solid #38484f; font: inherit; cursor: pointer; }
+.debug :is(button, select):hover { border-color: #b2a98a; }
+.debug :is(button, select):focus-visible { outline: 2px solid #b2a98a; outline-offset: 1px; }
 .debug button[aria-pressed='true'] { background: #5a1010; border-color: #8e1010; }
 .debug-canvas { position: fixed; inset: 0; z-index: 50; pointer-events: none; }

@@ -44,7 +44,7 @@ describe('damage numbers', () => {
       expect(low).toBeLessThan(0.95);
       expect(popScale(size, 0.24)).toBeCloseTo(1, 2);
     }
-    expect(textLife(0)).toBeCloseTo(0.7, 1);
+    expect(textLife(0)).toBeCloseTo(0.67, 2);
     expect(textLife(1)).toBeCloseTo(0.93, 1);
   });
 

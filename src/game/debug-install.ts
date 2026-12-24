@@ -29,5 +29,11 @@ export function installDebug(game: Game, query: URLSearchParams): void {
   game.debugKeys.add(() => overlay.toggle());
   game.onFrame = (dt) => overlay.update(game.world, dt, game.simMs);
   if (query.get('debug') === '1') overlay.toggle(true);
+  const effect = query.get('vfx');
+  if (effect) {
+    // Straight into the world, with enemies that stand still.
+    game.frozen = true;
+    void game.startRun({ kind: 'campaign', tier: 0 }).then(() => overlay.preview(effect));
+  }
   if (query.has('debug') || query.has('test')) Object.assign(window, { __game: game, __cmd: cmd, __setBot: (b: Autopilot | null) => void (bot = b), __sim: { placeHero, PRESETS, sim: { missiles } } });
 }

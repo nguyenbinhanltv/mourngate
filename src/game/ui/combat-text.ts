@@ -23,17 +23,17 @@ const CHARS = '0123456789,.kM';
 const Tint = { White: 0, Crit: 1, Overpower: 2, Blocked: 3 } as const;
 const TINTS = ['#f6ede4', '#ece673', '#96dccd', '#9aa5a6'] as const;
 
-/** Settled digit height, hold and fade per class: small, large. ref: combat.md text_size, text_life. */
+/** Settled digit height, hold and fade per class: small, large. ref: number-size-*, number-life-*. */
 const DIGIT_VH = [1.9, 3.1] as const;
-const HOLD = [0.433, 0.667] as const;
-const FADE = [0.265, 0.26] as const;
-/** Scale over time, ref text_pop: slams in at 1.84, undershoots to 0.91, settles. */
+const HOLD = [0.42, 0.667] as const;
+const FADE = [0.25, 0.26] as const;
+/** Scale over time, ref number-pop, number-pop-small: slams in, undershoots, settles; the small class 1.6 times as fast. */
 const POP_T = [
-  [0, 0.033, 0.05, 0.067, 0.09, 0.105, 0.13],
+  [0, 0.033, 0.067, 0.1, 0.117, 0.133, 0.15],
   [0, 0.033, 0.05, 0.067, 0.083, 0.1, 0.117, 0.133, 0.167, 0.2, 0.23],
 ] as const;
 const POP_S = [
-  [1.82, 1.6, 1.3, 1.08, 0.9, 0.92, 1],
+  [1.9, 1.45, 0.89, 0.9, 0.95, 0.98, 1],
   [1.84, 1.74, 1.57, 1.41, 1.22, 1.07, 0.99, 0.91, 0.91, 1.06, 1],
 ] as const;
 

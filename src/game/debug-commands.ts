@@ -72,6 +72,12 @@ export function createDebugCommands(game: Game, toggleBot: () => boolean): Debug
     setSpeed: (s) => void (game.speed = s),
     setFreeCamera: (on) => game.views.stage.cam.setFree(on),
     toggleBot,
+    effects: PRESETS.map((p) => p.id).sort(),
+    playEffect(id) {
+      const { x, z, yaw } = world().hero;
+      const d = 2.6;
+      game.views.vfx.play(id, { x: x + Math.sin(yaw) * d, z: z + Math.cos(yaw) * d, yaw, radius: 2.4 });
+    },
     nextZone() {
       const w = world();
       const l = w.level;

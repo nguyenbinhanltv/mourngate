@@ -17,6 +17,9 @@ export interface DebugCommands {
   toggleBot(): boolean;
   nextZone(): void;
   stress(cycles?: number): Promise<StressReport>;
+  readonly effects: readonly string[];
+  /** Plays an effect in front of the hero. */
+  playEffect(id: string): void;
 }
 export interface StressReport {
   cycles: number;
@@ -37,6 +40,8 @@ const BUTTONS: readonly (readonly [string, (c: DebugCommands, el: HTMLButtonElem
   ['Next zone', (c) => c.nextZone()],
   ['Bot', (c, el) => mark(el, c.toggleBot())],
 ];
+/** Seconds between two rounds of a looped effect: the longest one has faded by then. */
+const EFFECT_LOOP = 2.6;
 const mark = (el: HTMLElement, on: boolean): void => void el.setAttribute('aria-pressed', String(on));
 
 export class DebugOverlay {
@@ -50,6 +55,10 @@ export class DebugOverlay {
   private clock = 0;
   private worst = 0;
   private drag = false;
+  private readonly effect = document.createElement('select');
+  private readonly loopButton: HTMLButtonElement;
+  private loop = false;
+  private loopT = 0;
   visible = false;
 
   constructor(parent: HTMLElement, private readonly stage: Stage, private readonly cmd: DebugCommands) {
@@ -82,7 +91,15 @@ export class DebugOverlay {
         el.textContent = `Leak ${r.deltaGeometries}/${r.deltaTextures}`;
       }),
     );
-    this.root.append(this.stats, row, speeds);
+    const effects = document.createElement('div');
+    this.effect.setAttribute('aria-label', 'Effect');
+    for (const id of cmd.effects) this.effect.add(new Option(id));
+    // The game listens to the same keys as an open list.
+    this.effect.addEventListener('keydown', (e) => e.stopPropagation());
+    this.effect.addEventListener('change', () => { this.loopT = 0; if (!this.loop) this.cmd.playEffect(this.effect.value); });
+    this.loopButton = this.button('Loop', () => this.setLoop(!this.loop));
+    effects.append(this.effect, this.button('Play', () => this.cmd.playEffect(this.effect.value)), this.loopButton);
+    this.root.append(this.stats, row, speeds, effects);
     parent.append(this.canvas, this.root);
     addEventListener('pointermove', this.orbit);
   }
@@ -99,6 +116,19 @@ export class DebugOverlay {
     if (this.drag && this.visible && e.buttons & 4) this.stage.cam.orbit(-e.movementX * 0.005, e.movementY * 0.004);
   };
 
+  /** Shows one effect over and over: ?vfx=<id>. */
+  preview(id: string): void {
+    this.effect.value = id;
+    if (this.effect.value !== id) { console.warn(`no effect called ${id}`); return; }
+    this.toggle(true);
+    this.setLoop(true);
+  }
+  private setLoop(on: boolean): void {
+    this.loop = on;
+    this.loopT = 0;
+    mark(this.loopButton, on);
+  }
+
   toggle(on = !this.visible): void {
     this.visible = on;
     this.root.hidden = this.canvas.hidden = !on;
@@ -106,6 +136,10 @@ export class DebugOverlay {
 
   update(w: World | null, dt: number, simMs: number): void {
     if (!this.visible) return;
+    if (this.loop && (this.loopT -= dt) <= 0) {
+      this.loopT = EFFECT_LOOP;
+      this.cmd.playEffect(this.effect.value);
+    }
     this.worst = Math.max(this.worst, dt * 1000);
     this.clock += dt;
     if (this.clock > 0.4) {
