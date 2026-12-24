@@ -1,13 +1,20 @@
 // Plays the game in headless Chromium and checks it. Every check gets its own page with an empty save.
 // node scripts/verify.mjs [--dev] [--only title,combat,...] [--out artifacts/verify] [--gl] [--size 1920x1080]
 // Default server: `vite preview` of dist/ (run `pnpm build` first). --dev uses the source through a throwaway dev server.
-// Writes screenshots and report.json to --out. Exits 1 when a check fails or the page logs an error.
+// Refuses a dist/ older than src/ or public/: it would test yesterday's game.
+// Writes screenshots and report.json to --out. Exits 1 when a check fails, the page logs an error or an asset file is refused.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launch, watch } from './browser.mjs';
 
 if (!process.env.IN_SLOT) {
+  if (!process.argv.includes('--dev')) {
+    const built = statSync('dist/index.html', { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    const newer = ['src', 'public'].flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, f))).find((f) => { const s = statSync(f); return s.isFile() && s.mtimeMs > built; });
+    if (newer) { console.error(`dist/ is older than ${newer}: run pnpm build first, or use --dev`); process.exit(65); }
+  }
   const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '2', '--max', '170', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
   process.exit(r.status ?? 1);
 }
@@ -266,7 +273,7 @@ try {
       error = e.message.split('\n').slice(0, 3).join(' ');
       await shot(page, `fail-${name}`).catch(() => {});
     }
-    const bad = problems.filter((p) => p.kind !== 'warning');
+    const bad = problems.filter((p) => p.kind !== 'warning' || p.text.includes('using the stand-in'));
     report.push({ name, ok: !error && bad.length === 0, error, seconds: (Date.now() - t0) / 1000, facts, problems: problems.slice(0, 8) });
     const r = report.at(-1);
     console.log(`${r.ok ? 'PASS' : 'FAIL'} ${name} ${r.seconds.toFixed(1)}s ${error ?? ''} ${JSON.stringify(facts)}`);
