@@ -1,16 +1,13 @@
 {
-  "updated": "2026-12-25T01:57:00+07:00",
-  "phase": "4: core parity, joining the real models",
+  "updated": "2026-12-25T03:12:00+07:00",
+  "phase": "4: core parity, review and scoring",
   "parityScore": null,
-  "parityNote": "Not scored yet as a whole. Constants of camera, timing and HUD are checked by tests/parity.test.ts. Zone light: boss 8 of 9 statistics in range, snow 5 of 10 (too dark in the middle tones).",
+  "parityNote": "Interface: 49 of 49 targets pass (scripts/parity/hud.mjs). Light: every luminance range of all three zones is met on WebGPU and WebGL2. The 96 rule targets, 86 picture targets and 5 manual ones are being measured now.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "529 of 531",
-    "openTests": [
-      "systems-balance: both classes within a quarter of each other (level 10: 0.715, wanted 0.75)",
-      "levels: 300 generated dungeons (seed 25 tier 12 has a candle that lights nothing)"
-    ],
+    "unitTests": "580 of 580",
+    "openTests": [],
     "browser": {
       "pass": [
         "title",
@@ -22,13 +19,15 @@
         "panels",
         "death",
         "save",
-        "runs",
-        "leak",
-        "perf"
+        "runs"
       ],
-      "open": []
+      "open": [],
+      "notRepeatedSinceLastChange": [
+        "perf",
+        "leak"
+      ]
     },
-    "webgl2": "combat, boss and panels pass; the other checks have not been run"
+    "webgl2": "combat, boss and panels pass; perf fails at 1080p (p95 33.3 ms at resolution 0.77)"
   },
   "metrics": {
     "scene": "42 enemies, 34 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4",
@@ -42,7 +41,7 @@
       "textures": 0
     },
     "p99FrameMs": 16.8,
-    "note": "husk is the real model, everything else is a stand-in; frame times are capped by the display"
+    "note": "measured with the husk as the only real model; repeat with all models. Frame times are capped by the display."
   },
   "expansion": {
     "shipped": [],
@@ -57,13 +56,27 @@
       "second vow",
       "smith",
       "loot filter",
-      "weather"
+      "weather",
+      "reward chest",
+      "autoplayer"
     ]
   },
   "standIns": [
-    "hero, votary, hauler, oathbound, boss",
-    "environment kit",
-    "item art"
+    "votary and penitent in progress, hauler, oathbound and boss to come",
+    "arches, walls and floors"
   ],
-  "next": "two workflows are running: finish light, effects, interface, levels and a playing bot; Blender models. Then code review, all gates, parity score."
+  "next": "two workflows are running: review, parity checks and fixes; Blender models. Then score, all gates, commit, run history and gear on the body.",
+  "playTest": {
+    "by": "bot (src/game/sim/bot.ts)",
+    "campaign": "24 of 24 runs won, level 1, lowest tier",
+    "bossSeconds": {
+      "penitent": 108,
+      "rimebinder": 102
+    },
+    "killsPerMinute": {
+      "penitent": 75,
+      "rimebinder": 90
+    },
+    "person": "nobody has played or listened yet"
+  }
 }

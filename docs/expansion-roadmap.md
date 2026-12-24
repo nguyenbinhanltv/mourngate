@@ -45,17 +45,20 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Loot filter | tested | Hides common and magic drops at higher tiers. |
 | Blood in the direction of the hit | built | Reads better than a round splash and costs the same. |
 | Weather per zone | played | Snow, ash, embers, drifting mist. |
-| Gamepad and WASD next to click-to-move | WASD and click played, gamepad built | The last device used decides which prompts are shown. |
+| Gamepad and WASD next to click-to-move | WASD, click and a simulated gamepad played | The last device used decides which prompts are shown. |
 
-## Own additions still to come
+## Own additions
 
-In order of value for the effort. Each one is a milestone of its own.
+| Feature | State | Why, and what it is |
+|---|---|---|
+| Reward chest after a won run | tested, played | Falls into the arena, glows while closed, and throws the loot out as the lid opens. A win needs a moment of its own. |
+| Autoplayer | tested, start played | `src/game/sim/bot.ts`, "Bot" in the debug panel. Plays whole runs without a person; the balance numbers come from it, and it finds stuck enemies and soft locks. |
 
-1. **Reward chest after a won run**, visible, with the loot thrown out in bursts. The rules exist, the model is not placed yet.
-2. **Autoplayer** behind the debug tools. Plays whole runs without a person: balance numbers per tier, and a soak test for leaks and stuck enemies.
-3. **Run history** on the end screen: best hit, damage per skill, what killed you.
-4. **Accessibility**: scale of the damage numbers, a second colour set for telegraphs, less flashing. Shake can be turned down already.
-5. **Daily seed**: one undervault per date with fixed affixes. No server needed, since the date is the seed.
+Still to come, in order of value for the effort. Each one is a milestone of its own.
+
+1. **Run history** on the end screen: best hit, damage per skill, what killed you.
+2. **Accessibility**: scale of the damage numbers, a second colour set for telegraphs, less flashing. Shake can be turned down already.
+3. **Daily seed**: one undervault per date with fixed affixes. No server needed, since the date is the seed.
 
 ## Decisions
 
