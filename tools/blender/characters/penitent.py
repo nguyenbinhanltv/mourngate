@@ -1,0 +1,567 @@
+"""The player hero: the Penitent. Blackened plate, flat-topped great helm, broken wheel-rim halo, bone-white cowl and tabard.
+
+BL="node scripts/slot.mjs blender 2 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python"
+$BL tools/blender/characters/penitent.py -- high look      # model, quick look at the high-poly
+$BL tools/blender/characters/penitent.py -- bake           # low-poly, atlas, 2048 px maps
+$BL tools/blender/characters/penitent.py -- weapons        # the four weapons (own atlas and GLB each)
+$BL tools/blender/characters/penitent.py -- rig            # weights, clips, GLB, anim-events.json, check
+$BL tools/blender/characters/penitent.py -- preview        # sheets with the greatsword in hand
+"""
+import os
+import pathlib
+import sys
+import traceback
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import bpy  # noqa: E402
+import numpy as np  # noqa: E402
+
+import mg  # noqa: E402
+from mg import animate as A, bake as B, export as X, materials as M, noise, preview as V, rig as R, scene as S, sculpt as K  # noqa: E402
+from mg.util import co, get_attr, set_attr, unit  # noqa: E402
+
+ID = 'penitent'
+WORK = mg.ROOT / 'artifacts/art/penitent'
+OUT = mg.ROOT / 'public/assets/characters/penitent'
+H = 1.93
+SIDES = (('_L', 1), ('_R', -1))
+
+
+# --- skeleton --------------------------------------------------------------------------------------------------------
+def bones():
+    t = R.humanoid(H, arm_angle=45, shoulder=.108, hip=.054)
+    J = lambda b, f=0.0: R.J(t, b, f)
+    for s, m in SIDES:
+        sh, w, w1 = J('upperarm' + s), J('hand' + s), J('hand' + s, 1)
+        R.add_bone(t, 'pauldron' + s, 'clavicle' + s, sh, sh + (m * .1, 0, -.04))
+        R.add_bone(t, 'fingers' + s, 'hand' + s, w + (w1 - w) * .52, w1)
+    # cloak: two chains per half, so that the halves part and the outer edge trails later than the inner one
+    for n, m, k in (('capeL', 1, 1.0), ('capeR', -1, .94)):
+        R.add_chain(t, n + 'o', 'chest', [(m * .235, .125, 1.50), (m * .285, .165, 1.2), (m * .345, .19, .90), (m * .40, .215, .62), (m * .455, .26, .34 / k)])
+        R.add_chain(t, n + 'i', 'chest', [(m * .085, .165, 1.50), (m * .10, .225, 1.2), (m * .125, .27, .90), (m * .155, .315, .62), (m * .185, .37, .34 / k)])
+    R.add_chain(t, 'tabF', 'hips', [(0, -.165, 1.07), (0, -.20, .84), (0, -.225, .60), (0, -.24, .36)])
+    R.add_chain(t, 'tabB', 'hips', [(0, .15, 1.07), (0, .195, .84), (0, .225, .62), (0, .25, .40)])
+    R.add_chain(t, 'bells', 'hips', [(.165, -.125, 1.075), (.19, -.155, .97), (.2, -.165, .86)])
+    f0, f1 = J('forearm_L', .72), J('forearm_L', .8)
+    R.add_chain(t, 'fchain', 'forearm_L', [f0 + (0, 0, -.05), f1 + (0, 0, -.17), f1 + (0, .0, -.29), f1 + (0, 0, -.40)])
+    return t
+
+
+# --- modelling helpers -----------------------------------------------------------------------------------------------
+def loft(name, secs, seg=72, n=None, caps=True, mat=None, thick=0.0):
+    """Closed form through rows (z, rx, ry_front, ry_back, cx, cy, p, dz_front). p = 2 ellipse, 3 boxy."""
+    q = np.asarray([list(s) + [0, 0, 2.2, 0][len(s) - 4:] for s in secs], float)
+    q = S.spline(q, n or max(24, len(q) * 7))
+    a = np.linspace(0, 2 * np.pi, seg, endpoint=False)
+    c, s = np.cos(a), np.sin(a)
+    rings = []
+    for z, rx, rf, rb, cx, cy, p, dz in q:
+        e = 2 / max(p, 1.2)
+        rings.append(np.stack([cx + rx * np.sign(c) * np.abs(c) ** e, cy + np.where(s < 0, rf, rb) * np.sign(s) * np.abs(s) ** e, z + dz * np.clip(-s, 0, 1) ** 1.5], 1))
+    v, f = S._skin(rings, False, caps)
+    ob = S._fix(mg.util.new_obj(name, v, f, mat))
+    return S.solidify(ob, thick, -1) if thick else ob
+
+
+def limb(name, a, b, secs, front=(0, -1, 0), seg=44, n=None, mat=None, k=1.0):
+    """Loft along a -> b. Rows (t, side, front, back, p): t runs 0..1 and may leave that range."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    L = np.linalg.norm(b - a)
+    d = (b - a) / L
+    f = np.asarray(front, float)
+    f = unit(f - d * (f @ d))
+    x = np.cross(f, d)
+    q = np.asarray([list(s) + [2.2][len(s) - 4:] for s in secs], float)
+    q[:, 0] *= L
+    q[:, 1:4] *= k
+    q = S.spline(q, n or max(24, len(q) * 7))
+    w = np.linspace(0, 2 * np.pi, seg, endpoint=False)
+    c, s = np.cos(w), np.sin(w)
+    rings = []
+    for t, rx, rf, rb, p in q:
+        e = 2 / p
+        rings.append(a + d * t + np.outer(np.sign(c) * np.abs(c) ** e * rx, x) + np.outer(np.where(s < 0, rf, rb) * np.sign(s) * np.abs(s) ** e, -f))
+    v, fc = S._skin(rings, False, True)
+    return S._fix(mg.util.new_obj(name, v, fc, mat))
+
+
+def sheet(name, fn, nu=60, nv=24, thick=.012, mat=None):
+    """Open plate from fn(U, V) -> (..., 3), U and V in 0..1."""
+    U, W = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv))
+    p = fn(U, W).reshape(-1, 3)
+    f = [(j * nu + i, j * nu + i + 1, (j + 1) * nu + i + 1, (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu - 1)]
+    return S.solidify(mg.util.new_obj(name, p, f, mat), thick, 0)
+
+
+def ringline(c, rx, ry, n=18, front=1.0, dz=0.0):
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False) - np.pi / 2
+    return np.stack([c[0] + np.cos(a) * rx, c[1] + np.sin(a) * ry * np.where(np.sin(a) < 0, front, 1), c[2] + dz * np.cos(a) ** 2], 1)
+
+
+def around(d, r, n=16, up=(0, 1, .1)):
+    d = unit(d)
+    a = unit(np.cross(d, up))
+    b = np.cross(d, a)
+    w = np.linspace(0, 2 * np.pi, n, endpoint=False)[:, None]
+    return (np.cos(w) * a + np.sin(w) * b) * r
+
+
+def paint(ob, mat, mask):
+    """Second material on the faces whose centre gives mask(P, N) > .5 (dyed borders, emblems)."""
+    me = ob.data
+    c, nn = np.empty(len(me.polygons) * 3, np.float32), np.empty(len(me.polygons) * 3, np.float32)
+    me.polygons.foreach_get('center', c)
+    me.polygons.foreach_get('normal', nn)
+    hit = np.asarray(mask(c.reshape(-1, 3).astype(float), nn.reshape(-1, 3))) > .5
+    me.materials.append(mat)
+    i = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get('material_index', i)
+    me.polygons.foreach_set('material_index', np.where(hit, len(me.materials) - 1, i).astype(np.int32))
+    return ob
+
+
+def plates(ob, voxel, seed, dents=5, wob=.004, amp=.0016, chips=0):
+    """Forged look: voxel remesh, bent, dented, faintly uneven."""
+    K.remesh(ob, voxel)
+    K.smooth(ob, 2)
+    K.displace(ob, wob, 3.2, 2, seed, vector=True)
+    if dents:
+        K.dent(ob, dents, (.03, .07), .085, seed)
+    if chips:
+        K.chip(ob, chips, (.008, .022), .4, seed)
+    K.displace(ob, amp, 26, 3, seed + 1)
+    return ob
+
+
+def rivets(name, pts, nrm, r=.0065, mat=None):
+    return mg.util.join([S.ball(f'{name}{i}', np.asarray(p) + np.asarray(q) * r * .25, (r, r, r), seg=8, mat=mat) for i, (p, q) in enumerate(zip(pts, nrm))], name)
+
+
+def soft(fn, *a):
+    """With PENITENT_DEBUG=1 one broken section does not stop the others."""
+    if not os.environ.get('PENITENT_DEBUG'):
+        return fn(*a)
+    try:
+        return fn(*a)
+    except Exception:
+        traceback.print_exc()
+
+
+# --- high poly -------------------------------------------------------------------------------------------------------
+def mats():
+    m = {}
+    m['steel'] = M.blackened_steel('steel', base='#54575a', dark='#34373a', light='#74777a', metal=.78, rough=.52, edge='#b9b3a2', edge_amount=.9, edge_lo=.3, edge_hi=.8, grime_z=(.0, .5), streaks=.2, dirt_amount=.6)
+    m['dark'] = M.blackened_steel('steel_dark', base='#404346', dark='#282a2d', light='#585b5d', metal=.76, rough=.55, edge='#a19c8d', edge_amount=.8, edge_lo=.3, edge_hi=.8, grime_z=(.0, .5), dirt_amount=.6)
+    m['pale'] = M.blackened_steel('steel_pale', base='#8d8a80', dark='#5d5c58', light='#aca798', metal=.8, rough=.46, edge='#cfc9b7', edge_amount=.85, patina_amount=.1, tint_amount=.25)
+    m['mail'] = M.blackened_steel('mail', base='#3b3e41', dark='#1f2123', light='#5d6063', metal=.7, rough=.6, edge_amount=.35, pattern='weave', pattern_dark=.7, bump=.6, patina_amount=.3)
+    m['linen'] = M.linen('tabard', base='#c3b9a1', dark='#93886f', light='#dcd3bd', tint='#957c5c', tint_amount=.3, edge='#e2dac5', edge_amount=.35, dirt='#5a4a37', dirt_amount=.55,
+                         grime='#4a3b2c', grime_amount=.8, grime_z=(.28, .78), streaks=.3, pattern_scale=2.2, pattern_dark=.1)
+    m['cowl'] = M.linen('cowl', base='#c9bfa8', dark='#9b907a', light='#e0d8c3', tint='#957c5c', tint_amount=.22, edge='#e6dfcb', edge_amount=.35, dirt='#5a4a37', dirt_amount=.55, grime_amount=0, streaks=.2, pattern_scale=2.2, pattern_dark=.1)
+    m['ox'] = M.wool('oxblood', base='#54201d', dark='#331513', light='#6b2f29', tint='#34201c', edge='#7d4d40', edge_amount=.25, pattern_scale=1.8, pattern_dark=.1, grime='#33231c', grime_z=(.25, .75), grime_amount=.6)
+    m['dye'] = M.linen('dye', base='#5a2a23', dark='#3f1c18', light='#74392e', tint='#6d4a38', tint_amount=.5, edge='#a3705a', edge_amount=.4, dirt='#2a1712', grime='#3a2a20', grime_z=(.28, .78), grime_amount=.6)
+    m['leather'] = M.leather('leather', base='#4a3325', light='#6a4c36')
+    m['brass'] = M.brass('brass', detail=3, patina_amount=.3)
+    m['iron'] = M.rusted_iron('iron', detail=2)
+    m['rim'] = M.rusted_iron('rim', detail=2, base='#5b4a3e', light='#7d6048', edge='#b0a48c', edge_amount=.8, metal=.6)
+    m['wax'] = M.wax('wax', grime_amount=0)
+    m['wool'] = M.wool('gambeson', base='#2e2a26', dark='#191715', light='#423c35')
+    m['ember'] = M.ember('ember', color='#ff8f3c', strength=2.6)
+    m['void'] = M.smart('void', None, base='#050505', dark='#030303', light='#080808', rough=1.0, edge_amount=0, bump=0, dirt_amount=0, grime_amount=0, streaks=0, tint_amount=0)
+    return m
+
+
+HALO_C, HALO_R = np.array([0, .205, 1.772]), .250
+HALO_TILT = np.radians(7)
+
+
+def halo_point(deg, r):
+    a = np.radians(deg)
+    return HALO_C + np.array([np.cos(a) * r, np.sin(a) * r * np.sin(HALO_TILT), np.sin(a) * r * np.cos(HALO_TILT)])
+
+
+def high():
+    t = bones()
+    J = lambda b, f=0.0: R.J(t, b, f)
+    P = mg.Parts()
+    m = mats()
+    for part in (build_head, build_torso, build_cloth, build_shoulders, build_arms, build_legs, build_trinkets):
+        soft(part, P, m, J)
+        mg.log(part.__name__)
+    for p in P:
+        K.finish(p['high'])
+    P.tag()
+    R.build(t)
+    mg.log('high triangles', sum(mg.util.tri_count(p['high']) for p in P), 'low budget', sum(p['tris'] for p in P))
+
+
+def build_head(P, m, J):
+    # great helm: boxy, flared at the jaw, dead flat on top
+    rows = [(1.612, .116, .150, .118, 0, 0, 2.3, -.032), (1.63, .121, .155, .124, 0, 0, 2.4, -.028), (1.72, .127, .158, .142, 0, 0, 2.5, -.012), (1.81, .130, .152, .150, 0, 0, 2.6, 0),
+            (1.885, .127, .143, .148, 0, 0, 2.7, 0), (1.908, .123, .138, .143, 0, 0, 2.7, 0), (1.912, .10, .112, .118, 0, 0, 2.6, 0), (1.912, .02, .02, .02, 0, 0, 2, 0)]
+    shell = loft('helm', rows, 88, 70)
+    S.deform(shell, lambda p, n: p + np.column_stack([0 * p[:, 0], -.017 * np.exp(-(p[:, 0] / .034) ** 2) * (p[:, 1] < 0) * mg.util.smoothstep(1.91, 1.88, p[:, 2]), 0 * p[:, 0]]))
+    a = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+    edge = lambda z, k, w, h: S.tube('e', np.stack([np.cos(a) * 0 + np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .77 * .127 * k, np.where(np.sin(a) < 0, .141, .146) * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .77 * k, np.full(40, z)], 1), [(w, h)] * 40, seg=8, sub=88, closed=True, up=(0, 0, 1))
+    crown = edge(1.908, .985, .010, .009)
+    straps = [S.tube('s1', [(0, -.128, 1.914), (0, 0, 1.919), (0, .13, 1.914)], [(.017, .006)] * 3, seg=8, sub=14, up=(0, 0, 1)), S.tube('s2', [(-.112, .004, 1.914), (0, .004, 1.919), (.112, .004, 1.914)], [(.017, .006)] * 3, seg=8, sub=14, up=(0, 0, 1))]
+    nasal = S.tube('n', [(0, -.163, 1.80), (0, -.170, 1.72), (0, -.171, 1.64), (0, -.166, 1.585)], [(.017, .010), (.015, .010), (.019, .010), (.013, .009)], seg=8, sub=24, up=(1, 0, 0))
+    helm = K.fuse([shell, crown] + straps + [nasal], .0046, 'helm', mat=m['steel'])
+    # sight slits below the band and breaths, cut into the plate
+    cuts = []
+    for s in (-1, 1):
+        cuts.append(S.box('c', (s * .062, -.145, 1.757 - .002 * s), (.088, .062, .0165), (0, s * 5, s * 17)))
+    K.boolean(helm, cuts)
+    K.remesh(helm, .0042)
+    K.dent(helm, 7, (.03, .06), .10, 5, lambda p, n: (p[:, 2] < 1.88).astype(float))
+    K.dent(helm, 1, (.055, .06), .22, 11, lambda p, n: ((p[:, 0] < -.09) & (p[:, 2] > 1.8)).astype(float))
+    K.displace(helm, .0035, 4, 2, 3, vector=True)
+    K.displace(helm, .0012, 30, 3, 4)
+    mg.set_mat(helm, m['steel'])
+    paint(helm, m['void'], lambda p, n: (np.abs(p[:, 2] - 1.757) < .012) & (np.abs(p[:, 0]) > .014) & (np.abs(p[:, 0]) < .112) & (p[:, 1] < 0) & (n[:, 1] > -.35))
+    paint(helm, m['pale'], lambda p, n: ((p[:, 2] > 1.9145) & (n[:, 2] > .3)) | ((p[:, 2] > 1.898) & ((np.abs(p[:, 0]) / .127) ** 2.6 + (np.abs(p[:, 1]) / .143) ** 2.6 > .86)))
+    holes = [S.ball('h', p, .0072, seg=8, mat=m['void']) for p in _breaths()]
+    # the blindfold: a riveted iron band over the brow, paler than the rest
+    band = loft('band', [(1.772, .129, .160, .150, 0, 0, 2.55), (1.774, .1385, .1705, .1585, 0, 0, 2.55), (1.822, .1385, .167, .160, 0, 0, 2.6), (1.824, .129, .157, .152, 0, 0, 2.6)], 88, 26)
+    S.deform(band, lambda p, n: p + np.column_stack([0 * p[:, 0], -.017 * np.exp(-(p[:, 0] / .034) ** 2) * (p[:, 1] < 0), .004 * np.sin(p[:, 0] * 30)]))
+    plates(band, .0042, 21, 6, .003, .001, 8)
+    mg.set_mat(band, m['pale'])
+    w = np.radians(np.arange(0, 360, 20) + 10)
+    sg = lambda v: np.sign(v) * np.abs(v) ** .77
+    pts = np.stack([sg(np.cos(w)) * .1395, np.where(np.sin(w) < 0, .170, .160) * sg(np.sin(w)) - .012 * np.exp(-(np.cos(w) * .14 / .034) ** 2) * (np.sin(w) < 0), np.full(len(w), 1.798)], 1)
+    rv = rivets('rv', pts, unit(pts * (1, 1, 0)), .0095, m['brass'])
+    P.add('helm', [helm, band, rv] + holes, 2500, bone='head', texel=1.5, voxel=None)
+
+    # halo: the broken rim of a cart wheel, nailed to the back of the helm by its hub
+    arcs = [np.arange(74, 249, 7.0), np.arange(-38, 33, 7.0)]
+    rim = []
+    sq = np.array([(1, .55), (.8, 1), (-.8, 1), (-1, .55), (-1, -.55), (-.8, -1), (.8, -1), (1, -.55)])
+    r = S.rng(9)
+    for k, ar in enumerate(arcs):
+        q = [halo_point(x, HALO_R + r.normal(0, .003)) for x in ar]
+        rad = np.array([(.024, .0215)] * len(ar))
+        rad[0] *= (.75, .45)
+        rad[-1] *= (.6, .4)
+        rim.append(S.tube('rim', q, rad, seg=8, sub=len(ar) * 6, section=sq, up=(0, 1, 0)))
+    for x, e in ((74, (.018, .0, .032)), (32, (.006, -.012, .035))):                     # splintered ends
+        p0 = halo_point(x, HALO_R)
+        rim.append(S.tube('sp', [p0 - np.array(e) * .3, p0 + np.array(e) * .7, p0 + np.array(e) * 1.5], [.011, .007, .002], seg=6))
+    spokes = []
+    for x, e in ((92, 1), (137, 1), (182, 1), (226, 1), (5, 1), (52, .52)):
+        a0, a1 = halo_point(x, .02), halo_point(x + r.normal(0, 2), HALO_R * e)
+        spokes.append(S.tube('spk', [a0 + (0, -.02, 0), a0 * .5 + a1 * .5 + r.normal(0, .004, 3), a1], [.011, .0095, .0095 if e == 1 else .003], seg=8, sub=14))
+    hub = [S.tube('hub', [(0, .13, 1.772), (0, .178, 1.772), (0, .236, 1.772)], [.047, .042, .030], seg=16, sub=14), S.ball('hub2', (0, .24, 1.772), (.022, .014, .022))]
+    ring = K.fuse(rim + spokes + hub, .0046, 'halo', mat=m['rim'])
+    K.displace(ring, .003, 5, 2, 14, vector=True)
+    K.chip(ring, 60, (.008, .02), .45, 15)
+    K.displace(ring, .0014, 40, 3, 16)
+    P.add('halo', ring, 1900, bone='head', texel=1.15)
+    nails, hot = [], []
+    for i, x in enumerate((78, 98, 117, 136, 156, 175, 194, 214, 236, 26, 6, -14, -32)):
+        ln = r.uniform(.078, .098) * (.7 if i in (4, 11) else 1)
+        q, e = halo_point(x, HALO_R - .030), halo_point(x + r.normal(0, 4), HALO_R + ln)
+        d = unit(e - q)
+        L = np.linalg.norm(e - q)
+        nails.append(S.nail('nl', q, d, L, .019, .10, seed=30 + i, mat=m['iron']))
+        if i not in (4, 11):
+            hot.append(S.tube('hot', [q + d * (L * .50), q + d * L * .72, q + d * (L * 1.0)], [.0100, .0085, .0028], seg=7, sub=8, mat=m['ember']))
+    P.add('nails', nails, 1150, bone='head')
+    P.add('embers', hot, 620, bone='head', texel=.8)
+
+
+def _breaths():
+    out = []
+    for i, (x, z) in enumerate([(-.045, 1.715), (-.062, 1.70), (-.045, 1.69), (-.078, 1.685), (-.060, 1.672), (-.043, 1.664), (-.076, 1.655), (.05, 1.705), (.066, 1.69), (.05, 1.68), (.066, 1.665)]):
+        y = -.158 * (1 - (abs(x) / .127) ** 2.5) ** (1 / 2.5)
+        out.append((x, y - .0005 - .010 * np.exp(-(x / .034) ** 2), z))
+    return out
+
+
+def build_torso(P, m, J):
+    chest = loft('cuirass', [(1.02, .165, .130, .125, 0, 0, 2.2), (1.10, .158, .130, .120, 0, .0, 2.2), (1.22, .176, .158, .130, 0, 0, 2.3), (1.34, .202, .186, .148, 0, 0, 2.3), (1.45, .212, .182, .155, 0, 0, 2.3), (1.54, .195, .150, .145, 0, .005, 2.2),
+                             (1.59, .135, .115, .120, 0, .005, 2.1), (1.615, .09, .09, .095, 0, .003, 2)], 80, 60)
+    S.deform(chest, lambda p, n: p + np.column_stack([0 * p[:, 0], -.02 * np.exp(-(p[:, 0] / .05) ** 2) * (p[:, 1] < 0) * mg.util.smoothstep(1.1, 1.3, p[:, 2]) * mg.util.smoothstep(1.56, 1.45, p[:, 2]), 0 * p[:, 0]]))
+    lames = [loft('l', [(z - .028, .176 + k, .150 + k, .135 + k, 0, 0, 2.3), (z, .172 + k, .145 + k, .131 + k, 0, 0, 2.3), (z + .024, .162 + k, .134 + k, .122 + k, 0, 0, 2.3)], 72, 14) for z, k in ((1.175, 0), (1.135, .003), (1.04, .012), (.995, .022))]
+    body = K.fuse([chest] + lames, .0065, 'cuirass', mat=m['steel'])
+    plates(body, .0065, 40, 8)
+    mg.set_mat(body, m['steel'])
+    P.add('cuirass', body, 1150, bone=['hips', 'spine', 'chest'], power=5, texel=.8)
+    # gambeson skirt under the tassets
+    sk = S.cloth('skirt', [ringline((0, .005, 1.05), .168, .135), ringline((0, .005, .92), .205, .165), ringline((0, .01, .66), .245, .205)], closed=True, res=(130, 40), folds=10, fold_amp=.02, torn=.16, rips=6, thick=.018, seed=41, mat=m['wool'])
+    K.remesh(sk, .0095)
+    K.displace(sk, .005, 9, 3, 42, 'ridged')
+    P.add('skirt', sk, 850, bone=['hips', 'thigh_L', 'thigh_R'], power=3, smooth=3, texel=.7)
+    # tassets: three lames over each hip, uneven left and right
+    for s, mm in SIDES:
+        ob = []
+        nl = 4 if mm > 0 else 3
+        for i in range(nl):
+            z1, z0 = 1.075 - i * .066, .985 - i * .068
+            r0, r1 = .182 + i * .012, .198 + i * .015
+            u0, u1 = (-48 + i * 2, 52 - i * 3)
+
+            def F(U, W, z0=z0, z1=z1, r0=r0, r1=r1, u0=u0, u1=u1, mm=mm, i=i):
+                g = np.radians(u0 + (u1 - u0) * U)
+                rr = r0 + (r1 - r0) * W
+                z = z1 + (z0 - z1) * W - .022 * W * np.cos((U - .5) * np.pi) ** .5
+                return np.stack([mm * np.cos(g) * rr, np.sin(g) * rr * .92, z], -1)
+            ob.append(sheet('t', F, 50, 14, .0135))
+            e = F(np.linspace(0, 1, 24), np.ones(24) * .97)
+            ob.append(S.tube('te', e, .0085, seg=7, sub=40))
+        tz = K.fuse(ob, .006, 'tasset' + s, mat=m['steel'])
+        plates(tz, .006, 45 + mm, 5, .006, chips=8)
+        mg.set_mat(tz, m['steel'])
+        P.add('tasset' + s, tz, 520, bone=['hips', 'thigh' + s], power=2, smooth=3)
+
+
+def build_cloth(P, m, J):
+    # cloak: two torn halves with a gap over the spine
+    for s, mm, hem, sd in (('L', 1, .30, 61), ('R', -1, .37, 67)):
+        C = [[(.0, .168, 1.55), (.12, .172, 1.56), (.255, .095, 1.575)], [(.004, .212, 1.32), (.15, .218, 1.32), (.315, .105, 1.33)], [(.03, .25, 1.0), (.19, .258, 1.0), (.375, .13, 1.01)],
+             [(.065, .295, .66), (.25, .31, .65), (.455, .165, .67)], [(.105, .355, hem), (.30, .372, hem - .01), (.525, .215, hem + .03)]]
+        C = [[(mm * x, y, z) for x, y, z in c] for c in C]
+        ck = S.cloth('cloak' + s, C, res=(110, 120), folds=3, fold_amp=.046, fold_top=.12, torn=.17 if mm > 0 else .26, rips=4 if mm > 0 else 6, holes=3 if mm > 0 else 6, thick=.02, seed=sd, mat=m['ox'])
+        K.remesh(ck, .0098)
+        K.smooth(ck, 3)
+        K.displace(ck, .007, 6, 3, sd + 1, stretch=(1, 1, .3))
+        K.displace(ck, .022, 2.2, 2, sd + 2, vector=True)
+        P.add('cloak' + s, ck, 2050, bone=['chest', f'cape{s}o', f'cape{s}i'], power=3, smooth=3, texel=.8)
+
+    # tabard: bone-white front and back panels, belted
+    def arc(z, w, yc, ye, n=9):
+        x = np.linspace(-1, 1, n)
+        return np.stack([x * w, yc + (ye - yc) * np.abs(x) ** 2.2, np.full(n, z)], 1)
+    front = S.cloth('tabF', [arc(1.47, .165, -.205, -.15), arc(1.30, .165, -.222, -.155), arc(1.10, .150, -.175, -.118), arc(.86, .185, -.215, -.15), arc(.60, .212, -.238, -.172), arc(.33, .235, -.262, -.19)],
+                    res=(90, 130), folds=4, fold_amp=.021, fold_top=.12, torn=.12, rips=4, holes=2, thick=.018, seed=72, mat=m['linen'])
+    K.remesh(front, .0085)
+    K.displace(front, .0045, 9, 3, 73, 'ridged', stretch=(1, 1, .4))
+    K.displace(front, .010, 3, 2, 74, vector=True)
+    worn = lambda p, sd, k=.35: noise.fbm(p, 26, 3, sd) > -k
+    bell = lambda z: np.interp(z, [0, .04, .12, .35, .62, .82, .95, 1.0], [.50, .48, .40, .30, .27, .22, .10, .0])
+
+    def emblem(p, n):
+        z, x = (p[:, 2] - .66) / .22, (p[:, 0] - .004) / .22
+        bl = (np.abs(x) < bell(np.clip(z, 0, 1))) & (z > 0) & (z < 1)
+        gap = (np.abs(z - .16) < .025) & (np.abs(x) < .5)
+        nail = (np.abs(x) < np.interp(z, [-.62, 1.32], [.008, .05])) & (z > -.62) & (z < 1.32) | (np.abs(z - 1.33) < .035) & (np.abs(x) < .13)
+        slit = (np.abs(x) < .075) & (z > .0) & (z < .9) & ~(np.abs(x) < .034)
+        band = (np.abs(p[:, 2] - .475 - .02 * p[:, 0]) < .011) & (np.abs(x) > .16)
+        return ((bl & ~gap & ~slit) | nail | band) & (n[:, 1] < .15) & worn(p, 75)
+    paint(front, m['dye'], emblem)
+    P.add('tabardF', front, 2100, bone=['chest', 'spine', 'hips', 'tabF'], power=4, smooth=2, texel=1.25)
+    back = S.cloth('tabB', [arc(1.12, .13, .150, .105), arc(.86, .165, .205, .16), arc(.62, .185, .235, .19), arc(.36, .195, .262, .22)], res=(80, 90), folds=3, fold_amp=.02, torn=.2, rips=4, holes=2, thick=.018, seed=78, mat=m['linen'])
+    K.remesh(back, .0088)
+    K.displace(back, .0045, 9, 3, 79, 'ridged', stretch=(1, 1, .4))
+    P.add('tabardB', back, 900, bone=['hips', 'tabB'], power=4, smooth=2, texel=.9)
+
+    # cowl: pale linen thrown over both shoulders; from above it is the bar of the T
+    rings = [ringline((0, .0, 1.648), .098, .108), ringline((0, .0, 1.652), .145, .152, dz=.0), ringline((0, .0, 1.605), .225, .192, dz=.045), ringline((0, .0, 1.50), .292, .222, dz=.115), ringline((0, -.002, 1.40), .328, .245, dz=.18),
+             ringline((0, -.004, 1.285), .352, .262, dz=.265)]
+    cw = S.cloth('cowl', rings, closed=True, res=(190, 60), folds=9, fold_amp=.021, fold_top=.25, torn=.2, rips=7, holes=0, thick=.02, seed=83, mat=m['cowl'])
+    roll = [S.tube('roll', ringline((0, -.002, 1.648 + dz), rr, rr * 1.12, 20) + np.column_stack([np.zeros(20), np.zeros(20), .012 * np.sin(np.arange(20) * 1.9 + k)]), [(w, w * .8)] * 20, seg=10, sub=70, closed=True) for k, (dz, rr, w) in enumerate(((.004, .135, .024), (-.022, .162, .026)))]
+    cw = K.fuse([cw] + roll, .0088, 'cowl', mat=m['cowl'])
+    K.displace(cw, .006, 8, 3, 84, 'ridged')
+    K.displace(cw, .012, 3.4, 2, 85, vector=True)
+    P.add('cowl', cw, 2350, bone=['chest', 'neck', 'clavicle_L', 'clavicle_R', 'upperarm_L', 'upperarm_R'], power=3, smooth=4, texel=1.25)
+
+
+def dome(c, rad, phi, psi, mm=1, k=1.0, pinch=0.0):
+    """Patch of an ellipsoid for shoulder lames: phi 0 = up, 90 = outside; psi front to back."""
+    def F(U, W):
+        a, b = np.radians(phi[0] + (phi[1] - phi[0]) * W), np.radians(psi[0] + (psi[1] - psi[0]) * U)
+        cb = np.cos(b) ** .72
+        fl = 1 + pinch * W ** 3
+        return np.stack([c[0] + mm * rad[0] * k * fl * cb * np.sin(a), c[1] + rad[1] * k * np.sin(b), c[2] + rad[2] * k * fl * cb * np.cos(a)], -1)
+    return F
+
+
+def build_shoulders(P, m, J):
+    # left: one oversized pauldron, four lames, a standing neck guard, nails and votive wax
+    c, rad = np.array([.258, .012, 1.492]), (.232, .218, .205)
+    ob, trim = [], []
+    for i, (p0, p1, k, pinch) in enumerate(((-46, 34, 1.0, .02), (26, 62, .965, .03), (55, 88, .925, .035), (80, 112, .88, .05))):
+        F = dome(c, rad, (p0, p1), (-80 + i * 2, 80 - i * 2), 1, k, pinch)
+        ob.append(sheet('p', F, 70, 24, .0145))
+        e = F(np.linspace(0, 1, 30), np.full(30, .985))
+        trim.append(S.tube('pt', e, .012, seg=8, sub=56))
+    e = dome(c, rad, (-46, 34), (-80, 80))(np.linspace(0, 1, 30), np.zeros(30))
+    trim.append(S.tube('pt', e, .0095, seg=8, sub=56))
+
+    def neck(U, W):
+        b = np.radians(-62 + 124 * U)
+        h = (.058 * np.cos((U - .56) * 2.5) ** 1.0 + .010) * W
+        a = np.radians(-24)
+        return np.stack([c[0] + rad[0] * np.cos(b) * np.sin(a) * .9 + .008 + .045 * W ** 1.6, c[1] + rad[1] * .93 * np.sin(b), c[2] + rad[2] * np.cos(b) ** .8 * np.cos(a) + h], -1)
+    ob.append(sheet('ng', neck, 60, 16, .0135))
+    trim.append(S.tube('ngt', neck(np.linspace(0, 1, 30), np.ones(30)), .0095, seg=8, sub=50))
+    pl = K.fuse(ob, .0056, 'pauldron_L', mat=m['steel'])
+    plates(pl, .0056, 91, 12, .005, .0015, 14)
+    mg.set_mat(pl, m['steel'])
+    tr = K.fuse(trim, .0052, 'trim', mat=m['pale'])
+    K.displace(tr, .003, 8, 2, 92, vector=True)
+    K.chip(tr, 40, (.008, .018), .5, 93)
+    rp, rn = [], []
+    for i, p1 in enumerate((34, 62, 88)):
+        F = dome(c, rad, (0, p1 - 7), (-70, 70), 1, (1.0, .965, .925)[i] + .01)
+        q = F(np.linspace(.06, .94, 6), np.ones(6))
+        rp += list(q)
+        rn += list(unit(q - c))
+    P.add('pauldron_L', [pl, tr, rivets('r', rp, rn, .0105, m['brass'])], 2700, bone='pauldron_L', texel=1.25)
+    nl = []
+    for i, (a, b, ln) in enumerate(((2, -48, .085), (10, -22, .115), (16, 6, .13), (12, 33, .105), (4, 56, .075))):
+        q = dome(c, rad, (a, a), (b, b))(np.zeros(1), np.zeros(1))[0]
+        d = unit(unit(q - c) + (.25, 0, .15))
+        nl.append(S.nail('n', q + d * ln * .78, -d, ln, .0175, .2, seed=95 + i, mat=m['iron']))
+    P.add('pauldron_nails', nl, 380, bone='pauldron_L')
+    # wax poured over the ridge
+    surf = lambda a, b, h=0.0: (lambda q: q + unit(q - c) * h)(dome(c, rad, (a, a), (b, b))(np.zeros(1), np.zeros(1))[0])
+    wx = [S.ball('w', surf(a, b, -.002), (.034 * k, .036 * k, .017 * k), (0, a, 0), seg=16) for a, b, k in ((-6, -10, 1.25), (2, 12, 1.4), (-10, 22, 1.0), (8, -2, 1.1), (-14, 4, 1.1))]
+    r = S.rng(5)
+    for a, b, ln in ((6, -16, 30), (12, 2, 44), (10, 15, 26), (8, 27, 38), (-2, -24, 20)):
+        q = [surf(a + ln * f, b + r.normal(0, 1.5) * f, .004) for f in (0, .35, .7, 1)]
+        wx.append(S.tube('wd', q, [.013, .0085, .0085, .0115], seg=8, sub=16))
+    stub = surf(-8, 6)
+    wx += [S.tube('st', [stub, stub + (-.004, .002, .035), stub + (-.006, .004, .062)], [.024, .021, .019], seg=12), S.tube('st2', [surf(0, 20), surf(0, 20) + (.004, .006, .036)], [.019, .016], seg=12)]
+    wx = K.fuse(wx, .0045, 'wax', mat=m['wax'])
+    K.displace(wx, .002, 18, 2, 97)
+    P.add('wax', wx, 700, bone='pauldron_L', texel=1.1)
+
+    # right: small, close to the body, half under the cowl
+    c2, r2 = np.array([-.252, .014, 1.500]), (.142, .156, .166)
+    ob, trim = [], []
+    for i, (p0, p1, k) in enumerate(((-38, 44, 1.0), (36, 74, .955), (66, 104, .90))):
+        F = dome(c2, r2, (p0, p1), (-76, 76), -1, k, .05)
+        ob.append(sheet('p', F, 54, 18, .0135))
+        trim.append(S.tube('pt', F(np.linspace(0, 1, 26), np.full(26, .985)), .0100, seg=8, sub=44))
+    pr = K.fuse(ob, .0055, 'pauldron_R', mat=m['steel'])
+    plates(pr, .0055, 101, 7, .004, .0015, 8)
+    mg.set_mat(pr, m['steel'])
+    tr = K.fuse(trim, .005, 'trim', mat=m['pale'])
+    K.displace(tr, .003, 8, 2, 102, vector=True)
+    P.add('pauldron_R', [pr, tr], 1250, bone='pauldron_R')
+
+
+def build_arms(P, m, J):
+    for s, mm in SIDES:
+        sh, el, wr, h1 = J('upperarm' + s), J('forearm' + s), J('hand' + s), J('hand' + s, 1)
+        du, df = unit(el - sh), unit(wr - el)
+        out = unit(np.array([mm * .7, 0, .7]))
+        sl = S.tube('sleeve', [J('clavicle' + s, .45), sh, sh * .55 + el * .45, el - du * .02, el + df * .05], [(.075, .08), (.078, .084), (.064, .07), (.055, .058), (.05, .052)], seg=26, sub=36, mat=m['mail'])
+        K.remesh(sl, .0085)
+        K.displace(sl, .005, 13, 3, 110 + mm, 'ridged')
+        P.add('sleeve' + s, sl, 520, bone=['clavicle' + s, 'upperarm' + s, 'forearm' + s, 'chest'], power=5, texel=.7)
+        # rerebrace, couter with a fan, vambrace with a flared cuff
+        rb = [limb('rb', sh, el, [(.42, .062, .068, .066), (.45, .068, .075, .072), (.66, .066, .072, .068), (.86, .062, .066, .064), (.90, .055, .060, .058)], out, 40, 24, k=1.14)]
+        cu = [S.ball('c', el + out * .010, (.072, .076, .072)), S.ball('cf', el + out * .046, (.096, .096, .096), seg=28)]
+        S.deform(cu[1], lambda p, n, c0=el + out * .046: c0 + (p - c0) - np.outer((p - c0) @ out, out) * .74)
+        va = [limb('va', el, wr, [(.16, .050, .054, .052), (.20, .058, .062, .058), (.42, .058, .064, .058), (.78, .046, .050, .048), (.90, .043, .046, .045)], out, 40, 30, k=1.14)]
+        va.append(S.tube('vr', el + df * .062 + around(df, .070), [(.009, .011)] * 16, seg=8, sub=44, closed=True))
+        cuff = limb('cuff', el, wr, [(.62, .053, .057, .053), (.64, .060, .064, .060), (.80, .050, .053, .051), (.97, .040, .042, .040), (1.0, .036, .038, .036)], out, 40, 24, k=1.2)
+        arm = K.fuse(rb + cu + va + [cuff], .0056, 'plate' + s, mat=m['steel'])
+        plates(arm, .0056, 114 + mm, 8, .003, chips=10)
+        mg.set_mat(arm, m['steel'])
+        paint(arm, m['pale'], lambda p, n, a=el, d=df, L=np.linalg.norm(wr - el): (lambda t: ((t > .60) & (t < .665)) | ((t > .195) & (t < .26)))((p - a) @ d / L))
+        P.add('plate' + s, arm, 1150, bone=['upperarm' + s, 'forearm' + s], power=9, smooth=1)
+        # gauntlet: the fist closes around a grip along the front axis
+        palm = unit(np.array([-mm * .7, 0, -.7]))
+        g = S.hand('hand', wr - df * .012, df, palm, size=.25, curl=80 if mm < 0 else 74, spread=5, side=mm, thin=1.12, seed=5 + mm)
+        bk = S.ball('bk', wr + df * .062 - palm * .014, (.056, .052, .032), seg=20)
+        kn = [S.ball('k', wr + df * .108 - palm * .012 + np.array([0, y, 0]), .019, seg=10) for y in (-.040, -.013, .013, .040)]
+        hd = K.fuse([g, bk] + kn, .0046, 'gauntlet' + s, mat=m['dark'])
+        K.displace(hd, .0022, 34, 2, 120 + mm, 'ridged')
+        mg.set_mat(hd, m['steel'])
+        P.add('gauntlet' + s, hd, 1050, bone=['forearm' + s, 'hand' + s, 'fingers' + s], power=6, smooth=1, texel=1.15)
+    # left forearm: the chain he calls the others with, and its loose end
+    el, wr = J('forearm_L'), J('hand_L')
+    df = unit(wr - el)
+    a = unit(np.cross(df, (0, 1, .1)))
+    b = np.cross(df, a)
+    w = np.linspace(0, 2 * np.pi * 3.4, 70)
+    path = el + df * (.07 + .115 * np.linspace(0, 1, 70))[:, None] + (np.cos(w)[:, None] * a + np.sin(w)[:, None] * b) * np.linspace(.083, .072, 70)[:, None]
+    P.add('wrapchain', S.chain('wc', path, .034, .0068, mat=m['iron'], seed=3), 760, bone='forearm_L', voxel=.0085)
+    f0, f1 = J('forearm_L', .72), J('forearm_L', .8)
+    P.add('loosechain', S.chain('lc', [f0 + (0, 0, -.045), f1 + (0, 0, -.17), f1 + (0, 0, -.29), f1 + (0, 0, -.40)], .042, .0075, mat=m['iron'], seed=4), 560, bone=['forearm_L', 'fchain'], power=8, smooth=0)
+
+
+def build_legs(P, m, J):
+    for s, mm in SIDES:
+        hp, kn, an, ba, to = J('thigh' + s), J('shin' + s), J('foot' + s), J('toe' + s), J('toe' + s, 1)
+        th = limb('th', hp, kn, [(-.05, .088, .085, .092), (.2, .092, .095, .096), (.6, .078, .084, .080), (1.0, .058, .062, .062)], seg=40, mat=m['wool'])
+        K.remesh(th, .0095)
+        K.displace(th, .005, 11, 3, 130 + mm, 'ridged')
+        P.add('thigh' + s, th, 360, bone=['hips', 'thigh' + s, 'shin' + s], power=5, texel=.6)
+        cs = [limb('cu', hp, kn, [(.30, .086, .094, .05), (.33, .096, .106, .06), (.62, .087, .098, .06), (.90, .074, .080, .055), (.94, .062, .07, .05)], seg=44, n=30, k=1.08)]
+        kc = [S.ball('k', kn + (0, -.036, .0), (.078, .074, .086)), S.ball('kf', kn + (mm * .066, -.004, .0), (.026, .078, .088)),
+              limb('kr', hp, kn, [(1.10, .052, .066, .05), (1.13, .064, .080, .06), (1.17, .062, .076, .058)], seg=40, n=12, k=1.18), limb('kr', hp, kn, [(.84, .060, .070, .05), (.87, .076, .086, .06), (.91, .072, .080, .058)], seg=40, n=12, k=1.18)]
+        cs = K.fuse(cs, .0062, 'cuisse', mat=m['steel'])
+        plates(cs, .0062, 134 + mm, 5)
+        mg.set_mat(cs, m['steel'])
+        P.add('cuisse' + s, cs, 420, bone='thigh' + s, texel=.8)
+        gr = [limb('gr', kn, an, [(.10, .058, .062, .062), (.13, .068, .072, .074), (.36, .068, .070, .084), (.70, .052, .056, .060), (.93, .047, .054, .054), (.97, .058, .064, .064), (1.0, .055, .06, .06)], seg=44, n=44, k=1.17)]
+        S.deform(gr[0], lambda p, n, x0=kn[0]: p + np.column_stack([0 * p[:, 0], -.012 * np.exp(-((p[:, 0] - x0) / .018) ** 2) * (n[:, 1] < 0), 0 * p[:, 0]]))
+        gr = K.fuse(gr + kc, .0058, 'greave', mat=m['steel'])
+        plates(gr, .0058, 138 + mm, 7, chips=8)
+        mg.set_mat(gr, m['steel'])
+        t0 = lambda p: (kn[2] - p[:, 2]) / (kn[2] - an[2])
+        paint(gr, m['pale'], lambda p, n: (np.abs(t0(p) - .135) < .022) | (np.abs(t0(p) - .965) < .028) | (np.abs(t0(p) + .125) < .025))
+        P.add('greave' + s, gr, 850, bone='shin' + s, texel=.9)
+        ob = [S.tube('ft', [an + (0, .062, -.038), an + (0, .02, -.02), an * .5 + ba * .5 + (0, 0, .024), ba + (0, .0, .022), to + (0, .0, .012), to + (mm * -.004, -.062, .004)],
+                     [(.050, .050), (.062, .066), (.066, .056), (.070, .044), (.056, .034), (.022, .020)], seg=26, sub=50, up=(0, 0, 1))]
+        bt = K.fuse(ob, .0062, 'boot', mat=m['steel'])
+        lam = lambda y: np.abs(((y * 24) % 1) - .5) * 2
+        S.deform(bt, lambda p, n: np.column_stack([p[:, :2] + n[:, :2] * (.004 * lam(p[:, 1]) * (p[:, 1] < .02))[:, None], np.maximum(p[:, 2] + n[:, 2] * .005 * lam(p[:, 1]) * (p[:, 1] < .02), 0)]))
+        plates(bt, .0062, 142 + mm, 3, .002)
+        S.deform(bt, lambda p, n: np.column_stack([p[:, :2], np.maximum(p[:, 2], 0)]))
+        mg.set_mat(bt, m['steel'])
+        P.add('boot' + s, bt, 480, bone=['foot' + s, 'toe' + s], power=8, smooth=1, texel=.8)
+
+
+def build_trinkets(P, m, J):
+    # belt over the tabard, a second one slung low to the left, brass buckle
+    bl = [loft('b1', [(1.078, .186, .186, .160, 0, 0, 2.3), (1.082, .193, .194, .167, 0, 0, 2.3), (1.128, .192, .194, .166, 0, 0, 2.3), (1.132, .185, .186, .159, 0, 0, 2.3)], 72, 18)]
+    low = ringline((0, .0, 1.045), .212, .195, 24)
+    low[:, 2] -= .055 * (low[:, 0] / .21) + .01
+    bl.append(S.tube('b2', low, [(.008, .021)] * 24, seg=10, sub=90, closed=True, up=(0, 0, 1)))
+    bl = K.fuse(bl, .0056, 'belt', mat=m['leather'])
+    K.displace(bl, .004, 5, 2, 150, vector=True)
+    K.displace(bl, .0015, 24, 3, 151)
+    a = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    sq = lambda v: np.sign(v) * np.abs(v) ** .5
+    bk = [S.tube('bk', np.stack([sq(np.cos(a)) * .040, np.full(16, -.206), 1.105 + sq(np.sin(a)) * .036], 1), .0085, seg=8, sub=40, closed=True), S.tube('bp', [(-.042, -.208, 1.105), (.0, -.212, 1.106), (.036, -.21, 1.105)], .0065, seg=8)]
+    bk = K.fuse(bk, .0045, 'buckle', mat=m['brass'])
+    w = np.radians(np.arange(0, 360, 24) + 12)
+    pts = np.stack([np.cos(w) * .192, np.where(np.sin(w) < 0, .196, .168) * np.sin(w), np.full(len(w), 1.105)], 1)
+    pts = pts[~((np.abs(pts[:, 0]) < .06) & (pts[:, 1] < 0))]
+    P.add('belt', [bl, bk, rivets('br', pts, unit(pts * (1, 1, 0)), .0085, m['brass'])], 1150, bone='hips', texel=1.1)
+    # penance bells on the left hip, each a little different
+    ob = []
+    for i, (x, y, z, k) in enumerate(((.155, -.165, .985, 1.0), (.215, -.12, .955, 1.15), (.182, -.185, .90, .82), (.24, -.07, .90, .9), (.125, -.215, .93, .75))):
+        k *= 1.12
+        top = np.array([x, y, z])
+        ob.append(S.lathe('bell', [(.004, 0), (.020, -.003), (.027, -.02), (.031, -.048), (.046, -.070), (.050, -.079)], 22, .002, i, thick=.007, mat=m['brass']))
+        S.place(ob[-1], top, (8 * np.sin(i * 2.1), 10 * np.cos(i * 1.7), 0), k)
+        ob.append(S.ball('cl', top + (0, 0, -.078 * k), .012 * k, seg=8, mat=m['iron']))
+        ob.append(S.tube('th', [top + (0, 0, -.004), top * .5 + np.array([x * .93, y * .93, 1.03]) * .5, (x * .93, y * .93, 1.05)], .0062, seg=6, sub=8, mat=m['leather']))
+    P.add('bells', ob, 1150, bone=['bells'], power=4, smooth=0, texel=1.2)
+    # chain swag and a ring of coffin nails on the right hip
+    sw = [S.chain('sw', [(-.06, -.205, 1.07), (-.13, -.19, .97), (-.205, -.11, .945), (-.225, .0, 1.0), (-.205, .07, 1.07)], .040, .0072, mat=m['iron'], seed=8)]
+    for i in range(4):
+        p0 = np.array([-.17 - .012 * i, -.165 + .028 * i, .955])
+        sw.append(S.nail('kn', p0, (-.12 + .05 * i, -.12, -1), .15 - .012 * i, .014, .15, seed=160 + i, mat=m['iron']))
+    P.add('swag', sw, 950, bone='hips')
+
+
+def bake():
+    B.bake(mg.Parts.load(), ID, WORK, size=2048, ao_samples=40, ao_dist=.45, ao_mul=.6, topdown=.18, color_samples=3, normal_samples=3)
+
+
+def look():
+    objs = [p['high'] for p in mg.Parts.load()]
+    for o in objs:
+        set_attr(o, 'mg_pos', co(o))
+        set_attr(o, 'mg_ao', np.ones(len(o.data.vertices)))
+    V.sheet(objs, WORK / 'look.png')
+
+
+if __name__ == '__main__':
+    mg.run(dict(high=high, bake=bake), WORK) if 'look' not in mg.util.args() else mg.run(dict(high=high, look=look), WORK)

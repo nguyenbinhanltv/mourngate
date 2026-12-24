@@ -1,0 +1,40 @@
+{
+  "name": "mourngate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.15.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "test": "vitest run",
+    "verify": "node scripts/verify.mjs",
+    "assets:check": "tsx scripts/asset-manifest.ts --check",
+    "assets:manifest": "tsx scripts/asset-manifest.ts",
+    "assets:sync": "tsx scripts/sync-from-studio.ts",
+    "audio": "tsx scripts/bake-audio.ts",
+    "audio:elevenlabs": "node --env-file=.env --import tsx scripts/gen-elevenlabs.ts"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "playwright-core": "^1.66.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

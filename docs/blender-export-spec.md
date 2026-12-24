@@ -143,7 +143,7 @@ Lengths are for attack speed 1. Times are shares of the clip, seconds in bracket
 | `core` | Hollow Star | 0.6 |  | 0.4 (0.24 s) | 0.55 (0.33 s) | 0.7 (0.42 s) |  | `attack1` |
 | `tactical` | Winter's Grasp | 0.56 |  | 0.429 (0.24 s) | 0.607 (0.34 s) | 0.725 (0.41 s) |  | `core` |
 | `guard` | Shroud of Frost, Umbral Veil | 0.38 |  | 0.316 (0.12 s) | 0.553 (0.21 s) | 0.579 (0.22 s) |  | `attack1` |
-| `ultimate` | Black Blizzard | 1.05 |  | 0.476 (0.5 s) | 0.667 (0.7 s) | 0.833 (0.88 s) |  | `core` |
+| `ultimate` | Starless Winter | 1.05 |  | 0.476 (0.5 s) | 0.667 (0.7 s) | 0.833 (0.88 s) |  | `core` |
 | `evade` | evade | 0.35 |  |  |  |  |  | `run` |
 | `hit` | flinch | 0.3 |  |  |  |  |  | `idle` |
 | `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
