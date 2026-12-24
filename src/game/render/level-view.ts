@@ -2,13 +2,14 @@ import {
   BufferAttribute, BufferGeometry, DynamicDrawUsage, type EventDispatcher, Frustum, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshStandardNodeMaterial, Quaternion, Vector3,
   type Node,
 } from 'three/webgpu';
-import { cameraPosition, cameraViewMatrix, float, mix, mrt, normalize, positionWorld, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cameraViewMatrix, float, mix, mrt, normalize, output, positionWorld, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { KIT, type KitPiece, type KitPieceId } from '@/contracts/kit';
 import { CellType, type LevelDef, type LightDef, type StationKind } from '@/contracts/level';
 import { CAP, CELL } from '../core/constants';
 import { BreakableKind } from '../core/ids';
 import { clamp01 } from '../core/math';
 import { Rng } from '../core/rng';
+import { ChestState } from '../sim/director';
 import { gateOpen } from '../sim/nav';
 import type { World } from '../sim/world';
 import { createFixtures, GlyphKind, type Fixtures, type FlameSize, type FlameSpec, type GlyphSpec, type MistSpec, type ShaftSpec } from './fixtures';
@@ -28,7 +29,9 @@ const WATER_LEVEL = -0.35;
 /** Extra radius for culling, so that casters just outside the picture keep their shadow in it. */
 const CULL_MARGIN = 3.4;
 /** The visible sets are rebuilt when the camera has moved this far, metres. */
-const CULL_STEP = 0.7;
+const CULL_STEP = 0.5;
+/** For everything without a shadow: what the camera can move, and shake, before the next rebuild. */
+const CULL_SLACK = CULL_STEP + 0.15;
 /** World height above everything, for parts of the role clip that are never cut. */
 const NO_CLIP = 1e4;
 /** Seconds for an occluder to vanish or come back. */
@@ -62,9 +65,11 @@ class PieceBatch {
   private readonly gpuC: InstancedBufferAttribute;
   private readonly ranges = [{ start: 0, count: 0 }, { start: 0, count: 0 }, { start: 0, count: 0 }];
   private readonly geometries: InstancedBufferGeometry[] = [];
+  private readonly margin: number;
   count = 0;
 
   constructor(readonly asset: KitAsset, kit: Kit, role: EnvRole, readonly capacity: number, shadow: boolean) {
+    this.margin = shadow ? CULL_MARGIN : CULL_SLACK;
     this.a = new Float32Array(capacity * 4);
     this.b = new Float32Array(capacity * 4);
     this.c = new Float32Array(capacity * 4);
@@ -91,7 +96,8 @@ class PieceBatch {
       // After walls and actors: what they hide is then rejected by depth.
       if (isGround(role)) mesh.renderOrder = 1;
       mesh.receiveShadow = true;
-      if (shadow && KIT[asset.id].size[2] < 1.3) mesh.layers.enable(HERO_SHADOW_LAYER);
+      // Low things throw their shadow from the light at the hero only; in the soft key light it would hardly show.
+      if (shadow && KIT[asset.id].solid !== 0 && KIT[asset.id].size[2] < 1.3) mesh.layers.set(HERO_SHADOW_LAYER);
       this.geometries.push(g);
       this.meshes.push(mesh);
     }
@@ -138,7 +144,7 @@ class PieceBatch {
       const o = i * 4;
       if (planes) {
         if (this.hidden[i]) continue;
-        const r = this.radius[i]! + CULL_MARGIN;
+        const r = this.radius[i]! + this.margin;
         let out = false;
         // The first four planes are the sides; near and far do not matter for this camera.
         for (let k = 0; k < 4 && !out; k++) {
@@ -217,8 +223,8 @@ const roleOf = (id: KitPieceId, y: number, scale: number, forced: boolean | unde
 const NEVER_FADES: ReadonlySet<string> = new Set<KitPieceId>(['facade', 'cliff_a', 'cliff_b', 'stair_2', 'stair_4', 'stair_side', 'portal_frame']);
 /** Fell after the last snow. */
 const FRESH = /^(corpse|bones|skull|bell)/;
-/** Flat litter gains nothing from a shadow but costs a draw in the shadow pass. */
-const castsShadow = (id: KitPieceId): boolean => KIT[id].size[2] >= 0.45 && !id.startsWith('cliff') && !id.startsWith('snow_drift');
+/** What lies flat on the ground or on a wall gains nothing from a shadow but costs a draw in the shadow pass. */
+const castsShadow = (id: KitPieceId): boolean => id !== 'torch_wall' && id !== 'banner_wall' && KIT[id].size[2] >= (KIT[id].solid === 0 ? 0.7 : 0.45) && !id.startsWith('cliff') && !id.startsWith('snow_drift');
 
 // ------------------------------------------------------------------------------------------------------------- floors
 
@@ -257,8 +263,8 @@ function layFloors(level: LevelDef): FloorModule[] {
         if ((cell === CellType.Floor || cell === CellType.Low) && !(arena && (px - arena.x) ** 2 + (pz - arena.z) ** 2 < (arena.arenaRadius + 0.6) ** 2)) used = true;
       }
       if (!used) continue;
-      const worn = fbm(x / 34 + 0.13, z / 34 + 0.57, 5, 3, 41);
-      kind[j * ni + i] = worn > 0.74 ? 3 : room > 2.9 ? 2 : 1;
+      const worn = fbm(x / 34 + 0.13, z / 34 + 0.57, 5, 3, 41 + (level.seed % 97));
+      kind[j * ni + i] = worn > 0.86 ? 3 : room > 2.9 ? 2 : 1;
     }
   }
   const at = (i: number, j: number): number => (i < 0 || j < 0 || i >= ni || j >= nj ? 0 : kind[j * ni + i]!);
@@ -333,6 +339,8 @@ function createWater(level: LevelDef, fields: LevelFields): { mesh: Mesh; dispos
   const bank = fields.glowAt(g.add(away.mul(2.2)).add(vec2(n.x, n.z).mul(3)) as Node<'vec2'>).rgb;
   m.emissiveNode = U.fogColor.mul(fresnel.mul(0.5).add(smoothstep(float(0.62), float(1.05), mid).mul(0.16)).add(0.02)).add(bank.mul(0.07)).mul(open);
   m.mrtNode = mrt({ emissive: vec4(0, 0, 0, 1) });
+  // The rim dissolves into the void behind it instead of ending in a circle.
+  m.outputNode = vec4(mix(output.rgb, U.voidColor, smoothstep(float(r - 7), float(r - 0.5), g.sub(vec2(cx, cz)).length())), 1);
   m.lightMapNode = fields.glowAt(g).rgb;
   const mesh = new Mesh(geometry, m);
   mesh.name = 'black-water';
@@ -505,6 +513,12 @@ const LIGHT_FLAME: Readonly<Partial<Record<LightDef['kind'], FlameSize>>> = { br
 const GATE_CLIP = 4.85;
 const GATE_RISE = 3.85;
 const LID_TIME = 0.7;
+/** The reward chest drops from here, metres, and hops once when it hits the floor. */
+const CHEST_DROP = 7;
+const CHEST_HOP = 0.16;
+const GRAVITY = 26;
+/** Turned a little, so that front, side and lid show from the fixed camera. */
+const CHEST_YAW = 0.32;
 
 /** Builds the place from its description. Also hands the fixtures to the light pool. */
 export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelView {
@@ -523,9 +537,11 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   for (let i = 0; i < breakCount; i++) batches.want(breakPiece(i), 'prop');
   for (const s of level.stations) {
     const id = STATION_PIECE[s.kind];
-    batches.want(id, roleOf(id, 0, 1, undefined));
+    batches.want(id, s.kind === 'chest' ? 'prop' : roleOf(id, 0, 1, undefined));
     if (s.kind === 'chest') batches.want('chest_lid', 'clip');
   }
+  batches.want('chest', 'prop');
+  batches.want('chest_lid', 'clip');
   if (level.gates.length > 0) batches.want('gate_grille', 'clip', level.gates.length);
   for (const id of SHARD_PIECES) batches.want(id, 'clip', SHARDS_PER_PIECE);
 
@@ -572,16 +588,32 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   // Stations.
   const glyphs: GlyphSpec[] = [];
   const glyphOf = new Int16Array(level.stations.length).fill(-1);
-  const lids: { i: number; x: number; z: number; yaw: number; station: number; open: boolean; t: number }[] = [];
-  const lidBatch = level.stations.some((s) => s.kind === 'chest') ? batches.get('chest_lid', 'clip') : null;
+  const chestBatch = batches.get('chest', 'prop'), lidBatch = batches.get('chest_lid', 'clip');
   const lidY = kit.get('chest').max.y - 0.01, lidBack = kit.get('chest_lid').min.z;
+  /** t: 0 closed .. 1 open. */
+  interface Chest { box: number; lid: number; x: number; y: number; z: number; yaw: number; glyph: number; station: number; open: boolean; t: number }
+  const chests: Chest[] = [];
+  const addChest = (x: number, y: number, z: number, yaw: number, station: number): Chest => {
+    const c: Chest = { box: chestBatch.add(x, y, z, yaw, 1, 1, 0.5, 0.25), lid: lidBatch.add(x, y + lidY, z, yaw, 1, 1, 0.5, NO_CLIP), x, y, z, yaw, glyph: glyphs.length, station, open: false, t: 0 };
+    glyphs.push({ kind: GlyphKind.Chest, x, y: y + lidY, z, yaw }, { kind: GlyphKind.Hoard, x, y: y + 0.04, z, yaw });
+    chests.push(c);
+    return c;
+  };
   level.stations.forEach((s, i) => {
     const yaw = s.rotY ?? 0;
+    if (s.kind === 'chest') {
+      addChest(s.x, 0, s.z, yaw, i);
+      return;
+    }
     place(STATION_PIECE[s.kind], s.x, 0, s.z, yaw, 1);
     const kind = s.kind === 'waypoint' ? GlyphKind.Waypoint : s.kind === 'shrine' ? GlyphKind.Shrine : s.kind === 'exit' ? GlyphKind.Portal : -1;
     if (kind >= 0) glyphOf[i] = glyphs.push({ kind, x: s.x, y: kind === GlyphKind.Waypoint ? kit.get('waypoint').max.y + 0.03 : kind === GlyphKind.Shrine ? 1.1 : 0.05, z: s.z, yaw }) - 1;
-    if (s.kind === 'chest') lids.push({ i: lidBatch!.add(s.x, lidY, s.z, yaw, 1, 1, 0.5, NO_CLIP), x: s.x, z: s.z, yaw, station: i, open: false, t: 0 });
   });
+  // The reward of a won run waits out of sight until the director places it.
+  const reward = addChest(0, -60, 0, CHEST_YAW, -1);
+  chestBatch.hide(reward.box, true);
+  lidBatch.hide(reward.lid, true);
+  let rewardState: number = ChestState.None, rewardFall = 0, rewardHops = 0;
 
   // Gates: y = height of the grille, v = its speed while falling.
   const grilles = level.gates.length > 0 ? batches.get('gate_grille', 'clip') : null;
@@ -627,6 +659,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     stale = false;
     _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     for (const b of batches.all) b.refresh(_frustum);
+    terrain?.cull(_frustum);
   };
 
   const syncBreakables = (w: World): void => {
@@ -671,20 +704,78 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     }
   };
 
+  /** Lid on its hinge, the lower back edge. */
+  const poseLid = (c: Chest): void => {
+    // Swings past the stop and settles.
+    const e = 1 - (1 - c.t) ** 3 + Math.sin(c.t * Math.PI) * 0.12;
+    const angle = -1.75 * e;
+    _q.setFromAxisAngle(UP, c.yaw);
+    _v.set(0, -Math.sin(angle) * -lidBack, lidBack - Math.cos(angle) * lidBack).applyQuaternion(_q);
+    lidBatch.move(c.lid, c.x + _v.x, c.y + lidY + _v.y, c.z + _v.z, _q.multiply(_q2.setFromAxisAngle(_v.set(1, 0, 0), angle)), 1);
+  };
+  const shine = (c: Chest, v: number): void => {
+    fixtures.setGlyph(c.glyph, v);
+    fixtures.setGlyph(c.glyph + 1, v);
+  };
+  const openChest = (c: Chest, on: boolean): void => {
+    if (c.open === on) return;
+    c.open = on;
+    if (!on) return;
+    stage.lights.flash(c.x, 1.2, c.z + 0.3, 0xffd08a, 9, 5, 1.1);
+    fixtures.puff(c.x, 0.6, c.z, 0.4, 7, Math.sin(c.yaw) * 0.6, Math.cos(c.yaw) * 0.6);
+  };
   const syncLids = (dt: number): void => {
-    for (let k = 0; k < lids.length; k++) {
-      const l = lids[k]!;
-      const goal = l.open ? 1 : 0;
-      if (l.t === goal) continue;
-      l.t = l.open ? Math.min(1, l.t + dt / LID_TIME) : 0;
-      // Swings past the stop and settles.
-      const e = 1 - (1 - l.t) ** 3 + Math.sin(l.t * Math.PI) * 0.12;
-      const angle = -1.75 * e;
-      _q.setFromAxisAngle(UP, l.yaw);
-      // Hinge = lower back edge of the lid.
-      _v.set(0, -Math.sin(angle) * -lidBack, lidBack - Math.cos(angle) * lidBack).applyQuaternion(_q);
-      lidBatch!.move(l.i, l.x + _v.x, lidY + _v.y, l.z + _v.z, _q.multiply(_q2.setFromAxisAngle(_v.set(1, 0, 0), angle)), 1);
+    for (let k = 0; k < chests.length; k++) {
+      const c = chests[k]!;
+      if (c.t === (c.open ? 1 : 0)) continue;
+      c.t = c.open ? Math.min(1, c.t + dt / LID_TIME) : 0;
+      shine(c, 1 - c.t);
+      poseLid(c);
     }
+  };
+
+  const moveReward = (x: number, y: number, z: number): void => {
+    reward.x = x;
+    reward.y = y;
+    reward.z = z;
+    chestBatch.move(reward.box, x, y, z, _q.setFromAxisAngle(UP, reward.yaw), 1);
+    poseLid(reward);
+    fixtures.placeGlyph(reward.glyph, x, y + lidY, z);
+    fixtures.placeGlyph(reward.glyph + 1, x, 0.04, z);
+    // It moves by itself: without this, box or lid stays culled if it starts outside the picture.
+    stale = true;
+  };
+  /** Falls out of the dark, hits the floor with dust and a jolt, hops once and shines until it is opened. */
+  const syncReward = (w: World, dt: number): void => {
+    const { state, x, z } = w.director.chest;
+    if (state !== rewardState) {
+      const shown = state !== ChestState.None;
+      if (shown === (rewardState === ChestState.None)) {
+        chestBatch.hide(reward.box, !shown);
+        lidBatch.hide(reward.lid, !shown);
+        stale = true;
+        // A level that is entered with the chest in place shows it at rest.
+        rewardHops = first || !shown ? 2 : 0;
+        rewardFall = 0;
+        moveReward(x, !shown ? -60 : first ? 0 : CHEST_DROP, z);
+      }
+      rewardState = state;
+      openChest(reward, state === ChestState.Open);
+    }
+    if (rewardHops > 1) return;
+    rewardFall += GRAVITY * dt;
+    let y = reward.y - rewardFall * dt;
+    if (y <= 0) {
+      if (rewardHops === 0) {
+        fixtures.puff(x, 0.05, z, 1.15, 16, 0, 0);
+        stage.lights.flash(x, 1.9, z + 0.9, 0xffc878, 12, 6, 0.45);
+        stage.cam.shake(2);
+        rewardFall = -Math.sqrt(2 * GRAVITY * CHEST_HOP);
+      } else fixtures.puff(x, 0.05, z, 0.5, 6, 0, 0);
+      rewardHops++;
+      y = 0;
+    }
+    moveReward(x, y, z);
   };
 
   return {
@@ -693,6 +784,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
       const hero = U.hero.value, eye = stage.cam.camera.position;
       syncBreakables(w);
       syncGates(w, dt);
+      syncReward(w, dt);
       syncLids(dt);
       if (shards.update(dt)) stale = true;
       cull();
@@ -703,13 +795,8 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     setStation(i, active) {
       const kind = level.stations[i]?.kind;
       if (kind === 'chest') {
-        const lid = lids.find((l) => l.station === i);
-        if (!lid || lid.open === active) return;
-        lid.open = active;
-        if (active) {
-          stage.lights.flash(lid.x, 1.1, lid.z, 0xffd08a, 14, 5, 1.1);
-          fixtures.puff(lid.x, 0.6, lid.z, 0.4, 7, Math.sin(lid.yaw) * 0.6, Math.cos(lid.yaw) * 0.6);
-        }
+        const chest = chests.find((c) => c.station === i);
+        if (chest) openChest(chest, active);
       } else if (glyphOf[i]! >= 0) fixtures.setGlyph(glyphOf[i]!, kind === 'shrine' ? (active ? 0 : 1) : active ? 1 : 0);
     },
     dispose() {

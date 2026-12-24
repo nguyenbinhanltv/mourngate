@@ -49,9 +49,10 @@ export const poolPos = uniformArray<'vec4'>(POOL_POS, 'vec4');
 export const poolCol = uniformArray<'vec3'>(POOL_COL, 'vec3');
 
 /**
- * Objects on this layer (as well as 0) cast shadows from the hero light, which hangs 4 m above the hero. Everything
- * under layers.actors gets it automatically. Props may opt in with `mesh.layers.enable(HERO_SHADOW_LAYER)`, but only
- * when they are lower than about 2.5 m: the light can end up inside taller ones.
+ * Objects on this layer cast shadows from the hero light, which hangs 4 m above the hero. Everything under
+ * layers.actors gets it automatically. Props may opt in, but only when they are lower than about 2.5 m: the light can
+ * end up inside taller ones. `layers.enable(...)`: shadows from the key light too. `layers.set(...)`: from the hero
+ * light alone, which saves a draw. The view shows both.
  */
 export const HERO_SHADOW_LAYER = 1;
 

@@ -415,14 +415,15 @@ export interface EnvSource {
 /** Height below which an occluder never fades. */
 export const OCCLUDER_KEEP = 1.27;
 
-const SNOW_COLOR = new Color(0xb4b6b2);
-const OLD_SNOW = new Color(0x98a2a2);
+/** Linear 0.55: the lights are fitted to that (docs/reference/raw/light.md). */
+const SNOW_COLOR = new Color(0xc4c6c1);
+const OLD_SNOW = new Color(0xafb7b7);
 
 /** Clean snow, greyer where it is thin; the ground and the caps on props share it. */
 export const snowTone = (broad: F, mid: F): V3 => mix(vec3(OLD_SNOW.r, OLD_SNOW.g, OLD_SNOW.b), vec3(SNOW_COLOR.r, SNOW_COLOR.g, SNOW_COLOR.b), broad.mul(0.5).add(mid.mul(0.6)).clamp(0, 1)) as V3;
 
 /** Snow throws the light of the open sky back at itself and at everything that stands in it. */
-export const skyBounce = (snow: F): V3 => U.ambient.rgb.mul(snow.mul(0.55)) as V3;
+export const skyBounce = (snow: F): V3 => U.ambient.rgb.mul(snow.mul(0.95)) as V3;
 
 /** Slow brightness wander of all baked fixture light. */
 export const flicker = U.time.mul(9.1).sin().mul(0.05).add(U.time.mul(5.3).sin().mul(0.05)).add(1) as F;
@@ -469,25 +470,33 @@ export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFi
   }
 
   // Tint per instance (lightness and a hint of warm or cold), then stains that ignore piece borders, so repeated
-  // modules do not read as copies.
-  albedo = albedo.mul(tint).mul(mix(vec3(1.07, 1, 0.9), vec3(0.95, 1.01, 1.04), seed)).mul(broad.r.mul(0.7).add(0.62)) as V3;
+  // modules do not read as copies. Out in the snow there is little of the soot.
+  albedo = albedo.mul(tint).mul(mix(vec3(1, 1, 0.97), vec3(0.9, 1.01, 1.15), seed)).mul(broad.r.mul(0.7).add(0.62)) as V3;
   const wall = mask.g;
   const low = smoothstep(float(1.5), float(0), p.y).mul(up.abs().oneMinus()) as F;
-  const grime = wall.mul(up.max(0)).mul(0.75).add(low.mul(0.6)).mul(mid.r.mul(0.7).add(0.55)).clamp(0, 0.85) as F;
-  albedo = mix(albedo, albedo.mul(vec3(0.3, 0.265, 0.21)), grime) as V3;
+  const grime = wall.mul(up.max(0)).mul(0.75).add(low.mul(0.6)).mul(mid.r.mul(0.7).add(0.55)).clamp(0, 0.85).mul(mask.r.mul(-0.65).add(1)) as F;
+  albedo = mix(albedo, albedo.mul(vec3(0.29, 0.27, 0.24)), grime) as V3;
   ao = ao.mul(grime.mul(0.6).oneMinus()) as F;
 
   // Moss likes shade, upward faces and wall feet. None grows on snow or metal.
   const moss = smoothstep(float(0.56), float(0.8), broad.a.mul(0.12).add(mid.r.mul(0.55)).add(wall.mul(0.26)).add(up.mul(0.1)))
     .mul(mask.r.oneMinus()).mul(metal.oneMinus()).mul(0.7) as F;
-  albedo = mix(albedo, vec3(0.028, 0.036, 0.015).mul(mid.b.add(0.55)), moss) as V3;
+  albedo = mix(albedo, vec3(0.027, 0.034, 0.019).mul(mid.b.add(0.55)), moss) as V3;
   rough = mix(rough, float(0.95), moss) as F;
 
   // Snow lies on what faces up, thicker where the noise is high, thin on worn paths.
   const lie = up.add(mid.r.sub(0.5).mul(0.62)).add(mid.b.sub(0.5).mul(0.2));
-  const rest = role === 'clip' ? float(1) : varying(iC.w);
+  // What moves has shaken most of it off.
+  const rest = role === 'clip' ? float(0.25) : varying(iC.w);
   const snow = smoothstep(float(0.42), float(0.86), lie).mul(mask.r).mul(role === 'floor' ? mask.b.mul(0.85).oneMinus() : rest) as F;
   albedo = mix(albedo, snowTone(broad.r as F, mid.r as F).mul(mid.b.mul(0.16).add(0.86)), snow) as V3;
+  // The rim of a drift has the tone of the trodden ground it lies on.
+  if (role === 'drift') albedo = albedo.mul(smoothstep(float(0), float(0.4), p.y.sub(varying(iA.y))).mul(0.16).add(0.78)) as V3;
+  if (role !== 'cloth' && role !== 'clip' && role !== 'drift') {
+    // Wind-blown frost on the sides, so that stone in the open is grey and not a black cut-out.
+    const frost = smoothstep(float(0.3), float(0.68), mid.r.mul(0.6).add(broad.r.mul(0.45))).mul(0.56).mul(mask.r).mul(rest).mul(metal.oneMinus());
+    albedo = mix(albedo, vec3(OLD_SNOW.r, OLD_SNOW.g, OLD_SNOW.b), frost) as V3;
+  }
   rough = mix(rough, float(0.82), snow) as F;
   metal = metal.mul(snow.oneMinus()) as F;
 
@@ -524,11 +533,11 @@ export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFi
   // Tall pieces nearer to the camera than the hero turn into dark silhouettes that frame the picture. Not in the snow:
   // the open sky lights everything there.
   const near = smoothstep(float(3.5), float(8), p.z.sub(U.hero.z)).mul(smoothstep(float(0.4), float(1.6), p.y));
-  albedo = albedo.mul(near.mul(mask.r.mul(-0.62).add(0.82)).oneMinus()) as V3;
+  albedo = albedo.mul(near.mul(mask.r.mul(-0.68).add(0.72)).oneMinus()) as V3;
 
   if (role === 'occluder') {
-    // The cut looks into dark rubble instead of an empty shell.
-    albedo = frontFacing.select(albedo, albedo.mul(0.3).min(0.03)) as V3;
+    // The cut looks onto dark rubble instead of into an empty shell; it is lit like the flat top it stands for.
+    albedo = frontFacing.select(albedo, vec3(0.075, 0.07, 0.062).mul(mid.b.mul(0.9).add(mid.g.mul(0.5)).add(0.1))) as V3;
     m.side = DoubleSide;
   } else m.side = FrontSide;
   m.shadowSide = BackSide;
@@ -541,8 +550,9 @@ export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFi
   }
   else normal = normalViewGeometry as V3;
   if (role === 'drift') normal = mix(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, normal, smoothstep(float(0.02), float(0.2), p.y.sub(varying(iA.y)))) as V3;
+  if (role === 'occluder') normal = frontFacing.select(normal, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz) as V3;
   const smooth = puddle ? snow.mul(0.6).max(puddle.mul(0.94)) : snow.mul(0.6);
-  m.normalNode = mix(normal, normalViewGeometry, smooth).normalize();
+  m.normalNode = mix(normal, normalViewGeometry, role === 'occluder' ? frontFacing.select(smooth, float(0)) : smooth).normalize();
 
   m.colorNode = vec4(albedo, 1);
   m.roughnessNode = rough.clamp(0.06, 1);

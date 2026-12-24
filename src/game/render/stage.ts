@@ -1,5 +1,5 @@
 import {
-  BlendMode, Color, DirectionalLight, FloatType, Group, HalfFloatType, HemisphereLight, MaterialBlending, NearestFilter, type Node, type Object3D, PCFShadowMap, RGFormat, RedFormat, RenderPipeline, Scene, UnsignedByteType, Vector2, Vector3, WebGPURenderer,
+  AdditiveBlending, BlendMode, Color, DirectionalLight, FloatType, Group, HalfFloatType, HemisphereLight, MaterialBlending, NearestFilter, type Node, type NodeBuilder, type Object3D, PCFShadowMap, RGFormat, RedFormat, RenderPipeline, Scene, UnsignedByteType, Vector2, Vector3, WebGPURenderer,
 } from 'three/webgpu';
 import {
   Fn, acesFilmicToneMapping, cameraViewMatrix, depthToViewZ, emissive, float, floor, getViewPosition, interleavedGradientNoise, mix, mrt, normalView, output, packNormalToRGB, pass, positionWorld, rtt,
@@ -34,6 +34,8 @@ export interface Mood {
   sky: Color; ground: Color; hemiI: number;
   /** Candela, metres above the ground, metres behind the hero (away from the camera). */
   hero: Color; heroI: number; heroY: number; heroBack: number;
+  /** Factor on lamps and fires: snow returns three times the light that dark stone does. */
+  lamps: number;
   /** fogStart: metres of view depth from the hero, negative = in front of him. */
   fog: Color; void: Color; fogD: number; fogStart: number; mist: number;
   wet: number;
@@ -54,26 +56,27 @@ const tint = (r: number, g: number, b: number): Color => new Color().setRGB(r, g
 
 export const MOODS: Readonly<Record<ZoneMood, Mood>> = {
   snow: {
-    key: rgb(0xa9c4dc), keyI: 0.18, fill: rgb(0xd8e4e8), fillI: 0.45, sky: rgb(0xb4e6ff), ground: rgb(0x2c3336), hemiI: 0.31,
-    hero: rgb(0xffd6b8), heroI: 34, heroY: 4.6, heroBack: 1.1,
+    // `ground` is what the snow gives back: about half the sky, so whatever stands in it is lit from below as well.
+    key: rgb(0xa9c4dc), keyI: 0.12, fill: rgb(0xd8e4e8), fillI: 1.3, sky: rgb(0xb2e4fc), ground: rgb(0xaac2cc), hemiI: 0.4,
+    hero: rgb(0xffd6b8), heroI: 25, heroY: 4.6, heroBack: 1.1, lamps: 0.68,
     fog: rgb(0x7b888b), void: rgb(0x485154), fogD: 0.032, fogStart: -1.8, mist: 0.13, wet: 0.2,
     exposure: 1, bloom: 0.1, saturation: 1, contrast: 1, shadowTint: tint(0, 0, 0), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.37,
   },
   crypt: {
-    key: rgb(0xb8d0c0), keyI: 0.14, fill: rgb(0xdcd6c8), fillI: 0.3, sky: rgb(0xb6c6c6), ground: rgb(0x1c150d), hemiI: 0.37,
-    hero: rgb(0xffddba), heroI: 20, heroY: 4.4, heroBack: 0.9,
-    fog: rgb(0x34332f), void: rgb(0x131a1a), fogD: 0.043, fogStart: -2.4, mist: 0.15, wet: 0.35,
+    key: rgb(0xa8c8c6), keyI: 0.14, fill: rgb(0xccd2cc), fillI: 0.32, sky: rgb(0x98c4cc), ground: rgb(0x1a1814), hemiI: 0.4,
+    hero: rgb(0xffe8d0), heroI: 19, heroY: 4.4, heroBack: 0.9, lamps: 1,
+    fog: rgb(0x2c3634), void: rgb(0x131a1a), fogD: 0.043, fogStart: -2.4, mist: 0.15, wet: 0.35,
     exposure: 1, bloom: 0.1, saturation: 1, contrast: 1, shadowTint: tint(0, 0, 0), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.36,
   },
   boss: {
     key: rgb(0xc8e0d8), keyI: 0.24, fill: rgb(0xd8e6dc), fillI: 0.55, sky: rgb(0xe7fff8), ground: rgb(0x0a1210), hemiI: 0.62,
-    hero: rgb(0xffe8cc), heroI: 14, heroY: 3.4, heroBack: 0.5,
+    hero: rgb(0xffe8cc), heroI: 14, heroY: 3.4, heroBack: 0.5, lamps: 1,
     fog: rgb(0x646555), void: rgb(0x2a2e28), fogD: 0.064, fogStart: -3.5, mist: 0.12, wet: 0.7,
     exposure: 1, bloom: 0.1, saturation: 1, contrast: 1, shadowTint: tint(0, 0, 0), lightTint: tint(0, 0, 0), vignette: 0.28, floor: 0.5,
   },
 };
 const COLOURS = ['key', 'fill', 'sky', 'ground', 'hero', 'fog', 'void', 'shadowTint', 'lightTint'] as const;
-const SCALARS = ['keyI', 'fillI', 'hemiI', 'heroI', 'heroY', 'heroBack', 'fogD', 'fogStart', 'mist', 'wet', 'exposure', 'bloom', 'saturation', 'contrast', 'vignette', 'floor'] as const;
+const SCALARS = ['keyI', 'fillI', 'hemiI', 'heroI', 'heroY', 'heroBack', 'lamps', 'fogD', 'fogStart', 'mist', 'wet', 'exposure', 'bloom', 'saturation', 'contrast', 'vignette', 'floor'] as const;
 const ZONES = ['snow', 'crypt', 'boss'] as const;
 
 const cloneMood = (m: Mood): Mood => {
@@ -195,6 +198,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
   }
   const cam = new IsoCamera();
   const camera = cam.camera;
+  camera.layers.enable(HERO_SHADOW_LAYER);
 
   const key = new DirectionalLight();
   key.name = 'key light';
@@ -202,6 +206,8 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
   key.shadow.bias = -0.0008;
   key.shadow.normalBias = 0.035;
   key.shadow.radius = 2.4;
+  // As long as only layer 0 is set, three gives a shadow camera the layers of the view, and low props would come back.
+  key.shadow.camera.layers.enable(HERO_SHADOW_LAYER + 1);
   scene.add(key, key.target);
   const fill = new DirectionalLight();
   fill.name = 'front fill';
@@ -211,15 +217,20 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
   const lights = new PooledLights(scene);
   const heroLight = new HeroLight(scene);
 
+  /** Light that is added: it has no surface for the occlusion, and fog swallows it instead of adding its own colour. */
+  const isLight = (builder: NodeBuilder): boolean => builder.material?.blending === AdditiveBlending;
+
   // Fog as (colour, amount) so that both come from one evaluation of the noise.
   const viewDistance = cameraViewMatrix.mul(vec4(positionWorld, 1)).z.negate();
   const air = atmosphere(positionWorld, viewDistance).toVar();
-  scene.fogNode = vec4(mix(output.rgb, air.rgb, air.a), output.a);
+  scene.fogNode = Fn((_: unknown, builder: NodeBuilder) => vec4(mix(output.rgb, isLight(builder) ? vec3(0) : air.rgb, air.a), output.a))();
 
   // ---- scene pass -------------------------------------------------------------------------------------------------
   const scenePass = pass(scene, camera, { samples: 4 });
-  const targets = mrt({ output, normal: vec4(packNormalToRGB(normalView), 1), emissive });
-  // Without this the extra targets ignore blending, and every transparent sprite would stamp its quad into them.
+  // All three carry the alpha of the surface and blend like it. Otherwise every transparent sprite without an mrtNode of
+  // its own would stamp its whole quad into the occlusion and glow inputs.
+  const facing = Fn((_: unknown, builder: NodeBuilder) => (isLight(builder) ? vec4(0) : vec4(packNormalToRGB(normalView), output.a)));
+  const targets = mrt({ output, normal: facing(), emissive: vec4(emissive, output.a) });
   targets.setBlendMode('normal', new BlendMode(MaterialBlending));
   targets.setBlendMode('emissive', new BlendMode(MaterialBlending));
   scenePass.setMRT(targets);
@@ -416,6 +427,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     hemi.groundColor.copy(cur.ground);
     hemi.intensity = cur.hemiI;
     U.ambient.value.copy(cur.sky).multiplyScalar(cur.hemiI);
+    lights.power = cur.lamps;
     U.fogColor.value.copy(cur.fog);
     U.voidColor.value.copy(cur.void);
     U.fogDensity.value = cur.fogD;
@@ -510,14 +522,16 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     get resolution() { return QUALITY[stage.quality].scale * governor.scale; },
     width: 1, height: 1,
     setMood(mood, seconds) {
-      if (mood === target && moodT >= 1) return;
+      const cut = seconds < 0.02;
+      if (mood === target && (moodT >= 1 || !cut)) return;
       for (const c of COLOURS) from[c].copy(cur[c]);
       for (const s of SCALARS) from[s] = cur[s];
       Object.assign(start, weights);
       to = MOODS[mood];
       target = mood;
-      moodT = 0;
-      moodDur = Math.max(0.001, seconds);
+      moodT = cut ? 1 : 0;
+      moodDur = seconds;
+      if (cut) applyMood(1);
     },
     setQuality(q) {
       stage.quality = q;

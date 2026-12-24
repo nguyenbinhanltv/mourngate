@@ -195,6 +195,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (look) {
     const rows = judge(s, look);
     if (!json) console.log(rows.map((r) => `${r.ok ? 'ok ' : 'OFF'} ${r.key} ${r.value.toFixed(r.hi <= 1 ? 2 : 0)} [${r.lo}..${r.hi === Infinity ? '' : r.hi}]`).join(' | '));
-    process.exit(rows.every((r) => r.ok) ? 0 : 1);
+    // Not process.exit(): it can deadlock with V8's compiler threads right after this much allocation.
+    process.exitCode = rows.every((r) => r.ok) ? 0 : 1;
   }
 }

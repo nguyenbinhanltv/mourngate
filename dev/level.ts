@@ -14,7 +14,7 @@ import { bench } from './harness';
 /**
  * Level bench. ?hero=x,z (default: hero spawn) &arena=snow|crypt|boss (wave arena instead of the campaign level)
  * &tour=x,z|x,z&hold=1500 (jumps through places, ms each) &walk=dx,dz (metres per second)
- * &act=smash|gate|chest (after 0.5 s: breaks what stands near, moves the nearest gate up and 2 s later down, opens the chest) &stand=1 (kit stand-ins only) &base=/artifacts/x/ (other kit folder) &phase=0..2 (boss). The mood follows the zone under the hero.
+ * &act=smash|gate|chest|reward (after 0.5 s: breaks what stands near, moves the nearest gate up and 2 s later down, opens the chest, drops the reward chest and opens it 2 s later) &stand=1 (kit stand-ins only) &base=/artifacts/x/ (other kit folder) &phase=0..2 (boss). The mood follows the zone under the hero.
  * window.__level: gate(i, open), smash(i), station(i, on), rebuild() -> renderer memory before and after, cost(rounds) -> GPU ms.
  */
 const query = new URLSearchParams(location.search);
@@ -33,7 +33,8 @@ const breakables = createBreakablePool();
 breakables.count = Math.min(level.breakables.length, CAP.breakables);
 breakables.alive.fill(1, 0, breakables.count);
 /** Only what the level view reads. */
-const world = { level, nav, breakables } as unknown as World;
+const chest = { state: 0, x: 0, z: 0 };
+const world = { level, nav, breakables, director: { chest } } as unknown as World;
 
 let view = createLevelView(stage, level, kit);
 const hero = new Mesh(new CapsuleGeometry(0.36, 1.2, 6, 16).translate(0, 0.98, 0), new MeshStandardNodeMaterial({ color: 0xb8ae98, roughness: 0.6 }));
@@ -48,10 +49,12 @@ const perform = (t: number): void => {
     acted = 1;
     if (act === 'smash') level.breakables.forEach((p, i) => { if (i < breakables.count && Math.hypot(p.x - b.hero.x, p.z - b.hero.z) < 6) breakables.alive[i] = 0; });
     if (act === 'gate') setGate(nav, nearest(level.gates), true);
+    if (act === 'reward') Object.assign(chest, { state: 1, x: b.hero.x + 2.2, z: b.hero.z - 1 });
     if (act === 'chest') view.setStation(level.stations.indexOf(level.stations.filter((s) => s.kind === 'chest')[0]!), true);
   } else if (acted === 1 && t > 2.5) {
     acted = 2;
     if (act === 'gate') setGate(nav, nearest(level.gates), false);
+    if (act === 'reward') chest.state = 2;
   }
 };
 

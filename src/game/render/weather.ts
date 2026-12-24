@@ -57,11 +57,11 @@ interface Kind {
 }
 
 const KINDS: Readonly<Record<WeatherKind, Kind>> = {
-  snow: { count: 420, box: [32, 8.5, 21], velocity: [0.3, -1.15, 0.25], wind: 1.25, size: [0.026, 0.062], alpha: 0.95, blending: NormalBlending },
+  snow: { count: 540, box: [32, 8.5, 21], velocity: [0.3, -1.15, 0.25], wind: 1.25, size: [0.026, 0.062], alpha: 0.95, blending: NormalBlending },
   ash: { count: 220, box: [32, 7, 21], velocity: [0.05, -0.38, 0.05], wind: 0.35, size: [0.03, 0.075], alpha: 0.85, blending: NormalBlending },
   embers: { count: 90, box: [30, 5, 20], velocity: [0, 0.75, 0], wind: 0.45, size: [0.022, 0.042], alpha: 1, blending: AdditiveBlending },
   dust: { count: 260, box: [30, 5, 20], velocity: [0.05, -0.04, 0.03], wind: 0.22, size: [0.012, 0.026], alpha: 0.75, blending: AdditiveBlending },
-  rain: { count: 520, box: [30, 10, 20], velocity: [0.4, -15, 0.4], wind: 0.8, size: [0.02, 0.032], alpha: 0.42, blending: NormalBlending },
+  rain: { count: 520, box: [30, 10, 20], velocity: [0.4, -15, 0.4], wind: 0.8, size: [0.015, 0.024], alpha: 0.4, blending: NormalBlending },
 };
 
 /** Amount per kind for each mood; the stage cross-fades the mood weights and the weather follows them. */
@@ -124,17 +124,18 @@ export function createWeather(stage: Stage): Weather {
       const spot = fract(vec2(seed.x, seed.z).add(turn.mul(vec2(0.618, 0.381))).add(U.hero.xz.negate().div(box.xz))).sub(0.5).mul(box.xz).add(U.hero.xz);
       const t = fract(cycle);
       const splash = step(seed.w, 0.33);
-      const flat = vec3(spot.x, 0.03, spot.y).add(vec3(corner.x, 0, corner.y).mul(t.mul(0.16).add(0.02)));
+      const flat = vec3(spot.x, 0.03, spot.y).add(vec3(corner.x, 0, corner.y.negate()).mul(t.mul(0.16).add(0.02)));
       const along = vec3(...kind.velocity).add(U.wind.mul(kind.wind)).normalize();
-      const streak = centre.add(right.mul(corner.x.mul(size))).add(along.mul(corner.y.mul(0.55)));
+      const streak = centre.add(right.mul(corner.x.mul(size))).sub(along.mul(corner.y.mul(0.55)));
       material.positionNode = mix(streak, flat, splash);
       const isSplash = varying(splash);
       const age = varying(t);
-      const lit = varying(pooledLight(centre).mul(0.9));
+      const lit = varying(pooledLight(centre).mul(0.45));
+      const lens = varying(smoothstep(float(4), float(11), view));
       const d = uv().sub(0.5).length().mul(2);
       const ring = smoothstep(float(0.45), float(0.8), d).mul(smoothstep(float(1), float(0.85), d)).mul(age.oneMinus()).mul(0.7);
       const line = uv().x.sub(0.5).abs().mul(-2).add(1).mul(smoothstep(float(0), float(0.4), uv().y)).mul(smoothstep(float(1), float(0.8), uv().y));
-      material.colorNode = vec4(lit, mix(line, ring, isSplash).mul(kind.alpha).mul(fade));
+      material.colorNode = vec4(lit, mix(line, ring, isSplash).mul(kind.alpha).mul(fade).mul(lens));
       material.mrtNode = mrt({ normal: vec4(0), emissive: vec4(0) });
     } else {
       // Tumbling: flakes and ash turn edge-on now and then. A little stretch along the wind reads as motion.
@@ -160,7 +161,7 @@ export function createWeather(stage: Stage): Weather {
         material.colorNode = vec4(lit, disc.mul(edge).mul(kind.alpha));
         material.mrtNode = mrt({ normal: vec4(0), emissive: vec4(0) });
       } else {
-        const lit = varying(pooledLight(centre).mul(name === 'snow' ? 0.5 : 0.09).mul(max(seed.y, 0.45)));
+        const lit = varying(pooledLight(centre).mul(name === 'snow' ? 0.8 : 0.09).mul(max(seed.y, 0.45)));
         material.colorNode = vec4(lit, disc.mul(edge).mul(kind.alpha));
         material.mrtNode = mrt({ normal: vec4(0), emissive: vec4(0) });
       }

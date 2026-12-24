@@ -34,8 +34,12 @@ const cases = {
   'smoke alpha 0, rule': quad(false, 0, true),
 };
 const grab = async (): Promise<Uint8ClampedArray> => {
-  for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
-  stage.render(0);
+  // Frames of zero length: film grain and drifting fog stand still, so every difference comes from the effect.
+  for (let i = 0; i < 6; i++) {
+    await new Promise(requestAnimationFrame);
+    stage.renderer.updateFrame(0);
+    stage.render(0);
+  }
   const c = new OffscreenCanvas(960, 540);
   const g = c.getContext('2d')!;
   g.drawImage(stage.renderer.domElement, 0, 0, 960, 540);
@@ -48,6 +52,8 @@ const diff = (a: Uint8ClampedArray, b: Uint8ClampedArray): { mean: number; max: 
   return { mean: +(sum / a.length).toFixed(3), max };
 };
 (window as unknown as Record<string, unknown>).__check = async () => {
+  await stage.renderer.setAnimationLoop(null);
+  stage.renderer.frameAutoUpdate = false;
   for (const q of Object.values(cases)) { q.visible = true; await grab(); q.visible = false; }
   const base = await grab();
   const out: Record<string, unknown> = { backend: stage.backend, brightest: base.reduce((m, v, i) => (i % 4 === 3 ? m : Math.max(m, v)), 0), 'nothing (noise floor)': diff(base, await grab()) };

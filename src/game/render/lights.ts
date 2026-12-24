@@ -7,9 +7,9 @@ import { FIXTURES, FLASHES, HERO_SHADOW_LAYER, POOL_COL, POOL_POS, U, poolCol, p
 
 /** intensity in candela, radius in metres (hard cut-off), flicker as a fraction of the intensity. */
 export const LIGHT_DEFAULTS: Readonly<Record<LightKind, { color: number; intensity: number; radius: number; flicker: number }>> = {
-  brazier: { color: 0xffb070, intensity: 16, radius: 9, flicker: 0.14 },
-  torch: { color: 0xffb070, intensity: 14, radius: 9, flicker: 0.12 },
-  candles: { color: 0xffb868, intensity: 4.5, radius: 4, flicker: 0.08 },
+  brazier: { color: 0xffc294, intensity: 16, radius: 9, flicker: 0.14 },
+  torch: { color: 0xffc496, intensity: 14, radius: 9, flicker: 0.12 },
+  candles: { color: 0xffca98, intensity: 4.5, radius: 4, flicker: 0.08 },
   fire: { color: 0xff7a30, intensity: 24, radius: 8.5, flicker: 0.32 },
   moonshaft: { color: 0xd5d8a8, intensity: 15, radius: 6, flicker: 0 },
   crystal: { color: 0x7fb0a6, intensity: 9, radius: 7, flicker: 0.05 },
@@ -101,6 +101,8 @@ export class PooledLights implements LightPool {
   private readonly score = new Float32Array(FIXTURES);
   /** A new level starts lit instead of fading in. */
   private fresh = false;
+  /** Factor on all fixtures, from the mood. */
+  power = 1;
 
   constructor(private readonly scene: Scene) {
     for (let i = 0; i < FIXTURES + FLASHES; i++) {
@@ -164,7 +166,7 @@ export class PooledLights implements LightPool {
         const d = this.defs[s.at]!;
         const base = LIGHT_DEFAULTS[d.kind];
         const ease = s.level * s.level * (3 - 2 * s.level);
-        s.light.intensity = (d.intensity ?? base.intensity) * ease * flicker(time, s.at, base.flicker);
+        s.light.intensity = (d.intensity ?? base.intensity) * this.power * ease * flicker(time, s.at, base.flicker);
         // A flame moves a little, which makes its highlights and long shadows live.
         s.light.position.x = d.x + Math.sin(time * 7.7 + s.at) * 0.03 * Math.sign(base.flicker);
         s.light.position.y = d.y + Math.sin(time * 11.3 + s.at * 2.1) * 0.04 * Math.sign(base.flicker);

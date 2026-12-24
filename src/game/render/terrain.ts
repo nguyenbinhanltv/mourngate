@@ -1,6 +1,6 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MultiplyBlending,
-  PlaneGeometry, type Node,
+  Box3, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MultiplyBlending,
+  PlaneGeometry, Vector3, type Frustum, type Node,
 } from 'three/webgpu';
 import { attribute, cameraViewMatrix, float, mix, mrt, normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { CellType, type LevelDef } from '@/contracts/level';
@@ -17,6 +17,8 @@ type V4 = Node<'vec4'>;
 
 /** Grid step of the snow ground. */
 const STEP = 0.36;
+/** Rows of the grid that are culled together. */
+const BAND = 16;
 /** How far the ground goes on behind the outer walls before it sinks into the fog. */
 const SKIRT = 9;
 const PRINTS = 96;
@@ -29,6 +31,8 @@ export interface Terrain {
   heightAt(x: number, z: number): number;
   /** Per frame: leaves prints behind the hero while it walks on snow. */
   update(x: number, z: number, time: number): void;
+  /** Limits the ground to the rows in view: one draw, but no work for a yard that lies three rooms behind. */
+  cull(view: Frustum): void;
   dispose(): void;
 }
 
@@ -46,7 +50,7 @@ export function createTerrain(level: LevelDef, fields: LevelFields, layers: Grou
   x0 -= SKIRT; z0 -= SKIRT; x1 += SKIRT; z1 += SKIRT;
 
   const heightAt = createHeight(level, isSnow);
-  const { geometry, ground } = groundMesh(level, isSnow, heightAt, x0, z0, x1, z1);
+  const { geometry, ground, bands } = groundMesh(level, isSnow, heightAt, x0, z0, x1, z1);
   const material = groundMaterial(fields, layers);
   const mesh = new Mesh(geometry, material);
   mesh.name = 'snow-ground';
@@ -67,6 +71,16 @@ export function createTerrain(level: LevelDef, fields: LevelFields, layers: Grou
       const c = cellAt(level, x, z);
       if (c >= 0 && isSnow(c)) prints.walk(x, z, time);
       else prints.lift();
+    },
+    cull(view) {
+      let from = -1, to = 0;
+      for (const b of bands) {
+        if (!view.intersectsBox(b.box)) continue;
+        if (from < 0) from = b.start;
+        to = b.end;
+      }
+      mesh.visible = from >= 0;
+      if (from >= 0) geometry.setDrawRange(from, to - from);
     },
     dispose() {
       geometry.dispose();
@@ -123,8 +137,10 @@ function createHeight(level: LevelDef, isSnow: (c: number) => boolean): (x: numb
   };
 }
 
+interface Band { box: Box3; start: number; end: number }
+
 /** The other zones have their own floors: there the snow sinks below them. */
-function groundMesh(level: LevelDef, isSnow: (c: number) => boolean, heightAt: (x: number, z: number) => number, x0: number, z0: number, x1: number, z1: number): { geometry: BufferGeometry; ground: (x: number, z: number) => number } {
+function groundMesh(level: LevelDef, isSnow: (c: number) => boolean, heightAt: (x: number, z: number) => number, x0: number, z0: number, x1: number, z1: number): { geometry: BufferGeometry; ground: (x: number, z: number) => number; bands: Band[] } {
   const nx = Math.ceil((x1 - x0) / STEP) + 1, nz = Math.ceil((z1 - z0) / STEP) + 1;
   const h = new Float32Array(nx * nz), keep = new Uint8Array(nx * nz);
   const { d: toSnow } = distanceField(level, (c) => isSnow(c) && level.cells[c] !== CellType.Void, 14);
@@ -155,14 +171,20 @@ function groundMesh(level: LevelDef, isSnow: (c: number) => boolean, heightAt: (
     }
   }
   const index: number[] = [];
+  const bands: Band[] = [];
+  const corner = new Vector3();
   for (let j = 0; j + 1 < nz; j++) {
+    if (j % BAND === 0) bands.push({ box: new Box3(), start: index.length, end: index.length });
+    const band = bands[bands.length - 1]!;
     for (let i = 0; i + 1 < nx; i++) {
       const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
       // One row of overlap under the neighbouring floor closes the seam.
       if (keep[a]! + keep[b]! + keep[c]! + keep[d]! === 0) continue;
       if (Math.max(h[a]!, h[b]!, h[c]!, h[d]!) < -8.5) continue;
       index.push(a, c, b, b, c, d);
+      for (const k of [a, b, c, d]) band.box.expandByPoint(corner.fromArray(position, k * 3));
     }
+    band.end = index.length;
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(position, 3));
@@ -173,7 +195,7 @@ function groundMesh(level: LevelDef, isSnow: (c: number) => boolean, heightAt: (
     const i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j;
     return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fz) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fz;
   };
-  return { geometry, ground };
+  return { geometry, ground, bands };
 }
 
 // ---------------------------------------------------------------------------------------------------------- surface
@@ -189,7 +211,7 @@ function snowCover(fields: LevelFields, g: V2, up: F): Cover {
   const broad = fields.noiseAt(g.mul(0.043) as V2), mid = fields.noiseAt(g.mul(0.19) as V2), fine = fields.noiseAt(g.mul(0.83) as V2);
   const mask = fields.maskAt(g);
   const steep = smoothstep(float(0.86), float(0.55), up) as F;
-  const depth = broad.r.mul(0.6).add(mid.r.mul(0.55)).add(mask.g.mul(0.75)).sub(mask.b.mul(0.5)).sub(steep.mul(1.3)).add(0.2) as F;
+  const depth = broad.r.mul(0.6).add(mid.r.mul(0.55)).add(mask.g.mul(0.75)).sub(mask.b.mul(0.42)).sub(steep.mul(1.3)).add(0.25) as F;
   const crumbs = fine.r.sub(0.5).mul(0.34).add(fine.b.sub(0.5).mul(0.18)) as F;
   return { broad, mid, fine, mask, steep, depth, crumbs, cover: smoothstep(float(0.16), float(0.4), depth.add(crumbs)) as F };
 }
@@ -210,12 +232,12 @@ function groundMaterial(fields: LevelFields, layers: GroundSet): MeshStandardNod
   const painted = (l: GroundLayer | undefined, tone: V3, mean: number): V3 => (l ? (texture(l.color, g.div(l.metres)).rgb.mul(tone.dot(vec3(0.33)).div(mean)) as V3) : tone);
   const bumps = (l: GroundLayer | undefined, own: V2): V2 => (l?.normal ? (texture(l.normal, g.div(l.metres)).xy.sub(0.5).mul(vec2(-2, 2)) as V2) : own);
   const snowCol = painted(layers.snow, snowTone(broad.r as F, mid.r as F), 0.42);
-  const dirty = mix(snowCol, rgb(0x7b7e77), packed.mul(0.75));
-  const earth = painted(layers.earth, mix(rgb(0x3a3128), rgb(0x5a4d3f), mid.b.mul(0.6).add(fine.r.mul(0.4))) as V3, 0.055);
+  const dirty = mix(snowCol, rgb(0x969a92), packed.mul(0.75));
+  const earth = painted(layers.earth, mix(rgb(0x443a30), rgb(0x67594a), mid.b.mul(0.6).add(fine.r.mul(0.4))) as V3, 0.055);
   const cobble = layers.cobble
     ? painted(layers.cobble, mix(rgb(0x565b57), rgb(0x6c6f67), mid.r) as V3, 0.13)
-    : mix(rgb(0x4a4f4c), rgb(0x767970), stones.a).mul(smoothstep(float(0.02), float(0.3), stones.g).mul(0.75).add(0.25)).mul(fine.b.mul(0.4).add(0.8)) as V3;
-  const rock = mix(rgb(0x23292a), rgb(0x4b5251), mid.r.mul(0.7).add(fine.r.mul(0.4)));
+    : mix(rgb(0x585d5a), rgb(0x878a80), stones.a).mul(smoothstep(float(0.02), float(0.3), stones.g).mul(0.75).add(0.25)).mul(fine.b.mul(0.4).add(0.8)) as V3;
+  const rock = mix(rgb(0x3a4243), rgb(0x646c6b), mid.r.mul(0.7).add(fine.r.mul(0.4)));
   const bare = mix(mix(earth, cobble, paved), rock, steep) as V3;
   // Snow stays longest in the joints between the stones.
   const joints = layers.cobble ? (float(0) as F) : (smoothstep(float(0.2), float(0.04), stones.g).mul(paved).mul(0.55) as F);
@@ -229,7 +251,7 @@ function groundMaterial(fields: LevelFields, layers: GroundSet): MeshStandardNod
   m.metalnessNode = float(0);
   m.aoNode = mask.g.mul(0.35).oneMinus();
   // Bright ground needs less of the baked pools than dark stone.
-  m.lightMapNode = fields.glowAt(g).rgb.mul(flicker).mul(0.5).add(skyBounce(mask.r as F));
+  m.lightMapNode = fields.glowAt(g).rgb.mul(flicker).mul(0.34).add(skyBounce(mask.r as F));
 
   // World-space slopes: large crust, small crust, cobbles; then turned into a view normal.
   const s1 = fields.reliefAt(g.mul(0.11) as V2).xy, s2 = fields.reliefAt(g.mul(0.47).add(0.37) as V2).xy, s3 = fields.reliefAt(cobbleUv).zw;

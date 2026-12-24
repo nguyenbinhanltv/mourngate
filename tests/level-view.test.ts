@@ -1,4 +1,4 @@
-import { Group, type InstancedBufferGeometry, type Mesh, type Object3D } from 'three/webgpu';
+import { Group, type InstancedBufferGeometry, Layers, type Mesh, type Object3D } from 'three/webgpu';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CellType } from '@/contracts/level';
 import { IsoCamera } from '@/game/render/camera';
@@ -7,7 +7,8 @@ import { createLevelView } from '@/game/render/level-view';
 import { cellAt, createLevelFields, distanceField } from '@/game/render/materials-env';
 import { createTerrain } from '@/game/render/terrain';
 import type { Stage } from '@/game/render/types';
-import { U } from '@/game/render/uniforms';
+import { HERO_SHADOW_LAYER, U } from '@/game/render/uniforms';
+import { ChestState } from '@/game/sim/director';
 import { createNav, setGate } from '@/game/sim/nav';
 import type { World } from '@/game/sim/world';
 import { buildArena } from '@/game/systems/levels/arena';
@@ -29,7 +30,7 @@ function fakeStage() {
   return { stage: { cam, layers, lights } as unknown as Stage, layers, lights, at };
 }
 function fakeWorld(l = level): World {
-  return { level: l, nav: createNav(l), breakables: { count: l.breakables.length, alive: new Uint8Array(l.breakables.length).fill(1) } } as unknown as World;
+  return { level: l, nav: createNav(l), breakables: { count: l.breakables.length, alive: new Uint8Array(l.breakables.length).fill(1) }, director: { chest: { state: ChestState.None, x: 0, z: 0 } } } as unknown as World;
 }
 const meshes = (root: Object3D): Mesh[] => {
   const out: Mesh[] = [];
@@ -102,6 +103,55 @@ describe('level view', () => {
     setGate(world.nav, 0, false);
     run(view, world, 0.7);
     expect(height()).toBeCloseTo(0, 5);
+  });
+
+  it('works only on the rows of snow in view', () => {
+    const snow = meshes(layers.ground).find((m) => m.name === 'snow-ground')!;
+    const share = (x: number, z: number): number => {
+      at(x, z);
+      view.update(world, 1 / 60);
+      return snow.visible ? Math.min(snow.geometry.drawRange.count, snow.geometry.index!.count) / snow.geometry.index!.count : 0;
+    };
+    expect(share(level.heroSpawn.x, level.heroSpawn.z)).toBeGreaterThan(0.3);
+    expect(share(level.boss!.x, level.boss!.z)).toBeLessThan(0.1);
+  });
+
+  it('draws low things once for shadows, tall ones only for the key light', () => {
+    const seen = new Layers(), hero = new Layers(), key = new Layers();
+    hero.set(HERO_SHADOW_LAYER);
+    seen.enable(HERO_SHADOW_LAYER);
+    const casters = meshes(layers.props).filter((m) => m.castShadow);
+    expect(casters.length).toBeGreaterThan(20);
+    for (const m of casters) {
+      expect(m.layers.test(seen)).toBe(true);
+      expect(Number(m.layers.test(hero)) + Number(m.layers.test(key)), m.name).toBe(1);
+    }
+  });
+
+  it('drops the reward chest, lets it rest and opens its lid', () => {
+    const b = level.boss!;
+    const { chest } = world.director;
+    at(b.x, b.z);
+    run(view, world, 0.1);
+    const heights = (name: string): number[] => {
+      const g = meshes(layers.props).find((m) => m.name === name)!.geometry as InstancedBufferGeometry, a = g.getAttribute('iA');
+      return Array.from({ length: g.instanceCount }, (_, k) => k).filter((k) => Math.hypot(a.getX(k) - b.x, a.getZ(k) - b.z) < 1).map((k) => a.getY(k));
+    };
+    expect(heights('chest:prop')).toEqual([]);
+    Object.assign(chest, { state: ChestState.Closed, x: b.x, z: b.z });
+    view.update(world, 1 / 60);
+    expect(heights('chest:prop')[0]).toBeGreaterThan(5);
+    run(view, world, 1.6);
+    expect(heights('chest:prop')).toEqual([0]);
+    const shut = heights('chest_lid:clip')[0]!;
+    expect(shut).toBeGreaterThan(0.3);
+    chest.state = ChestState.Open;
+    run(view, world, 1);
+    expect(heights('chest:prop')).toEqual([0]);
+    expect(heights('chest_lid:clip')[0]).not.toBeCloseTo(shut, 2);
+    chest.state = ChestState.None;
+    run(view, world, 0.1);
+    expect(heights('chest:prop')).toEqual([]);
   });
 
   it('fades a wall that stands between camera and hero, then brings it back', () => {

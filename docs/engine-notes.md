@@ -39,3 +39,9 @@ Largest pixel change (of 255) caused by an effect that should be invisible, same
 | additive, black | 216 | 5 to 6 | 1 (fog) |
 
 Check: `node scripts/shot.mjs "dev/blend-check.html?gl=0" artifacts/blend/x.png --ready "window.__ready&&window.__check" --eval "window.__check()"`; the "rule" rows must stay at max 1.
+
+Update: `stage.ts` now treats additive materials by itself (no normal, and fog swallows their light instead of adding its colour), and the check holds film grain and fog still. All four rows read 0 on WebGPU and WebGL2, with and without `mrtNode`, and must stay there. A material still needs its own `mrtNode` to bloom.
+
+* Measuring the WebGL2 fallback: `GPUTimer` reports 3 to 4 times too much there (31 ms for frames that take 8.5 ms). Render 30 frames back to back, then `readPixels`, and divide. On WebGPU timer and clock agree.
+* Shadow layers: a shadow camera whose mask is only layer 0 silently takes the mask of the view camera. The key light sets an unused extra layer to prevent that; low props (`layers.set(HERO_SHADOW_LAYER)`) then cost one shadow draw instead of two.
+* The camera keeps the wide boss framing as long as the fight lasts, wherever the hero is put. Take pictures of other zones before the arena, or in a page of their own.

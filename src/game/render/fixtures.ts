@@ -28,7 +28,8 @@ const FLAMES: Readonly<Record<FlameSize, { height: number; width: number; halo: 
 export interface FlameSpec { x: number; y: number; z: number; size: FlameSize; halo: number }
 export interface ShaftSpec { x: number; z: number; radius: number; color: number }
 export interface MistSpec { x: number; y: number; z: number; size: number }
-export const GlyphKind = { Waypoint: 0, Shrine: 1, Portal: 2 } as const;
+/** Chest = the shine that leaves the seam of a closed chest, Hoard = its light on the ground. */
+export const GlyphKind = { Waypoint: 0, Shrine: 1, Portal: 2, Chest: 3, Hoard: 4 } as const;
 export interface GlyphSpec { kind: number; x: number; y: number; z: number; yaw: number }
 
 export interface FixtureSpecs { flames: readonly FlameSpec[]; shafts: readonly ShaftSpec[]; mist: readonly MistSpec[]; glyphs: readonly GlyphSpec[] }
@@ -40,6 +41,7 @@ export interface Fixtures {
   setFlames(from: number, to: number, level: number): void;
   /** 0 off .. 1 on, takes effect at once; the shader breathes by itself. */
   setGlyph(i: number, level: number): void;
+  placeGlyph(i: number, x: number, y: number, z: number): void;
   dispose(): void;
 }
 
@@ -96,7 +98,8 @@ export function createFixtures(specs: FixtureSpecs, fields: LevelFields): Fixtur
   if (specs.shafts.length > 0) add(...shafts(specs.shafts, fields, trash), 3);
   const glyphData = new Float32Array(Math.max(1, specs.glyphs.length) * 4);
   const glyphAttr = new InstancedBufferAttribute(glyphData, 4).setUsage(DynamicDrawUsage);
-  if (specs.glyphs.length > 0) add(...glyphs(plane, specs.glyphs, glyphData, glyphAttr, fields), 4);
+  const glyphAt = new InstancedBufferAttribute(new Float32Array(Math.max(1, specs.glyphs.length) * 3), 3).setUsage(DynamicDrawUsage);
+  if (specs.glyphs.length > 0) add(...glyphs(plane, specs.glyphs, glyphAt, glyphAttr, fields), 4);
   let dim: Fixtures['setFlames'] = () => {};
   if (specs.flames.length > 0) {
     const fire = flames(plane, specs.flames, fields);
@@ -116,6 +119,10 @@ export function createFixtures(specs: FixtureSpecs, fields: LevelFields): Fixtur
       if (glyphData[i * 4 + 1] === level) return;
       glyphData[i * 4 + 1] = level;
       glyphAttr.needsUpdate = true;
+    },
+    placeGlyph(i, x, y, z) {
+      glyphAt.setXYZ(i, x, y, z);
+      glyphAt.needsUpdate = true;
     },
     dispose() {
       for (const t of trash) t.dispose();
@@ -318,13 +325,18 @@ function createPuffs(plane: BufferGeometry, fields: LevelFields): { geometry: Bu
   const live = U.time.sub(pA.w).lessThan(PUFF_LIFE);
   const size = select(live, pB.w.mul(reach.mul(1.5).add(0.45)), float(0));
   m.positionNode = centre.add(axis(0).mul(positionGeometry.x.mul(size))).add(axis(1).mul(positionGeometry.y.mul(size)));
-  const lit = varying(pooledLight(centre as V3)) as V3;
+  // A flash in the middle of the cloud must not turn it into a lamp.
+  const lit = varying(pooledLight(centre as V3).min(vec3(1.5))) as V3;
   const age = varying(k) as F, seed = varying(pA.x.mul(3.7).add(pA.w.mul(1.3))) as F;
   const q = uv();
   const n = fields.noiseAt(q.mul(0.23).add(vec2(seed, seed.mul(0.7).sub(age.mul(0.05)))) as V2).r;
   const r = q.sub(0.5).length().mul(2);
-  const alpha = smoothstep(float(1), float(0.1), r.add(n.sub(0.5).mul(0.9))).mul(age.oneMinus().pow(1.4)).mul(0.5);
-  m.colorNode = vec4(vec3(0.3, 0.27, 0.22).mul(lit).mul(0.32), alpha);
+  const alpha = smoothstep(float(1), float(0.1), r.add(n.sub(0.5).mul(0.9))).mul(age.oneMinus().pow(1.4)).mul(0.5)
+    .mul(smoothstep(float(0), float(0.5), positionWorld.y));
+  // Stone dust indoors, powder snow in the open, which the sky lights from all sides.
+  const snowy = varying(fields.maskAt(centre.xz as V2).r) as F;
+  const grit = mix(vec3(0.096, 0.086, 0.07), vec3(0.21, 0.225, 0.24), snowy);
+  m.colorNode = vec4(grit.mul(lit.add(U.ambient.rgb.mul(snowy.mul(2)))), alpha);
   m.mrtNode = mrt({ normal: vec4(0), emissive: vec4(0) });
 
   const rng = new Rng(5);
@@ -354,22 +366,25 @@ function createPuffs(plane: BufferGeometry, fields: LevelFields): { geometry: Bu
 
 // ------------------------------------------------------------------------------------------------------ station glyphs
 
-/** Waypoint ring on the ground, shrine aura, portal veil. gB = kind, level, yaw, seed. */
-function glyphs(plane: BufferGeometry, list: readonly GlyphSpec[], data: Float32Array, live: InstancedBufferAttribute, fields: LevelFields): Drawable {
-  const a = new Float32Array(list.length * 3);
+/** Waypoint ring on the ground, shrine aura, portal veil, chest shine. gB = kind, level, yaw, seed. */
+function glyphs(plane: BufferGeometry, list: readonly GlyphSpec[], at: InstancedBufferAttribute, live: InstancedBufferAttribute, fields: LevelFields): Drawable {
   list.forEach((g, i) => {
-    a.set([g.x, g.y, g.z], i * 3);
-    data.set([g.kind, 1, g.yaw, i * 0.61], i * 4);
+    at.setXYZ(i, g.x, g.y, g.z);
+    live.setXYZW(i, g.kind, 1, g.yaw, i * 0.61);
   });
-  const geometry = instanced(plane, list.length, { gA: new InstancedBufferAttribute(a, 3), gB: live });
+  const geometry = instanced(plane, list.length, { gA: at, gB: live });
   const gA = attribute('gA', 'vec3') as V3, gB = attribute('gB', 'vec4') as V4;
   const m = glowMaterial('station-glyphs');
-  const isRing = gB.x.lessThan(0.5), isPortal = gB.x.greaterThan(1.5);
+  const is = (kind: F, k: number): Node<'bool'> => kind.sub(k).abs().lessThan(0.5);
+  const isRing = is(gB.x as F, GlyphKind.Waypoint), isPortal = is(gB.x as F, GlyphKind.Portal), isChest = is(gB.x as F, GlyphKind.Chest), isHoard = is(gB.x as F, GlyphKind.Hoard);
   const px = positionGeometry.x, py = positionGeometry.y;
   const flat = vec3(px.mul(3), 0, py.mul(-3));
   const veil = vec3(px.mul(2.05).mul(gB.z.cos()), py.add(0.5).mul(3.3), px.mul(-2.05).mul(gB.z.sin()));
   const aura = axis(0).mul(px.mul(2.2)).add(vec3(0, 1, 0).mul(py.add(0.5).mul(3.2)));
-  m.positionNode = gA.add(select(isRing, flat, select(isPortal, veil, aura)));
+  // In front of the chest, which would hide most of it otherwise.
+  const halo = axis(0).mul(px.mul(2.8)).add(axis(1).mul(py.mul(2.8))).add(axis(2).mul(0.8));
+  const pool = vec3(px.mul(4.4), 0, py.mul(-4.4));
+  m.positionNode = gA.add(select(isRing, flat, select(isPortal, veil, select(isChest, halo, select(isHoard, pool, aura)))));
 
   const kind = varying(gB.x) as F, level = varying(gB.y) as F, seed = varying(gB.w) as F;
   // Wakes up when the hero comes close.
@@ -405,8 +420,17 @@ function glyphs(plane: BufferGeometry, list: readonly GlyphSpec[], data: Float32
     const inside = smoothstep(float(1), float(0.72), edge).mul(smoothstep(float(-1), float(-0.55), q.y).mul(0.8).add(0.2));
     const portal = inside.mul(churn.pow(2).mul(0.6).add(smoothstep(float(0.25), float(0.9), edge.add(churn.sub(0.5).mul(0.8))).mul(0.42)));
 
-    const cold = vec3(0.86, 0.95, 0.78), warm = vec3(1, 0.72, 0.38), pale = vec3(0.93, 0.94, 0.8);
-    return select(kind.lessThan(0.5), cold.mul(ring).mul(near.mul(1.3).add(0.45)), select(kind.greaterThan(1.5), pale.mul(portal).mul(1.1), warm.mul(shrine).mul(near.mul(0.6).add(0.6)))).mul(level).mul(breath);
+    // Chest: a soft core with slow rays, and a warm pool on the floor around it.
+    const turn = q.y.atan(q.x);
+    const ray = turn.mul(5).add(U.time.mul(0.22)).sin().mul(turn.mul(3).sub(U.time.mul(0.31)).sin()).mul(0.5).add(0.5);
+    const soft = r.oneMinus().max(0);
+    const shine = soft.pow(2.4).mul(0.2).add(soft.pow(1.6).mul(ray.pow(3)).mul(smoothstep(float(0.04), float(0.42), r)).mul(0.3));
+    const spill = soft.pow(1.7).mul(worn).mul(0.32);
+
+    const cold = vec3(0.86, 0.95, 0.78), warm = vec3(1, 0.72, 0.38), pale = vec3(0.93, 0.94, 0.8), gold = vec3(1, 0.62, 0.2);
+    const glow = select(is(kind, GlyphKind.Waypoint), cold.mul(ring).mul(near.mul(1.3).add(0.45)), select(is(kind, GlyphKind.Portal), pale.mul(portal).mul(1.1),
+      select(is(kind, GlyphKind.Chest), gold.mul(shine), select(is(kind, GlyphKind.Hoard), gold.mul(spill), warm.mul(shrine).mul(near.mul(0.6).add(0.6))))));
+    return glow.mul(level).mul(breath);
   });
   additive(m, shade() as V3, 0.8);
   return [geometry, m];

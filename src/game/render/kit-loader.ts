@@ -51,13 +51,30 @@ export async function loadKit(base = '/assets/env/'): Promise<Kit> {
       // A missing file may answer with the app's HTML, so check before parsing.
       const res = await fetch(`${base}${f}.glb`);
       if (!res.ok || (res.headers.get('content-type') ?? '').includes('text/html')) return null;
-      return (await loader.parseAsync(await res.arrayBuffer(), base)).scene;
+      const { scene } = await loader.parseAsync(await res.arrayBuffer(), base);
+      await shrinkGlow(scene);
+      return scene;
     } catch (err) {
       console.warn(`kit: ${f}.glb could not be read, using stand-ins`, err);
       return null;
     }
   }));
   return createKit(new Map(FILES.map((f, i) => [f, roots[i] ?? null])), await loadGround(`${base}ground/`));
+}
+
+/** Glow maps are black but for a few embers: at half size they look the same and take 16 MB less per 2048 px atlas. */
+async function shrinkGlow(root: Object3D): Promise<void> {
+  const maps = new Set<Texture>();
+  root.traverse((o) => {
+    const m = (o as Mesh).material as MeshStandardMaterial | undefined;
+    if (m?.emissiveMap) maps.add(m.emissiveMap);
+  });
+  for (const t of maps) {
+    const full: unknown = t.image;
+    if (!(full instanceof ImageBitmap) || full.width < 1024) continue;
+    t.image = await createImageBitmap(full, { resizeWidth: full.width / 2, resizeHeight: full.height / 2, resizeQuality: 'high' });
+    full.close();
+  }
 }
 
 /**
@@ -462,6 +479,41 @@ class Mason {
     for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) this.soup.quad(ids[j * w + i]!, ids[j * w + i + 1]!, ids[(j + 1) * w + i + 1]!, ids[(j + 1) * w + i]!);
   }
 
+  /** Broken rock: a ball cut by random planes, shaded flat. */
+  boulder(x: number, y: number, z: number, rx: number, ry: number, rz: number, s: Substance): void {
+    const ROWS = 9, SEG = 14;
+    const tone = this.tone(s);
+    const cuts = Array.from({ length: 13 }, () => {
+      const up = this.rng.range(-0.7, 1), a = this.rng.range(0, Math.PI * 2), r = Math.sqrt(1 - up * up);
+      return [Math.cos(a) * r, up, Math.sin(a) * r, this.rng.range(0.66, 0.92)] as const;
+    });
+    const at = (j: number, i: number): Vector3 => {
+      const b = (j / ROWS) * Math.PI, a = ((i % SEG) / SEG) * Math.PI * 2;
+      const dx = Math.sin(b) * Math.cos(a), dy = Math.cos(b), dz = Math.sin(b) * Math.sin(a);
+      let r = 1;
+      for (const [cx, cy, cz, d] of cuts) {
+        const f = dx * cx + dy * cy + dz * cz;
+        if (f > 0.01) r = Math.min(r, d / f);
+      }
+      return new Vector3(x + dx * rx * r, y + dy * ry * r, z + dz * rz * r);
+    };
+    const e = new Vector3(), n = new Vector3();
+    const face = (p: Vector3, q: Vector3, t: Vector3): void => {
+      n.subVectors(q, p).cross(e.subVectors(t, p));
+      if (n.lengthSq() < 1e-10) return;
+      n.normalize();
+      const k = tone * (0.92 + this.rng.next() * 0.16);
+      this.soup.tri(this.put(p.x, p.y, p.z, n.x, n.y, n.z, s, k), this.put(q.x, q.y, q.z, n.x, n.y, n.z, s, k), this.put(t.x, t.y, t.z, n.x, n.y, n.z, s, k));
+    };
+    for (let j = 0; j < ROWS; j++) {
+      for (let i = 0; i < SEG; i++) {
+        const p = at(j, i), q = at(j, i + 1), t = at(j + 1, i + 1), u = at(j + 1, i);
+        face(p, q, t);
+        face(p, t, u);
+      }
+    }
+  }
+
   /** Heap that runs out flat at its rim: drifts, graves, ash. */
   mound(rx: number, h: number, rz: number, s: Substance, rough = 0.2): void {
     const RINGS = 9, SEG = 22;
@@ -634,14 +686,26 @@ function rubble(m: Mason, w: number, d: number, h: number, n: number, s: Substan
   }
   m.pose();
 }
+/** A fallen pilgrim on his side: robe, bent legs, arms thrown out, cowl. Lies along x. */
 function corpse(m: Mason, w: number): void {
-  m.lump(0, 0.12, 0, w * 0.2, 0.12, 0.17, FLESH, 0.12);
-  m.lump(-w * 0.18, 0.13, 0.03, 0.17, 0.12, 0.16, FLESH, 0.12);
-  m.lump(w * 0.36, 0.1, -0.06, 0.1, 0.1, 0.09, BONE, 0.08);
-  for (const [x, z, ex, ez] of [[0.2, 0.12, 0.45, 0.38], [0.2, -0.12, 0.05, -0.42], [-0.35, 0.08, -0.85, 0.22], [-0.35, -0.05, -0.8, -0.26]] as const) {
-    m.bar(x, 0.12, z, (x + ex) / 2, 0.16, (z + ez) / 2 + 0.05, 0.05, FLESH, 6, 0.045);
-    m.bar((x + ex) / 2, 0.16, (z + ez) / 2 + 0.05, ex, 0.05, ez, 0.045, FLESH, 6, 0.03);
-  }
+  const k = w / 1.8;
+  const robe = { ...FLESH, hex: 0x332d29 }, skin = { ...BONE, hex: 0x6d6353 };
+  const limb = (x0: number, z0: number, x1: number, z1: number, x2: number, z2: number, r: number, s: Substance): void => {
+    m.bar(x0 * k, 0.12, z0, x1 * k, 0.1, z1, r, s, 7, r * 0.8);
+    m.lump(x1 * k, 0.09, z1, r, r * 0.9, r, s, 0.05, 7);
+    m.bar(x1 * k, 0.09, z1, x2 * k, 0.05, z2, r * 0.8, s, 7, r * 0.55);
+  };
+  const lean = m.rng.range(-0.06, 0.06);
+  m.lump(-0.3 * k, 0.12, lean, 0.3 * k, 0.15, 0.2, robe, 0.08, 11);
+  m.lump(0.05 * k, 0.1, 0.02, 0.26 * k, 0.13, 0.18, robe, 0.1, 11);
+  m.lump(0.05 * k, 0.02, 0.06, 0.5 * k, 0.05, 0.33, { ...robe, hex: 0x2a2522 }, 0.16, 13);
+  limb(0.2, 0.06, 0.52, 0.2, 0.86, 0.1, 0.075, robe);
+  limb(0.2, -0.05, 0.5, -0.12, 0.8, -0.24, 0.075, robe);
+  limb(-0.45, 0.14, -0.34, 0.34, -0.55, 0.42, 0.05, robe);
+  limb(-0.48, -0.13, -0.7, -0.3, -0.52, -0.4, 0.05, robe);
+  for (const [x, z] of [[-0.58, 0.42], [-0.49, -0.41]] as const) m.lump(x * k, 0.045, z, 0.045, 0.03, 0.04, skin, 0.05, 6);
+  m.lump(-0.68 * k, 0.11, lean + 0.02, 0.13, 0.12, 0.11, robe, 0.06, 9);
+  m.lump(-0.74 * k, 0.12, lean + 0.05, 0.075, 0.085, 0.075, skin, 0.05, 8);
 }
 function fence(m: Mason, bent: number): void {
   for (let i = 0; i < 9; i++) {
@@ -769,7 +833,7 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
       m.lump(x, y + h * 0.12, m.rng.range(-0.5, 0.1), w * m.rng.range(0.14, 0.24), h * m.rng.range(0.16, 0.26), d * m.rng.range(0.24, 0.42), ROCK, 0.2, 10);
     }
   },
-  rock: (m, w, d, h) => { m.lump(0, h * 0.35, 0, w * 0.44, h * 0.6, d * 0.44, ROCK, 0.17, 11); m.lump(w * 0.22, h * 0.2, d * 0.15, w * 0.24, h * 0.35, d * 0.26, ROCK, 0.2, 9); },
+  rock: (m, w, d, h) => { m.boulder(0, h * 0.34, 0, w * 0.52, h * 0.78, d * 0.52, ROCK); m.boulder(w * 0.24, h * 0.18, d * 0.2, w * 0.27, h * 0.42, d * 0.28, ROCK); m.boulder(-w * 0.3, h * 0.08, d * 0.24, w * 0.17, h * 0.24, d * 0.2, ROCK); },
   snow_drift: (m, w, d, h) => m.mound(w * 0.5, h * 0.85, d * 0.5, SNOW),
   statue_ringer: (m) => gargoylePlinth(m, false), statue_headless: (m) => gargoylePlinth(m, true),
   sarcophagus: (m) => { m.block(0, 0, 0, 2.3, 0.16, 1, DARK_STONE, 0.02, 0.03); m.block(0, 0.16, 0, 2.1, 0.75, 0.85, STONE, 0.02, 0.03); m.block(0, 0.93, 0, 2.3, 0.2, 1, STONE, 0.03, 0.06, 0.93); m.block(0.1, 1.12, 0, 1.4, 0.06, 0.1, DARK_STONE, 0.005, 0.02); m.block(0.45, 1.12, 0, 0.1, 0.06, 0.5, DARK_STONE, 0.005, 0.02); },
@@ -810,7 +874,20 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   tree_dead: (m, w, _d, h) => deadTree(m, h, w), stump: (m) => { m.lathe(0, 0, [0.46, 0, 0.34, 0.15, 0.3, 0.55, 0.2, 0.6, 0, 0.5], WOOD, 12, 0.08); },
   corpse: (m, w) => corpse(m, w),
   bones_pile: (m) => { for (let i = 0; i < 5; i++) m.lump(m.rng.range(-0.35, 0.35), 0.09, m.rng.range(-0.3, 0.3), 0.09, 0.1, 0.11, BONE, 0.06, 8); for (let i = 0; i < 12; i++) { const a = m.rng.range(0, 6.28), x = m.rng.range(-0.4, 0.4), z = m.rng.range(-0.35, 0.35); m.bar(x, 0.04 + m.rng.next() * 0.12, z, x + Math.cos(a) * 0.35, 0.05, z + Math.sin(a) * 0.35, 0.018, BONE, 5); } },
-  roots: (m) => { for (let i = 0; i < 9; i++) { const a = m.rng.range(0, 6.28), l = m.rng.range(0.5, 1.1), x = Math.cos(a) * l, z = Math.sin(a) * l * 0.7; m.bar(0, 0.12, 0, x * 0.5, m.rng.range(0.1, 0.35), z * 0.5, 0.07, WOOD, 6, 0.05); m.bar(x * 0.5, 0.2, z * 0.5, x, -0.03, z, 0.05, WOOD, 5, 0.02); } },
+  roots: (m) => {
+    for (let i = 0; i < 6; i++) {
+      let turn = (i / 6) * Math.PI * 2 + m.rng.range(-0.3, 0.3), x = Math.cos(turn) * 0.1, z = Math.sin(turn) * 0.08, y = 0.1, r = m.rng.range(0.05, 0.075);
+      const steps = 4 + Math.floor(m.rng.next() * 2);
+      for (let k = 0; k < steps; k++) {
+        turn += m.rng.range(-0.55, 0.55);
+        const nx = Math.max(-1.15, Math.min(1.15, x + Math.cos(turn) * 0.25)), nz = Math.max(-0.75, Math.min(0.75, z + Math.sin(turn) * 0.2));
+        const ny = k === steps - 1 ? -0.05 : m.rng.range(0.03, 0.3);
+        m.bar(x, y, z, nx, ny, nz, r, WOOD, 6, r * 0.78);
+        x = nx; y = ny; z = nz; r *= 0.78;
+      }
+    }
+    m.lump(0, 0.05, 0, 0.2, 0.12, 0.17, WOOD, 0.2, 9);
+  },
   bell_fallen: (m) => { m.pose(0, 0.72, -0.7, 0.25, 1.25); m.lathe(0, 0, [0.6, 0, 0.85, 0, 0.8, 0.12, 0.62, 0.45, 0.52, 1, 0.42, 1.35, 0.15, 1.5, 0, 1.5], BRONZE, 20, 0.01); m.pose(); },
   well: (m) => { for (let r = 0; r < 3; r++) for (let i = 0; i < 10; i++) { const a = ((i + (r % 2) * 0.5) / 10) * 6.283; m.pose(Math.cos(a) * 0.76, r * 0.28, Math.sin(a) * 0.76, -a); m.block(0, 0, 0, 0.3, 0.27, 0.46, ROCK, 0.03, 0.03); } m.pose(); m.lathe(0, 0, [0.62, 0.55, 0, 0.55], { ...ROCK, hex: 0x0a0e10, rough: 0.2 }, 12, 0); for (const x of [-0.8, 0.8]) m.block(x, 0.8, 0, 0.13, 1.7, 0.13, WOOD, 0.01, 0.015); m.bar(-0.95, 2.35, 0, 0.95, 2.35, 0, 0.06, WOOD, 7); m.pose(0, 2.5, 0.32, 0, 0.7); m.block(0, 0, 0, 1.9, 0.05, 0.8, WOOD, 0.02, 0.01); m.pose(0, 2.5, -0.32, 0, -0.7); m.block(0, 0, 0, 1.9, 0.05, 0.8, WOOD, 0.02, 0.01); m.pose(); m.bar(0, 2.3, 0, 0, 1.2, 0, 0.012, WOOD, 4); },
   organ_pipes: (m) => { m.block(0, 0, 0, 3, 1.1, 0.85, WOOD, 0.02, 0.03); for (let i = 0; i < 13; i++) { const x = -1.35 + i * 0.225, h = 2 + Math.abs(i - 6) * 0.22; m.lathe(x, 0, [0.03, 1.1, 0.095, 1.35, 0.095, 1.1 + h, 0.08, 1.1 + h], BRONZE, 10, 0.01); } m.block(0, 1.9, 0.12, 2.9, 0.12, 0.08, WOOD, 0.01, 0.015); },
@@ -818,7 +895,16 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   book_stand: (m) => { m.lathe(0, 0, [0.22, 0, 0.18, 0.06, 0.05, 0.12, 0.05, 0.9], WOOD, 8, 0.02); m.pose(0, 0.95, 0, 0, 0.5); m.block(0, 0, 0, 0.6, 0.04, 0.45, WOOD, 0.01, 0.01); m.block(0, 0.04, 0, 0.46, 0.07, 0.32, BONE, 0.01, 0.015); m.pose(); },
   table: (m) => { m.block(0, 0.76, 0, 1.8, 0.08, 0.9, WOOD, 0.02, 0.015); for (const x of [-0.78, 0.78]) for (const z of [-0.34, 0.34]) m.block(x, 0, z, 0.1, 0.77, 0.1, WOOD, 0.01, 0.012); m.candle(0.5, 0.84, 0.1, 0.14); },
   chest: (m) => { m.block(0, 0, 0, 1.06, 0.5, 0.66, WOOD, 0.01, 0.015); for (const x of [-0.42, 0, 0.42]) m.block(x, 0, 0, 0.09, 0.51, 0.7, IRON, 0.004, 0.012); m.block(0, 0.3, 0.35, 0.16, 0.2, 0.05, BRONZE, 0.004, 0.01); },
-  chest_lid: (m) => { m.pose(0, 0, 0, 0, 0, Math.PI / 2); m.lathe(0, 0, [0, -0.53, 0.33, -0.53, 0.33, 0.53, 0, 0.53], WOOD, 14, 0); m.pose(); for (const x of [-0.42, 0, 0.42]) { m.pose(x, 0, 0, 0, 0, Math.PI / 2); m.lathe(0, 0, [0.34, -0.045, 0.345, 0.045], IRON, 14, 0); } m.pose(); },
+  chest_lid: (m) => {
+    // Half a barrel, flat side down: arches lying on their side, one from each end because slabs are open below.
+    for (const s of [1, -1]) {
+      const arch = (r: number, h: number): number[] => Array.from({ length: 9 }, (_, i) => (i / 8) * Math.PI).flatMap((a) => [Math.sin(a) * h * s, Math.cos(a) * r * s]);
+      m.pose(0, 0, 0, 0, 0, (s * Math.PI) / 2);
+      m.slab(arch(0.33, 0.26), 0.53, 0.53, WOOD, 0.01, 0);
+      for (const x of [0.42, 0]) m.slab(arch(0.345, 0.275), x + 0.045, x > 0 ? 0.09 : 0.045, IRON, 0.004, 0);
+    }
+    m.pose();
+  },
   anvil: (m) => { m.lathe(-0.1, 0, [0.38, 0, 0.36, 0.5, 0, 0.5], WOOD, 12, 0.03); m.block(-0.1, 0.5, 0, 0.5, 0.12, 0.34, IRON, 0.01, 0.02); m.block(-0.1, 0.62, 0, 0.26, 0.18, 0.2, IRON, 0.01, 0.02); m.block(-0.1, 0.8, 0, 0.8, 0.24, 0.3, IRON, 0.01, 0.02); m.bar(0.28, 0.94, 0, 0.75, 0.98, 0, 0.11, IRON, 8, 0.01); },
   stash_reliquary: (m) => { m.block(0, 0, 0, 1.4, 0.2, 0.8, DARK_STONE, 0.02, 0.03); m.block(0, 0.2, 0, 1.2, 0.95, 0.65, WOOD, 0.01, 0.02); for (const x of [-0.5, -0.17, 0.17, 0.5]) m.lathe(x, 0.33, [0.05, 0.2, 0.035, 0.3, 0.035, 1.05, 0.05, 1.15], BRONZE, 8, 0); m.block(0, 1.15, 0, 1.35, 0.1, 0.78, BRONZE, 0.01, 0.02); m.block(0, 1.25, 0, 1.1, 0.4, 0.55, BRONZE, 0.01, 0.04, 0.45); },
   waypoint: (m) => { ringSlabs(m, 0, 0.5, 0, 6.283, 8, 0.12, 0.15, DARK_STONE); ringSlabs(m, 0.52, 0.62, 0, 6.283, 8, 0.12, 0.15, BRONZE); ringSlabs(m, 0.64, 1.2, 0, 6.283, 12, 0.11, 0.15, STONE); ringSlabs(m, 1.22, 1.48, 0, 6.283, 16, 0.06, 0.1, DARK_STONE); },
