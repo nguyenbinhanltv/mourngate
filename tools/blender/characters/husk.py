@@ -1,6 +1,7 @@
 """Starved Husk: hunched grave-corpse, overlong arms, bell-rope bindings, a rusty sickle grown into the right hand, embers behind the ribs.
 
-node scripts/slot.mjs blender 2 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python tools/blender/characters/husk.py -- [high] [bake] [rig] [preview]
+node scripts/slot.mjs blender 1 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python tools/blender/characters/husk.py -- high bake rig
+That rebuilds the asset; without stage names the previews are rendered too (on the CPU, about two minutes). `-- poses attack1 run` writes strips of these clips only.
 """
 import math
 import pathlib
@@ -21,7 +22,7 @@ from mg.util import co, get_attr, normals, set_attr, set_co, smoothstep as sm, u
 ID = 'husk'
 WORK = mg.ROOT / 'artifacts/art/husk'
 OUT = mg.ROOT / 'public/assets/characters/husk'
-EMBER = 0.30                       # resting glow; the game multiplies it by up to five while the husk winds up
+EMBER = 0.15                       # resting glow: a dull red; the game multiplies it by up to five while the husk winds up
 SX = np.array([1.0, 0, 0])
 
 
@@ -123,21 +124,24 @@ def with_embers(m):
     soot = g.mul(g.attr('hk_soot'), g.step(g.noise(P, 13, 4, .65), .28, .6, .55, 1.0))
     c = g.mix(g.mul(soot, .85), old, g.mix(g.step(n, .4, .7), '#1d1512', '#3a201a'))
     g.put(b.inputs['Base Color'], g.mix(g.step(h, .05, .5), c, '#160b07'))
-    c = g.mix(g.step(h, .6, 1.0), g.mix(g.step(h, .15, .75), '#000000', '#8c220a'), '#ff8238')
+    c = g.mix(g.step(h, .55, .95), g.mix(g.step(h, .06, .62), '#000000', '#b8370f'), '#ff9040')
     g.put(b.inputs['Emission Color'], c)
     b.inputs['Emission Strength'].default_value = EMBER
     return m
 
 
 def mats():
-    skin = dict(base='#443e36', dark='#2b2320', light='#574f44', tint='#40291f', tint_amount=.5, edge='#7d735f', edge_amount=.55, dirt='#17100e', pattern_dark=.22, macro=6, grime='#231a15', grime_amount=.6, grime_z=(.05, .75))
+    # In the crypt light only the lightest tenth of a husk is as bright as the floor: skull, ropes, shroud and the cutting edge carry the read,
+    # legs and rags sink away below them.
+    skin = dict(base='#4e473d', dark='#2f2723', light='#655b4e', tint='#46291f', tint_amount=.5, edge='#968a70', edge_amount=.65, dirt='#17100e', pattern_dark=.22, macro=6, grime='#231a15', grime_amount=.7, grime_z=(.05, .85))
     return dict(
         skin=with_embers(MT.dead_skin('skin', **skin)),
-        face=MT.dead_skin('face', **{**skin, 'base': '#5c5447', 'light': '#7a705c', 'dark': '#372d28', 'edge': '#9a8e74', 'grime_amount': 0}),
-        rope=MT.linen('rope', base='#87724e', dark='#57452e', light='#a68f66', edge='#b39d74', tint='#5d4229', dirt='#2b1e13', grime_amount=.25, detail=2),
-        rag=MT.linen('rag', base='#3b3129', dark='#211a16', light='#54463a', edge='#66574a', tint='#3f1f1a', tint_amount=.5, grime='#1c1511', dirt='#120d0a'),
-        shroud=MT.linen('shroud', base='#5a5244', dark='#36302a', light='#766c5a', edge='#857a66', tint='#4a2b22', tint_amount=.5, dirt='#1d1610', grime_amount=.6, grime='#2a1f18', grime_z=(.7, 1.15)),
-        iron=MT.rusted_iron('iron', detail=2.5, grime_amount=0, edge='#8f8375', edge_amount=.7, base='#4d2c20', light='#74402a'),
+        face=with_embers(MT.dead_skin('face', **{**skin, 'base': '#85795f', 'light': '#aa9c7d', 'dark': '#443830', 'edge': '#c4b592', 'grime_amount': 0})),
+        rope=MT.linen('rope', base='#927b52', dark='#54412b', light='#b39c6c', edge='#c6b07f', tint='#573b26', tint_amount=.5, dirt='#1f160f', grime_amount=.25, detail=2),
+        haft=MT.wood('haft', base='#33271f', dark='#1c1512', light='#4d3b2e', edge='#6d5a47', grime_amount=0, detail=2),
+        rag=MT.linen('rag', base='#382e27', dark='#1f1915', light='#4d4035', edge='#5e5044', tint='#3f1f1a', tint_amount=.5, grime='#1c1511', dirt='#120d0a'),
+        shroud=MT.linen('shroud', base='#6e6552', dark='#3d362e', light='#90846c', edge='#a3977d', tint='#4a2b22', tint_amount=.5, dirt='#1d1610', grime_amount=.6, grime='#2a1f18', grime_z=(.7, 1.15)),
+        iron=MT.rusted_iron('iron', detail=2.5, grime_amount=0, edge='#b3a590', edge_amount=.8, base='#5a3324', light='#86492e'),
         nail=MT.rusted_iron('nail', detail=3, grime_amount=0, base='#33292a', edge='#8a8178'),
         hair=MT.leather('hair', base='#1f1a17', dark='#120f0d', light='#38302a', edge='#4a4038', edge_amount=.3, scratches=0),
     )
@@ -185,19 +189,20 @@ def trunk_mesh(t, tr, skin):
     uu, deg, s = tr.locate(p)
     ue = uu + SLOPE * (1 - np.cos(np.radians(deg))) / 2
     d = np.min(np.abs(ue[:, None] - np.array(RIBS)[None]), 1) * tr.len
-    reg = sm(.43, .47, ue) * (1 - sm(.86, .90, ue)) * sm(14, 26, deg) * (1 - sm(118, 142, deg))
+    reg = sm(.43, .47, ue) * (1 - sm(.86, .90, ue)) * sm(14, 26, deg) * (1 - sm(150, 170, deg))
     cc, _, b = tr.at(uu)
     rx, ry = tr.radii(uu)
     rel = p - cc
     out = np.sqrt((rel[:, 0] / rx) ** 2 + (np.einsum('ij,ij->i', rel, b) / ry) ** 2)
     reg *= 1 - sm(1.12, 1.24, out)
-    patch = sm(-.16, .10, noise.fbm(p, 9, 3, 5) + .08 * np.sign(-s)) * sm(-.42, -.18, noise.fbm(p, 34, 2, 8))
+    patch = sm(-.34, -.02, noise.fbm(p, 9, 3, 5) + .08 * np.sign(-s)) * sm(-.46, -.22, noise.fbm(p, 34, 2, 8))
     gap = sm(.016, .027, d)
     glow = gap * reg * patch
     set_co(o, p - normals(o) * (gap * reg * .006 + glow * .017)[:, None])
-    set_attr(o, 'hk_glow', K.smooth_field(o, glow, 1, .5))
+    halo = K.smooth_field(o, glow, 14, .8)                             # light bleeds into the skin round every gap
+    set_attr(o, 'hk_glow', np.clip(np.maximum(K.smooth_field(o, glow, 1, .5), halo * .55), 0, 1))
     mg.set_mat(o, skin)
-    keep = lambda P, N: 1 - .8 * get_attr(o, 'hk_glow')
+    keep = lambda P, N: 1 - .8 * np.clip(get_attr(o, 'hk_glow') * 1.5, 0, 1)
     K.displace(o, .0032, 20, 3, 6, 'ridged', keep, stretch=(1, .6, .6))
     K.displace(o, .006, 5, 2, 7, vector=True)
     return o
@@ -324,6 +329,12 @@ def head_mesh(t, mat):
         ob.append(S.tube('tooth', [c + (x, -.098 + abs(x) * .5, -.085), c + (x * 1.1, -.1 + abs(x) * .5, -.112)], [.0066, .004], seg=6, sub=5))
     o = K.fuse(ob, .0045, 'head')
     K.displace(o, .0035, 20, 3, 3, 'ridged')
+    # the fire in the chest shows in the throat and, barely, at the bottom of the eye sockets
+    p = co(o) - c
+    glow = np.zeros(len(p))
+    for q, r0, k in (((.034, -.078, -.014), .021, .62), ((-.034, -.078, -.014), .021, .62), ((0, -.052, -.104), .036, .95)):
+        glow = np.maximum(glow, k * (1 - sm(r0 * .55, r0, np.linalg.norm(p - q, axis=1))))
+    set_attr(o, 'hk_glow', K.smooth_field(o, glow, 2, .5))
     K.displace(o, .008, 6, 2, 4, vector=True)
     return mg.set_mat(o, mat), c
 
@@ -364,7 +375,7 @@ def high():
     for sfx, m in (('_L', 1), ('_R', -1)):
         P.add('arm' + sfx, limb_arm(t, sfx, m, M['skin'], M['rope']), 670 if m > 0 else 480, voxel=.0062)
         P.add('leg' + sfx, limb_leg(t, sfx, m, M['skin']), 310, texel=.85)
-    P.add('sickle', sickle(t, M['iron'], M['rope']), 250, bone='hand_R', texel=1.2)
+    P.add('sickle', sickle(t, M['iron'], M['haft']), 250, bone='hand_R', texel=1.2)
     head, hc = head_mesh(t, M['face'])
     P.add('head', head, 590, bone=['head', 'neck'], power=6, texel=1.35)
     HB = bvh(head)
@@ -372,8 +383,8 @@ def high():
     # bell rope: across the ribs, round the waist, under the jaw and over the skull, round the throat
     a = np.arange(0, 360, 20.0)
     on = lambda u, deg, off: np.array([cast(TB, tr.at(x)[0], tr.pt(x, y) - tr.at(x)[0], off) for x, y in zip(u, deg)])
-    loops = [('ropeA', on(.70 + .16 * np.sin(np.radians(a + 20)), a, .013), .022, 14),
-             ('ropeB', on(.60 + .13 * np.cos(np.radians(a + 60)), a, .013), .021, 14)]
+    loops = [('ropeA', on(.70 + .16 * np.sin(np.radians(a + 20)), a, .010), .0185, 14),
+             ('ropeB', on(.60 + .13 * np.cos(np.radians(a + 60)), a, .010), .0175, 14)]
     b = np.arange(0, 360, 24.0)
     loops.append(('ropeJ', np.array([cast(HB, hc + (0, -.035, -.03), np.array([math.sin(q), -.10 * math.cos(q) - .06, math.cos(q)]), .007) for q in np.radians(b)]), .0145, 13))
     n0, n1 = J('neck', .15), J('neck', .62)
@@ -385,7 +396,8 @@ def high():
         P.add(name, hi, 0, low=lo, bone={'ropeJ': 'head', 'ropeN': 'neck'}.get(name, ['chest', 'spine']))
     # the cut end of the bell rope hangs from a knot behind the ribs
     k0 = J('cord_1')
-    knot = K.fuse([S.tube('k', k0 + np.array(q) * .034, .02, seg=8, sub=16, closed=True) for q in ([(1, 0, .3), (0, .6, 1), (-1, .2, 0), (0, .8, -1)], [(.6, .3, 1), (-.7, .5, .6), (-.6, .4, -.8), (.8, .4, -.7)])], .006, 'knot', mat=M['rope'])
+    knot = K.fuse([S.tube('k', [k0 + np.array(q) * .001 for q in path], [.017, .02, .019, .013], seg=8, sub=18) for path in
+                   ([(-46, 8, 20), (-10, 24, 26), (28, 26, -6), (40, 2, -34)], [(44, 4, 24), (12, 32, 10), (-24, 28, -12), (-34, 6, -40)], [(-8, 4, 40), (-14, 34, 6), (4, 34, -22), (22, 10, -46)])], .006, 'knot', mat=M['rope'])
     K.displace(knot, .004, 40, 2, 3, 'ridged')
     cord = [k0, J('cord_2') + (.012, 0, 0), J('cord_3') + (-.012, 0, 0), J('cord_3', 1)]
     hi, lo = loop_rope('cord', cord, .018, 9, M['rope'], seg=4, closed=False)
@@ -465,7 +477,7 @@ STANCE = dict(hips_pos=(0, -.07, -.10), hips=(6, 0, 0), spine=(5, 0, 2), chest=(
               upperarm_R=(4, 0, -14), forearm_R=(28, 0, 0), hand_R=(-4, 0, 0),
               foot_L=(.06, .12, 0, 0, 10), foot_R=(-.06, -.10, 0, 0, 16))
 CLOTH = {'*': dict(stiffness=70, damping=9, gravity=.3, inertia=.6, floor=.03), 'rag': dict(stiffness=80, damping=9, gravity=.35, inertia=.5, collide=.09, floor=.03),
-         'cord': dict(stiffness=45, damping=5.5, gravity=.55, inertia=.8, floor=.03), 'shroud': dict(stiffness=85, damping=9, gravity=.06, inertia=.5, floor=.03)}
+         'cord': dict(stiffness=45, damping=5.5, gravity=.55, inertia=.8, floor=.03), 'shroud': dict(stiffness=120, damping=15, gravity=.10, inertia=.22, floor=.03)}
 FIST = dict(type='sfx_cue', socket='Socket_RightHand')
 
 
@@ -479,6 +491,30 @@ def mix(a, b, f):
         v = np.pad(x, (0, n - len(x))) * (1 - f) + np.pad(y, (0, n - len(y))) * f
         out[k] = float(v[0]) if n == 1 else tuple(v)
     return out
+
+
+RIG = None                                                             # A.Rig of the armature while clips are built
+
+
+def aim(pose, blade, edge, lim=(55, 95, 40)):
+    """Turn the right wrist (and forearm) so that the sickle points along `blade` and cuts towards `edge` (side, forward, up)."""
+    c = A.Clip('aim', 1 / 30, [(0, pose)], base=STANCE)
+    P = A.solve(RIG, c)[0]
+    b, e = (unit(np.array([v[0], -v[1], v[2]], float)) for v in (blade, edge))
+    best, step = None, np.array(lim) / 3
+    mid = np.zeros(3)
+    for _ in range(4):
+        for i in range(-3, 4):
+            for j in range(-3, 4):
+                for k in range(-3, 4):
+                    q = np.clip(mid + step * (i, j, k), -np.array(lim), lim)
+                    RIG.fk(P, 'hand_R', q)
+                    m = np.array(RIG.socket(P, 'Socket_RightHand'))[:3, :3]
+                    v = 1.3 * m[:, 2] @ b + m[:, 0] @ e - .0012 * np.abs(q).sum()
+                    if best is None or v > best[0]:
+                        best = (v, q)
+        mid, step = best[1], step / 3
+    return {**pose, 'hand_R': tuple(best[1])}
 
 
 def ev(kind, t, **k):
@@ -516,10 +552,10 @@ def clips():
     feet0 = dict(foot_L=(.02, .02, 0, 0, 8), foot_R=(-.04, -.03, 0, 0, 22))
     W = {**STANCE, **feet0, 'hips_pos': (0, -.05, -.11), 'hips': (9, 0, 0), 'chest': (9, 0, 0), 'head': (-10, 4, 4)}
     clip('walk', .8, [
-        (0, dict(hips_pos=(-.02, -.04, -.12), hips=(9, -11, -3), chest=(9, 10, 5), upperarm_L=(-6, 0, -26), upperarm_R=(26, 0, -16), forearm_R=(36, 0, 0), head=(-10, 0, -4))),
-        (.18, dict(hips_pos=(.045, -.04, -.16), hips=(13, -4, 6), spine=(8, 0, -4), chest=(13, 4, -7), head=(-6, 2, 10))),
+        (0, dict(hips_pos=(-.03, -.04, -.12), hips=(9, -13, -4), chest=(9, 14, 7), upperarm_L=(-14, 0, -24), upperarm_R=(32, 0, -14), forearm_R=(36, 0, 0), head=(-10, 0, -4))),
+        (.18, dict(hips_pos=(.065, -.04, -.18), hips=(14, -4, 8), spine=(9, 0, -5), chest=(15, 4, -9), head=(-6, 2, 10), upperarm_R=(24, 0, -8), forearm_R=(50, 0, 0))),
         (.34, dict(hips_pos=(.04, -.05, -.10), hips=(8, 3, 4), chest=(8, -4, -5))),
-        (.5, dict(hips_pos=(.0, -.05, -.11), hips=(8, 10, 1), chest=(7, -12, -4), upperarm_L=(36, 0, -20), forearm_L=(42, 0, 0), upperarm_R=(-12, 0, -20), forearm_R=(18, 0, 0), head=(-12, 8, 4))),
+        (.5, dict(hips_pos=(.0, -.05, -.11), hips=(8, 10, 1), chest=(7, -15, -6), upperarm_L=(42, 0, -18), forearm_L=(44, 0, 0), upperarm_R=(-20, 0, -18), forearm_R=(18, 0, 0), head=(-12, 8, 4))),
         (.68, dict(hips_pos=(-.035, -.05, -.125), hips=(9, 3, -5), chest=(9, -4, 6), head=(-9, 4, 0))),
         (.84, dict(hips_pos=(-.03, -.05, -.085), hips=(8, -5, -4), chest=(8, 5, 6)))],
         loop=True, base=W, gait=dict(stride=1.1, lift=.075, duty=.64, width=1.25, heel=30, toe=10), overlap=.06, noise=.5)
@@ -528,25 +564,30 @@ def clips():
     Q = {**STANCE, 'foot_L': (0, .03, 0, 0, 4), 'foot_R': (0, .03, 0, 0, 6), 'hips': (24, 0, 0), 'spine': (4, 0, 0), 'chest': (6, 0, 0), 'neck': (4, 0, 0), 'head': (-30, 0, 0),
          'upperarm_L': (-62, 0, -6), 'forearm_L': (16, 0, 0), 'hand_L': (-22, 0, 0), 'fingers_L': (-6, 0, 0), 'upperarm_R': (-54, 0, 2), 'forearm_R': (20, 0, 0), 'hand_R': (-10, 0, 0)}
     clip('run', .467, [
-        (0, dict(hips_pos=(-.01, -.10, -.13), hips=(24, -14, -3), chest=(6, 15, 4), upperarm_L=(-74, 0, -8), upperarm_R=(-38, 0, 4), head=(-30, -4, -3))),
-        (.17, dict(hips_pos=(.02, -.10, -.20), hips=(30, -5, 4), spine=(8, 0, 0), chest=(10, 6, -4), head=(-38, -2, 4))),
-        (.41, dict(hips_pos=(.01, -.08, -.05), hips=(20, 9, 3), chest=(2, -8, -3), head=(-26, 3, 2))),
-        (.5, dict(hips_pos=(.01, -.10, -.12), hips=(24, 14, 3), chest=(6, -15, -4), upperarm_L=(-44, 0, 0), upperarm_R=(-72, 0, -4), head=(-30, 4, 3))),
-        (.67, dict(hips_pos=(-.02, -.10, -.21), hips=(31, 5, -4), spine=(8, 0, 0), chest=(10, -6, 4), head=(-39, 2, -4))),
-        (.91, dict(hips_pos=(-.01, -.08, -.05), hips=(20, -9, -3), chest=(2, 8, 3), head=(-26, -3, -2)))],
+        (0, dict(hips_pos=(-.015, -.10, -.13), hips=(24, -18, -4), chest=(6, 21, 6), upperarm_L=(-86, 0, -4), forearm_L=(8, 0, 0), upperarm_R=(-26, 0, 6), forearm_R=(34, 0, 0), head=(-30, -5, -4))),
+        (.17, dict(hips_pos=(.03, -.10, -.22), hips=(32, -6, 6), spine=(9, 0, 0), chest=(13, 8, -6), head=(-42, -2, 6))),
+        (.41, dict(hips_pos=(.015, -.07, -.04), hips=(18, 12, 4), chest=(-3, -11, -4), head=(-20, 3, 2))),
+        (.5, dict(hips_pos=(.015, -.10, -.12), hips=(24, 18, 4), chest=(6, -21, -6), upperarm_L=(-34, 0, 4), forearm_L=(30, 0, 0), upperarm_R=(-82, 0, -4), forearm_R=(10, 0, 0), head=(-30, 5, 4))),
+        (.67, dict(hips_pos=(-.03, -.10, -.23), hips=(33, 6, -6), spine=(9, 0, 0), chest=(13, -8, 6), head=(-43, 2, -6))),
+        (.91, dict(hips_pos=(-.015, -.07, -.04), hips=(18, -12, -4), chest=(-3, 11, 4), head=(-20, -3, -2)))],
         loop=True, base=Q, gait=dict(stride=2.15, lift=.24, duty=.36, width=.8, heel=62, toe=10), overlap=.045)
 
-    # claw: coil over the back foot, sickle behind the skull; then the whole body is thrown after the blade
-    wind = dict(hips_pos=(-.05, -.20, -.18), hips=(0, -24, 0), spine=(-8, -14, -4), chest=(-12, -28, -10), neck=(0, 12, 0), head=(6, 36, 10),
-                upperarm_R=(128, 0, 0, -52), forearm_R=(82, 0, 0), hand_R=(-30, 0, 0), upperarm_L=(58, 0, 0, 6), forearm_L=(24, 0, 0), hand_L=(-30, 0, 0), fingers_L=(-22, 0, 0),
-                foot_L=(.04, .20, 0, 0, 0), foot_R=(-.09, -.26, 0, 0, 34))
-    coil = {**wind, 'hips_pos': (-.06, -.24, -.21), 'chest': (-16, -34, -12), 'upperarm_R': (136, 0, 0, -60), 'forearm_R': (92, 0, 0)}
-    hitp = dict(hips_pos=(.03, .24, -.24), hips=(22, 20, 2), spine=(12, 10, 4), chest=(14, 26, 8), neck=(4, -8, 0), head=(-34, -26, -4),
-                upperarm_R=(84, 0, 0, 24), forearm_R=(10, 0, 0), hand_R=(14, 0, 0), upperarm_L=(-46, 0, -4), forearm_L=(40, 0, 0), hand_L=(-10, 0, 0),
+    # claw: rears up out of its crouch, sickle at the end of the long arm, and hangs there; then the whole body is thrown after the blade
+    wind = dict(hips_pos=(-.05, -.17, -.04), hips=(-14, -20, 0), spine=(-16, -12, -4), chest=(-24, -24, -10), neck=(-4, 10, 0), head=(20, 34, 10),
+                upperarm_R=(152, 0, 0, -26), forearm_R=(26, 0, 0), hand_R=(-10, 0, 0), upperarm_L=(64, 0, 0, 4), forearm_L=(20, 0, 0), hand_L=(-34, 0, 0), fingers_L=(-24, 0, 0),
+                foot_L=(.04, .20, .07, 16, 0), foot_R=(-.09, -.24, 0, 0, 34))
+    wind = aim(wind, (-.3, -.3, .9), (.8, .55, .1))              # the crescent turns its flat side to the camera
+    coil = {**wind, 'hips_pos': (-.06, -.24, -.08), 'hips': (-18, -25, 0), 'chest': (-30, -32, -13), 'upperarm_R': (162, 0, 0, -34), 'forearm_R': (38, 0, 0), 'foot_L': (.04, .22, .10, 20, 0)}
+    hitp = dict(hips_pos=(.02, .24, -.22), hips=(20, 4, 2), spine=(12, 2, 2), chest=(12, 6, 4), neck=(4, 0, 0), head=(-34, -6, 0),
+                reach_R=(-.10, 1.06, .72), reach_w_R=1, upperarm_R=(112, 0, 0, 10), forearm_R=(10, 0, 0), hand_R=(-4, 0, 0), upperarm_L=(-34, 0, -6), forearm_L=(44, 0, 0), hand_L=(-10, 0, 0),
                 foot_L=(.05, .46, 0, 0, 4), foot_R=(-.08, -.26, 0, -34, 26))
-    over = {**hitp, 'hips_pos': (.05, .30, -.31), 'hips': (28, 28, 4), 'chest': (22, 36, 12), 'upperarm_R': (44, 0, -14, 56), 'forearm_R': (24, 0, 0), 'hand_R': (26, 0, 0), 'upperarm_L': (-62, 0, 4)}
-    clip('attack1', .9, [(0, {}), (.19, wind, 'out'), (.30, coil), (.345, {**mix(coil, hitp, .4), 'foot_L': (.045, .34, .10, 12, 2)}, 'in'), (.389, hitp, 'linear'), (.46, over, 'out'),
-                         (.60, {**over, 'hips_pos': (.05, .28, -.28), 'chest': (20, 33, 10)}), (.78, {**mix(over, STANCE, .55), 'foot_L': (.055, .30, .06, 4, 6)}, 'inout'), (1, {}, 'inout')],
+    hitp = aim(hitp, (.25, .85, .45), (.75, .15, -.6))
+    over = {**hitp, 'hips_pos': (.05, .30, -.31), 'hips': (28, 26, 4), 'spine': (12, 10, 4), 'chest': (20, 30, 10), 'head': (-36, -40, -4), 'reach_R': (.46, .60, .30), 'upperarm_R': (92, 0, -6, 60), 'forearm_R': (24, 0, 0), 'hand_R': (22, 0, 0), 'upperarm_L': (-58, 0, 4)}
+    over = aim(over, (.85, .25, .10), (.2, -.8, -.5))
+    wind['reach_R'] = coil['reach_R'] = (-.75, .55, 1.0)
+    wind['reach_w_R'] = coil['reach_w_R'] = 0
+    clip('attack1', .9, [(0, dict(reach_R=(-.75, .55, 1.0), reach_w_R=0)), (.13, wind, 'out3'), (.32, coil, 'inout'), (.35, {**mix(coil, hitp, .4), 'foot_L': (.045, .34, .10, 12, 2)}, 'in'), (.389, hitp, 'linear'), (.46, over, 'out'),
+                         (.60, {**over, 'hips_pos': (.05, .28, -.28), 'chest': (18, 27, 9), 'reach_R': (.44, .62, .33)}), (.78, {**mix(over, STANCE, .55), 'foot_L': (.055, .30, .06, 4, 6), 'reach_R': (.1, .62, .42), 'reach_w_R': .4}, 'inout'), (1, dict(reach_R=(-.2, .55, .45), reach_w_R=0), 'inout')],
          overlap=.018, events=attack_events(.35, .10, .45, ev('sfx_cue', .02, id='enemy.husk.windup', socket='Socket_Head'), ev('vfx_spawn', .35 / .9, id='hitspark', socket='Socket_RightHand'),
                                             ev('sfx_cue', .345, id='enemy.husk.attack', socket='Socket_RightHand'), ev('footstep', .40, socket='Socket_Ground'), ev('footstep', .92, socket='Socket_Ground')))
 
@@ -558,11 +599,13 @@ def clips():
                upperarm_R=(96, 0, 0, -8), forearm_R=(30, 0, 0), hand_R=(-20, 0, 0), leg_ik=0, thigh_L=(-34, 0, 4), shin_L=(24, 0, 0), thigh_R=(-46, 0, 4), shin_R=(18, 0, 0))
     apex = {**off, 'hips_pos': (0, .12, .04), 'hips': (16, 0, 0), 'spine': (-14, 0, 0), 'chest': (-20, 0, 0), 'head': (-6, 0, 0), 'upperarm_L': (158, 0, 0, -4), 'upperarm_R': (156, 0, 0, -10), 'forearm_L': (48, 0, 0), 'forearm_R': (62, 0, 0),
             'thigh_L': (62, 0, 8), 'shin_L': (92, 0, 0), 'thigh_R': (26, 0, 10), 'shin_R': (100, 0, 0)}
-    land = dict(hips_pos=(0, .06, -.40), hips=(44, 0, 0), spine=(12, 0, 0), chest=(14, 0, 0), neck=(0, 0, 0), head=(-48, 0, 0), upperarm_L=(62, 0, 0, 6), forearm_L=(12, 0, 0), hand_L=(-18, 0, 0), fingers_L=(-16, 0, 0),
-                upperarm_R=(60, 0, 0, 2), forearm_R=(12, 0, 0), hand_R=(10, 0, 0), foot_L=(.10, .20, 0, 0, 16), foot_R=(-.10, -.08, 0, -18, 24), leg_ik=1)
-    land2 = {**land, 'hips_pos': (0, .04, -.48), 'hips': (52, 0, 0), 'chest': (18, 0, 0), 'head': (-40, 0, 0), 'upperarm_L': (50, 0, 0, 10), 'upperarm_R': (48, 0, 0, 8)}
-    clip('special1', 1.44, [(0, {}), (.15, low, 'out'), (.30, low2), (.347, off, 'in'), (.46, apex, 'out'), (.53, {**mix(apex, land, .35), 'leg_ik': .5}, 'in'), (.583, land, 'linear'), (.64, land2, 'out'),
-                            (.76, {**land, 'chest': (10, 6, 0), 'head': (-40, -8, 6)}, 'inout'), (1, {}, 'inout')],
+    land = dict(hips_pos=(0, .06, -.40), hips=(44, 0, 0), spine=(12, 0, 0), chest=(14, 0, 0), neck=(0, 0, 0), head=(-48, 0, 0), upperarm_L=(122, 0, 0, 6), forearm_L=(12, 0, 0), hand_L=(16, 0, 0), fingers_L=(-10, 0, 0),
+                upperarm_R=(120, 0, 0, 2), forearm_R=(12, 0, 0), hand_R=(-22, 0, 0), reach_L=(.26, .74, .08), reach_R=(-.24, .72, .13), reach_w_L=1, reach_w_R=1, foot_L=(.10, .20, 0, 0, 16), foot_R=(-.10, -.08, 0, -18, 24), leg_ik=1)
+    land = aim(land, (.35, .9, .12), (.7, .2, -.6))
+    land2 = {**land, 'hips_pos': (0, .02, -.43), 'hips': (49, 0, 0), 'chest': (16, 0, 0), 'head': (-40, 0, 0), 'reach_L': (.34, .78, .17), 'reach_R': (-.32, .76, .19)}
+    nor = dict(reach_L=(.26, .74, .08), reach_R=(-.24, .72, .13), reach_w_L=0, reach_w_R=0)
+    clip('special1', 1.44, [(0, nor), (.15, {**low, **nor}, 'out'), (.30, {**low2, **nor}), (.326, {**mix(low2, off, .45), **nor, 'leg_ik': 1}, 'in'), (.347, {**off, **nor}, 'linear'), (.46, {**apex, **nor}, 'out'), (.53, {**mix(apex, land, .35), **nor, 'hips_pos': (0, .10, .02), 'leg_ik': .5}, 'in'), (.583, land, 'linear'), (.64, land2, 'out'),
+                            (.76, {**land, 'hips_pos': (0, .03, -.38), 'chest': (10, 6, 0), 'head': (-40, -8, 6), 'reach_L': (.31, .72, .12), 'reach_R': (-.29, .70, .18), 'reach_w_R': .6}, 'inout'), (1, nor, 'inout')],
          overlap=.02, noise=.6, events=attack_events(.5, .34, .6, ev('sfx_cue', .02, id='enemy.husk.windup', socket='Socket_Head'), ev('sfx_cue', .33, id='enemy.husk.attack', socket='Socket_Head'), ev('vfx_spawn', .583, id='impactring', socket='Socket_Ground'),
                                                      ev('footstep', .583, socket='Socket_Ground'), ev('footstep', .60, socket='Socket_Ground'), cancel=.78))
 
@@ -571,39 +614,43 @@ def clips():
     clip('hit', .3, [(0, mix(STANCE, rec, .35)), (.24, rec, 'out3'), (.5, {**mix(rec, STANCE, .25), 'chest': (-10, -16, 6)}), (1, {}, 'inout')], overlap=.015, springs={**CLOTH, '*': {**CLOTH['*'], 'inertia': .9}})
 
     # stunned: knees give, the head rolls on the rope
-    Z = {**STANCE, 'hips_pos': (0, -.06, -.17), 'hips': (10, 0, 0), 'spine': (10, 0, 0), 'chest': (12, 0, 0), 'neck': (20, 0, 0), 'head': (16, 0, 0), 'upperarm_L': (30, 0, -34), 'forearm_L': (8, 0, 0), 'hand_L': (14, 0, 0), 'upperarm_R': (28, 0, -32),
-         'forearm_R': (8, 0, 0), 'hand_R': (10, 0, 0), 'foot_L': (.09, .10, 0, 0, 2), 'foot_R': (-.08, -.12, 0, 0, 10)}
-    clip('stun', 1.4, [(0, dict(hips_pos=(.07, -.04, -.17), hips=(8, 6, 7), chest=(8, 8, 8), head=(10, 14, 24))), (.25, dict(hips_pos=(.0, .03, -.21), hips=(18, 0, 0), chest=(20, 0, 0), head=(28, 0, 4))),
-                       (.5, dict(hips_pos=(-.07, -.05, -.16), hips=(8, -6, -7), chest=(8, -8, -8), head=(8, -14, -26))), (.75, dict(hips_pos=(0, -.13, -.14), hips=(2, 0, 0), chest=(0, 0, 0), head=(-10, 0, -6)))],
-         loop=True, base=Z, overlap=.13, noise=.6)
+    Z = {**STANCE, 'hips_pos': (0, -.06, -.17), 'hips': (8, 0, 0), 'spine': (6, 0, 0), 'chest': (6, 0, 0), 'neck': (8, 0, 0), 'head': (8, 0, 0), 'upperarm_L': (20, 0, -34), 'forearm_L': (8, 0, 0), 'hand_L': (14, 0, 0), 'upperarm_R': (18, 0, -30),
+         'forearm_R': (8, 0, 0), 'hand_R': (4, 0, 0), 'foot_L': (.09, .10, 0, 0, 2), 'foot_R': (-.08, -.12, 0, 0, 10)}
+    clip('stun', 1.4, [(0, dict(hips_pos=(.08, -.04, -.17), hips=(6, 8, 8), chest=(4, 10, 12), head=(4, 14, 26))), (.25, dict(hips_pos=(.0, .04, -.20), hips=(15, 0, 0), chest=(13, 0, 0), head=(14, 0, 4), forearm_R=(30, 0, 0), upperarm_R=(30, 0, -26))),
+                       (.5, dict(hips_pos=(-.08, -.05, -.16), hips=(6, -8, -8), chest=(4, -10, -12), head=(2, -14, -28))), (.75, dict(hips_pos=(0, -.14, -.13), hips=(-2, 0, 0), chest=(-7, 0, 0), head=(-12, 0, -6)))],
+         loop=True, base=Z, overlap=.12, noise=.6)
+
+    limp = {**CLOTH, 'shroud': dict(stiffness=60, damping=10, gravity=.85, inertia=.3, floor=.03)}
 
     # death: struck off its feet and thrown on its back
-    fly = dict(hips_pos=(-.03, -.34, -.18), hips=(-46, -14, 6), spine=(-10, 0, 0), chest=(-16, -10, 0), neck=(6, 0, 0), head=(34, 0, 0), upperarm_L=(78, 0, 6), forearm_L=(28, 0, 0), upperarm_R=(66, 0, 26), forearm_R=(40, 0, 0),
+    fly = dict(hips_pos=(.04, -.22, -.18), hips=(-46, -14, 6), spine=(-10, 0, 0), chest=(-16, -10, 0), neck=(6, 0, 0), head=(34, 0, 0), upperarm_L=(78, 0, 6), forearm_L=(28, 0, 0), upperarm_R=(66, 0, 26), forearm_R=(40, 0, 0),
                leg_ik=0, thigh_L=(34, 0, 6), shin_L=(38, 0, 0), thigh_R=(12, 0, 14), shin_R=(66, 0, 0))
-    down = dict(hips_pos=(-.05, -.42, -.77), hips=(-84, -22, 8), spine=(-22, 0, 4), chest=(-34, 0, 6), neck=(-14, 0, 0), head=(-10, -26, 18), upperarm_L=(30, 0, 46), forearm_L=(28, 0, 0), hand_L=(10, 0, 0), fingers_L=(30, 0, 0),
-                upperarm_R=(16, 0, 34), forearm_R=(58, 0, 0), hand_R=(10, 0, 0), leg_ik=0, thigh_L=(20, 14, 12), shin_L=(46, 0, 0), thigh_R=(-6, 20, 26), shin_R=(34, 0, 0))
-    clip('death', .75, [(0, mix(STANCE, rec, .5)), (.12, {**rec, 'hips_pos': (0, -.22, -.04), 'leg_ik': 1}, 'out'), (.32, fly, 'linear'), (.55, down, 'in'),
-                        (.68, {**down, 'hips': (-80, -22, 8), 'thigh_L': (44, 14, 12), 'shin_L': (60, 0, 0), 'thigh_R': (14, 20, 24), 'upperarm_L': (44, 0, 40), 'forearm_L': (40, 0, 0), 'head': (8, -20, 14)}, 'out'), (.88, down, 'in'), (1, down)],
-         overlap=.02, events=[ev('sfx_cue', 0.02, id='enemy.husk.death', socket='Socket_Head'), ev('footstep', .55, socket='Socket_Ground')])
+    down = dict(hips_pos=(.10, -.12, -.79), hips=(-86, -10, 4), spine=(-18, 0, 3), chest=(-26, 0, 5), neck=(-14, 0, 0), head=(-12, -30, 14), upperarm_L=(-14, -70, 38), forearm_L=(62, 0, 0), hand_L=(10, 0, 0), fingers_L=(34, 0, 0),
+                upperarm_R=(-38, 0, 14), forearm_R=(14, 0, 0), hand_R=(0, 0, 0), leg_ik=0, thigh_L=(30, 12, 10), shin_L=(52, 0, 0), thigh_R=(4, 24, 20), shin_R=(16, 0, 0))
+    down = aim(down, (-.75, .65, .03), (.6, .75, 0))
+    clip('death', .75, [(0, mix(STANCE, rec, .5)), (.10, {**rec, 'hips_pos': (0, -.18, -.04), 'leg_ik': 1}, 'out'), (.26, fly, 'linear'), (.45, down, 'in'),
+                        (.58, {**down, 'hips': (-80, -10, 4), 'thigh_L': (46, 12, 12), 'shin_L': (62, 0, 0), 'thigh_R': (18, 20, 22), 'upperarm_L': (14, -60, 40), 'forearm_L': (50, 0, 0), 'upperarm_R': (-14, 0, 18), 'head': (12, -20, 10)}, 'out'), (.76, down, 'in'), (1, down)],
+         overlap=.02, springs=limp, events=[ev('sfx_cue', 0.02, id='enemy.husk.death', socket='Socket_Head'), ev('footstep', .45, socket='Socket_Ground')])
 
     # second death: the knees go, it folds over them and lies on its face
     knee = dict(hips_pos=(.03, .02, -.44), hips=(14, 6, 6), spine=(16, 0, 4), chest=(16, 8, 6), neck=(16, 0, 0), head=(20, 10, 14), upperarm_L=(20, 0, -20), upperarm_R=(-10, 0, -10), forearm_L=(40, 0, 0), forearm_R=(20, 0, 0),
-                leg_ik=0, thigh_L=(28, 0, 8), shin_L=(112, 0, 0), thigh_R=(6, 0, 10), shin_R=(98, 0, 0), foot_L=(0, 0, 0), foot_R=(0, 0, 0))
-    face = dict(hips_pos=(.05, .02, -.78), hips=(76, 16, 14), spine=(-6, 0, 6), chest=(-14, 6, 8), neck=(-24, 0, 0), head=(-8, 44, 20), upperarm_L=(96, 0, 30), forearm_L=(46, 0, 0), hand_L=(-10, 0, 0), fingers_L=(24, 0, 0),
-                upperarm_R=(-6, 0, 10), forearm_R=(26, 0, 0), hand_R=(0, 0, 0), leg_ik=0, thigh_L=(38, 0, 22), shin_L=(72, 0, 0), thigh_R=(-4, 0, 14), shin_R=(22, 0, 0), foot_L=(0, 0, 0), foot_R=(0, 0, 0))
-    clip('death2', .75, [(0, mix(STANCE, rec, .4)), (.10, {**mix(STANCE, rec, .6), 'leg_ik': 1}, 'out'), (.36, knee, 'in'), (.46, {**knee, 'hips_pos': (.03, .03, -.46), 'hips': (24, 8, 8), 'chest': (24, 8, 6)}, 'out'), (.70, face, 'in'),
-                         (.80, {**face, 'hips': (73, 16, 12), 'chest': (-18, 6, 8), 'head': (-16, 40, 18)}, 'out'), (.92, face, 'in'), (1, face)],
-         overlap=.03, events=[ev('sfx_cue', 0.02, id='enemy.husk.death', socket='Socket_Head'), ev('footstep', .36, socket='Socket_Ground'), ev('footstep', .70, socket='Socket_Ground')])
+                leg_ik=0, thigh_L=(26, 0, 8), shin_L=(104, 0, 0), thigh_R=(12, 0, 10), shin_R=(94, 0, 0), foot_L=(0, 0, 0), foot_R=(0, 0, 0))
+    face = dict(hips_pos=(.24, -.10, -.79), hips=(78, 10, 6), spine=(-8, 0, 6), chest=(-16, 4, 6), neck=(-22, 0, 0), head=(-10, 40, 16), upperarm_L=(132, 0, 6), forearm_L=(26, 0, 0), hand_L=(-8, 0, 0), fingers_L=(20, 0, 0),
+                upperarm_R=(-34, 0, 14), forearm_R=(8, 0, 0), hand_R=(0, 0, 0), leg_ik=0, thigh_L=(2, 40, 44), shin_L=(64, 0, 0), thigh_R=(-14, 0, 10), shin_R=(6, 0, 0), foot_L=(0, 0, 0), foot_R=(0, 0, 0))
+    face = aim(face, (-.8, -.6, .04), (.6, -.8, 0))
+    clip('death2', .75, [(0, mix(STANCE, rec, .4)), (.10, {**mix(STANCE, rec, .6), 'leg_ik': 1}, 'out'), (.28, knee, 'in'), (.36, {**knee, 'hips_pos': (.08, .0, -.46), 'hips': (24, 8, 8), 'chest': (24, 8, 6)}, 'out'), (.56, face, 'in'),
+                         (.67, {**face, 'hips': (74, 10, 6), 'chest': (-20, 4, 6), 'head': (-20, 38, 14)}, 'out'), (.80, face, 'in'), (1, face)],
+         overlap=.03, events=[ev('sfx_cue', 0.02, id='enemy.husk.death', socket='Socket_Head'), ev('footstep', .28, socket='Socket_Ground'), ev('footstep', .56, socket='Socket_Ground')])
 
     # out of the grave: one claw, the sickle hooks the edge, then it drags the rest after itself
-    under = dict(hips_pos=(0, -.05, -2.05), hips=(-4, 0, 0), spine=(-14, 0, 0), chest=(-24, 0, 0), neck=(-10, 0, 0), head=(-20, 0, 0), upperarm_L=(172, 0, 0, 0), forearm_L=(8, 0, 0), hand_L=(-20, 0, 0), fingers_L=(-20, 0, 0),
+    under = dict(hips_pos=(0, -.05, -2.2), hips=(-4, 0, 0), spine=(-14, 0, 0), chest=(-24, 0, 0), neck=(-10, 0, 0), head=(-20, 0, 0), upperarm_L=(172, 0, 0, 0), forearm_L=(8, 0, 0), hand_L=(-20, 0, 0), fingers_L=(-20, 0, 0),
                  upperarm_R=(120, 0, 0, 0), forearm_R=(80, 0, 0), hand_R=(-20, 0, 0), leg_ik=0, thigh_L=(4, 0, 0), shin_L=(10, 0, 0), thigh_R=(-4, 0, 0), shin_R=(14, 0, 0), foot_L=(0, 0, 0), foot_R=(0, 0, 0))
-    grab = {**under, 'hips_pos': (0, -.10, -1.12), 'chest': (-14, 14, 0), 'head': (-34, 0, 0), 'upperarm_L': (118, 0, 0, 0), 'forearm_L': (56, 0, 0), 'hand_L': (24, 0, 0), 'upperarm_R': (150, 0, 0, -12), 'forearm_R': (40, 0, 0)}
-    pull = {**under, 'hips_pos': (0, -.08, -.72), 'hips': (22, 0, 0), 'spine': (4, 0, 0), 'chest': (4, -14, 0), 'head': (-46, 0, 0), 'upperarm_L': (72, 0, 6, 0), 'forearm_L': (36, 0, 0), 'hand_L': (-34, 0, 0), 'upperarm_R': (92, 0, 0, 0), 'forearm_R': (30, 0, 0), 'hand_R': (30, 0, 0),
+    grab = {**under, 'hips_pos': (0, -.10, -.86), 'chest': (-14, 14, 0), 'head': (-34, 0, 0), 'upperarm_L': (118, 0, 0, 0), 'forearm_L': (56, 0, 0), 'hand_L': (24, 0, 0), 'upperarm_R': (150, 0, 0, -12), 'forearm_R': (40, 0, 0)}
+    pull = {**under, 'hips_pos': (0, -.08, -.52), 'hips': (22, 0, 0), 'spine': (4, 0, 0), 'chest': (4, -14, 0), 'head': (-46, 0, 0), 'upperarm_L': (72, 0, 6, 0), 'forearm_L': (36, 0, 0), 'hand_L': (-34, 0, 0), 'upperarm_R': (92, 0, 0, 0), 'forearm_R': (30, 0, 0), 'hand_R': (30, 0, 0),
             'thigh_L': (74, 0, 10), 'shin_L': (90, 0, 0), 'thigh_R': (20, 0, 8), 'shin_R': (60, 0, 0)}
-    rise = {**STANCE, 'hips_pos': (0, .02, -.40), 'hips': (38, 0, 0), 'chest': (12, 0, 0), 'head': (-46, 0, 0), 'upperarm_L': (52, 0, 0, 4), 'forearm_L': (18, 0, 0), 'upperarm_R': (46, 0, 4, 0), 'forearm_R': (24, 0, 0), 'leg_ik': 1, 'foot_L': (.08, .16, 0, 0, 14), 'foot_R': (-.08, -.16, 0, -10, 20)}
-    clip('spawn', .9, [(0, under), (.20, {**under, 'hips_pos': (0, -.06, -1.50)}, 'out'), (.36, grab, 'inout'), (.56, pull, 'inout'), (.76, rise, 'inout'), (.86, {**rise, 'hips_pos': (0, -.04, -.26), 'chest': (-6, 10, 6), 'head': (-30, -20, -10)}, 'out'), (1, {}, 'inout')],
-         overlap=.02, events=[ev('sfx_cue', .02, id='enemy.emerge', socket='Socket_Ground'), ev('vfx_spawn', .08, id='gravespawn', socket='Socket_Ground'), ev('sfx_cue', .62, id='enemy.husk.voice', socket='Socket_Head')])
+    rise = {**STANCE, 'hips_pos': (0, .02, -.40), 'hips': (38, 0, 0), 'chest': (12, 0, 0), 'head': (-46, 0, 0), 'upperarm_L': (52, 0, 0, 4), 'forearm_L': (18, 0, 0), 'upperarm_R': (84, 0, 4, 0), 'forearm_R': (24, 0, 0), 'hand_R': (10, 0, 0), 'leg_ik': 1, 'foot_L': (.08, .16, 0, 0, 14), 'foot_R': (-.08, -.16, 0, -10, 20)}
+    clip('spawn', .9, [(0, under), (.18, {**under, 'hips_pos': (0, -.06, -1.52)}, 'out'), (.36, grab, 'inout'), (.56, pull, 'inout'), (.76, rise, 'inout'), (.86, {**rise, 'hips_pos': (0, -.04, -.26), 'chest': (-6, 10, 6), 'head': (-30, -20, -10)}, 'out'), (1, {}, 'inout')],
+         overlap=.02, springs={k: {**v, 'floor': -9, 'inertia': .25} for k, v in CLOTH.items()}, events=[ev('sfx_cue', .02, id='enemy.emerge', socket='Socket_Ground'), ev('vfx_spawn', .08, id='gravespawn', socket='Socket_Ground'), ev('sfx_cue', .62, id='enemy.husk.voice', socket='Socket_Head')])
     return out
 
 
@@ -615,6 +662,7 @@ class Skin:
         self.p = np.column_stack([co(lo), np.ones(len(lo.data.vertices))])
         part = get_attr(lo, 'mg_part')
         names = [m['name'] for m in json.loads(lo['mg_parts'])]
+        self.part, self.names = part, names
         self.body = ~np.isin(part, [i for i, n in enumerate(names) if n.startswith(tuple(skip))])
         g = [v.name for v in lo.vertex_groups]
         self.w = {n: np.zeros(len(self.p)) for n in g}
@@ -633,6 +681,18 @@ class Skin:
         return out
 
 
+def foot_report(sk, c, fr):
+    """Planted feet of a gait: speed of the sole against the ground that passes under it, in metres per second."""
+    v, out = c.stride / c.duration, []
+    for sfx in ('_L', '_R'):
+        i = np.nonzero((sk.part == sk.names.index('leg' + sfx)) & (sk.p[:, 2] < .03))[0]
+        q = np.array([sk.verts(P)[i] for P in fr])
+        on = (q[1:, :, 2] < .02) & (q[:-1, :, 2] < .02)                 # touches the floor in two frames
+        slip = np.linalg.norm((np.diff(q, axis=0) * 30 - (0, v, 0))[..., :2], axis=2)
+        out.append(f"{sfx[1]}: down {int(on.any(1).sum())}/{len(fr) - 1} frames, slip mean {slip[on].mean() if on.any() else 9:.2f} max {max([np.median(s[o]) for s, o in zip(slip, on) if o.any()] or [9]):.2f}, sole {q[..., 2].min(1).min():.3f} .. {q[..., 2].min(1).max():.3f}")
+    mg.log(f'{c.name}: ground {v:.2f} m/s;', '; '.join(out))
+
+
 def write_grounded(arm, lo, cl):
     """Deaths rest exactly on the floor: the whole body moves up or down by its lowest point once it has fallen."""
     sk = Skin(arm, lo)
@@ -647,10 +707,28 @@ def write_grounded(arm, lo, cl):
             for P, d in zip(fr, dz):
                 for b in P:
                     P[b].translation.z += d
+            q = sk.verts(fr[-1])[:, :2]                                # and lies inside 1.25 m of the spot where it was killed
+            c0 = np.zeros(2)
+            for _ in range(400):
+                e = q - c0
+                r = np.linalg.norm(e, axis=1)
+                if r.max() < 1.25:
+                    break
+                c0 += e[r.argmax()] * .01
+            for P, k in zip(fr, sm(.1, .45, t)):
+                for b in P:
+                    P[b].translation.x -= c0[0] * k
+                    P[b].translation.y -= c0[1] * k
             v = sk.verts(fr[-1])
-            mg.log(c.name, 'rests: top', round(float(v[:, 2].max()), 2), 'reach', round(float(np.linalg.norm(v[:, :2], axis=1).max()), 2), 'lifted', np.round(dz[-1], 3))
+            who = lambda i: self_names[sk.part[i]]
+            self_names = sk.names
+            mg.log(c.name, 'low', who(int(np.argmin(np.where(sk.body, v[:, 2], 9)))), 'high', who(int(np.argmax(v[:, 2]))), 'box', np.round([v[:, 0].min(), v[:, 0].max(), -v[:, 1].max(), -v[:, 1].min()], 2), 'rests: top', round(float(v[:, 2].max()), 2), 'reach', round(float(np.linalg.norm(v[:, :2], axis=1).max()), 2), 'lifted', np.round(dz[-1], 3), 'moved', c0.round(2), 'hands', *(np.round(fr[-1][b].translation.z, 2) for b in ('hand_L', 'hand_R')))
         elif c.name != 'spawn':
-            mg.log(f'{c.name}: lowest point {z.min():.3f} .. {z.max():.3f}')
+            k = int(z.argmin())
+            v = np.where(sk.body, sk.verts(fr[k])[:, 2], 9)
+            mg.log(f'{c.name}: lowest point {z.min():.3f} ({sk.names[sk.part[int(v.argmin())]]} at {k / (len(fr) - 1):.2f}) .. {z.max():.3f}')
+        if c.gait:
+            foot_report(sk, c, fr)
         A.write(arm, c, fr)
     A.rest(arm)
     return cl
@@ -683,12 +761,15 @@ def follow(arm, lo, parts, src):
 
 def rig():
     arm, lo = bpy.data.objects['Rig'], bpy.data.objects[ID]
+    B._principled(lo.data.materials[0]).inputs['Emission Strength'].default_value = EMBER
     R.bind(lo, arm)
     follow(arm, lo, ['ropeA', 'ropeB', 'nails', 'knot'], ['trunk'])
     t = R.table(arm)
     g, x, z = grip_frame(t)
     d = unit(R.J(t, 'hand_L', 1) - R.J(t, 'hand_L'))
+    global RIG
     R.sockets(arm, right=dict(loc=g, along=z, edge=x), left=dict(loc=R.J(t, 'hand_L', .75) + np.array([-.707, 0, -.707]) * .03, along=(0, -1, 0), edge=d))
+    RIG = A.Rig(arm)
     cl = write_grounded(arm, lo, clips())
     OUT.mkdir(parents=True, exist_ok=True)
     X.character(arm, lo, OUT / f'{ID}.glb', cl)
@@ -697,18 +778,65 @@ def rig():
     X.check(OUT / f'{ID}.glb', cl, height=1.55, max_tris=6000, events_path=OUT / 'anim-events.json')
 
 
+def on_cpu():
+    """Eevee takes the GPU that the desktop needs: the same preview scenes, rendered by Cycles on half of the CPU."""
+    make = V._scene
+
+    def scene(name, w, h, samples=24, transparent=False):
+        half = B.cycles().render.threads
+        sc = make(name, w, h, samples, transparent)
+        sc.render.engine, sc.render.threads_mode, sc.render.threads = 'CYCLES', 'FIXED', half
+        c = sc.cycles
+        c.device, c.samples, c.use_adaptive_sampling, c.max_bounces = 'CPU', 10, False, 1
+        c.use_denoising, c.denoiser, c.denoising_use_gpu = True, 'OPENIMAGEDENOISE', False
+        return sc
+    V._scene = scene
+
+
 def preview():
+    on_cpu()
     V.sheet(OUT / f'{ID}.glb', WORK / 'sheet.png', clips=['idle'])
 
 
-def poses():
-    """Strips with the phases that matter; `-- poses attack1 run` renders only these."""
-    ph = dict(attack1=[0, .19, .33, .389, .46, .62, .8, 1], special1=[0, .15, .30, .347, .46, .583, .64, .8], hit=[0, .24, .5, .8], death=[0, .12, .32, .45, .55, .68, .85, 1], death2=[0, .1, .25, .36, .5, .6, .72, 1],
-              spawn=[0, .2, .36, .46, .56, .66, .76, .88], run=[i / 8 for i in range(8)], walk=[i / 8 for i in range(8)], stun=[i / 6 for i in range(6)], idle=[0, .16, .285, .36, .52, .69, .73, .86])
-    want = [a for a in mg.util.args() if a in ph] or list(ph)
-    for c in want:
-        V.sheet(OUT / f'{ID}.glb', WORK / f'pose_{c}.png', clips=[c], phases=ph[c], with_turn=False, with_game=False)
+PHASES = dict(attack1=[.07, .13, .22, .31, .345, .389, .46, .6, .78, .92], special1=[.08, .15, .30, .347, .40, .46, .53, .583, .64, .80], hit=[.1, .24, .5, .75, .9], death=[.12, .22, .32, .45, .55, .62, .68, .78, .88, 1],
+              death2=[.1, .25, .36, .46, .58, .65, .7, .8, .92, 1], spawn=[0, .12, .2, .28, .36, .46, .56, .66, .76, .88], run=[i / 10 for i in range(10)], walk=[i / 10 for i in range(10)], stun=[i / 5 for i in range(5)], idle=[0, .16, .285, .52, .69])
+
+
+def poses(yaw=35, cell=(320, 380), view=3.1, cols=5):
+    """Strips at the scale and pitch of the game, five phases to a row; arguments: clip names and yaw=..."""
+    args = mg.util.args()
+    want = [a for a in args if a in PHASES] or list(PHASES)
+    yaw = float(next((a[4:] for a in args if a.startswith('yaw=')), yaw))
+    on_cpu()
+    ms, arm, _ = V._load(OUT / f'{ID}.glb')
+    cells = [(c, f) for c in want for f in PHASES[c]]
+    p = math.radians(V.PITCH)
+    w, h = cell
+    rows = []
+    for r in range(0, len(cells), cols):
+        row = cells[r:r + cols]
+        sc = V._scene(f'row{r}', w * cols, h)
+        V._rig_lights(sc)
+        V._ground(sc)
+        for i, (c, f) in enumerate(row):
+            V._pose(arm, c, f)
+            x = (i - (cols - 1) / 2) * view * w / h
+            V._put(sc, V._snap(ms), x, yaw)
+            V._label(sc, f'{c} {f:g}', Vector((x - view * .40, 0, .8)) + Vector((0, math.sin(p), math.cos(p))) * view * .4 + Vector((0, -math.cos(p), math.sin(p))) * 5, view * .055, V.PITCH)
+        V._camera(sc, (0, 0, .8), ortho=view)
+        rows.append(V._render(sc))
+    V._save(np.concatenate(rows, 0), WORK / f'strip_{"_".join(want[:4])}{"" if yaw == 35 else f"_{yaw:g}"}.png')
+
+
+def glow():
+    """The wind-up as the game shows it: emission times five."""
+    on_cpu()
+    ms, arm, _ = V._load(OUT / f'{ID}.glb')
+    b = B._principled(ms[0].data.materials[0])
+    b.inputs['Emission Strength'].default_value *= 5
+    for y in (35, -145):
+        V.sheet([arm] + ms, WORK / f'glow_{y % 360}.png', clips=['attack1'], phases=[.1, .19, .3, .389], yaw=y, with_turn=False, with_game=False)
 
 
 if __name__ == '__main__':
-    mg.run(dict(high=high, bake=bake, rig=rig, preview=preview, poses=poses), WORK)
+    mg.run(dict(high=high, bake=bake, rig=rig, preview=preview, poses=poses, glow=glow), WORK)
