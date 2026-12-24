@@ -45,7 +45,7 @@ const polar = (deg: number, r: number): [x: number, z: number] => [Math.sin((deg
 const inward = (deg: number): number => (-deg * Math.PI) / 180;
 
 function potClusters(b: LevelBuilder, degrees: readonly number[]): void {
-  for (const deg of degrees) b.breakableCluster(...polar(deg, 12.4), 3, 1.1, [BreakableKind.Urn, BreakableKind.Barrel, BreakableKind.Crate]);
+  for (const deg of degrees) b.breakableCluster(...polar(deg, 12), 3, 1.1, [BreakableKind.Urn, BreakableKind.Barrel, BreakableKind.Crate]);
 }
 
 const DRESS: Readonly<Record<ZoneMood, (b: LevelBuilder) => void>> = {
@@ -75,11 +75,13 @@ const DRESS: Readonly<Record<ZoneMood, (b: LevelBuilder) => void>> = {
     b.inlay('floor_medallion', 0, 0);
     for (const deg of [-67.5, -45, 45, 67.5]) {
       const [x, z] = polar(deg, 12.6);
-      pillarBay(b, x, z, deg < 0 ? -1 : 1);
+      pillarBay(b, x, z, deg < 0 ? -1 : 1, false, Math.abs(deg) > 50);
     }
-    for (const deg of [-22.5, 22.5]) b.torch(...polar(deg, RADIUS), inward(deg));
+    // One flame every five to seven metres of wall, two at the exit.
+    for (const x of [-2.2, 2.2]) b.torch(x, -RADIUS, 0);
+    for (const deg of [-34, 34]) b.candles(...polar(deg, 12.4), 4, true);
     for (const deg of [-90, 90]) b.brazier(...polar(deg, 12.4));
-    for (const deg of [128, 180, 232]) candleNook(b, ...polar(deg, 12.4));
+    for (const deg of [128, 154, 180, 206, 232]) candleNook(b, ...polar(deg, 12.4));
     b.moonshaft(0, 0, 'crypt', { intensity: 110, radius: 14 });
     b.prop('statue_ringer', ...polar(-22.5, 12.6), inward(-22.5));
     b.prop('statue_ringer', ...polar(22.5, 12.6), inward(22.5));

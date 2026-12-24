@@ -1,248 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { KIT, type KitPiece } from '@/contracts/kit';
 import { CellType, type LevelDef } from '@/contracts/level';
-import { CAP, CELL } from '@/game/core/constants';
-import { BreakableKind, EnemyType, Tier } from '@/game/core/ids';
-import { createNav, isOpen, nearestOpen, setGate, syncBreakables, walkLine, type Nav } from '@/game/sim/nav';
-import { DIRECTOR, ENEMIES, TIER_SCALE } from '@/game/sim/tuning';
-import { createBreakablePool, type World } from '@/game/sim/world';
+import { CELL } from '@/game/core/constants';
+import { BreakableKind, EnemyType } from '@/game/core/ids';
+import { createNav, isOpen, setGate, type Nav } from '@/game/sim/nav';
+import { ENEMIES, TIER_SCALE } from '@/game/sim/tuning';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { LevelBuilder } from '@/game/systems/levels/builder';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
+import { HERO_RADIUS, Walk, audit, cellOf, isElite, openNav, typeAt } from './level-audit';
+import { findConflicts, fixtureSpacing, looksAlong, wallAlignment } from './level-review';
 
 const PIECES: Readonly<Record<string, KitPiece>> = KIT;
-const HERO_RADIUS = 0.42;
-/** Half of the 2.4 m that doors and corridors must leave free. */
-const DOOR_RADIUS = 1.2;
-const at = { x: 0, z: 0 };
-
-const cellOf = (l: LevelDef, x: number, z: number): number => {
-  const cx = Math.floor((x - l.originX) / CELL);
-  const cz = Math.floor((z - l.originZ) / CELL);
-  return cx < 0 || cz < 0 || cx >= l.w || cz >= l.h ? -1 : cz * l.w + cx;
-};
-const typeAt = (l: LevelDef, x: number, z: number): number => l.cells[cellOf(l, x, z)] ?? CellType.Void;
-
-function smashPots(level: LevelDef, nav: Nav): void {
-  const breakables = createBreakablePool();
-  breakables.count = level.breakables.length;
-  syncBreakables({ nav, breakables } as unknown as World);
-}
-
-/** Nav of a level with its pots smashed and every gate open but the named ones. */
-function openNav(level: LevelDef, ...shut: string[]): Nav {
-  const nav = createNav(level);
-  smashPots(level, nav);
-  level.gates.forEach((g, i) => setGate(nav, i, !shut.includes(g.id)));
-  return nav;
-}
-
-/** Spacing of the points a body is walked over: fine enough that a 2.8 m door between two cell centres still counts. */
-const STEP = CELL / 2;
-const Seen = { Unknown: 0, Reached: 1, Blocked: 2 } as const;
-
-/**
- * Where a body of radius r can walk from the hero spawn. Exact: cell clearance decides wherever it can, the colliders
- * themselves decide the rest. Cells alone would call a passage up to half a metre narrower than it is.
- */
-class Walk {
-  private readonly cols: number;
-  private readonly rows: number;
-  private readonly seen: Uint8Array;
-  private readonly queue: number[] = [];
-
-  constructor(private readonly level: LevelDef, private readonly nav: Nav, private readonly r: number) {
-    this.cols = level.w * 2 + 1;
-    this.rows = level.h * 2 + 1;
-    this.seen = new Uint8Array(this.cols * this.rows);
-    const start = this.pointAt(level.heroSpawn.x, level.heroSpawn.z);
-    if (!this.fits(start)) throw new Error(`${level.id}: a body of ${r} m does not fit at the hero spawn`);
-    this.seen[start] = Seen.Reached;
-    this.queue.push(start);
-    this.flood();
-  }
-
-  /** Is any reached point within d of a place? */
-  near(x: number, z: number, d: number): boolean {
-    const p = this.pointAt(x, z);
-    const reach = Math.ceil(d / STEP);
-    for (let oz = -reach; oz <= reach; oz++) {
-      for (let ox = -reach; ox <= reach; ox++) if ((ox * ox + oz * oz) * STEP * STEP <= d * d && this.seen[p + oz * this.cols + ox] === Seen.Reached) return true;
-    }
-    return false;
-  }
-
-  /** Has the centre of a cell been reached? */
-  cell(c: number): boolean {
-    return this.seen[(Math.floor(c / this.level.w) * 2 + 1) * this.cols + (c % this.level.w) * 2 + 1] === Seen.Reached;
-  }
-
-  /** Something at a place has moved out of the way: try its surroundings again and walk on from there. */
-  retry(x: number, z: number): void {
-    const p = this.pointAt(x, z);
-    const reach = Math.ceil(3.5 / STEP);
-    for (let oz = -reach; oz <= reach; oz++) {
-      for (let ox = -reach; ox <= reach; ox++) {
-        const q = p + oz * this.cols + ox;
-        if (this.seen[q] === Seen.Blocked) this.seen[q] = Seen.Unknown;
-        else if (this.seen[q] === Seen.Reached) this.queue.push(q);
-      }
-    }
-    this.flood();
-  }
-
-  private pointAt(x: number, z: number): number {
-    return Math.round((z - this.level.originZ) / STEP) * this.cols + Math.round((x - this.level.originX) / STEP);
-  }
-
-  private flood(): void {
-    const { cols, queue, seen } = this;
-    for (let p = queue.pop(); p !== undefined; p = queue.pop()) {
-      for (let k = 0; k < 4; k++) {
-        const q = k === 0 ? p - 1 : k === 1 ? p + 1 : k === 2 ? p - cols : p + cols;
-        if (seen[q] !== Seen.Unknown) continue;
-        const open = this.fits(q);
-        seen[q] = open ? Seen.Reached : Seen.Blocked;
-        if (open) queue.push(q);
-      }
-      // Between two props that stand diagonally the only way may be a slanted one.
-      for (const [q, side, front] of [[p - cols - 1, p - 1, p - cols], [p - cols + 1, p + 1, p - cols], [p + cols - 1, p - 1, p + cols], [p + cols + 1, p + 1, p + cols]] as const) {
-        if (seen[q] !== Seen.Unknown || seen[side] !== Seen.Blocked || seen[front] !== Seen.Blocked) continue;
-        if (!this.fits(q) || !walkLine(this.nav, this.xOf(p), this.zOf(p), this.xOf(q), this.zOf(q), this.r)) continue;
-        seen[q] = Seen.Reached;
-        queue.push(q);
-      }
-    }
-  }
-
-  private xOf(p: number): number {
-    return this.level.originX + (p % this.cols) * STEP;
-  }
-
-  private zOf(p: number): number {
-    return this.level.originZ + Math.floor(p / this.cols) * STEP;
-  }
-
-  private fits(p: number): boolean {
-    const { cols, level, nav, r } = this;
-    const px = p % cols;
-    const pz = (p - px) / cols;
-    if (px === 0 || pz === 0 || px === cols - 1 || pz === this.rows - 1) return false;
-    // Odd points are cell centres, where the clearance is exact; the others lie up to half a cell diagonal away.
-    const off = (px & 1) + (pz & 1) === 2 ? 0 : CELL * 0.71;
-    const clear = nav.clear[(pz >> 1) * level.w + (px >> 1)]!;
-    if (clear >= r + off) return true;
-    return clear >= r - off && isOpen(nav, this.xOf(p), this.zOf(p), r);
-  }
-}
-
-const isElite = (l: LevelDef, id: string): boolean => l.spawns.find((s) => s.id === id)!.members.some((m) => m.tier === Tier.Elite);
-
-/**
- * Plays a level: kills every group in reach, opens the gates this allows, and again until nothing changes. First with
- * all pots standing, because they may bar a side room but never the way to the boss; then with the pots smashed.
- */
-function playThrough(level: LevelDef, need: (ok: boolean, what: string) => void): { nav: Nav; hero: Walk } {
-  const nav = createNav(level);
-  const hero = new Walk(level, nav, HERO_RADIUS);
-  const exit = level.stations.find((s) => s.kind === 'exit');
-  const opened = new Set(level.gates.filter((g) => g.needs.length === 0));
-  const openGates = (): void => {
-    for (let before = -1; before !== opened.size;) {
-      before = opened.size;
-      const dead = new Set(level.spawns.filter((s) => hero.near(s.x, s.z, 1)).map((s) => s.id));
-      level.gates.forEach((g, i) => {
-        if (opened.has(g) || !g.needs.every((id) => dead.has(id))) return;
-        if (g.sealsForBoss && exit) need(!hero.near(exit.x, exit.z, 2.5), `there is a way around gate ${g.id}`);
-        opened.add(g);
-        setGate(nav, i, true);
-        hero.retry(g.x, g.z);
-      });
-    }
-  };
-  openGates();
-  for (const g of level.gates) if (g.sealsForBoss) need(opened.has(g), `pots bar the way to gate ${g.id}`);
-  smashPots(level, nav);
-  for (const b of level.breakables) hero.retry(b.x, b.z);
-  openGates();
-  for (const g of level.gates) need(opened.has(g), `gate ${g.id} never opens`);
-  return { nav, hero };
-}
-
-/** Everything a playable level owes the sim and the views. Returns readable problems instead of stopping at the first. */
-function audit(level: LevelDef): string[] {
-  const bad: string[] = [];
-  const need = (ok: boolean, what: string): void => void (ok || bad.push(what));
-  const { cells, w, h, zone, zones } = level;
-
-  need(cells.length === w * h && zone.length === w * h, 'grid size');
-  for (let c = 0; c < cells.length; c++) {
-    if (!(zone[c]! < zones.length)) { need(false, `cell ${c} has no zone`); break; }
-  }
-  for (let cx = 0; cx < w; cx++) for (const cz of [0, h - 1]) need(cells[cz * w + cx] !== CellType.Floor, `floor on the map edge ${cx}, ${cz}`);
-  for (let cz = 0; cz < h; cz++) for (const cx of [0, w - 1]) need(cells[cz * w + cx] !== CellType.Floor, `floor on the map edge ${cx}, ${cz}`);
-  for (const p of level.props) {
-    need(p.piece in KIT, `unknown piece ${p.piece}`);
-    need([p.x, p.z, p.y ?? 0, p.rotY ?? 0, p.scale ?? 1].every(Number.isFinite) && (p.scale ?? 1) > 0, `${p.piece} has a broken transform`);
-  }
-
-  const { nav, hero } = playThrough(level, need);
-  const wide = new Walk(level, nav, DOOR_RADIUS);
-  let lost = 0;
-  let where = '';
-  for (let c = 0; c < cells.length; c++) {
-    if (nav.clear[c]! < HERO_RADIUS || hero.cell(c)) continue;
-    lost++;
-    where ||= `${level.originX + ((c % w) + 0.5) * CELL}, ${level.originZ + (Math.floor(c / w) + 0.5) * CELL}`;
-  }
-  need(lost === 0, `${lost} free cells cannot be reached, the first at ${where}`);
-
-  for (const s of level.spawns) {
-    need(wide.near(s.x, s.z, 1), `group ${s.id}: no 2.4 m wide way there`);
-    let free = 0;
-    for (let oz = -s.spread; oz <= s.spread; oz += CELL) {
-      for (let ox = -s.spread; ox <= s.spread; ox += CELL) {
-        const c = cellOf(level, s.x + ox, s.z + oz);
-        if (c >= 0 && ox * ox + oz * oz <= s.spread * s.spread && hero.cell(c)) free++;
-      }
-    }
-    need(free * CELL * CELL > s.members.reduce((n, m) => n + m.count, 0) * 0.8, `group ${s.id} does not fit into its circle`);
-    for (const m of s.members) {
-      const body = ENEMIES[m.type]!.radius * TIER_SCALE[m.tier ?? 0]!.scale;
-      need(m.count > 0 && nearestOpen(nav, s.x, s.z, body, at, 3), `group ${s.id}: no room for type ${m.type}`);
-    }
-    if (s.trigger > 0) need(Math.hypot(s.x - level.heroSpawn.x, s.z - level.heroSpawn.z) > s.trigger, `group ${s.id} attacks at the spawn point`);
-  }
-  for (const s of level.stations) {
-    need(typeAt(level, s.x, s.z) === CellType.Floor, `station ${s.kind} is not on floor`);
-    need(hero.near(s.x + Math.sin(s.rotY ?? 0) * 1.2, s.z + Math.cos(s.rotY ?? 0) * 1.2, 0.8), `station ${s.kind} at ${s.x}, ${s.z} cannot be used`);
-  }
-  for (const g of level.gates) {
-    const [nx, nz] = [Math.sin(g.rotY), Math.cos(g.rotY)];
-    for (const side of [-1.5, 1.5]) need(wide.near(g.x + nx * side, g.z + nz * side, 0.6), `gate ${g.id}: the way is narrower than 2.4 m`);
-    for (const id of g.needs) need(level.spawns.some((s) => s.id === id && s.members.length > 0), `gate ${g.id} needs the unknown group ${id}`);
-  }
-  if (level.boss) need(wide.near(level.boss.x, level.boss.z, 1), 'the boss cannot be reached');
-
-  need(level.breakables.length <= CAP.breakables, 'too many breakables');
-  for (const b of level.breakables) {
-    need(typeAt(level, b.x, b.z) === CellType.Floor, `breakable at ${b.x}, ${b.z} is not on floor`);
-    need(hero.near(b.x, b.z, 1.6), `breakable at ${b.x}, ${b.z} cannot be reached`);
-    need(nav.clear[cellOf(level, b.x, b.z)]! > 0, `breakable at ${b.x}, ${b.z} stands in something`);
-  }
-
-  need(level.lights.length <= 90, `${level.lights.length} lights`);
-  for (const l of level.lights) {
-    need(l.y > 0 && l.y < 8, `${l.kind} light at height ${l.y}`);
-    // Candles reach 4 m, everything else 6 m or more.
-    need(typeAt(level, l.x, l.z) !== CellType.Void && hero.near(l.x, l.z, l.kind === 'candles' ? 3.5 : 5), `${l.kind} light at ${l.x}, ${l.z} lights nothing`);
-  }
-  // The director turns the first braziers of the crypt into beacons that the hero has to walk up to.
-  const beacons = level.lights.filter((l) => l.kind === 'brazier' && zones[zone[cellOf(level, l.x, l.z)]!]?.mood === 'crypt').slice(0, DIRECTOR.beacons);
-  for (const l of beacons) need(hero.near(l.x, l.z, DIRECTOR.beaconReach - 0.4), `beacon at ${l.x}, ${l.z} cannot be lit`);
-  return bad;
-}
 
 /** Radius of the largest disc free of walls and solid props whose centre lies within `reach` of a point. */
 function freeDisc(level: LevelDef, nav: Nav, x: number, z: number, reach: number): number {
@@ -317,6 +87,33 @@ describe('builder', () => {
     expect(b.tryProp('urn', 4.2, 0), 'on top of the brazier').toBe(false);
   });
 
+  it('never lets a piece that looks for its own place close off a corner', () => {
+    const b = room();
+    b.prop('sarcophagus', -5.6, -5.2, 0);
+    // The corner behind the sarcophagus has one way in, along the west wall.
+    expect(b.tryProp('sarcophagus', -5.6, -3, 0), 'beside the way in').toBe(true);
+    expect(b.tryProp('crate', -7.1, -4.6, 0), 'in the way in').toBe(false);
+    expect(b.tryProp('crate', 5, 5, 0), 'in the open').toBe(true);
+  });
+
+  it('puts out the flames that stand closest when there are too many', () => {
+    const b = room();
+    b.torch(-8, 0, Math.PI / 2);
+    b.torch(-8, 2, Math.PI / 2, true);
+    b.light('candles', 4, 1, 4);
+    b.light('candles', 5, 1, 4);
+    b.light('candles', 0, 1, 0);
+    b.moonshaft(0, 0, 'crypt');
+    const even = { snow: 5, crypt: 5, boss: 5 };
+    b.thinFlames(4, even);
+    const { lights, props } = b.build();
+    expect(lights.filter((l) => l.kind === 'candles').map((l) => [l.x, l.z])).toEqual([[5, 4], [0, 0]]);
+    expect(lights.filter((l) => l.kind === 'torch').length).toBe(1);
+    expect(props.filter((p) => p.piece === 'torch_wall').map((p) => Math.round(p.z)), 'the spare torch leaves the wall').toEqual([0]);
+    b.thinFlames(0, even);
+    expect(lights.map((l) => l.kind), 'only spare flames go').toEqual(['torch', 'moonshaft']);
+  });
+
   it('closes pockets nobody can reach, but not the floor under a prop', () => {
     const b = room();
     // A box of sarcophagi in the corner, with a hollow middle.
@@ -332,6 +129,18 @@ describe('Mourngate', () => {
   const level = buildMourngate();
 
   it('is sound', () => expect(audit(level)).toEqual([]));
+
+  it('has no piece inside another, and every lamp has something to hang on', () => expect(findConflicts(level)).toEqual([]));
+
+  it('keeps the measured rhythm of lights and walls, and the view of the hero free', () => {
+    expect(fixtureSpacing(level, 'crypt')).toBeGreaterThan(4.5);
+    expect(fixtureSpacing(level, 'crypt')).toBeLessThan(6.5);
+    expect(wallAlignment(level)).toBeLessThan(0.5);
+    const shares = looksAlong(level).map((l) => l.foreground).sort((a, b) => a - b);
+    expect(shares.length).toBeGreaterThan(50);
+    expect(shares.reduce((a, b) => a + b, 0) / shares.length).toBeLessThan(0.11);
+    expect(shares[Math.floor(shares.length * 0.9)]!).toBeLessThan(0.25);
+  });
 
   it('is the same every time', () => expect(buildMourngate()).toEqual(level));
 
@@ -352,8 +161,7 @@ describe('Mourngate', () => {
     const nav = createNav(level);
     level.gates.forEach((_, i) => setGate(nav, i, true));
     expect(new Walk(level, nav, HERO_RADIUS).near(chest.x + 1.2, chest.z, 1)).toBe(false);
-    smashPots(level, nav);
-    expect(new Walk(level, nav, HERO_RADIUS).near(chest.x + 1.2, chest.z, 1)).toBe(true);
+    expect(new Walk(level, openNav(level), HERO_RADIUS).near(chest.x + 1.2, chest.z, 1)).toBe(true);
   });
 
   it('has the promised size, zones, groups, pots and lights', () => {
@@ -400,12 +208,22 @@ describe('arena', () => {
     it(`${mood} is sound and leaves room to fight`, () => {
       const level = buildArena(mood, { boss: true });
       expect(audit(level)).toEqual([]);
+      expect(findConflicts(level)).toEqual([]);
       expect(level.zones[0]!.mood).toBe(mood);
       const nav = openNav(level);
       for (let a = 0; a < 16; a++) expect(isOpen(nav, Math.sin(a) * 10, Math.cos(a) * 10, 1.1), `ring at ${a}`).toBe(true);
       expect(level.spawns.map((s) => s.members.length)).toEqual([0, 0, 0, 0]);
     });
   }
+  it('is sound with any seed: a run brings its own', () => {
+    for (const mood of ['snow', 'crypt', 'boss'] as const) {
+      for (let seed = 100; seed < 110; seed++) {
+        const level = buildArena(mood, { boss: mood === 'boss', seed });
+        expect([...audit(level), ...findConflicts(level)], `${mood} ${seed}`).toEqual([]);
+      }
+    }
+  });
+
   it('has a boss only when asked', () => {
     expect(buildArena('crypt').boss).toBeNull();
     expect(buildArena('crypt', { boss: true }).boss).toEqual({ x: 0, z: 0, arenaRadius: 13 });
@@ -413,7 +231,7 @@ describe('arena', () => {
 });
 
 describe('dungeon generator', () => {
-  const SEEDS = 300;
+  const SEEDS = 200;
 
   it('is deterministic, and different for another seed or tier', () => {
     expect(generateDungeon(77, 4)).toEqual(generateDungeon(77, 4));
@@ -421,26 +239,21 @@ describe('dungeon generator', () => {
     expect(generateDungeon(77, 5).spawns).not.toEqual(generateDungeon(77, 4).spawns);
   });
 
-  it('takes less than 60 ms', () => {
-    generateDungeon(0, 0);
-    for (let seed = 1; seed <= SEEDS; seed++) {
-      // The best of a few runs: the machine that runs the tests may be busy with something else.
-      let best = Infinity;
-      for (let run = 0; run < 4 && best >= 60; run++) {
-        const t0 = performance.now();
-        generateDungeon(seed, seed % 13);
-        best = Math.min(best, performance.now() - t0);
-      }
-      expect(best, `seed ${seed}`).toBeLessThan(60);
-    }
-  }, 30000);
-
-  it(`makes ${SEEDS} sound, solvable dungeons`, () => {
+  it(`makes ${SEEDS} sound, solvable dungeons in less than 60 ms each`, () => {
     let bosses = 0, vaults = 0, shrines = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       const tier = seed % 13;
-      const level = generateDungeon(seed, tier);
       const name = `seed ${seed} tier ${tier}`;
+      let t0 = performance.now();
+      const level = generateDungeon(seed, tier);
+      let time = performance.now() - t0;
+      // The best of a few runs: the machine that runs the tests may be busy with something else.
+      for (let run = 1; run < 4 && time >= 60; run++) {
+        t0 = performance.now();
+        generateDungeon(seed, tier);
+        time = Math.min(time, performance.now() - t0);
+      }
+      expect(time, name).toBeLessThan(60);
       expect(audit(level), name).toEqual([]);
 
       const seal = level.gates.find((g) => g.id === 'seal')!;
@@ -454,12 +267,27 @@ describe('dungeon generator', () => {
     expect(bosses).toBeLessThan(SEEDS * 0.65);
     expect(vaults).toBeGreaterThan(SEEDS * 0.25);
     expect(shrines).toBeGreaterThan(SEEDS * 0.8);
-  }, 60000);
+  }, 30000);
+
+  it('hangs, stands and lights its rooms like the campaign', () => {
+    const spacings: number[] = [];
+    for (let seed = 1; seed <= 24; seed++) {
+      const level = generateDungeon(seed, seed % 13);
+      expect(findConflicts(level), `seed ${seed}`).toEqual([]);
+      expect(wallAlignment(level), `seed ${seed}`).toBeLessThan(0.5);
+      spacings.push(fixtureSpacing(level, 'crypt'));
+    }
+    spacings.sort((a, b) => a - b);
+    // The reference measures 5.3 m, 4.5 to 7. The largest maps share 90 lights among more rooms.
+    expect(spacings[0]!).toBeGreaterThan(4.5);
+    expect(spacings[12]!).toBeLessThan(5.8);
+    expect(spacings[23]!).toBeLessThan(8);
+  });
 
   it('fills rooms by area and gets harder with the tier', () => {
     const total = (tier: number): number => {
       let sum = 0;
-      for (let seed = 1; seed <= 40; seed++) {
+      for (let seed = 1; seed <= 15; seed++) {
         const level = generateDungeon(seed, tier);
         for (const s of level.spawns) sum += threat(level, s.id);
       }

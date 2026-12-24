@@ -2,7 +2,9 @@ import { KIT, type KitPiece } from '@/contracts/kit';
 import { CellType, type LevelDef, type ZoneMood } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
 import { CAMERA, IsoCamera } from '@/game/render/camera';
+import { findPath } from '@/game/sim/nav';
 import { BREAKABLE_PIECE, STATION_PIECE } from '@/game/systems/levels/builder';
+import { openNav } from './level-audit';
 
 /**
  * What a level looks like, in numbers: pieces that run into each other, rhythm of the lights, share of the picture that
@@ -214,7 +216,7 @@ export function wallAlignment(level: LevelDef): number {
   const angles = level.props.filter((p) => /^wall_.*4$/.test(p.piece)).map((p) => ((((p.rotY ?? 0) * 180) / Math.PI) % 180 + 180) % 180);
   let best = 0;
   for (const from of angles) best = Math.max(best, angles.filter((a) => (a - from + 180) % 180 <= 10).length);
-  return best / angles.length;
+  return angles.length === 0 ? 0 : best / angles.length;
 }
 
 // ---- picture --------------------------------------------------------------------------------------------------------
@@ -303,6 +305,25 @@ export function lookFrom(level: LevelDef, hx: number, hz: number, framing = 1): 
     else cold++;
   }
   return { foreground: sum / cover.length, centre: centre / inner, walls: walls / cover.length, warm, cold };
+}
+
+/** The picture every `step` metres on the way from the hero spawn to the boss or the exit. */
+export function looksAlong(level: LevelDef, step = 2): Picture[] {
+  const goal = level.boss ?? level.stations.find((s) => s.kind === 'exit') ?? level.heroSpawn;
+  const way = new Float32Array(512);
+  const n = findPath(openNav(level), level.heroSpawn.x, level.heroSpawn.z, goal.x, goal.z, way);
+  const out: Picture[] = [];
+  let { x, z } = level.heroSpawn;
+  let next = 0;
+  for (let i = 0; i < n; i++) {
+    const [dx, dz] = [way[i * 2]! - x, way[i * 2 + 1]! - z];
+    const length = Math.hypot(dx, dz);
+    for (; next < length; next += step) out.push(lookFrom(level, x + (dx * next) / length, z + (dz * next) / length));
+    next -= length;
+    x += dx;
+    z += dz;
+  }
+  return out;
 }
 
 /** Does the line from the hero's chest to the camera pass through the box? Same idea as the occluders of the level view. */

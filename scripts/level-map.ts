@@ -1,8 +1,9 @@
 // Renders a LevelDef for review: a top-down map, or a grey-box frame through the game camera.
 // pnpm exec tsx scripts/level-map.ts <mourngate | arena:MOOD | dungeon:SEED:TIER> <out.svg|out.png>
-//   [--view x,z]           grey-box frame with the hero at x, z instead of the map
+//   [--view x,z]           grey-box frame with the hero at x, z instead of the map   [--framing 1.5] camera distance factor
 //   [--crop x0,z0,x1,z1]   part of the map   [--px 12] pixels per metre
 //   [--stats]              prints counts and dressing density per 18 x 15 m screen
+//   [--review]             prints what the tests measure: mistakes, light rhythm, what stands before the camera
 // PNG output goes through headless Chromium in the shared "chromium" queue.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -11,10 +12,13 @@ import { fileURLToPath } from 'node:url';
 import { KIT, type KitPiece } from '@/contracts/kit';
 import { CellType, type LevelDef, type PropPlacement, type ZoneMood } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
+import { CAMERA } from '@/game/render/camera';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { BREAKABLE_PIECE, STATION_PIECE } from '@/game/systems/levels/builder';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
+import { audit } from '../tests/level-audit';
+import { emptyFloor, findConflicts, fixtureSpacing, looksAlong, wallAlignment } from '../tests/level-review';
 
 const PIECES: Readonly<Record<string, KitPiece>> = KIT;
 const ENEMY = ['husk', 'votary', 'hauler', 'oathbound', 'boss'];
@@ -111,14 +115,13 @@ function mapSvg(level: LevelDef, px: number, crop: readonly number[] | null): { 
 
 // ---- grey-box view --------------------------------------------------------------------------------------------------
 
-/** Same framing as render/camera.ts CAMERA. */
-const VIEW = { width: 1280, height: 720, pitch: (47 * Math.PI) / 180, fov: (30 * Math.PI) / 180, distance: 25, lookBack: 0.9 };
-
-function viewSvg(level: LevelDef, hx: number, hz: number): { svg: string; width: number; height: number } {
-  const { width, height, pitch, distance } = VIEW;
-  const focal = height / 2 / Math.tan(VIEW.fov / 2);
+function viewSvg(level: LevelDef, hx: number, hz: number, framing: number): { svg: string; width: number; height: number } {
+  const [width, height] = [1280, 720];
+  const pitch = (CAMERA.pitchDeg * Math.PI) / 180;
+  const distance = CAMERA.distance * framing;
+  const focal = height / 2 / Math.tan((CAMERA.fovDeg * Math.PI) / 360);
   const cy = Math.sin(pitch) * distance;
-  const cz = hz + VIEW.lookBack + Math.cos(pitch) * distance;
+  const cz = hz + CAMERA.lookBack + Math.cos(pitch) * distance;
   const project = (x: number, y: number, z: number): [number, number, number] => {
     const dx = x - hx, dy = y - cy, dz = z - cz;
     const depth = -dy * Math.sin(pitch) - dz * Math.cos(pitch);
@@ -175,6 +178,8 @@ function viewSvg(level: LevelDef, hx: number, hz: number): { svg: string; width:
     const corner = (lx: number, ly: number, lz: number): [number, number, number] => project(p.x + lx * cos + lz * sin, y + ly, p.z - lx * sin + lz * cos);
     const [zMin, zMax] = wedge ? [0, d] : [-d / 2, d / 2];
     const top = flat ? 0 : h;
+    // Beside or behind the camera.
+    if (!flat && project(p.x, y + h, p.z + Math.hypot(w, d) / 2)[2] < 1) continue;
     const light = lit(p.x, p.z);
     const svg: string[] = [];
     if (!flat) {
@@ -226,6 +231,15 @@ function printStats(level: LevelDef): void {
   }
 }
 
+function printReview(level: LevelDef): void {
+  const percent = (v: number): string => `${(v * 100).toFixed(1)} %`;
+  const looks = looksAlong(level);
+  const share = looks.map((l) => l.foreground).sort((a, b) => a - b);
+  console.log(`warm fixtures apart: ${level.zones.map((z) => `${z.mood} ${fixtureSpacing(level, z.mood).toFixed(1)} m`).join(', ')}; walls in one direction ${percent(wallAlignment(level))}; bare floor ${emptyFloor(level, 3).length} m2`);
+  console.log(`foreground on the way: mean ${percent(share.reduce((a, b) => a + b, 0) / share.length)}, 9 of 10 below ${percent(share[Math.floor(share.length * 0.9)]!)}`);
+  for (const problem of [...audit(level), ...findConflicts(level)]) console.log(`  ! ${problem}`);
+}
+
 // ---- main -----------------------------------------------------------------------------------------------------------
 
 const [name = 'mourngate', out = 'artifacts/level.svg', ...rest] = process.argv.slice(2);
@@ -239,7 +253,8 @@ if (toPng && !process.env.IN_SLOT) {
 const level = load(name);
 if (rest.includes('--stats')) printStats(level);
 const at = opt('view')?.split(',').map(Number);
-const image = at ? viewSvg(level, at[0]!, at[1]!) : mapSvg(level, Number(opt('px') ?? 12), opt('crop')?.split(',').map(Number) ?? null);
+if (rest.includes('--review')) printReview(level);
+const image = at ? viewSvg(level, at[0]!, at[1]!, Number(opt('framing') ?? 1)) : mapSvg(level, Number(opt('px') ?? 12), opt('crop')?.split(',').map(Number) ?? null);
 mkdirSync(dirname(resolve(out)), { recursive: true });
 if (toPng) {
   interface Page { setContent(html: string): Promise<void>; screenshot(o: { path: string }): Promise<unknown> }

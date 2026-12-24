@@ -82,6 +82,8 @@ const INLAY_LIFT = 0.025;
 const SCATTER_TRIES = 30;
 /** Added around colliders in the mask, so that a free cell is free over its whole width. */
 const MASK_PAD = 0.24;
+/** The same around pieces that look for a place by themselves: a body also passes between two corners that point at each other. */
+const WIDE_PAD = 0.3;
 /** Radius of the hero, the smallest body: where its centre does not fit, nothing can stand. */
 const BODY = 0.42;
 /** Flatter pieces are floor ornament: other things may lie on them. */
@@ -92,6 +94,8 @@ const CORE = 0.4;
 const LEANS: ReadonlySet<KitPieceId> = new Set<KitPieceId>(['snow_drift_a', 'snow_drift_b', 'snow_drift_c', 'roots']);
 /** Scattered pieces keep this far from the middle of everything else, so that they never clot. */
 const ELBOW = 0.8;
+/** A solid may stand in the way only if one can walk round it this close, in cells. */
+const DETOUR = 6;
 
 /** Per-cell build flags. */
 const Mark = {
@@ -105,6 +109,8 @@ const Mark = {
   Pot: 8,
   /** Within ELBOW of a prop or breakable. */
   Near: 16,
+  /** Where cutsWay tries a solid. */
+  Trial: 32,
 } as const;
 const UNSET_ZONE = 255;
 
@@ -153,8 +159,14 @@ export class LevelBuilder {
   /** 1 where a solid prop leaves no room for the centre of a body. */
   private readonly cramped: Uint8Array;
   private readonly footprint: Int32Array;
+  /** Scratch of cutsWay: when a cell was last seen, and the cells to go on from. */
+  private readonly visited: Int32Array;
+  private readonly queue: Int32Array;
+  private visits = 0;
   private readonly props: PropPlacement[] = [];
   private readonly lights: LightDef[] = [];
+  /** Flames that thinFlames may put out: candles, whose wax stays, and spare torches with the piece on the wall. */
+  private readonly spare = new Map<LightDef, PropPlacement | null>();
   private breakables: LevelDef['breakables'] = [];
   private readonly spawns: SpawnGroup[] = [];
   private readonly gates: GateDef[] = [];
@@ -178,6 +190,8 @@ export class LevelBuilder {
     this.marks = new Uint8Array(n);
     this.cramped = new Uint8Array(n);
     this.footprint = new Int32Array(n);
+    this.visited = new Int32Array(n);
+    this.queue = new Int32Array(n);
   }
 
   // ---- cells ------------------------------------------------------------------------------------------------------
@@ -193,6 +207,12 @@ export class LevelBuilder {
   isFree(x: number, z: number): boolean {
     const c = this.at(x, z);
     return c >= 0 && this.free(c);
+  }
+
+  /** Floor on which a small thing can be seen: no solid prop, no breakable. */
+  private uncovered(x: number, z: number): boolean {
+    const c = this.at(x, z);
+    return c >= 0 && this.free(c) && !(this.marks[c]! & Mark.Pot);
   }
 
   private free(c: number): boolean {
@@ -408,23 +428,83 @@ export class LevelBuilder {
   }
 
   /**
-   * Places a piece only where it fits: on free floor, solids outside kept-clear areas, loose things clear of masonry and
-   * pots. `engaged` lets a pillar grow out of the wall behind it.
+   * Places a piece only where it fits: on free floor, solids outside kept-clear areas and never so that they close off a
+   * corner, loose things clear of masonry and pots. `engaged` lets a pillar grow out of the wall behind it.
    */
   tryProp(piece: KitPieceId, x: number, z: number, rotY = 0, scale = 1, engaged = false): boolean {
     const c = this.at(x, z);
     if (c < 0 || !this.free(c) || this.marks[c]! & Mark.Taken) return false;
-    const n = this.collectSolid(KIT[piece], x, z, rotY, scale);
+    const n = this.collectSolid(KIT[piece], x, z, rotY, scale, WIDE_PAD);
     if (n === 0 && !this.lies(piece, x, z, rotY, scale)) return false;
     for (let k = 0; k < n; k++) {
       const at = this.footprint[k]!;
       if (engaged && this.cells[at] === CellType.Wall) continue;
       if (this.cells[at] !== CellType.Floor || this.marks[at]! & ~Mark.Near) return false;
     }
-    this.maskSolid(KIT[piece], x, z, rotY, scale);
+    if (n > 0 && !engaged && this.cutsWay(n)) return false;
+    this.maskSolid(KIT[piece], x, z, rotY, scale, WIDE_PAD);
     this.addProp(piece, x, z, rotY, scale === 1 ? {} : { scale });
     this.markTaken(piece, x, z, rotY);
     return true;
+  }
+
+  /** Would a solid on the first n cells of the footprint part floor that belongs together? */
+  private cutsWay(n: number): boolean {
+    const { footprint, marks, w } = this;
+    let [x0, x1, z0, z1] = [w, 0, this.h, 0];
+    for (let k = 0; k < n; k++) {
+      const c = footprint[k]!;
+      const cx = c % w;
+      const cz = (c - cx) / w;
+      marks[c]! |= Mark.Trial;
+      if (cx < x0) x0 = cx;
+      if (cx > x1) x1 = cx;
+      if (cz < z0) z0 = cz;
+      if (cz > z1) z1 = cz;
+    }
+    const open = (c: number): boolean => this.fitsBody(c, Mark.Solid | Mark.Trial);
+    const lost = (c: number): boolean => this.fitsBody(c, Mark.Solid) && !open(c);
+    // What lies beside the floor it takes has to stay connected.
+    const { visited, queue } = this;
+    const rim = (this.visits += 2);
+    const seen = rim + 1;
+    let left = 0;
+    let tail = 0;
+    for (let cz = z0 - 2; cz <= z1 + 1; cz++) {
+      for (let cx = x0 - 2; cx <= x1 + 1; cx++) {
+        const c = cz * w + cx;
+        if (!open(c) || !(lost(c - 1) || lost(c + 1) || lost(c - w) || lost(c + w))) continue;
+        visited[c] = rim;
+        if (left++ === 0) queue[tail++] = c;
+      }
+    }
+    for (let at = 0; at < tail && left > 0; at++) {
+      const c = queue[at]!;
+      if (at === 0) {
+        visited[c] = seen;
+        left--;
+      }
+      for (let k = 0; k < 4; k++) {
+        const next = k === 0 ? c - 1 : k === 1 ? c + 1 : k === 2 ? c - w : c + w;
+        const cx = next % w;
+        const cz = (next - cx) / w;
+        if (visited[next] === seen || cx < x0 - DETOUR || cx > x1 + DETOUR || cz < z0 - DETOUR || cz > z1 + DETOUR || !open(next)) continue;
+        if (visited[next] === rim) left--;
+        visited[next] = seen;
+        queue[tail++] = next;
+      }
+    }
+    for (let k = 0; k < n; k++) marks[footprint[k]!]! &= ~Mark.Trial;
+    return left > 0;
+  }
+
+  /** Does a body of 1 x 1 m fit on the four cells from c on: floor, without any of these marks? */
+  private fitsBody(c: number, taken: number = Mark.Solid): boolean {
+    const { cells, marks, w } = this;
+    return (
+      cells[c] === CellType.Floor && cells[c + 1] === CellType.Floor && cells[c + w] === CellType.Floor && cells[c + w + 1] === CellType.Floor
+      && !((marks[c]! | marks[c + 1]! | marks[c + w]! | marks[c + w + 1]!) & taken)
+    );
   }
 
   /** Can a loose piece lie here? Flat things would float where the floor ends, and vanish in walls and pots. */
@@ -435,6 +515,14 @@ export class LevelBuilder {
     if (LEANS.has(piece)) return true;
     const core = this.collectBox(x, z, yaw, w * CORE * scale, d * CORE * scale);
     for (let k = 0; k < core; k++) if (!this.free(this.footprint[k]!) || this.marks[this.footprint[k]!]! & Mark.Pot) return false;
+    // Small pieces may lie between the cell centres.
+    const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        const [lx, lz] = [i * w * CORE * scale, j * d * CORE * scale];
+        if (!this.uncovered(x + lx * cos + lz * sin, z - lx * sin + lz * cos)) return false;
+      }
+    }
     return true;
   }
 
@@ -488,15 +576,49 @@ export class LevelBuilder {
   // ---- lights -----------------------------------------------------------------------------------------------------
 
   light(kind: LightKind, x: number, y: number, z: number, more: Partial<LightDef> = {}): void {
-    this.lights.push({ kind, x, y, z, ...more });
+    const light: LightDef = { kind, x, y, z, ...more };
+    this.lights.push(light);
+    if (kind === 'candles') this.spare.set(light, null);
   }
 
-  /** Torch on a wall whose centre line passes through (x, z), facing `yaw`. */
-  torch(x: number, z: number, yaw: number): void {
+  /** Does a flame burn within `d` metres? */
+  flameWithin(x: number, z: number, d: number): boolean {
+    return this.lights.some((l) => isFlame(l) && (l.x - x) ** 2 + (l.z - z) ** 2 < d * d);
+  }
+
+  /**
+   * Puts out candles and spare torches until `max` lights are left, each time the one closest to another flame. `rhythm`
+   * is the distance that is right for a mood: closeness counts against it, or the densest zone would pay for all others.
+   */
+  thinFlames(max: number, rhythm: Readonly<Record<ZoneMood, number>>): void {
+    const { lights, props, spare } = this;
+    while (lights.length > max && spare.size > 0) {
+      let pick: LightDef | null = null;
+      let least = Infinity;
+      for (const l of spare.keys()) {
+        const gap = rhythm[this.head.zones[this.zone[this.at(l.x, l.z)]!]!.mood];
+        for (const o of lights) {
+          const d = o !== l && isFlame(o) ? ((o.x - l.x) ** 2 + (o.z - l.z) ** 2) / (gap * gap) : Infinity;
+          if (d >= least) continue;
+          least = d;
+          pick = l;
+        }
+      }
+      if (!pick) return;
+      const piece = spare.get(pick);
+      if (piece) props.splice(props.indexOf(piece), 1);
+      lights.splice(lights.indexOf(pick), 1);
+      spare.delete(pick);
+    }
+  }
+
+  /** Torch on a wall whose centre line passes through (x, z), facing `yaw`. `spare` ones go when there are too many lights. */
+  torch(x: number, z: number, yaw: number, spare = false): void {
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
     this.addProp('torch_wall', x + fx * 0.47, z + fz * 0.47, yaw, { y: 2.1 });
     this.light('torch', x + fx * 0.8, 2.8, z + fz * 0.8);
+    if (spare) this.spare.set(this.lights[this.lights.length - 1]!, this.props[this.props.length - 1]!);
   }
 
   brazier(x: number, z: number): void {
@@ -514,18 +636,19 @@ export class LevelBuilder {
     this.light('candles', x, 0.85, z, { radius: 5, intensity: 14 });
   }
 
-  /** A puddle of candles on the floor; `lit` adds a real light. */
+  /** A puddle of candles on the floor; `lit` adds a real light, stronger for a large puddle. */
   candles(x: number, z: number, count = 2, lit = false): void {
     for (let i = 0, tries = 0; i < count && tries < count * 8; tries++) {
       const a = this.rng.range(-Math.PI, Math.PI);
       const r = tries === 0 ? 0 : this.rng.range(0.45, 0.8);
       const [px, pz] = [x + Math.sin(a) * r, z + Math.cos(a) * r];
-      if (!this.isFree(px, pz)) continue;
-      const piece = i++ % 2 ? 'candles_a' : 'candles_b';
+      const piece = i % 2 ? 'candles_a' : 'candles_b';
+      if (!this.lies(piece, px, pz, a, 1)) continue;
+      i++;
       this.addProp(piece, px, pz, a);
       this.markTaken(piece, px, pz, a);
     }
-    if (lit) this.light('candles', x, 0.6, z);
+    if (lit) this.light('candles', x, 0.6, z, count > 2 ? { intensity: 2.3 * count, radius: 5.5 } : {});
   }
 
   /** Cold light from a broken vault. `mood` picks the hue. */
@@ -553,7 +676,7 @@ export class LevelBuilder {
       const c = this.footprint[k]!;
       if (!this.free(c) || (!blocking && this.marks[c]! & (Mark.Clear | Mark.Taken))) return false;
     }
-    if (this.breakables.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < 0.6)) return false;
+    if (this.breakables.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < 0.75)) return false;
     this.mark(n, Mark.Pot);
     this.mark(this.collectSegment(x, z, x, z, ELBOW, ELBOW), Mark.Near);
     this.breakables.push({ kind, x, z, rotY: this.rng.range(-0.5, 0.5) });
@@ -633,7 +756,7 @@ export class LevelBuilder {
     const covered = new Uint8Array(cells.length);
     const seen = new Uint8Array(cells.length);
     const queue = this.footprint;
-    const fits = (c: number): boolean => this.free(c) && this.free(c + 1) && this.free(c + w) && this.free(c + w + 1);
+    const fits = (c: number): boolean => this.fitsBody(c);
     const start = this.at(this.hero.x - CELL / 2, this.hero.z - CELL / 2);
     if (start < 0 || !fits(start)) throw new Error(`${this.head.id}: the hero spawn is not on free floor`);
     let tail = 0;
@@ -695,9 +818,9 @@ export class LevelBuilder {
     for (let k = 0; k < n; k++) this.marks[this.footprint[k]!]! |= bit;
   }
 
-  private maskSolid(kit: KitPiece, x: number, z: number, yaw: number, scale: number): void {
+  private maskSolid(kit: KitPiece, x: number, z: number, yaw: number, scale: number, pad = MASK_PAD): void {
     if (kit.solid === 0) return;
-    this.mark(this.collectSolid(kit, x, z, yaw, scale), Mark.Solid);
+    this.mark(this.collectSolid(kit, x, z, yaw, scale, pad), Mark.Solid);
     if ('hx' in kit.solid) this.cramp(x, z, yaw, kit.solid.hx * scale, kit.solid.hz * scale, BODY);
     else this.cramp(x, z, 0, 0, 0, kit.solid.r * scale + BODY);
   }
@@ -717,16 +840,18 @@ export class LevelBuilder {
 
   private markTaken(piece: KitPieceId, x: number, z: number, yaw: number): void {
     const [sx, sz, height] = KIT[piece].size;
-    if (height <= FLAT) return;
+    const c = this.at(x, z);
+    if (height <= FLAT || c < 0) return;
+    this.marks[c]! |= Mark.Taken;
     this.mark(this.collectBox(x, z, yaw, sx * 0.35, sz * 0.35), Mark.Taken);
     this.mark(this.collectSegment(x, z, x, z, ELBOW, ELBOW), Mark.Near);
   }
 
   /** Cells covered by a piece's collider, into `footprint`; 0 for pieces one walks through. */
-  private collectSolid(kit: KitPiece, x: number, z: number, yaw: number, scale: number): number {
+  private collectSolid(kit: KitPiece, x: number, z: number, yaw: number, scale: number, pad = MASK_PAD): number {
     if (kit.solid === 0) return 0;
-    if ('hx' in kit.solid) return this.collectBox(x, z, yaw, kit.solid.hx * scale + MASK_PAD, kit.solid.hz * scale + MASK_PAD);
-    const r = kit.solid.r * scale + MASK_PAD;
+    if ('hx' in kit.solid) return this.collectBox(x, z, yaw, kit.solid.hx * scale + pad, kit.solid.hz * scale + pad);
+    const r = kit.solid.r * scale + pad;
     return this.collectSegment(x, z, x, z, r, r);
   }
 
@@ -760,20 +885,24 @@ export class LevelBuilder {
     const cz0 = Math.max(0, Math.floor((z0 - this.z0) / CELL));
     const cx1 = Math.min(this.w - 1, Math.floor((x1 - this.x0) / CELL));
     const cz1 = Math.min(this.h - 1, Math.floor((z1 - this.z0) / CELL));
+    const { footprint, w } = this;
+    const left = this.x0 + (cx0 + 0.5) * CELL;
+    const step = CELL;
     let n = 0;
     for (let cz = cz0; cz <= cz1; cz++) {
-      for (let cx = cx0; cx <= cx1; cx++) {
-        if (inside(this.x0 + (cx + 0.5) * CELL, this.z0 + (cz + 0.5) * CELL)) this.footprint[n++] = cz * this.w + cx;
-      }
+      const z = this.z0 + (cz + 0.5) * step;
+      for (let cx = cx0; cx <= cx1; cx++) if (inside(left + (cx - cx0) * step, z)) footprint[n++] = cz * w + cx;
     }
     return n;
   }
 }
 
+const isFlame = (l: LightDef): boolean => l.kind !== 'moonshaft' && l.kind !== 'crystal';
+
 /** Yaw of the front of a wall that runs along (dx, dz) with the inside on its right; camera-side walls turn to the camera. */
 const facing = (dx: number, dz: number): number => (dx < -0.5 ? yawOf(dz, -dx) : yawOf(-dz, dx));
 
-function pickWeighted<T>(rng: Rng, list: Weighted<T>): T {
+export function pickWeighted<T>(rng: Rng, list: Weighted<T>): T {
   let sum = 0;
   for (const [, weight] of list) sum += weight;
   let r = rng.next() * sum;
@@ -808,6 +937,9 @@ export function regularOutline(x: number, z: number, inradius: number, sides: nu
   return pts;
 }
 
+/** Candles this close to another flame get no light of their own: pairs waste lights and blur the rhythm. */
+const FLAME_PAIR = 3.4;
+
 // ---- vignettes: small compositions shared by all levels. They use tryProp, so they adapt to what is already there. ----
 
 /** A fallen piece of masonry with its spill. */
@@ -833,10 +965,11 @@ export function graveRow(b: LevelBuilder, x: number, z: number, count: number, s
   }
 }
 
-/** Candelabrum with wax around its foot: the warm corner of a room. */
+/** Candelabrum with wax around its foot: the warm corner of a room. It lights up only where no other flame burns. */
 export function candleNook(b: LevelBuilder, x: number, z: number): void {
+  const alone = !b.flameWithin(x, z, FLAME_PAIR);
   if (!b.tryProp('candelabra', x, z, b.rng.range(-1, 1))) return;
-  b.light('candles', x, 1.85, z);
+  if (alone) b.light('candles', x, 1.85, z);
   b.candles(x + b.rng.range(-0.3, 0.3), z + 0.6, 2);
 }
 
@@ -854,5 +987,8 @@ export function pillarBay(b: LevelBuilder, x: number, z: number, side: -1 | 1, b
   const { rng } = b;
   if (!b.tryProp(broken ? rng.pick(['pillar_broken_a', 'pillar_broken_b'] as const) : 'pillar', x, z, rng.int(0, 3) * (Math.PI / 2), 1, true)) return;
   if (broken) b.tryProp('rubble_s', x - side * 1.5, z + rng.range(-0.8, 0.8), rng.range(-3, 3));
-  else b.candles(x - side * 1.35, z + rng.range(0.2, 0.7), rng.int(2, 3), lit);
+  else {
+    const [cx, cz] = [x - side * 1.35, z + rng.range(0.2, 0.7)];
+    b.candles(cx, cz, lit ? 4 : rng.int(2, 3), lit && !b.flameWithin(cx, cz, FLAME_PAIR));
+  }
 }

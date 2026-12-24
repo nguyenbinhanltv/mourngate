@@ -94,8 +94,8 @@ function raiseCloisterWalls(b: LevelBuilder): void {
   b.prop('buttress', -19.6, 8.2);
   b.prop('facade', -13, 7.2);
   b.prop('buttress', -6.4, 8.2);
-  b.wall(-6, 8, 2, 8, 'tall', [{ x: 0, z: 8, kind: 'gate' }]);
-  b.wall(2, 8, 12, 8, 'ruin');
+  b.wall(-6, 8, 6, 8, 'tall', [{ x: 0, z: 8, kind: 'gate' }]);
+  b.wall(6, 8, 12, 8, 'ruin');
   b.prop('wall_corner', -28, 8);
   b.prop('wall_corner', -32, 12);
   b.prop('wall_corner', 12, 8);
@@ -124,25 +124,31 @@ function raiseCloisterWalls(b: LevelBuilder): void {
 }
 
 function raiseUndercroftWalls(b: LevelBuilder): void {
-  b.wall(-3, 8, -3, -8, 'tall');
-  b.wall(3, -8, 3, 8, 'tall', [{ x: 3, z: 1, kind: 'arch' }]);
+  // The last steps cross a chasm: from the end of the stair the whole nave lies open.
+  b.wall(-3, 8, -3, -4, 'tall');
+  b.wall(-3, -4, -3, -8, 'ledge');
+  b.wall(3, -8, 3, -4, 'ledge');
+  b.wall(3, -4, 3, 8, 'tall', [{ x: 3, z: 1, kind: 'arch' }]);
+  b.prop('wall_corner', -3, -4);
+  b.prop('wall_corner', 3, -4);
+  b.chasm(-15, -12, -3, 4, UNDERCROFT);
 
   b.wall(3, -4, 15, -4, 'tall');
   b.wall(15, -4, 15, 6, 'tall');
   b.wall(15, 6, 3, 6, 'low');
   b.prop('wall_corner', 15, -4);
 
-  b.wall(7, -8, 3, -8, 'low');
-  b.wall(-3, -8, -7, -8, 'low');
+  b.wall(7, -8, 3, -8, 'ledge');
+  b.wall(-3, -8, -7, -8, 'ledge');
   b.wall(-7, -8, -7, -34, 'tall', [{ x: -7, z: -21, kind: 'arch' }]);
   b.wall(7, -34, 7, -8, 'tall', [{ x: 7, z: -21, kind: 'arch' }]);
 
   b.wall(-21, -28, -7, -28, 'tall', [{ x: -18, z: -28, kind: 'broken' }]);
-  b.wall(-7, -14, -21, -14, 'low');
+  b.wall(-7, -14, -21, -14, 'ledge');
   b.wall(-21, -14, -21, -28, 'tall');
   b.wall(7, -28, 21, -28, 'tall');
   b.wall(21, -28, 21, -14, 'tall');
-  b.wall(21, -14, 7, -14, 'low');
+  b.wall(21, -14, 7, -14, 'ledge');
   for (const [x, z] of [[-21, -28], [-21, -14], [21, -28], [21, -14], [-7, -28], [7, -28]] as const) b.prop('wall_corner', x, z);
 
   b.wall(-6, -46, 6, -46, 'tall');
@@ -159,14 +165,14 @@ function raiseUndercroftWalls(b: LevelBuilder): void {
 
   b.wall(-28, -46, -14, -46, 'tall');
   b.wall(-14, -46, -14, -32, 'tall', [{ x: -14, z: -38, kind: 'arch' }]);
-  b.wall(-14, -32, -28, -32, 'low', [{ x: -18, z: -32, kind: 'broken' }]);
+  b.wall(-14, -32, -28, -32, 'ledge', [{ x: -18, z: -32, kind: 'broken' }]);
   b.wall(-28, -32, -28, -46, 'tall', [{ x: -28, z: -39, kind: 'broken' }]);
   b.wall(-20, -28, -20, -32, 'tall');
   b.wall(-16, -32, -16, -28, 'tall');
   for (const [x, z] of [[-28, -46], [-14, -46]] as const) b.prop('wall_corner', x, z);
 
   b.wall(-38, -44, -28, -44, 'tall');
-  b.wall(-28, -34, -38, -34, 'low');
+  b.wall(-28, -34, -38, -34, 'ledge');
   b.wall(-38, -34, -38, -44, 'tall');
   b.prop('wall_corner', -38, -44);
 }
@@ -179,8 +185,8 @@ function raiseChoirWalls(b: LevelBuilder): void {
   b.wall(28, -32, 16, -32, 'low');
   b.wall(16, -32, 16, -44, 'tall', [{ x: 16, z: -38, kind: 'broken' }]);
   for (const [x, z] of [[16, -44], [28, -44], [28, -32], [16, -32]] as const) b.prop('wall_corner', x, z);
-  b.wall(28, -40, 30.4, -40, 'rail');
-  b.wall(30.4, -36, 28, -36, 'rail');
+  b.wall(28.6, -40, 30.6, -40, 'rail');
+  b.wall(30.6, -36, 28.6, -36, 'rail');
 }
 
 // ---- encounters -------------------------------------------------------------------------------------------------------
@@ -269,8 +275,8 @@ function dressCloister(b: LevelBuilder): void {
   b.torch(3.1, 8, SOUTH);
   b.brazier(-3.6, 10.6);
   b.brazier(5.1, 9.8);
-  b.prop('stair_side', -2.6, 5.9);
-  b.prop('stair_side', 2.6, 5.9);
+  b.prop('stair_side', -2.4, 5.9);
+  b.prop('stair_side', 2.4, 5.9);
   b.prop('statue_ringer', -5.1, 12.6, 0.5);
   b.prop('statue_headless', 9.6, 10.6, -0.5);
   for (const [x, z] of [[-1.6, 9], [1.9, 9.2]] as const) b.candles(x, z, 2);
@@ -297,13 +303,13 @@ function dressCloister(b: LevelBuilder): void {
   b.prop('rubble_l', -13.6, 37.4, 0.6);
   b.prop('statue_headless', 5, 24.8, -0.9);
   b.prop('pillar_drum', 3, 25.7, 0.4);
-  b.prop('tree_dead_a', -0.2, 25.8, 2.6);
+  b.prop('tree_dead_a', 1.8, 27.2, 2.6);
   b.lantern(5.4, 35.4);
 
   // Causeway and its landing.
-  for (const z of [42.4, 44.4, 46.2]) {
+  for (const z of [42.2, 44.2, 46.2]) {
     b.prop('railing_timber', -28.8, z, EAST);
-    if (z !== 44.4) b.prop('railing_timber', -23.2, z, EAST);
+    if (z !== 44.2) b.prop('railing_timber', -23.2, z, EAST);
   }
   b.lantern(-28.2, 40.6);
   b.lantern(-23.4, 40.8);
@@ -315,9 +321,9 @@ function dressCloister(b: LevelBuilder): void {
   b.prop('pillar_broken_b', -21, 40.2, 0.2);
 
   // Cloister walks: drifts against the walls, broken bays, a few benches and pots.
-  rubbleHeap(b, -28.6, 26.4);
-  b.prop('pillar_drum', -26.4, 27.6, 0.4);
   b.prop('pillar_broken_b', -30.4, 27.6);
+  b.prop('pillar_drum', -26.4, 27.6, 0.4);
+  rubbleHeap(b, -28.6, 26.4);
   b.torch(-32, 20, EAST);
   b.moonshaft(-24, 28, 'snow', { intensity: 40 });
   b.prop('sarcophagus', -31, 15.6, EAST);
@@ -327,7 +333,7 @@ function dressCloister(b: LevelBuilder): void {
   b.torch(12, 14, WEST);
   b.moonshaft(4, 29, 'snow', { intensity: 40 });
   b.prop('snow_drift_c', 10.9, 27.2, EAST);
-  b.prop('snow_drift_c', -31.1, 27.4, EAST);
+  b.prop('snow_drift_c', -31.1, 30.4, EAST);
   b.prop('snow_drift_c', -24.6, 9, 0);
   b.prop('snow_drift_c', 6.8, 9.1, 0);
 
@@ -344,10 +350,14 @@ function dressCloister(b: LevelBuilder): void {
   b.prop('cornice_broken', -17, 43.6, -0.25, { y: -0.9 });
   b.prop('tree_dead_b', 11.6, 40.4, 1.4, { y: -1.2 });
   b.prop('finial', -31.8, 40, 0, { y: -0.6, scale: 1.4 });
+  // Piers of the causeway that no longer carry anything.
+  b.prop('pillar', -33.2, 43.6, 0.3, { y: -3.4 });
+  b.prop('pillar_broken_a', -19.6, 45.8, 0.8, { y: -1.5 });
 
   b.scatter(-32, 8, 12, 42, { pieces: [['rock_a', 1], ['rock_b', 3], ['rubble_m', 3], ['stump', 2], ['pillar_drum', 1]], count: 20, hug: 2.4 });
   b.scatter(-32, 8, 12, 42, { pieces: [['snow_drift_a', 4], ['snow_drift_c', 4], ['snow_drift_b', 3]], count: 34, hug: 1, scale: [0.7, 1.1] });
   b.scatter(-32, 8, 12, 47, { pieces: DRESSING.snow.litter, count: 66, scale: [0.75, 1.1] });
+  b.fillGaps(-32, 8, 16, 47, DRESSING.snow.litter, 2.8);
 }
 
 function dressGarth(b: LevelBuilder): void {
@@ -376,24 +386,27 @@ function dressGarth(b: LevelBuilder): void {
 
 function dressStairAndVestry(b: LevelBuilder): void {
   for (let z = 5; z > -34; z -= 2) if (z !== -19) b.inlay(z === 5 || z === -17 || z === -21 ? 'rug_end' : 'rug_runner', 0, z, z === -21 || z === 5 ? NORTH : SOUTH);
-  b.torch(-3, 4, EAST);
-  b.torch(-3, -4, EAST);
-  b.torch(3, -5.6, WEST);
+  b.torch(-3, 4.4, EAST);
+  b.torch(-3, -1.4, EAST);
+  b.torch(3, 6, WEST);
+  // Columns of a vault that fell away stand in the dark beside the stair.
+  for (const [piece, x, z, y] of [['pillar', -6.6, -1.6, -4.4], ['pillar_broken_a', -10.4, 1.2, -2.4], ['pillar', -11.4, -5.4, -5], ['pillar_broken_a', 9.6, -6.2, -2.8]] as const) b.prop(piece, x, z, 0.4, { y });
   for (const [x, z] of [[-2.1, 1.4], [2.1, -2.4], [-2.1, -6.6]] as const) b.candles(x, z, 2);
   b.scatter(-3, -8, 3, 7, { pieces: DRESSING.crypt.litter, count: 9, hug: 1.2 });
 
   // The vestry: the one warm, tidy room.
   b.inlay('rug_round', 9.4, 1.4);
-  b.torch(15, 2.4, WEST);
-  b.candelabra(13.9, 3.6);
-  b.candelabra(7.6, -3.2);
+  b.torch(15, 1.6, WEST);
+  b.torch(11.8, -4, SOUTH);
+  b.candelabra(9.2, 4.9);
+  b.candelabra(7.8, -3.1, false);
   b.prop('weapon_rack', 14.4, -0.6, WEST);
-  b.prop('table', 11.4, 4.7, NORTH);
-  b.prop('book_stand', 9.4, 4.6, NORTH + 0.3);
+  b.prop('table', 11.6, 4.7, NORTH);
+  b.prop('book_stand', 13.8, 3.4, WEST - 0.4);
   b.prop('sarcophagus', 5.6, 4.9, SOUTH);
-  b.candles(11.2, -3.3, 2);
-  b.torch(6.4, -4, SOUTH);
-  b.prop('banner_wall', 11.1, -3.6, SOUTH, { y: 1.5 });
+  b.candles(11.2, -3, 2);
+  b.torch(5.6, -4, SOUTH);
+  b.prop('banner_wall', 14, -3.6, SOUTH, { y: 1.5 });
   b.breakableCluster(14, 4.4, 2, 0.8, [Barrel, Crate]);
   b.scatter(3, -4, 15, 6, { pieces: [['shard_wood_a', 2], ['shard_wood_b', 2], ['candles_a', 3], ['rubble_s', 1]], count: 9, hug: 1.4 });
 }
@@ -402,13 +415,13 @@ function dressNave(b: LevelBuilder): void {
   // The braziers of this zone are the beacons of the second objective: nave, both chapels, altar.
   b.brazier(3.4, -9.7);
   // Six metre bays; the doors of the chapels take the fourth.
-  for (const [z, broken] of [[-10.4, 0], [-16.6, 1], [-25.4, 0], [-31, 2]] as const) {
-    pillarBay(b, -5.75, z, -1, broken === 2);
-    pillarBay(b, 5.75, z, 1, broken === 1);
+  for (const [z, broken, lit] of [[-10.4, 0, 0], [-16.6, 1, -1], [-25.4, 0, 1], [-31, 2, 0]] as const) {
+    pillarBay(b, -5.75, z, -1, broken === 2, lit < 0);
+    pillarBay(b, 5.75, z, 1, broken === 1, lit > 0);
   }
   // Pews shoved against the walls as a barricade that did not hold.
-  for (const [x, z, yaw] of [[-5.7, -13.2, 1.5], [5.7, -12.8, -1.62], [-5.7, -27.6, 1.66], [-5.75, -28.9, 1.5], [5.7, -27.8, -1.5]] as const) b.prop('pew', x, z, yaw);
-  b.prop('pew_broken', 5.6, -29.2, 1.3);
+  for (const [x, z, yaw] of [[-5.7, -13.4, 1.5], [5.7, -13, -1.62], [-5.7, -28.2, 1.66], [5.7, -28, -1.5]] as const) b.prop('pew', x, z, yaw);
+  b.prop('pew_broken', -5.5, -8.8, 0.1);
   b.prop('pew_broken', -5.6, -18.5, 0.2);
 
   b.torch(-7, -13.2, EAST);
@@ -421,7 +434,7 @@ function dressNave(b: LevelBuilder): void {
   for (const [x, z] of [[-2.6, -11], [2.6, -15], [-2.7, -24.2], [2.5, -29.4], [-2.4, -31]] as const) b.inlay('floor_tomb', x, z);
   for (const [x, z, piece, yaw] of [[-3.1, -13.6, 'corpse_a', 0.8], [3.2, -16.8, 'corpse_b', 2.2], [2.3, -22.6, 'corpse_a', -0.6], [-2.8, -27.4, 'corpse_b', 1.4], [3.4, -31.2, 'corpse_a', 0.2]] as const) b.prop(piece, x, z, yaw);
   b.prop('chandelier_fallen', 4.1, -32.9, 0.4);
-  b.light('fire', 4.1, 0.8, -32.9, { intensity: 26, radius: 6 });
+  b.light('candles', 4.1, 0.9, -32.9, { intensity: 12, radius: 6 });
   b.breakableCluster(-4.6, -33, 4, 1.1, [Urn, Urn, Crate]);
   b.breakableCluster(5.6, -14.4, 3, 0.8, [Urn]);
   b.prop('finial', -5, -6.7, 0, { y: -0.4 });
@@ -438,8 +451,10 @@ function dressChapels(b: LevelBuilder): void {
   kneelingRing(b, -13.6, -21.6, 1.6, 5);
   b.moonshaft(-14, -22.5, 'crypt');
   b.torch(-21, -21, EAST);
-  b.candelabra(-9, -26.4);
+  b.torch(-7, -16.4, WEST);
+  b.candelabra(-9, -26.4, false);
   b.candelabra(-19.9, -26.6);
+  b.candles(-13.4, -15.1, 4, true);
   b.prop('statue_ringer', -19.7, -16.2, EAST);
   b.prop('sarcophagus', -8.4, -17.2, WEST);
   b.prop('pew_broken', -10.4, -14.9, 0.1);
@@ -455,14 +470,18 @@ function dressChapels(b: LevelBuilder): void {
   // East: the tallow altar of the votaries.
   b.prop('altar', 13.6, -26.6);
   b.brazier(9.2, -23.8);
-  b.candles(12.6, -25.6, 4, true);
-  b.candles(14.7, -25.5, 3);
-  b.candelabra(11.4, -26.6);
-  b.candelabra(15.9, -26.6);
+  b.candles(13.6, -25.5, 4, true);
+  b.candles(12.2, -25.6, 2);
+  b.candles(15, -25.4, 3);
+  b.candelabra(11.4, -26.6, false);
+  b.candelabra(15.9, -26.6, false);
   b.prop('statue_headless', 9.4, -26, 0.5);
   b.inlay('rug_round', 13.6, -23);
   b.moonshaft(13.6, -21, 'crypt', { intensity: 45 });
   b.torch(21, -18, WEST);
+  b.torch(21, -23.6, WEST);
+  b.torch(7, -16.4, EAST);
+  b.candles(13.7, -15.1, 4, true);
   b.prop('banner_wall', 11.2, -27.6, SOUTH, { y: 1.5 });
   b.prop('banner_wall', 16, -27.6, SOUTH, { y: 1.5 });
   b.prop('sarcophagus', 19.8, -21.6, WEST);
@@ -480,22 +499,22 @@ function dressChapels(b: LevelBuilder): void {
 function dressAltar(b: LevelBuilder): void {
   b.prop('dais', 0, -43.3, SOUTH, { block: true });
   b.prop('altar', 0, -43.8, SOUTH, { y: 0.45 });
-  b.candles(-1.9, -41.2, 3, true);
+  b.candles(-1.9, -41.2, 3);
   b.candles(2, -41.2, 3);
-  b.prop('organ_pipes', -4.6, -44.9, 0.3);
-  b.prop('organ_pipes', 4.6, -44.9, -0.3);
+  b.prop('organ_pipes', -4.6, -44.6, 0.3);
+  b.prop('organ_pipes', 4.6, -44.6, -0.3);
   b.moonshaft(0, -41.6, 'crypt', { intensity: 90 });
   b.candelabra(-3.4, -42);
   b.candelabra(3.4, -42);
   b.prop('statue_ringer', -8.1, -41.6, 0.7);
   b.prop('statue_ringer', 8.1, -41.6, -0.7);
-  // Chancel piers frame the view from the nave; torches point to the gate in the east.
-  b.prop('pillar', -7.6, -33.6);
-  b.prop('pillar', 7.6, -33.6);
+  // Stumps of the chancel piers frame the view from the nave; torches point to the gate in the east.
+  b.prop('pillar_broken_b', -7.6, -33.6, 0.3);
+  b.prop('pillar_broken_b', 7.6, -33.6, 1.1);
   b.torch(10, -35.3, WEST);
   b.torch(10, -40.8, WEST);
   b.torch(-10, -41, EAST);
-  b.brazier(8.4, -34.9);
+  b.brazier(-8.5, -35.5);
   for (const z of [-34.6, -40.2]) for (const x of [-2, 0, 2]) b.inlay('floor_border', x, z);
   for (const x of [-4, 4]) b.inlay('floor_tomb', x, -37.4);
   b.prop('corpse_a', -2.8, -39.8, 1.2);
@@ -516,7 +535,8 @@ function dressOssuary(b: LevelBuilder): void {
   b.torch(-24.6, -46, SOUTH);
   b.torch(-18, -46, SOUTH);
   candleNook(b, -26.8, -35.9);
-  b.candelabra(-22.4, -33.1);
+  b.candelabra(-21.8, -33.1);
+  b.candelabra(-15.3, -35.2);
   b.inlay('floor_medallion', -21, -39);
   for (const [x, z] of [[-25, -37.4], [-24.4, -42.6], [-17, -42], [-16.4, -35.2], [-22, -43.2], [-20, -33.4]] as const) b.prop('bones_pile', x, z, b.rng.range(-3, 3), { scale: b.rng.range(1, 1.5) });
   // Pots bar the way to the treasury until they are smashed.
@@ -529,9 +549,10 @@ function dressOssuary(b: LevelBuilder): void {
   b.scatter(-20, -32, -16, -28, { pieces: DRESSING.crypt.litter, count: 5, hug: 1.2 });
   b.scatter(-14, -40, -10, -36, { pieces: DRESSING.crypt.litter, count: 4, hug: 1.2 });
 
-  b.candelabra(-36.8, -42.6);
-  b.candelabra(-36.8, -35.4);
-  b.torch(-33, -44, SOUTH);
+  b.candelabra(-36.8, -42.6, false);
+  b.candelabra(-36.8, -35.4, false);
+  for (const z of [-41.4, -36.6]) b.torch(-38, z, EAST);
+  b.torch(-28, -36.2, WEST);
   b.inlay('rug_round', -33.6, -39);
   b.prop('weapon_rack', -31, -43.2, SOUTH);
   b.prop('table', -34.8, -35, NORTH);

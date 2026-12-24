@@ -1,10 +1,10 @@
-import type { KitPieceId } from '@/contracts/kit';
+import { KIT, type KitPieceId } from '@/contracts/kit';
 import { CellType, type LevelDef, type SpawnMember, type ZoneMood } from '@/contracts/level';
 import { BreakableKind, EnemyType, Tier } from '../core/ids';
-import { clamp } from '../core/math';
+import { clamp, yawOf } from '../core/math';
 import { Rng } from '../core/rng';
 import {
-  DOOR_SPAN, DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pillarBay, regularOutline, rubbleHeap, type Door, type DoorKind, type Side, type Weighted,
+  DOOR_SPAN, DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pickWeighted, pillarBay, regularOutline, rubbleHeap, type Door, type DoorKind, type Side, type Weighted,
 } from './levels/builder';
 
 /**
@@ -33,7 +33,15 @@ interface Room {
   x: number;
   z: number;
   zone: number;
-  doors: { dir: Dir; offset: number; kind: DoorKind }[];
+  doors: RoomDoor[];
+}
+
+interface RoomDoor {
+  dir: Dir;
+  offset: number;
+  kind: DoorKind;
+  /** The way on along the main path. Fire marks it. */
+  onward: boolean;
 }
 
 interface Link {
@@ -45,6 +53,8 @@ interface Link {
   gate: 'none' | 'vault' | 'seal';
   /** Pots stacked in b's doorway. */
   barred: boolean;
+  /** Part of the main path, from a to b. */
+  main: boolean;
 }
 
 interface Plan {
@@ -63,6 +73,11 @@ const GAP_Z = 8;
 const CORRIDOR_HALF = 2;
 const MARGIN = 8;
 const ROTUNDA_SIDES = 12;
+/** A wall whose outside points this far towards the camera (z of its normal) would hide the room: it stays low. */
+const CAMERA_SIDE = 0.35;
+/** No wall is farther than this from a flame, metres. The crypt is the zone of candles; snow and water keep their cold light. */
+const FLAME_GAP: Readonly<Record<ZoneMood, number>> = { snow: 8, crypt: 4.8, boss: 6.5 };
+const MAX_LIGHTS = 90;
 
 const DX = [0, 1, 0, -1] as const;
 const DZ = [-1, 0, 1, 0] as const;
@@ -118,8 +133,12 @@ export function generateDungeon(seed: number, tier: number): LevelDef {
   for (const room of plan.rooms) raiseRoom(b, room);
   for (const link of plan.links) raiseCorridor(b, link);
   populate(b, plan, rng, tier);
-  for (const room of plan.rooms) dressRoom(b, room);
   for (const link of plan.links) dressCorridor(b, link);
+  for (const room of plan.rooms) composeRoom(b, room);
+  for (const room of plan.rooms) lightGaps(b, room);
+  // Over the limit the flames that stand closest go out, wherever they are: no room pays for the others.
+  b.thinFlames(MAX_LIGHTS, FLAME_GAP);
+  for (const room of plan.rooms) fillRoom(b, room);
   return b.build();
 }
 
@@ -190,13 +209,13 @@ function furnishPlan(rng: Rng, path: readonly number[], loops: [number, number][
   };
   const main = path.map((cell, i) => add(cell, i, i === 0 ? 'start' : i === last ? 'final' : i === eliteAt ? 'elite' : i === last - 1 ? 'guard' : 'fight'));
   for (let i = 0; i < last; i++) {
-    links.push({ a: main[i]!, b: main[i + 1]!, dir: dirBetween(path[i]!, path[i + 1]!) as Dir, gate: i === last - 1 ? 'seal' : 'none', barred: false });
+    links.push({ a: main[i]!, b: main[i + 1]!, dir: dirBetween(path[i]!, path[i + 1]!) as Dir, gate: i === last - 1 ? 'seal' : 'none', barred: false, main: true });
   }
 
   const loopCount = Math.min(loops.length, rng.int(1, 2));
   for (let i = 0; i < loopCount; i++) {
     const [p, q] = loops.splice(rng.int(0, loops.length - 1), 1)[0]!;
-    links.push({ a: main[p]!, b: main[q]!, dir: dirBetween(path[p]!, path[q]!) as Dir, gate: 'none', barred: false });
+    links.push({ a: main[p]!, b: main[q]!, dir: dirBetween(path[p]!, path[q]!) as Dir, gate: 'none', barred: false, main: false });
   }
 
   // Dead ends: treasure behind pots, a vault behind a gate, a shrine.
@@ -216,7 +235,7 @@ function furnishPlan(rng: Rng, path: readonly number[], loops: [number, number][
     if (spots.length === 0) break;
     const [p, dir] = rng.pick(spots);
     const room = add(path[p]! + DX[dir] + DZ[dir] * COLS, p, sides[i]!.role);
-    links.push({ a: main[p]!, b: room, dir, gate: sides[i]!.gate, barred: sides[i]!.barred });
+    links.push({ a: main[p]!, b: room, dir, gate: sides[i]!.gate, barred: sides[i]!.barred, main: false });
   }
   return { rooms: [...used.values()], main, links };
 }
@@ -282,8 +301,8 @@ function layOut(plan: Plan): [number, number] {
     // Derived from the grid position, so the plan needs no further random draws.
     const offset = play === 0 ? 0 : ((link.a.col * 5 + link.a.row * 3 + link.b.depth) % (play * 2 + 1)) - play;
     const worn = link.a.zone !== 1 ? 'broken' : 'arch';
-    link.a.doors.push({ dir: link.dir, offset, kind: worn });
-    link.b.doors.push({ dir: back, offset, kind: link.gate === 'none' ? 'arch' : 'gate' });
+    link.a.doors.push({ dir: link.dir, offset, kind: worn, onward: link.main });
+    link.b.doors.push({ dir: back, offset, kind: link.gate === 'none' ? 'arch' : 'gate', onward: false });
   }
   return [w, h];
 }
@@ -311,7 +330,11 @@ function raiseRoom(b: LevelBuilder, room: Room): void {
   const pts = outlineOf(room);
   const n = pts.length / 2;
   const sides: Side[] = [];
-  for (let i = 0; i < n; i++) sides.push({ doors: [] });
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const [dx, dz] = [pts[j * 2]! - pts[i * 2]!, pts[j * 2 + 1]! - pts[i * 2 + 1]!];
+    sides.push({ doors: [], ...(-dx > CAMERA_SIDE * Math.hypot(dx, dz) && { style: 'ledge' }) });
+  }
   for (const { dir, offset, kind } of room.doors) {
     const door: Door = { x: doorX(room, dir, offset), z: doorZ(room, dir, offset), kind };
     sides[(dir * n) / 4]!.doors = [...sides[(dir * n) / 4]!.doors!, door];
@@ -325,7 +348,7 @@ function raiseRoom(b: LevelBuilder, room: Room): void {
   b.outline(pts, sides);
 }
 
-/** Flooded halls lost up to three corners to black water. The middle and the lanes between the doors stay dry. */
+/** Flooded halls lost up to three corners. The middle and the lanes between the doors stay dry. */
 function digPools(b: LevelBuilder, room: Room): void {
   const keep = b.rng.int(0, 3);
   for (let corner = 0; corner < 4; corner++) {
@@ -333,7 +356,14 @@ function digPools(b: LevelBuilder, room: Room): void {
     const sx = corner % 2 ? 1 : -1;
     const sz = corner < 2 ? -1 : 1;
     const inner = b.rng.int(5, 6);
-    b.rect(room.x + (sx < 0 ? -room.hw : inner), room.z + (sz < 0 ? -room.hd : 4), room.x + (sx < 0 ? -inner : room.hw), room.z + (sz < 0 ? -4 : room.hd), room.zone, CellType.Pit);
+    const [outX, outZ] = [room.x + sx * room.hw, room.z + sz * room.hd];
+    const [inX, inZ] = [room.x + sx * inner, room.z + sz * 4];
+    // The floor broke away in a ragged line, not along a ruler.
+    const [bend, bite] = [b.rng.range(0.9, 1.8), b.rng.range(0.9, 1.8)];
+    b.polygon([outX, outZ, inX, outZ, inX - sx * 0.6, inZ + sz * bite, inX + sx * bend, inZ, outX, inZ - sz * 0.6], room.zone, CellType.Pit);
+    // Rock faces show only below the far edge of a hole.
+    const far = sz < 0 ? outZ : inZ;
+    b.cliff(Math.max(outX, inX), far, Math.min(outX, inX), far);
   }
 }
 
@@ -369,10 +399,16 @@ function raiseCorridor(b: LevelBuilder, link: Link): void {
   const h = CORRIDOR_HALF;
   if (s.alongX) {
     b.wall(s.x0, s.z0 - h, s.x1, s.z0 - h, 'tall');
-    b.wall(s.x1, s.z0 + h, s.x0, s.z0 + h, 'low');
+    b.wall(s.x1, s.z0 + h, s.x0, s.z0 + h, 'ledge');
   } else {
-    b.wall(s.x0 - h, s.z1, s.x0 - h, s.z0, 'tall');
-    b.wall(s.x0 + h, s.z0, s.x0 + h, s.z1, 'tall');
+    // Its far half would stand between the camera and the room behind it: a bridge there, a passage in front.
+    const mid = (s.z0 + s.z1) / 2;
+    b.wall(s.x0 - h, mid, s.x0 - h, s.z0, 'ledge');
+    b.wall(s.x0 + h, s.z0, s.x0 + h, mid, 'ledge');
+    b.wall(s.x0 - h, s.z1, s.x0 - h, mid, 'tall');
+    b.wall(s.x0 + h, mid, s.x0 + h, s.z1, 'tall');
+    b.prop('wall_corner', s.x0 - h, mid);
+    b.prop('wall_corner', s.x0 + h, mid);
   }
 }
 
@@ -436,7 +472,7 @@ function populate(b: LevelBuilder, plan: Plan, rng: Rng, tier: number): void {
       const sealed = gate === 'seal';
       b.gate({ id: sealed ? 'seal' : 'vault', x, z, rotY: INWARD[back], needs: sealed ? seal : [...ids.get(a)!], ...(sealed && { sealsForBoss: true }) });
     }
-    if (barred) for (const t of [-1.05, -0.3, 0.45, 1.15]) b.breakable(rng.pick([Urn, Crate, Barrel]), x + (dir % 2 ? 0 : t), z + (dir % 2 ? t : 0), true);
+    if (barred) for (const t of [-1, -0.3, 0.4, 1.02]) b.breakable(rng.pick([Urn, Crate, Barrel]), x + (dir % 2 ? 0 : t), z + (dir % 2 ? t : 0), true);
   }
 }
 
@@ -484,15 +520,93 @@ function wallTorch(b: LevelBuilder, room: Room, dir: Dir, at: number): boolean {
   return true;
 }
 
+/** A place on the wall line of a room, with the direction into the room. */
+interface RimSpot { x: number; z: number; nx: number; nz: number; yaw: number; cameraSide: boolean; plain: boolean }
+
+/** Walks along the walls of a room in steps of about `step` metres. `plain` spots have at least 2 m of whole wall. */
+function rimOf(room: Room, step: number): RimSpot[] {
+  const pts = outlineOf(room);
+  const n = pts.length / 2;
+  const out: RimSpot[] = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const [ax, az] = [pts[i * 2]!, pts[i * 2 + 1]!];
+    const [ex, ez] = [pts[j * 2]! - ax, pts[j * 2 + 1]! - az];
+    const len = Math.hypot(ex, ez);
+    if (len < 1) continue;
+    const [nx, nz] = [-ez / len, ex / len];
+    const count = Math.max(1, Math.round(len / step));
+    for (let k = 0; k < count; k++) {
+      const t = ((k + 0.5) * len) / count;
+      const [x, z] = [ax + (ex / len) * t, az + (ez / len) * t];
+      const byDoor = room.doors.some((d) => Math.hypot(doorX(room, d.dir, d.offset) - x, doorZ(room, d.dir, d.offset) - z) < 2.6);
+      out.push({ x, z, nx, nz, yaw: yawOf(nx, nz), cameraSide: nz < -CAMERA_SIDE, plain: !byDoor && Math.min(t, len - t) > 0.8 });
+    }
+  }
+  return out;
+}
+
+/** Fire on both sides of a gate and on one side of the way on; it can be read from the other end of the room. */
+function markWayOn(b: LevelBuilder, room: Room): void {
+  for (const { dir, offset, kind, onward } of room.doors) {
+    const flanks = [-2.6, 2.6].filter((side) => Math.abs(offset + side) < (dir % 2 ? room.hd : room.hw) - 1);
+    let wanted = kind === 'gate' ? 2 : onward ? 1 : 0;
+    for (const side of flanks) {
+      const x = doorX(room, dir, offset + side, 1.3);
+      const z = doorZ(room, dir, offset + side, 1.3);
+      if (wanted === 0 || !b.tryProp('brazier', x, z)) continue;
+      b.light('brazier', x, 1.6, z);
+      wanted--;
+    }
+  }
+}
+
+/** Closes gaps in the ring of flames along the walls. */
+function lightGaps(b: LevelBuilder, room: Room): void {
+  const gap = FLAME_GAP[MOODS[room.zone]!];
+  for (const { x, z, nx, nz, yaw, cameraSide, plain } of rimOf(room, 0.5)) {
+    if (b.flameWithin(x + nx, z + nz, gap)) continue;
+    if (plain && !cameraSide && room.zone !== 0 && b.isFree(x + nx * 0.9, z + nz * 0.9)) b.torch(x, z, yaw, true);
+    else candleNook(b, x + nx * 1.4, z + nz * 1.4);
+  }
+}
+
+/** What stands along the walls. */
+const FURNITURE: Readonly<Record<Archetype | 'surface', Weighted<KitPieceId>>> = {
+  nave: [['pew', 3], ['pew_broken', 3], ['rubble_m', 3], ['sarcophagus', 2], ['candelabra', 2], ['statue_headless', 1], ['pillar_drum', 1], ['book_stand', 1]],
+  rotunda: [['sarcophagus', 3], ['pillar_slim', 2], ['statue_ringer', 2], ['rubble_m', 3], ['candelabra', 2], ['cage_hanging', 1]],
+  ossuary: [['sarcophagus', 4], ['cage_hanging', 2], ['headstone_b', 2], ['rubble_m', 3], ['pillar_drum', 1]],
+  flooded: [['rubble_m', 4], ['pillar_drum', 3], ['pillar_broken_b', 2], ['rock_b', 2], ['rubble_l', 1]],
+  chapel: [['pew', 3], ['sarcophagus', 2], ['statue_ringer', 2], ['candelabra', 2], ['rubble_m', 3], ['book_stand', 1]],
+  surface: [['headstone_a', 3], ['headstone_b', 3], ['cross_ring', 2], ['rock_b', 2], ['rock_a', 1], ['rubble_m', 3], ['stump', 1], ['pillar_drum', 1]],
+};
+/** Taller pieces on the camera side would stand in front of the fight. */
+const LOW_PIECE = 1.7;
+
+function furnish(b: LevelBuilder, room: Room): void {
+  const { rng } = b;
+  let gap = 0;
+  for (const { x, z, nx, nz, yaw, cameraSide } of rimOf(room, 0.8)) {
+    if ((gap -= 0.8) > 0) continue;
+    const piece = pickWeighted(rng, FURNITURE[room.zone === 0 && rng.chance(0.6) ? 'surface' : room.kind]);
+    const [width, depth, height] = KIT[piece].size;
+    if (cameraSide && height > LOW_PIECE) continue;
+    const inset = depth / 2 + rng.range(0.55, 0.9);
+    if (b.tryProp(piece, x + nx * inset, z + nz * inset, yaw + rng.range(-0.12, 0.12))) gap = width + rng.range(0.4, 1.8);
+  }
+}
+
 function wallBanner(b: LevelBuilder, room: Room, at: number): void {
   if (plainWall(room, 0, at)) b.prop('banner_wall', room.x + at, room.z - room.hd + 0.4, 0, { y: 1.5 });
 }
 
-function dressRoom(b: LevelBuilder, room: Room): void {
+/** Light, landmarks and the pieces that make the archetype. */
+function composeRoom(b: LevelBuilder, room: Room): void {
   const { rng } = b;
-  const { x, z, hw, hd } = room;
+  const { x, z } = room;
   const mood = MOODS[room.zone]!;
   b.moonshaft(x + rng.range(-1.5, 1.5), z - rng.range(0.5, 2), mood, room.role === 'final' ? { intensity: 100, radius: 14 } : {});
+  markWayOn(b, room);
   if (room.role === 'final') dressFinal(b, room);
   else DRESS[room.kind](b, room);
   if (room.role === 'treasure') {
@@ -501,7 +615,13 @@ function dressRoom(b: LevelBuilder, room: Room): void {
     b.breakableCluster(x - 3.6, z + 1.5, 4, 1.8, [Urn, Crate, Barrel]);
     b.breakableCluster(x + 3.6, z + 1.5, 4, 1.8, [Urn, Crate, Barrel]);
   }
+}
 
+/** Everything that may stand or lie wherever there is room left. */
+function fillRoom(b: LevelBuilder, room: Room): void {
+  const { rng } = b;
+  const { x, z, hw, hd } = room;
+  const mood = MOODS[room.zone]!;
   // Corners: pots in two of them, graves or fallen masonry in the others.
   const first = rng.int(0, 3);
   for (let k = 0; k < 4; k++) {
@@ -516,9 +636,11 @@ function dressRoom(b: LevelBuilder, room: Room): void {
     b.tryProp(rng.chance(0.5) ? 'tree_dead_a' : 'tree_dead_b', x + rng.pick([-1, 1]) * (hw - 1.6), z + rng.range(-0.5, 0.5) * hd, rng.range(-3, 3));
     b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: [['snow_drift_a', 3], ['snow_drift_b', 2], ['snow_drift_c', 3]], count: 6, hug: 1, scale: [0.7, 1.1] });
   }
+  furnish(b, room);
   const area = areaOf(room);
   b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: DRESSING[mood].standing, count: Math.round(area / 50), hug: 1.8 });
   b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: DRESSING[mood].litter, count: Math.round(area / 11) });
+  if (room.role !== 'final') b.fillGaps(x - hw, z - hd, x + hw, z + hd, DRESSING[mood].litter);
 
   // Dark shapes at the bottom of the frame.
   if (!room.doors.some((d) => d.dir === 2)) {
@@ -591,11 +713,13 @@ const DRESS: Readonly<Record<Archetype, (b: LevelBuilder, room: Room) => void>> 
     wallTorch(b, room, 1, 1.5);
     wallTorch(b, room, 3, 1.5);
     b.inlay('floor_grate', x + 2, z + 2);
+    for (const [dx, dz] of [[-3, 2.4], [-1.4, -2.6], [0.4, 3.4], [3.2, -2.2]] as const) b.inlay('floor_tomb', x + dx, z + dz);
     b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: [['bones_pile', 1]], count: 9, scale: [0.9, 1.5] });
   },
 
   flooded(b, room) {
     const { x, z, hw, hd } = room;
+    b.inlay('floor_medallion', x, z);
     b.light('crystal', x - hw + 2.4, 1.2, z - hd + 2.2);
     b.light('crystal', x + hw - 2.4, 1.2, z + hd - 2.2);
     wallTorch(b, room, 0, -3.4);
@@ -617,6 +741,7 @@ const DRESS: Readonly<Record<Archetype, (b: LevelBuilder, room: Room) => void>> 
       wallBanner(b, room, 1.7);
       if (room.role === 'fight') kneelingRing(b, x, z - hd + 4.4, 1.9, 6);
     }
+    b.inlay('rug_round', x, z + (room.role === 'treasure' || room.role === 'start' ? 1 : 0.6));
     for (const side of [-1, 1]) {
       wallTorch(b, room, side < 0 ? 3 : 1, -1.5);
       b.tryProp('pew', x + side * (hw - 2), z + hd - 1.3, Math.PI);
@@ -647,9 +772,11 @@ function dressFinal(b: LevelBuilder, room: Room): void {
 function dressCorridor(b: LevelBuilder, link: Link): void {
   const s = spanOf(link);
   const length = s.alongX ? s.x1 - s.x0 : s.z1 - s.z0;
-  const lamps = Math.max(1, Math.round(length / 7));
+  // North-south only the near half has a wall to hang them on.
+  const from = s.alongX ? 0 : length / 2;
+  const lamps = Math.max(1, Math.round((length - from) / 7));
   for (let i = 0; i < lamps; i++) {
-    const t = ((i + 0.5) / lamps) * length;
+    const t = from + ((i + 0.5) / lamps) * (length - from);
     if (s.alongX) b.torch(s.x0 + t, s.z0 - CORRIDOR_HALF, 0);
     else b.torch(s.x0 - CORRIDOR_HALF, s.z0 + t, Math.PI / 2);
   }
