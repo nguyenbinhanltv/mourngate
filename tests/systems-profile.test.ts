@@ -1,0 +1,362 @@
+import { describe, expect, it } from 'vitest';
+import { ClassId, Rarity, type RarityT } from '@/game/core/ids';
+import { Rng } from '@/game/core/rng';
+import { CRAFT, canReroll, rerollAffix, rerollCost, salvageAll, salvageItem, salvageYield, upgradeCost, upgradeItem } from '@/game/systems/crafting';
+import { generateItem } from '@/game/systems/item-gen';
+import { EquipSlot, INVENTORY_SIZE, STASH_SIZE, type EquipSlotT, type Item, type Profile } from '@/game/systems/items';
+import { PARAGON_LEVEL, PARAGON_SIZE, PARAGON_START, allocateParagon, freeParagonPoints } from '@/game/systems/paragon';
+import {
+  PROFILE_VERSION, addItem, createProfile, equipItem, gainXp, itemAt, moveFromStash, moveToStash, passesFilter, recordBossKill, selectClass, setLootFilter, sortItems,
+  takeItem, toggleLock, unequipItem,
+} from '@/game/systems/profile';
+import { BACKUP_KEY, BROKEN_KEY, SAVE_KEY, createSaveStore, loadProfile, parseSave, saveProfile, type StorageLike } from '@/game/systems/save';
+import { allocateSkill } from '@/game/systems/skill-tree';
+import { LEVEL_CAP, computeStats, xpForLevel } from '@/game/systems/stats-compute';
+import { createStats } from '@/game/systems/stats';
+
+const make = (seed: number, rarity: RarityT = Rarity.Rare, slot?: EquipSlotT, classId: number = ClassId.Penitent): Item => generateItem(new Rng(seed), 20, rarity, slot, 0, classId);
+const fill = (p: Profile, n = INVENTORY_SIZE): void => {
+  for (let i = 0; i < n; i++) expect(addItem(p, make(i + 1, (i % 4) as RarityT))).toBe(true);
+};
+const everyItem = (p: Profile): Item[] => [...p.inventory, ...p.stash, ...p.equipped.flat()].filter((it): it is Item => it !== null);
+
+describe('inventory', () => {
+  it('fills up, refuses the next item and keeps uids unique', () => {
+    const p = createProfile();
+    fill(p);
+    const extra = make(99);
+    expect(addItem(p, extra)).toBe(false);
+    expect(p.inventory).not.toContain(extra);
+    expect(new Set(everyItem(p).map((it) => it.uid)).size).toBe(everyItem(p).length);
+    expect(Math.max(...everyItem(p).map((it) => it.uid))).toBeLessThan(p.nextUid);
+  });
+
+  it('swaps gear in place, even with a full bag', () => {
+    const p = createProfile();
+    fill(p);
+    const old = p.equipped[0]![EquipSlot.Weapon]!;
+    p.inventory[5] = make(3, Rarity.Rare, EquipSlot.Weapon);
+    const next = p.inventory[5];
+    expect(equipItem(p, 5)).toBe(true);
+    expect(p.equipped[0]![EquipSlot.Weapon]).toBe(next);
+    expect(p.inventory[5]).toBe(old);
+    expect(unequipItem(p, EquipSlot.Weapon)).toBe(false);
+    expect(p.equipped[0]![EquipSlot.Weapon]).toBe(next);
+  });
+
+  it('refuses weapons of the other class and keeps gear per class', () => {
+    const p = createProfile();
+    p.inventory[0] = make(1, Rarity.Rare, EquipSlot.Weapon, ClassId.Rimebinder);
+    p.inventory[0].base = 'staff_rime';
+    expect(equipItem(p, 0)).toBe(false);
+    const before = p.equipped[0]!.slice();
+    expect(selectClass(p, ClassId.Rimebinder)).toBe(true);
+    expect(equipItem(p, 0)).toBe(true);
+    expect(p.equipped[0]).toEqual(before);
+    for (const bad of [ClassId.Rimebinder, 2, -1, 0.5]) expect(selectClass(p, bad)).toBe(false);
+  });
+
+  it('moves items to the stash and back without losing any', () => {
+    const p = createProfile();
+    fill(p);
+    const total = everyItem(p).length;
+    for (let i = 0; i < INVENTORY_SIZE; i++) expect(moveToStash(p, i)).toBe(true);
+    expect(moveToStash(p, 0)).toBe(false);
+    fill(p);
+    for (let i = 0; i < STASH_SIZE - INVENTORY_SIZE; i++) expect(moveToStash(p, i)).toBe(true);
+    expect(moveToStash(p, INVENTORY_SIZE - 1)).toBe(false);
+    expect(moveFromStash(p, 0)).toBe(true);
+    expect(everyItem(p)).toHaveLength(total + INVENTORY_SIZE);
+  });
+
+  it('protects locked items from dropping and salvage', () => {
+    const p = createProfile();
+    fill(p, 2);
+    expect(toggleLock(p, { where: 'inventory', index: 0 })).toBe(true);
+    expect(toggleLock(p, { where: 'inventory', index: 30 })).toBe(false);
+    expect(takeItem(p, 0)).toBeNull();
+    expect(salvageItem(p, 0)).toBe(false);
+    expect(salvageAll(p, Rarity.Unique)).toBe(1);
+    expect(p.inventory[0]).not.toBeNull();
+    toggleLock(p, { where: 'inventory', index: 0 });
+    expect(takeItem(p, 0)).not.toBeNull();
+    expect(takeItem(p, 0)).toBeNull();
+    for (const index of [-1, 999, 0.5]) expect(takeItem(p, index)).toBeNull();
+  });
+
+  it('sorts by rarity and closes the gaps', () => {
+    const p = createProfile();
+    for (const i of [2, 7, 8, 20, 32]) p.inventory[i] = { ...make(i, (i % 5) as RarityT), uid: i };
+    sortItems(p.inventory);
+    expect(p.inventory).toHaveLength(INVENTORY_SIZE);
+    expect(p.inventory.findIndex((it) => it === null)).toBe(5);
+    const rarities = p.inventory.slice(0, 5).map((it) => it!.rarity);
+    expect(rarities).toEqual([...rarities].sort((a, b) => b - a));
+  });
+
+  it('filters loot but never legendary items', () => {
+    const p = createProfile();
+    setLootFilter(p, 99);
+    expect(passesFilter(p, Rarity.Legendary)).toBe(true);
+    expect(passesFilter(p, Rarity.Rare)).toBe(false);
+    setLootFilter(p, -4);
+    expect(passesFilter(p, Rarity.Common)).toBe(true);
+  });
+});
+
+describe('experience', () => {
+  it('carries the rest over and can gain several levels at once', () => {
+    const p = createProfile();
+    expect(gainXp(p, xpForLevel(1) - 1)).toBe(0);
+    expect(gainXp(p, 1 + xpForLevel(2) + 7)).toBe(2);
+    expect(p).toMatchObject({ level: 3, xp: 7 });
+    for (const bad of [-50, Number.NaN, Number.POSITIVE_INFINITY]) expect(gainXp(p, bad)).toBe(0);
+    expect(p).toMatchObject({ level: 3, xp: 7 });
+  });
+
+  it('earns paragon points from level 20, past the cap and from bosses', () => {
+    const p = createProfile();
+    while (p.level < PARAGON_LEVEL - 1) gainXp(p, xpForLevel(p.level));
+    expect(recordBossKill(p, 0)).toBe(true);
+    expect(p.paragonPoints).toBe(0);
+    while (p.level < LEVEL_CAP) gainXp(p, xpForLevel(p.level));
+    expect(p.paragonPoints).toBe(LEVEL_CAP - PARAGON_LEVEL + 1);
+    expect(gainXp(p, xpForLevel(LEVEL_CAP) * 2)).toBe(0);
+    expect(p.level).toBe(LEVEL_CAP);
+    expect(p.paragonPoints).toBe(LEVEL_CAP - PARAGON_LEVEL + 3);
+    expect(recordBossKill(p, 0)).toBe(false);
+    expect(p.paragonPoints).toBe(LEVEL_CAP - PARAGON_LEVEL + 4);
+    expect(p.tierUnlocked).toBe(1);
+  });
+});
+
+describe('smith', () => {
+  const rich = (): Profile => Object.assign(createProfile(), { gold: 1e9, ash: 1e6, sigils: 1e3 });
+  const ref = { where: 'inventory', index: 0 } as const;
+
+  it('pays more for better items and gives part of the upgrade ash back', () => {
+    const yields = ([0, 1, 2, 3, 4] as RarityT[]).map((r) => salvageYield({ ...make(1), rarity: r }).ash);
+    expect(yields).toEqual([...yields].sort((a, b) => a - b));
+    expect(new Set(yields).size).toBe(5);
+    const it = make(1);
+    expect(salvageYield({ ...it, upgraded: 3 }).ash).toBeGreaterThan(salvageYield(it).ash);
+    expect(salvageYield(make(1, Rarity.Legendary)).sigils).toBe(1);
+  });
+
+  it('never makes salvage worth more than what was paid', () => {
+    for (let r = 0; r < 5; r++) {
+      const p = rich();
+      p.inventory[0] = make(4, r as RarityT);
+      const plain = salvageYield(p.inventory[0]);
+      const start = { ash: p.ash, sigils: p.sigils };
+      for (let n = 0; n < CRAFT.maxUpgrade; n++) expect(upgradeItem(p, ref)).toBe(true);
+      expect(salvageItem(p, 0)).toBe(true);
+      expect(p.ash - start.ash).toBeLessThan(plain.ash);
+      expect(p.sigils - start.sigils).toBeLessThan(plain.sigils + 1);
+    }
+  });
+
+  it('upgrades up to the limit, dearer each time, and makes the item stronger', () => {
+    const p = rich();
+    const out = createStats();
+    let gold = 0;
+    let damage = 0;
+    const weapon = { where: 'equipped', index: EquipSlot.Weapon } as const;
+    for (let n = 0; n < CRAFT.maxUpgrade; n++) {
+      const price = upgradeCost(itemAt(p, weapon)!);
+      expect(price.gold).toBeGreaterThan(gold);
+      expect(price.sigils > 0).toBe(n + 1 >= CRAFT.sigilsFromUpgrade);
+      gold = price.gold;
+      expect(upgradeItem(p, weapon)).toBe(true);
+      computeStats(p, out);
+      expect(out.damageMin).toBeGreaterThan(damage);
+      damage = out.damageMin;
+    }
+    expect(upgradeItem(p, weapon)).toBe(false);
+  });
+
+  it('changes nothing when the hero cannot pay', () => {
+    const p = createProfile();
+    p.inventory[0] = make(2);
+    const price = rerollCost(p.inventory[0]);
+    Object.assign(p, { gold: price.gold - 1, ash: price.ash });
+    const copy = structuredClone(p);
+    expect(rerollAffix(p, ref, 0, new Rng(1))).toBe(false);
+    expect(upgradeItem({ ...p, gold: 0 }, ref)).toBe(false);
+    expect(p).toEqual(copy);
+    p.gold++;
+    expect(rerollAffix(p, ref, 0, new Rng(1))).toBe(true);
+    expect(p).toMatchObject({ gold: 0, ash: 0 });
+  });
+
+  it('rerolls one affix only, without repeating a stat, and binds the item to it', () => {
+    const p = rich();
+    const stats = new Set<string>();
+    for (let seed = 1; seed < 60; seed++) {
+      p.inventory[0] = make(seed);
+      const it = p.inventory[0];
+      const others = structuredClone(it.affixes.filter((_, i) => i !== 1));
+      for (let n = 0; n < 5; n++) expect(rerollAffix(p, ref, 1, new Rng(seed * 100 + n))).toBe(true);
+      expect(it.affixes.filter((_, i) => i !== 1)).toEqual(others);
+      expect(new Set(it.affixes.map((a) => a.stat)).size).toBe(it.affixes.length);
+      stats.add(it.affixes[1]!.stat);
+      expect(canReroll(it, 0)).toBe(false);
+      expect(rerollAffix(p, ref, 0, new Rng(1))).toBe(false);
+      expect(rerollAffix(p, ref, 9, new Rng(1))).toBe(false);
+    }
+    expect(stats.size).toBeGreaterThan(8);
+    p.inventory[0] = make(1, Rarity.Unique);
+    expect(rerollAffix(p, ref, 0, new Rng(1))).toBe(false);
+    p.inventory[0] = null;
+    expect(rerollAffix(p, ref, 0, new Rng(1))).toBe(false);
+  });
+});
+
+class FakeStorage implements StorageLike {
+  readonly data = new Map<string, string>();
+  full = false;
+  blocked = false;
+  getItem(key: string): string | null {
+    if (this.blocked) throw new Error('SecurityError');
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    if (this.full || this.blocked) throw new Error('QuotaExceededError');
+    this.data.set(key, value);
+  }
+  removeItem(key: string): void {
+    if (this.blocked) throw new Error('SecurityError');
+    this.data.delete(key);
+  }
+}
+
+/** A profile that uses every part of the save. */
+function lived(): Profile {
+  const p = createProfile('Ansel');
+  Object.assign(p, { level: 32, xp: 55, gold: 1234, ash: 9, sigils: 2, tier: 1, tierUnlocked: 2, paragonPoints: 14, bestWave: 12, bestBossRush: 301.5, lootFilter: 1 });
+  fill(p, 9);
+  addItem(p, make(50, Rarity.Legendary, EquipSlot.Ring));
+  expect(equipItem(p, 9)).toBe(true);
+  moveToStash(p, 1);
+  toggleLock(p, { where: 'inventory', index: 3 });
+  for (const id of ['basic', 'thirdHitWave', 'scarTissue', 'core']) allocateSkill(p, id);
+  allocateParagon(p, PARAGON_START - PARAGON_SIZE);
+  p.settings.shake = 0.3;
+  p.settings.quality = 'low';
+  return p;
+}
+
+describe('save', () => {
+  it('brings everything back exactly', () => {
+    const storage = new FakeStorage();
+    const p = lived();
+    expect(createSaveStore(storage).save(p)).toBe(true);
+    expect(createSaveStore(storage).load()).toEqual(p);
+  });
+
+  it('starts fresh without a save', () => {
+    expect(createSaveStore(new FakeStorage()).load()).toEqual(createProfile());
+  });
+
+  it('falls back to the last good save and keeps the broken one', () => {
+    const storage = new FakeStorage();
+    const p = lived();
+    createSaveStore(storage).save(p);
+    createSaveStore(storage).load();
+    const torn = JSON.stringify(p).slice(0, 700);
+    for (const text of [torn, '', 'null', '[]', '42', '{}', '{"version":"x"}', '{"version":0}']) {
+      storage.data.set(SAVE_KEY, text);
+      expect(createSaveStore(storage).load(), text).toEqual(p);
+      expect(storage.data.get(BROKEN_KEY)).toBe(text);
+    }
+    storage.data.set(BACKUP_KEY, torn);
+    expect(createSaveStore(storage).load()).toEqual(createProfile());
+  });
+
+  it('keeps the newest progress in memory when the storage is full, blocked or missing', () => {
+    const full = new FakeStorage();
+    const store = createSaveStore(full);
+    const p = lived();
+    store.save(p);
+    full.full = true;
+    p.gold = 777;
+    expect(store.save(p)).toBe(false);
+    expect(store.load().gold).toBe(777);
+    full.full = false;
+    p.gold = 888;
+    expect(store.save(p)).toBe(true);
+    expect(createSaveStore(full).load().gold).toBe(888);
+
+    const blocked = new FakeStorage();
+    blocked.blocked = true;
+    for (const storage of [blocked, null]) {
+      const memory = createSaveStore(storage);
+      expect(memory.load()).toEqual(createProfile());
+      expect(memory.save(p)).toBe(false);
+      expect(memory.load()).toEqual(p);
+      memory.clear();
+      expect(memory.load()).toEqual(createProfile());
+    }
+  });
+
+  it('clears every key', () => {
+    const storage = new FakeStorage();
+    const store = createSaveStore(storage);
+    store.save(lived());
+    store.load();
+    store.clear();
+    expect(storage.data.size).toBe(0);
+  });
+
+  it('migrates version 1, which knew a single build', () => {
+    const p = lived();
+    p.classId = ClassId.Rimebinder;
+    const old = { ...p, version: 1, equipped: p.equipped[0]!.map((it) => (it?.slot === EquipSlot.Weapon ? { ...it, base: 'mace_nail' } : it)), skills: { basic: 2 }, paragon: [PARAGON_START - PARAGON_SIZE] };
+    const loaded = parseSave(JSON.stringify(old))!;
+    expect(loaded.version).toBe(PROFILE_VERSION);
+    expect(loaded.gold).toBe(p.gold);
+    expect(loaded.equipped[ClassId.Rimebinder]![EquipSlot.Weapon]!.base).toBe('mace_nail');
+    expect(loaded.skills).toEqual([{}, { basic: 2 }]);
+    expect(loaded.paragon).toEqual([[], [PARAGON_START - PARAGON_SIZE]]);
+    computeStats(loaded, createStats());
+  });
+
+  it('repairs hostile fields one by one', () => {
+    const p = lived();
+    const good = everyItem(p).length;
+    const bad = JSON.parse(JSON.stringify(p)) as Record<string, unknown> & Profile;
+    Object.assign(bad, { gold: 'lots', level: 9000, xp: -5, tier: 5, classId: 7, lootFilter: null, paragonPoints: 1e99, settings: { master: 40, quality: 'ultra', muted: 'yes' } });
+    bad.inventory[1] = { ...bad.inventory[0]!, base: 'excalibur' };
+    bad.inventory[2] = { ...bad.inventory[0]!, implicit: null as unknown as number };
+    bad.inventory[4] = { ...bad.inventory[0]!, affixes: [{ stat: 'constructor' as 'armor', value: 5, roll: 1 }, { stat: 'armor', value: 5, roll: 9 }, { stat: 'armor', value: 6, roll: 1 }] };
+    bad.equipped[0]![EquipSlot.Helm] = bad.equipped[0]![EquipSlot.Weapon]!;
+    bad.skills[0] = { ultimate: 5 };
+    bad.paragon[0] = [3, 4];
+    const fixed = parseSave(JSON.stringify(bad))!;
+    expect(fixed).toMatchObject({ gold: 0, level: LEVEL_CAP, xp: 0, classId: 1, lootFilter: 0, tierUnlocked: 2, tier: 2, sigils: 2 });
+    expect(fixed.settings).toMatchObject({ master: 1, quality: 'auto', muted: false, shake: 1 });
+    expect(fixed.inventory[1]).toBeNull();
+    expect(fixed.inventory[2]).toBeNull();
+    expect(fixed.inventory[4]!.affixes).toEqual([{ stat: 'armor', value: 5, roll: 1 }]);
+    expect(fixed.equipped[0]![EquipSlot.Helm]).toBeNull();
+    expect(fixed.skills[0]).toEqual({});
+    expect(fixed.paragon[0]).toEqual([]);
+    const uids = everyItem(fixed).map((it) => it.uid);
+    expect(uids.length).toBeGreaterThan(good - 5);
+    expect(new Set(uids).size).toBe(uids.length);
+    expect(fixed.nextUid).toBeGreaterThan(Math.max(...uids));
+    expect(freeParagonPoints(fixed)).toBeGreaterThanOrEqual(0);
+    const out = createStats();
+    for (const classId of [0, 1]) {
+      computeStats({ ...fixed, classId }, out);
+      expect(Number.isFinite(out.damageMax + out.maxHp + out.damageReduction)).toBe(true);
+    }
+  });
+
+  it('never throws from the default store, whatever the runtime offers', () => {
+    const p = createProfile();
+    p.gold = 5;
+    expect(() => saveProfile(p)).not.toThrow();
+    expect(loadProfile().gold).toBe(5);
+  });
+});

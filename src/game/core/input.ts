@@ -1,0 +1,252 @@
+import type { IsoCam } from '../render/types';
+import type { HeroInput, World } from '../sim/world';
+import { Life, Slot } from './ids';
+
+/** What the input layer needs from the outside: panels and labels sit in the DOM above the canvas. */
+export interface InputHost {
+  readonly cam: IsoCam;
+  world(): World | null;
+  /** True while a panel, menu or cutscene owns the controls. */
+  blocked(): boolean;
+  wasd(): boolean;
+  /** Loot label under the cursor (set by the HUD), or -1. */
+  hoverLoot(): number;
+  hotkey(key: Hotkey): void;
+}
+export type Hotkey = 'character' | 'skills' | 'paragon' | 'map' | 'escape' | 'interact' | 'debug' | 'labels-on' | 'labels-off' | 'help';
+
+const bit = (slot: number): number => 1 << slot;
+const KEY_SLOT: Readonly<Record<string, number>> = {
+  KeyQ: Slot.Tactical, KeyE: Slot.Guard, KeyR: Slot.Ultimate, KeyX: Slot.Swap, Space: Slot.Evade, KeyF: Slot.Potion,
+};
+const KEY_HOT: Readonly<Record<string, Hotkey>> = {
+  KeyC: 'character', KeyI: 'character', KeyK: 'skills', KeyP: 'paragon', Tab: 'map', KeyM: 'map', Escape: 'escape', KeyG: 'interact', F3: 'debug', KeyH: 'help',
+};
+/** Standard gamepad buttons: A basic, X core, B guard, Y ultimate, RB evade, LB tactical, LT swap, D-pad up potion. */
+const PAD_SLOT: readonly (readonly [number, number])[] = [
+  [0, Slot.Basic], [2, Slot.Core], [1, Slot.Guard], [3, Slot.Ultimate], [5, Slot.Evade], [4, Slot.Tactical], [6, Slot.Swap], [12, Slot.Potion],
+];
+const PAD_HOT: readonly (readonly [number, Hotkey])[] = [[9, 'escape'], [8, 'map'], [13, 'interact'], [14, 'skills'], [15, 'character']];
+const DEAD_ZONE = 0.22;
+/** A click selects an enemy within this many pixels of its body, scaled by its size. */
+const PICK_PX = 30;
+
+const _ground = { x: 0, z: 0 };
+const _scr = { x: 0, y: 0, visible: false };
+
+export class InputLayer {
+  private readonly keys = new Set<string>();
+  private mouse = 0;
+  private held = 0;
+  /** Presses since the last sim step; kept until a step consumed them so that quick taps between steps are not lost. */
+  private pressed = 0;
+  private interact = false;
+  private px = 0;
+  private py = 0;
+  private padButtons = 0;
+  private readonly stop = new AbortController();
+  /** 'pad' hides the cursor and aims with the stick. */
+  mode: 'mouse' | 'pad' = 'mouse';
+
+  constructor(private readonly host: InputHost, private readonly canvas: HTMLElement) {
+    const o = { signal: this.stop.signal };
+    addEventListener('keydown', this.onKeyDown, o);
+    addEventListener('keyup', this.onKeyUp, o);
+    addEventListener('blur', () => this.release(), o);
+    document.addEventListener('visibilitychange', () => document.hidden && this.release(), o);
+    addEventListener('pointermove', (e) => { this.px = e.clientX; this.py = e.clientY; this.mode = 'mouse'; }, o);
+    canvas.addEventListener('pointerdown', this.onDown, o);
+    addEventListener('pointerup', this.onUp, o);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault(), o);
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.host.cam.zoomBy(Math.sign(e.deltaY)); }, { ...o, passive: false });
+  }
+
+  get cursorX(): number { return this.px; }
+  get cursorY(): number { return this.py; }
+
+  private release(): void {
+    this.keys.clear();
+    this.mouse = this.held = this.pressed = 0;
+    this.interact = false;
+  }
+
+  private readonly onKeyDown = (e: KeyboardEvent): void => {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    if (e.metaKey || e.ctrlKey) return;
+    if (e.code === 'AltLeft' || e.code === 'AltRight') {
+      e.preventDefault();
+      if (!e.repeat) this.host.hotkey('labels-on');
+      return;
+    }
+    const hot = KEY_HOT[e.code];
+    // With a panel open, Tab, arrows and Space belong to the focused control.
+    if (hot && !(this.host.blocked() && (e.code === 'Tab'))) {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (hot === 'interact') this.interact = true;
+        this.host.hotkey(hot);
+      }
+      return;
+    }
+    if (this.host.blocked()) return;
+    const slot = KEY_SLOT[e.code];
+    if (slot !== undefined) {
+      e.preventDefault();
+      if (!e.repeat) this.pressed |= bit(slot);
+      this.held |= bit(slot);
+    }
+    this.keys.add(e.code);
+  };
+
+  private readonly onKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'AltLeft' || e.code === 'AltRight') this.host.hotkey('labels-off');
+    this.keys.delete(e.code);
+    const slot = KEY_SLOT[e.code];
+    if (slot !== undefined) this.held &= ~bit(slot);
+  };
+
+  private readonly onDown = (e: PointerEvent): void => {
+    if (this.host.blocked()) return;
+    this.px = e.clientX;
+    this.py = e.clientY;
+    if (e.button === 0) { this.mouse |= 1; this.pressed |= bit(Slot.Basic); }
+    if (e.button === 2) { this.mouse |= 2; this.pressed |= bit(Slot.Core); }
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+  };
+  private readonly onUp = (e: PointerEvent): void => {
+    if (e.button === 0) this.mouse &= ~1;
+    if (e.button === 2) this.mouse &= ~2;
+  };
+
+  /** Once per frame, before the fixed steps. */
+  poll(out: HeroInput): void {
+    out.moveX = out.moveZ = 0;
+    out.held = 0;
+    if (this.host.blocked()) {
+      this.pressed = 0;
+      this.interact = false;
+      out.pressed = 0;
+      out.interact = false;
+      out.clickMove = false;
+      out.hoverEnemy = out.hoverLoot = out.hoverStation = -1;
+      return;
+    }
+    const w = this.host.world();
+    const rect = this.canvas.getBoundingClientRect();
+    const mx = this.px - rect.left;
+    const my = this.py - rect.top;
+    if (this.mode === 'mouse' && this.host.cam.screenToGround(mx, my, _ground)) {
+      out.aimX = _ground.x;
+      out.aimZ = _ground.z;
+    }
+    if (this.host.wasd()) {
+      if (this.keys.has('KeyW')) out.moveZ -= 1;
+      if (this.keys.has('KeyS')) out.moveZ += 1;
+      if (this.keys.has('KeyA')) out.moveX -= 1;
+      if (this.keys.has('KeyD')) out.moveX += 1;
+      const l = Math.hypot(out.moveX, out.moveZ);
+      if (l > 1) { out.moveX /= l; out.moveZ /= l; }
+    }
+    out.stand = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    out.held = this.held | (this.mouse & 1 ? bit(Slot.Basic) : 0) | (this.mouse & 2 ? bit(Slot.Core) : 0);
+    out.pressed |= this.pressed;
+    out.interact ||= this.interact;
+    this.pressed = 0;
+    this.interact = false;
+    this.pollPad(out, w);
+    // With WASD the left button never walks, as in twin-stick controls.
+    out.clickMove = this.mode === 'mouse' && !this.host.wasd();
+    out.hoverEnemy = w && this.mode === 'mouse' ? this.pickEnemy(w, mx, my) : out.hoverEnemy;
+    out.hoverLoot = this.host.hoverLoot();
+    out.hoverStation = w ? this.pickStation(w, out.aimX, out.aimZ) : -1;
+  }
+
+  /** The sim has seen the edge flags: call after the first fixed step of a frame. */
+  consume(out: HeroInput): void {
+    out.pressed = 0;
+    out.interact = false;
+  }
+
+  private pickEnemy(w: World, mx: number, my: number): number {
+    const e = w.enemies;
+    let best = -1;
+    let bestD = 1;
+    for (let i = 0; i < e.used; i++) {
+      if (e.life[i] !== Life.Alive) continue;
+      const size = e.radius[i]! / 0.36;
+      this.host.cam.worldToScreen(e.x[i]!, 0.85 * e.scale[i]! * Math.min(size, 2.4), e.z[i]!, _scr);
+      if (!_scr.visible) continue;
+      const dx = (_scr.x - mx) / (PICK_PX * size);
+      const dy = (_scr.y - my) / (PICK_PX * size * 1.7);
+      const d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  private pickStation(w: World, x: number, z: number): number {
+    const s = w.level.stations;
+    for (let i = 0; i < s.length; i++) if ((s[i]!.x - x) ** 2 + (s[i]!.z - z) ** 2 < 1.7) return i;
+    return -1;
+  }
+
+  private pollPad(out: HeroInput, w: World | null): void {
+    const pads = navigator.getGamepads?.();
+    const pad = pads ? pads[0] ?? pads[1] ?? null : null;
+    if (!pad || !pad.connected) return;
+    const lx = pad.axes[0] ?? 0;
+    const ly = pad.axes[1] ?? 0;
+    const rx = pad.axes[2] ?? 0;
+    const ry = pad.axes[3] ?? 0;
+    const l = Math.hypot(lx, ly);
+    let buttons = 0;
+    for (let i = 0; i < pad.buttons.length && i < 20; i++) if (pad.buttons[i]!.pressed) buttons |= 1 << i;
+    if (l > DEAD_ZONE || buttons || Math.hypot(rx, ry) > DEAD_ZONE) this.mode = 'pad';
+    if (this.mode !== 'pad') { this.padButtons = buttons; return; }
+    if (l > DEAD_ZONE) {
+      const k = Math.min(1, (l - DEAD_ZONE) / (1 - DEAD_ZONE)) / l;
+      out.moveX = lx * k;
+      out.moveZ = ly * k;
+    }
+    const edge = buttons & ~this.padButtons;
+    this.padButtons = buttons;
+    for (const [b, slot] of PAD_SLOT) {
+      if (buttons & (1 << b)) out.held |= bit(slot);
+      if (edge & (1 << b)) out.pressed |= bit(slot);
+    }
+    for (const [b, key] of PAD_HOT) if (edge & (1 << b)) { if (key === 'interact') out.interact = true; this.host.hotkey(key); }
+    if (!w) return;
+    // Aim: right stick, else the nearest enemy in front, else the move direction.
+    const h = w.hero;
+    out.stand = true;
+    if (Math.hypot(rx, ry) > DEAD_ZONE) {
+      out.aimX = h.x + rx * 8;
+      out.aimZ = h.z + ry * 8;
+      out.hoverEnemy = -1;
+      return;
+    }
+    const fx = l > DEAD_ZONE ? lx / l : Math.sin(h.yaw);
+    const fz = l > DEAD_ZONE ? ly / l : Math.cos(h.yaw);
+    let best = -1;
+    let score = 1e9;
+    const e = w.enemies;
+    for (let i = 0; i < e.used; i++) {
+      if (e.life[i] !== Life.Alive) continue;
+      const dx = e.x[i]! - h.x;
+      const dz = e.z[i]! - h.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 11) continue;
+      const s = d * (1.6 - (dx * fx + dz * fz) / Math.max(d, 0.01));
+      if (s < score) { score = s; best = i; }
+    }
+    out.hoverEnemy = best;
+    out.aimX = best >= 0 ? e.x[best]! : h.x + fx * 5;
+    out.aimZ = best >= 0 ? e.z[best]! : h.z + fz * 5;
+  }
+
+  dispose(): void {
+    this.stop.abort();
+    this.release();
+  }
+}

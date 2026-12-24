@@ -1,0 +1,56 @@
+import type { LevelDef } from '@/contracts/level';
+import { EventQueue } from '../core/events';
+import { Rng } from '../core/rng';
+import type { HeroStats } from '../systems/stats';
+import { createDirector } from './director';
+import { placeHero, resetHero } from './hero';
+import { createNav } from './nav';
+import {
+  createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World,
+} from './world';
+
+/**
+ * Builds the whole sim state of one level. `stats` is kept by reference: recompute it in place when gear changes. Set
+ * World.hero.classId and World.tier afterwards and call resetHero.
+ */
+export function createWorld(level: LevelDef, stats: HeroStats, seed: number): World {
+  const { heroSpawn } = level;
+  const w: World = {
+    level,
+    rng: new Rng(seed),
+    events: new EventQueue(),
+    time: 0, tick: 0, hitstop: 0, timeScale: 1,
+    hero: createHeroSim(),
+    stats,
+    enemies: createEnemyPool(),
+    projectiles: createProjectilePool(),
+    hazards: createHazardPool(),
+    loot: createLootPool(),
+    breakables: createBreakablePool(),
+    lootItems: new Map(),
+    nav: createNav(level),
+    director: createDirector(level),
+    zone: 0,
+    boss: -1,
+    tier: { index: 0, hp: 1, damage: 1, xp: 1, loot: 1, affixes: 0 },
+    run: { time: 0, kills: 0, eliteKills: 0, gold: 0, damage: 0, maxHit: 0, deaths: 0, xp: 0 },
+    debug: { god: false, noCooldown: false, freezeAi: false },
+    respawn: { x: heroSpawn.x, z: heroSpawn.z, yaw: heroSpawn.yaw },
+    lootFilter: 0,
+    bagFull: false,
+    nextItemUid: 1,
+  };
+  const b = w.breakables;
+  b.count = Math.min(level.breakables.length, b.cap);
+  for (let i = 0; i < b.count; i++) {
+    const def = level.breakables[i]!;
+    b.alive[i] = 1;
+    b.kind[i] = def.kind;
+    b.x[i] = def.x;
+    b.z[i] = def.z;
+    b.yaw[i] = def.rotY;
+  }
+  placeHero(w, heroSpawn.x, heroSpawn.z, heroSpawn.yaw);
+  resetHero(w);
+  return w;
+}

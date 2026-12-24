@@ -1,0 +1,114 @@
+import { CAP } from './constants';
+
+/**
+ * One-way channel sim -> views (VFX, audio, camera, UI). The sim pushes during fixed steps, the views read all
+ * events of the frame, then the loop clears the queue. Records are preallocated: copy fields, never keep a reference.
+ */
+export const Ev = {
+  None: 0,
+  /** Hero skill starts (anticipation). a = SkillSlot, b = combo step or variant, x/z = hero, dx/dz = aim dir, v = windup s. */
+  SkillCast: 1,
+  /** Skill connects or erupts. a = SkillSlot, b = combo step / pulse index, x/z = centre, dx/dz = dir, v = radius m, w = hits. */
+  SkillImpact: 2,
+  /** Enemy took damage. a = enemy index, b = DamageType, x/z = enemy, dx/dz = push dir, v = amount, flags = HitFlag bits. */
+  EnemyHit: 3,
+  /** a = enemy index, b = EnemyType, x/z, dx/dz = push dir, v = overkill 0..1, flags = HitFlag, w = tier. */
+  EnemyDeath: 4,
+  EnemySpawn: 5,
+  /** Enemy begins a telegraphed attack. a = enemy index, b = attack id, v = windup s. */
+  EnemyAttack: 6,
+  /** Enemy attack lands (also when it misses). a = enemy index, b = attack id, x/z = centre, v = radius. */
+  EnemyImpact: 7,
+  /** v = amount, a = attacker index or -1, flags = HitFlag. */
+  HeroHit: 8,
+  HeroDeath: 9,
+  HeroRespawn: 10,
+  /** Evade start. dx/dz = dir, v = duration s. */
+  Evade: 11,
+  Potion: 12,
+  /** x/z = where, v = shake level 1..4 (COMBAT.trauma, see render/camera). */
+  Shake: 13,
+  /** v = hitstop ms that the sim just started. */
+  Hitstop: 14,
+  ProjectileSpawn: 15,
+  /** a = ProjectileKind, x/z, dx/dz. */
+  ProjectileHit: 16,
+  /** a = hazard index, b = HazardKind. */
+  HazardSpawn: 17,
+  /** Hazard wind-up finished: it goes off now. v = radius. */
+  HazardFire: 18,
+  /** a = loot index, b = rarity, x/z = landing point, w = LootKind. */
+  LootDrop: 19,
+  /** a = loot index, b = rarity, w = LootKind, v = amount. */
+  LootPickup: 20,
+  /** a = breakable index, b = BreakableKind. */
+  Break: 21,
+  LevelUp: 22,
+  /** a = SkillSlot, v = reason (1 no resource, 2 cooldown). */
+  SkillDenied: 23,
+  /** a = zone index. */
+  ZoneEnter: 24,
+  /** a = enemy index, b = phase. */
+  BossPhase: 25,
+  /** a = enemy index. Stagger bar filled. */
+  BossStagger: 26,
+  /** a = gate index, b = 1 open / 0 closed. */
+  Gate: 27,
+  Footstep: 28,
+  /** Elemental reaction. a = enemy index, b = ReactionId, x/z, v = radius. */
+  Reaction: 29,
+  /** a = Toast id (ui/toasts.ts), v, w free. */
+  Toast: 30,
+  /** a = objective id, v = progress, w = goal. */
+  Objective: 31,
+  /** Hero gained / lost a buff. a = BuffId, b = 1 / 0, v = duration. */
+  Buff: 32,
+} as const;
+export type EvType = (typeof Ev)[keyof typeof Ev];
+
+export const HitFlag = { Crit: 1, Vulnerable: 2, Overpower: 4, Dot: 8, Kill: 16, Blocked: 32, Stagger: 64, Heavy: 128 } as const;
+
+export interface GameEvent {
+  type: EvType;
+  a: number;
+  b: number;
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  v: number;
+  w: number;
+  flags: number;
+}
+
+export class EventQueue {
+  readonly items: GameEvent[] = [];
+  count = 0;
+  dropped = 0;
+
+  constructor(capacity: number = CAP.events) {
+    for (let i = 0; i < capacity; i++) this.items.push({ type: 0, a: 0, b: 0, x: 0, z: 0, dx: 0, dz: 0, v: 0, w: 0, flags: 0 });
+  }
+
+  push(type: EvType, a = 0, b = 0, x = 0, z = 0, dx = 0, dz = 0, v = 0, w = 0, flags = 0): void {
+    if (this.count >= this.items.length) {
+      this.dropped++;
+      return;
+    }
+    const e = this.items[this.count++]!;
+    e.type = type;
+    e.a = a;
+    e.b = b;
+    e.x = x;
+    e.z = z;
+    e.dx = dx;
+    e.dz = dz;
+    e.v = v;
+    e.w = w;
+    e.flags = flags;
+  }
+
+  clear(): void {
+    this.count = 0;
+  }
+}

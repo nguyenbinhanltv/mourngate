@@ -1,0 +1,80 @@
+import { LEGENDARY } from '../sim/tuning';
+import { EquipSlot, type EquipSlotT } from './items';
+
+/** Bit masks for HeroStats.powers. The bit index is what Item.power stores, so the order is part of save games. */
+export const LegendaryPower = {
+  cinderWake: 1 << 0,
+  tollingBlow: 1 << 1,
+  bloodCandle: 1 << 2,
+  shackledSaint: 1 << 3,
+  hollowCrown: 1 << 4,
+  graveEcho: 1 << 5,
+  lastRites: 1 << 6,
+  brokenVow: 1 << 7,
+  winterHeart: 1 << 8,
+  pilgrimStride: 1 << 9,
+} as const;
+export type LegendaryPowerId = keyof typeof LegendaryPower;
+
+export interface PowerDef {
+  id: LegendaryPowerId;
+  /** Shown as the heading of the power line. */
+  name: string;
+  /** Leads the item name: "Ashtrodden Greathelm". */
+  title: string;
+  text: string;
+  slots: readonly EquipSlotT[];
+}
+
+const pct = (v: number): string => `${Math.round(v * 100)}%`;
+const { Weapon, Helm, Armor, Ring, Amulet } = EquipSlot;
+const L = LEGENDARY;
+
+/** POWERS[i] belongs to bit i. */
+export const POWERS: readonly PowerDef[] = [
+  {
+    id: 'cinderWake', name: 'Cinder Wake', title: 'Ashtrodden', slots: [Armor, Ring, Amulet],
+    text: `Evade leaves a trail of fire for ${L.cinderWake.seconds} seconds that deals ${pct(L.cinderWake.coef / L.cinderWake.tick)} weapon damage per second.`,
+  },
+  {
+    id: 'tollingBlow', name: 'Tolling Blow', title: 'Knellbound', slots: [Weapon, Amulet],
+    text: `Every ${L.tollingBlow.every}th basic or core hit tolls a bell: a ${L.tollingBlow.radius} m shock for ${pct(L.tollingBlow.coef)} weapon damage.`,
+  },
+  {
+    id: 'bloodCandle', name: 'Blood Candle', title: 'Tallow-Fed', slots: [Helm, Armor, Ring],
+    text: `Kills heal ${pct(L.bloodCandle.heal)} of your maximum life.`,
+  },
+  {
+    id: 'shackledSaint', name: 'Shackled Saint', title: 'Gaolbroken', slots: [Weapon, Ring, Amulet],
+    text: `Gallows Chains and Winter's Grasp seize ${L.shackledSaint.targets} more enemies for ${pct(L.shackledSaint.coef)} weapon damage.`,
+  },
+  {
+    id: 'hollowCrown', name: 'Hollow Crown', title: 'Thronebereft', slots: [Helm, Ring],
+    text: `Gain +${pct(L.hollowCrown.crit)} critical strike chance per nearby enemy, up to +${pct(L.hollowCrown.crit * L.hollowCrown.max)}.`,
+  },
+  {
+    id: 'graveEcho', name: 'Grave Echo', title: 'Gravesung', slots: [Weapon, Armor, Amulet],
+    text: `Slain enemies explode for ${pct(L.graveEcho.life)} of their maximum life.`,
+  },
+  {
+    id: 'lastRites', name: 'Last Rites', title: 'Unburied', slots: [Helm, Armor, Amulet],
+    text: `Falling below ${pct(L.lastRites.below)} life grants a barrier of ${pct(L.lastRites.barrier)} maximum life, once every ${L.lastRites.cooldown} seconds.`,
+  },
+  {
+    id: 'brokenVow', name: 'Broken Vow', title: 'Oathsundered', slots: [Weapon, Ring, Amulet],
+    text: `Swapping your vow makes your core skill cost nothing for ${L.brokenVow.seconds} seconds.`,
+  },
+  {
+    id: 'winterHeart', name: 'Winter Heart', title: 'Rimehearted', slots: [Weapon, Helm, Amulet],
+    text: `Frozen enemies shatter when slain, dealing up to ${pct(L.winterHeart.life)} of their maximum life to everything around them.`,
+  },
+  {
+    id: 'pilgrimStride', name: "Pilgrim's Stride", title: 'Waywearied', slots: [Armor, Ring],
+    text: `Moving builds up to +${pct(L.pilgrimStride.max)} damage over ${L.pilgrimStride.ramp} seconds; standing still lets it fade.`,
+  },
+];
+
+/** Indices into POWERS that may appear on a slot. */
+export const POWERS_BY_SLOT: readonly (readonly number[])[] = [Weapon, Helm, Armor, Ring, Amulet].map((slot) =>
+  POWERS.flatMap((p, i) => (p.slots.includes(slot) ? [i] : [])),
+);
