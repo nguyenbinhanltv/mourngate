@@ -1,0 +1,30 @@
+{
+  "updated": "2026-12-25T01:30:00+07:00",
+  "phase": "4: core parity, first playable build",
+  "parityScore": null,
+  "parityNote": "Not scored yet as a whole. Constants of camera, timing and HUD are checked by tests/parity.test.ts. Zone light: boss 8 of 9 statistics in range, snow 5 of 10 (too dark in the middle tones).",
+  "gates": {
+    "typecheck": "pass",
+    "build": "pass",
+    "unitTests": "520 of 522",
+    "openTests": [
+      "systems-balance: both classes within a quarter of each other (level 10: 0.715, wanted 0.75)",
+      "levels: fills rooms by area (time limit, on a busy machine)"
+    ],
+    "browser": { "pass": ["title", "idle", "walk", "combat", "boss", "loot", "panels", "death", "save", "runs", "leak"], "open": ["perf"] },
+    "webgl2": "not run on the whole game yet"
+  },
+  "metrics": {
+    "scene": "41 enemies, 20 missiles, 35 effects, 60 decals, 1920x1080, WebGPU, Apple M4",
+    "medianFrameMs": 17,
+    "p95FrameMs": 26.4,
+    "measuredUnderLoad": true,
+    "simMs": 0.2,
+    "drawCalls": 185,
+    "triangles": 854448,
+    "gpuMemoryDeltaAfter10Resets": { "geometries": 0, "textures": 0 }
+  },
+  "expansion": { "shipped": [], "inGameNotYetGated": ["skill tree", "paragon", "undervaults", "tiers", "vigils", "boss rush", "save", "second vow", "smith", "loot filter", "weather"] },
+  "standIns": ["all characters", "environment kit", "item art"],
+  "next": "Blender models, reward chest, HUD finish, snow light, autoplayer, then the gates on an idle machine"
+}

@@ -1,0 +1,352 @@
+import { Ev } from '../core/events';
+import { ENEMIES } from '../sim/tuning';
+import type { World } from '../sim/world';
+import { formatNumber } from './combat-text';
+import { css, HUD_LIGHT, iconCanvas, makeCanvas, paintGlyph, Relief } from './icons';
+
+/** Values of `a` in Ev.Toast. `b`, `v` and `w` as noted. */
+export const Toast = {
+  /** Left toast. v = XP, w = gold of the reward lines (0 hides them). */
+  ZoneCleared: 0,
+  GateOpened: 1,
+  EliteSlain: 2,
+  ChestOpened: 3,
+  ShrineBlessed: 4,
+  /** Large banner. b = wave number, v = XP, w = gold. */
+  WaveCleared: 5,
+  BossSlain: 6,
+  /** Short line at the top. */
+  Ambush: 7,
+  GateSealed: 8,
+  BagFull: 9,
+  /** Large banner at the start of wave b. */
+  WaveStart: 10,
+} as const;
+export type ToastId = (typeof Toast)[keyof typeof Toast];
+
+interface ToastText {
+  form: 'side' | 'big' | 'line';
+  icon: string;
+  kicker: string;
+  title: string;
+}
+const TEXT: Readonly<Record<ToastId, ToastText>> = {
+  [Toast.ZoneCleared]: { form: 'side', icon: 'boss', kicker: 'The bells fall silent', title: 'Ground reclaimed' },
+  [Toast.GateOpened]: { form: 'side', icon: 'gate', kicker: 'A seal gives way', title: 'The gate stands open' },
+  [Toast.EliteSlain]: { form: 'side', icon: 'elite', kicker: 'Oath broken', title: 'Champion laid to rest' },
+  [Toast.ChestOpened]: { form: 'side', icon: 'chest', kicker: 'Grave goods', title: 'The seal is broken' },
+  [Toast.ShrineBlessed]: { form: 'side', icon: 'shrine', kicker: 'A flame answers', title: 'Blessing received' },
+  [Toast.WaveCleared]: { form: 'big', icon: 'requiem', kicker: 'The toll is paid', title: 'Vigil held' },
+  [Toast.BossSlain]: { form: 'big', icon: 'boss', kicker: 'The last note fades', title: 'The Cantor is silent' },
+  [Toast.Ambush]: { form: 'line', icon: '', kicker: '', title: 'The ground stirs. Something heard you.' },
+  [Toast.GateSealed]: { form: 'line', icon: '', kicker: '', title: 'The gate falls shut behind you.' },
+  [Toast.BagFull]: { form: 'line', icon: '', kicker: '', title: 'Your satchel can hold no more.' },
+  [Toast.WaveStart]: { form: 'big', icon: 'requiem', kicker: 'The bell calls', title: 'Vigil' },
+};
+const PHASE_LINES = ['', 'The bell splits. Fire climbs through the cracks.', 'He kneels, and the water begins to burn.'] as const;
+
+/** Seconds on screen. ref: hud.md toast-timing, zone-reveal, top-banner, big-banner, levelup-text. */
+const LIFE = { side: 5.75, big: 5.6, line: 2.8, zone: 3.75, level: 3.5, boss: 3.6 } as const;
+type Kind = keyof typeof LIFE;
+
+/** One reusable card. Its build-up is plain CSS animation, restarted by putting the element back into the document. */
+class Card {
+  readonly el = document.createElement('div');
+  private left = 0;
+  private readonly parts: Record<string, HTMLElement> = {};
+
+  constructor(private readonly parent: HTMLElement, readonly kind: Kind, names: readonly string[]) {
+    this.el.className = `hud-card hud-card-${kind}`;
+    this.el.setAttribute('role', 'status');
+    for (const n of names) {
+      const p = document.createElement(n === 'title' ? 'strong' : 'span');
+      p.className = `hud-card-${n}`;
+      this.parts[n] = p;
+      this.el.append(p);
+    }
+  }
+  text(name: string, value: string): this {
+    const p = this.parts[name]!;
+    if (p.textContent !== value) p.textContent = value;
+    p.hidden = value === '';
+    return this;
+  }
+  art(name: string, canvas: HTMLCanvasElement): this {
+    this.parts[name]!.replaceChildren(canvas);
+    return this;
+  }
+  show(): void {
+    this.left = LIFE[this.kind];
+    this.parent.append(this.el);
+  }
+  hide(): void {
+    this.left = 0;
+    this.el.remove();
+  }
+  get busy(): boolean {
+    return this.left > 0;
+  }
+  update(dt: number): void {
+    if (this.left <= 0) return;
+    this.left -= dt;
+    if (this.left <= 0) this.el.remove();
+  }
+}
+
+interface SideJob { text: ToastText; title: string; xp: number; gold: number }
+const QUEUE = 4;
+
+/** Every short message: completion toast, banners, zone name, level up, boss intro. */
+export class Toasts {
+  private readonly side: Card;
+  private readonly big: Card;
+  private readonly line: Card;
+  private readonly zone: Card;
+  private readonly level: Card;
+  private readonly boss: Card;
+  private readonly cards: Card[];
+  private readonly queue: SideJob[] = [];
+  private sawTitle = false;
+
+  constructor(parent: HTMLElement) {
+    this.side = new Card(parent, 'side', ['panel', 'ribbon', 'band', 'rail', 'medal', 'kicker', 'title', 'xp', 'gold']);
+    this.big = new Card(parent, 'big', ['sigil', 'plate', 'kicker', 'title', 'rail', 'medal', 'xp']);
+    this.line = new Card(parent, 'line', ['rail', 'title']);
+    this.zone = new Card(parent, 'zone', ['title']);
+    this.level = new Card(parent, 'level', ['sigil', 'title', 'sub']);
+    this.boss = new Card(parent, 'boss', ['sigil', 'rail', 'medal', 'kicker', 'title', 'sub']);
+    this.cards = [this.side, this.big, this.line, this.zone, this.level, this.boss];
+  }
+
+  /** Paints the iron for `u` device pixels per unit. */
+  resize(u: number): void {
+    this.side.art('rail', paintToastRail(u));
+    this.big.art('rail', paintLongRail(u, 74.6, 2.6)).art('sigil', paintSigil(u, 34, [150, 18, 20]));
+    this.line.art('rail', paintLongRail(u, 49.4, 1.5));
+    this.boss.art('rail', paintLongRail(u, 47.6, 2.2)).art('sigil', paintSigil(u, 21, [150, 18, 20]));
+    this.level.art('sigil', paintSigil(u, 15, [70, 158, 162]));
+    this.unit = u;
+    discs.clear();
+    for (const size of [7.8, 5.4, 3.9]) ironDisc(u, size);
+  }
+  private unit = 7.2;
+
+  toast(id: ToastId, b = 0, xp = 0, gold = 0): void {
+    const t = TEXT[id];
+    if (!t) return;
+    if (t.form === 'line') this.message(t.title);
+    else if (t.form === 'big') this.banner(t.kicker, b > 0 ? `${t.title} ${roman(b)}` : t.title, t.icon, rewardLine(xp, gold));
+    else if (this.queue.length < QUEUE) this.queue.push({ text: t, title: t.title, xp, gold });
+  }
+
+  message(text: string): void {
+    this.line.text('title', text).show();
+  }
+  banner(kicker: string, title: string, icon: string, sub = ''): void {
+    this.big.text('kicker', kicker).text('title', title).text('xp', sub).art('medal', paintMedallion(this.unit, 5.4, icon, true)).show();
+  }
+  zoneName(name: string): void {
+    this.zone.text('title', name).show();
+  }
+  levelUp(level: number, sub: string): void {
+    this.level.text('title', `Level ${level}`).text('sub', sub).show();
+  }
+  bossIntro(name: string): void {
+    const cut = name.indexOf(',');
+    this.boss
+      .text('kicker', 'The water remembers its choir')
+      .text('title', cut < 0 ? name : name.slice(0, cut))
+      .text('sub', cut < 0 ? '' : name.slice(cut + 1).trim())
+      .art('medal', paintMedallion(this.unit, 3.9, 'boss', true))
+      .show();
+  }
+
+  onEvents(w: World, level: number): void {
+    const q = w.events;
+    for (let i = 0; i < q.count; i++) {
+      const e = q.items[i]!;
+      if (e.type === Ev.Toast) this.toast(e.a as ToastId, e.b, e.v, e.w);
+      else if (e.type === Ev.LevelUp) this.levelUp(e.a > 0 ? e.a : level, 'A skill point awaits');
+      else if (e.type === Ev.BossPhase && PHASE_LINES[e.b]) this.message(PHASE_LINES[e.b]!);
+      else if (e.type === Ev.ZoneEnter) this.enterZone(w, e.a);
+    }
+  }
+
+  /** The first zone of a level gets the title card, later ones only their quiet name. */
+  private enterZone(w: World, zone: number): void {
+    const z = w.level.zones[zone];
+    if (!z) return;
+    if (this.sawTitle) this.zoneName(z.name);
+    else this.banner(z.name, w.level.name, 'gate');
+    this.sawTitle = true;
+  }
+
+  /** The wide banner covers the place of the enemy bar. */
+  get bannerUp(): boolean {
+    return this.big.busy;
+  }
+
+  /** Forget everything of the last level. */
+  reset(): void {
+    this.sawTitle = false;
+    this.queue.length = 0;
+    for (const c of this.cards) c.hide();
+  }
+
+  bossAppears(w: World): void {
+    this.bossIntro(ENEMIES[w.enemies.type[w.boss]!]?.name ?? '');
+  }
+
+  update(dt: number): void {
+    for (const c of this.cards) c.update(dt);
+    if (this.queue.length > 0 && !this.side.busy) {
+      const j = this.queue.shift()!;
+      this.side
+        .text('kicker', j.text.kicker).text('title', j.title)
+        .text('xp', j.xp > 0 ? `${formatNumber(j.xp)} XP` : '').text('gold', j.gold > 0 ? `${formatNumber(j.gold)} gold` : '')
+        .art('medal', paintMedallion(this.unit, 7.8, j.text.icon, false));
+      this.side.el.classList.toggle('is-short', j.xp <= 0 && j.gold <= 0);
+      this.side.show();
+    }
+  }
+}
+
+const rewardLine = (xp: number, gold: number): string =>
+  [xp > 0 ? `${formatNumber(xp)} XP` : '', gold > 0 ? `${formatNumber(gold)} gold` : ''].filter(Boolean).join('   ');
+
+function roman(n: number): string {
+  const table = [[50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']] as const;
+  let out = '';
+  for (const [v, s] of table) while (n >= v) { out += s; n -= v; }
+  return out;
+}
+
+// ---------------------------------------------------------------- iron
+
+/** Bar of the side toast, 45 x 4 units: a knot of chain and wax on the left, coffin nails driven through the right end. */
+function paintToastRail(u: number): HTMLCanvasElement {
+  const r = new Relief(45, 4.6, u);
+  const y = 3.35;
+  r.limb(1.4, y, 0, 0.36, 40.5, y, 0, 0.3, 'iron').limb(2, y - 0.24, 0.12, 0.13, 40, y - 0.2, 0.1, 0.1, 'iron');
+  r.nail(37, y, 44.8, y - 0.55, 0.85, 0.05);
+  for (const [x, dx] of [[35.6, 1.1], [38.6, 1.3], [41.2, 1.3]] as const) r.nail(x + dx, y - 1.15, x, y + 0.75, 0.5, 0.3);
+  r.nail(4.2, 0.9, 6.4, y + 0.6, 0.62, 0.2).nail(12.4, 0.75, 10.8, y + 0.5, 0.62, 0.2).nail(1.2, 2.2, 4, y + 0.1, 0.5, 0.2).nail(17.6, 1.7, 15.8, y + 0.4, 0.5, 0.2);
+  r.chain(4.4, 1.45, 12.2, 1.35, 0.5, 0.5, 1.02).chain(5.3, 2.6, 11.6, 1.9, 0.35, 0.75, 0.86).chain(11.9, 1.6, 17.4, 2.2, 0.55, 0.45, 0.86).chain(2.1, 2.7, 5.2, 1.7, 0.4, 0.6, 0.8);
+  // candle stubs grown together with the iron
+  r.turned(7.3, 0.95, y, 0.55, (t) => 0.55 + 0.05 * Math.sin(t * 8) + t * 0.12, 'wax').turned(8.55, 1.85, y, 0.7, (t) => 0.52 + 0.16 * t, 'wax', 0.2).turned(9.5, 2.5, y, 0.5, (t) => 0.4 + 0.12 * t, 'wax', 0.2);
+  r.ball(8.3, y + 0.05, 0.6, 1.9, 0.42, 0.5, 0, 'wax', 0.35).limb(7.0, y, 0.8, 0.2, 6.95, y + 0.8, 0.7, 0.09, 'wax', 0.2).limb(9.1, y, 0.8, 0.18, 9.15, y + 1.0, 0.7, 0.08, 'wax', 0.2);
+  for (const [x, top] of [[7.3, 0.95], [8.55, 1.85]] as const) r.limb(x, top, 0.6, 0.07, x + 0.14, top - 0.4, 0.6, 0.05, 'iron');
+  return r.render(0.4, HUD_LIGHT);
+}
+
+/** Symmetric bar for banners: chain wound round the iron, nails at both ends and through the middle. */
+function paintLongRail(u: number, width: number, height: number): HTMLCanvasElement {
+  const r = new Relief(width, height, u);
+  const y = height * 0.55;
+  const k = height / 2.6;
+  const m = width / 2;
+  r.limb(5, y, 0, 0.46 * k, width - 5, y, 0, 0.46 * k, 'iron').limb(7, y - 0.3 * k, 0.2, 0.15 * k, width - 7, y - 0.3 * k, 0.2, 0.15 * k, 'iron');
+  for (const s of [-1, 1]) {
+    r.nail(m + s * (m - 8), y, m + s * (m - 0.1), y - 0.45 * k, 1.05 * k, 0.05);
+    for (const [at, lean] of [[5.6, 1.7], [8.2, 1.4], [11.4, 1.1], [m * 0.52, 1.1], [m * 0.66, 0.9], [m * 0.82, 0.8]] as const) {
+      const x = m + s * (m - at);
+      r.nail(x - s * lean * k, y - 1.25 * k, x + s * lean * 0.45 * k, y + 1.1 * k, 0.62 * k, 0.25);
+    }
+    r.chain(m + s * 3.2, y - 0.1 * k, m + s * (m * 0.44), y, 0.16 * k, 0.4 * k, 1.1 * k);
+  }
+  return r.render(0.3, HUD_LIGHT);
+}
+
+/** Thin line drawing behind medallions: a bell inside struck circles. */
+function paintSigil(u: number, size: number, color: readonly [number, number, number]): HTMLCanvasElement {
+  const c = makeCanvas(size * u, size * u);
+  const s = size * u;
+  c.translate(s / 2, s / 2);
+  c.strokeStyle = css(color, 0.75);
+  c.lineCap = 'round';
+  c.shadowColor = css(color, 0.8);
+  c.shadowBlur = u * 0.5;
+  const ring = (r: number, w: number): void => {
+    c.lineWidth = w * u;
+    c.beginPath();
+    c.arc(0, 0, r * s, 0, Math.PI * 2);
+    c.stroke();
+  };
+  ring(0.46, 0.09);
+  ring(0.435, 0.05);
+  ring(0.28, 0.07);
+  c.lineWidth = 0.07 * u;
+  for (let i = 0; i < 24; i++) {
+    c.save();
+    c.rotate((i / 24) * Math.PI * 2);
+    c.beginPath();
+    c.moveTo(0, -0.435 * s);
+    c.lineTo(0, -(i % 6 === 0 ? 0.3 : i % 2 ? 0.415 : 0.4) * s);
+    if (i % 6 === 0) {
+      c.moveTo(-0.016 * s, -0.4 * s);
+      c.lineTo(0.016 * s, -0.4 * s);
+    }
+    c.stroke();
+    c.restore();
+  }
+  c.beginPath();
+  c.moveTo(-0.03 * s, -0.2 * s);
+  c.bezierCurveTo(-0.12 * s, -0.17 * s, -0.09 * s, 0, -0.13 * s, 0.1 * s);
+  c.lineTo(-0.18 * s, 0.15 * s);
+  c.lineTo(0.18 * s, 0.15 * s);
+  c.lineTo(0.13 * s, 0.1 * s);
+  c.bezierCurveTo(0.09 * s, 0, 0.12 * s, -0.17 * s, 0.03 * s, -0.2 * s);
+  c.closePath();
+  c.moveTo(0.025 * s, 0.19 * s);
+  c.arc(0, 0.19 * s, 0.025 * s, 0, Math.PI * 2);
+  c.moveTo(-0.46 * s, 0);
+  c.lineTo(-0.28 * s, 0);
+  c.moveTo(0.28 * s, 0);
+  c.lineTo(0.46 * s, 0);
+  c.stroke();
+  return c.canvas;
+}
+
+const discs = new Map<number, HTMLCanvasElement>();
+/** Bare iron disc with a nailed rim, cached per size: only the glyph is painted while the game runs. */
+function ironDisc(u: number, size: number): HTMLCanvasElement {
+  const key = Math.round(u * 100) * 100 + size;
+  let disc = discs.get(key);
+  if (disc) return disc;
+  const S = size + 0.8;
+  const m = S / 2;
+  const R = size / 2;
+  const r = new Relief(S, S, u);
+  r.ball(m, m, -0.7, R, R, 0.6, 0, 'iron').ring(m, m, 0, R * 0.93, R * 0.93, R * 0.085, 'iron').ring(m, m, 0, R * 0.74, R * 0.74, R * 0.05, 'iron');
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    r.ball(m + Math.sin(a) * R * 0.835, m - Math.cos(a) * R * 0.835, 0, R * 0.055, R * 0.055, R * 0.07, 0, 'iron');
+  }
+  disc = r.render(0.2, HUD_LIGHT);
+  discs.set(key, disc);
+  return disc;
+}
+
+/** Medallion with a glyph. `red` fills it with enamel, otherwise the field is dark. */
+function paintMedallion(u: number, size: number, icon: string, red: boolean): HTMLCanvasElement {
+  const m = (size + 0.8) / 2;
+  const R = size / 2;
+  const disc = ironDisc(u, size);
+  const c = makeCanvas(disc.width, disc.height, true);
+  c.shadowColor = 'rgba(0,0,0,0.8)';
+  c.shadowBlur = 0.5 * u;
+  c.drawImage(disc, 0, 0);
+  c.shadowColor = 'transparent';
+  const g = c.createRadialGradient(m * u * 1.1, m * u * 0.8, 0, m * u, m * u, R * 0.72 * u);
+  const [a, b] = red ? [css([196, 30, 26]), css([70, 4, 6])] : [css([44, 52, 54]), css([10, 13, 14])];
+  g.addColorStop(0, a);
+  g.addColorStop(1, b);
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(m * u, m * u, R * 0.7 * u, 0, Math.PI * 2);
+  c.fill();
+  const s = R * (red ? 1.02 : 1.06) * u;
+  if (red) paintGlyph(c, icon, m * u - s / 2, m * u - s / 2, s, [255, 246, 226], [246, 206, 170], [255, 120, 70], 2);
+  else c.drawImage(iconCanvas(icon), m * u - s / 2, m * u - s / 2, s, s);
+  return c.canvas;
+}

@@ -1,0 +1,180 @@
+import type { LevelDef } from '@/contracts/level';
+import type { GameApi, GameSettings } from './api';
+import { createAudio, type AudioEngine } from './audio/engine';
+import { Ev } from './core/events';
+import { Life, Tier } from './core/ids';
+import { clamp01, damp } from './core/math';
+import { createActors, type ActorsView } from './render/actors';
+import { CAMERA } from './render/camera';
+import { loadActorAssets, type ActorAssets } from './render/character-loader';
+import { DecalRing } from './render/decals';
+import { loadKit, type Kit } from './render/kit-loader';
+import { createLevelView } from './render/level-view';
+import { createStage, type StageHandle } from './render/stage';
+import { createTelegraphs, type Telegraphs } from './render/telegraphs';
+import type { LevelView } from './render/types';
+import { U } from './render/uniforms';
+import { createWeather, type Weather } from './render/weather';
+import type { World } from './sim/world';
+import { EquipSlot, type Item } from './systems/items';
+import { createHud, type Hud } from './ui/hud';
+import { createVfx, type VfxSystem } from './vfx/system';
+
+/** Life share below which the screen edges close in. */
+const LOW_LIFE = 0.35;
+/** The camera moves closer near a smith or stash, and steps back for a fight with an elite. */
+const CAMP_REACH = 9;
+const ELITE_REACH = 13;
+
+/**
+ * Everything the player sees and hears, in one place: creation, the order of one frame, and the change of a level.
+ * All of it reads the world and none of it writes to it.
+ */
+export class Views {
+  level: LevelView | null = null;
+  private hurt = 0;
+  private death = 0;
+  private phase = 0;
+  private lookT = 0;
+
+  private constructor(
+    readonly stage: StageHandle, readonly kit: Kit, readonly assets: ActorAssets, readonly actors: ActorsView, readonly decals: DecalRing,
+    readonly telegraphs: Telegraphs, readonly vfx: VfxSystem, readonly weather: Weather, readonly hud: Hud, readonly audio: AudioEngine,
+  ) {}
+
+  static async create(canvas: HTMLCanvasElement, hudRoot: HTMLElement, api: GameApi, forceWebGL: boolean, progress: (v: number) => void): Promise<Views> {
+    const stage = await createStage(canvas, { forceWebGL });
+    progress(0.12);
+    let kitDone = 0;
+    let bodies = 0;
+    const tell = (): void => progress(0.12 + 0.18 * kitDone + 0.3 * bodies);
+    const [kit, assets] = await Promise.all([
+      loadKit().then((k) => { kitDone = 1; tell(); return k; }),
+      loadActorAssets((v) => { bodies = v; tell(); }),
+    ]);
+    const decals = new DecalRing(stage);
+    const vfx = createVfx(stage, { decal: (kind, x, z, yaw, size, life) => decals.add(kind, x, z, yaw, size, life) });
+    return new Views(stage, kit, assets, createActors(stage, assets), decals, createTelegraphs(stage), vfx, createWeather(stage), createHud(hudRoot, api), createAudio());
+  }
+
+  /** Replaces the place. The next frame draws the new one. */
+  enter(def: LevelDef, w: World): void {
+    this.vfx.clear();
+    this.decals.clear();
+    this.level?.dispose();
+    const { stage } = this;
+    const h = w.hero;
+    this.level = createLevelView(stage, def, this.kit);
+    def.stations.forEach((s, i) => { if (s.kind === 'exit') this.level!.setStation(i, false); });
+    stage.setMood(def.zones[w.zone]?.mood ?? 'crypt', 0.001);
+    U.hero.value.set(h.x, 0, h.z);
+    stage.cam.setFraming(CAMERA.framing.normal);
+    stage.cam.snap(h.x, h.z);
+    this.hurt = this.death = this.phase = 0;
+  }
+
+  /** Compiles every shader and uploads every texture behind the loading screen. */
+  async warm(w: World): Promise<void> {
+    this.actors.sync(w, 0, 0);
+    this.level?.update(w, 0);
+    this.telegraphs.warm(true);
+    this.weather.update(0);
+    this.stage.cam.update(w.hero.x, w.hero.z, 0, 0, 0);
+    await this.stage.precompile();
+    this.telegraphs.warm(false);
+    await this.vfx.warmup();
+  }
+
+  /** One displayed frame. `dt` real seconds, `speed` how fast the world runs (0 = paused). Leaves World.events alone. */
+  frame(w: World, alpha: number, dt: number, speed: number, menu: boolean): void {
+    const { stage, actors } = this;
+    const { hero } = actors;
+    this.readEvents(w);
+    actors.setHover(menu ? -1 : this.hud.cursor.hoverEnemy);
+    actors.sync(w, alpha, dt);
+    U.hero.value.set(hero.x, 0, hero.z);
+    this.frameShot(w, dt, menu);
+    stage.cam.update(hero.x, hero.z, w.hero.vx, w.hero.vz, dt);
+    this.level?.update(w, dt);
+    this.vfx.onEvents(w);
+    this.vfx.update(w, dt * speed);
+    this.telegraphs.update(w, dt * speed);
+    this.decals.update();
+    this.weather.update(dt);
+    this.audio.onEvents(w, hero);
+    this.hud.onEvents(w);
+    this.hud.sync(w, stage.cam, dt);
+    this.screen(w, dt);
+    stage.render(dt);
+  }
+
+  private readEvents(w: World): void {
+    const q = w.events;
+    for (let i = 0; i < q.count; i++) {
+      const e = q.items[i]!;
+      if (e.type === Ev.Shake) this.stage.cam.shake(e.v);
+      else if (e.type === Ev.ZoneEnter) this.stage.setMood(w.level.zones[e.a]?.mood ?? 'crypt', 2.2);
+      else if (e.type === Ev.HeroRespawn) this.stage.cam.snap(e.x, e.z);
+      else if (e.type === Ev.HeroHit) this.hurt = Math.min(1, this.hurt + clamp01(e.v / w.stats.maxHp) * 1.6);
+    }
+  }
+
+  /** How far the camera stands: closer in camp and on the title, wider for elites and the boss. */
+  private frameShot(w: World, dt: number, menu: boolean): void {
+    this.lookT -= dt;
+    if (this.lookT > 0) return;
+    this.lookT = 0.25;
+    const { framing } = CAMERA;
+    const { x, z } = w.hero;
+    let want: number = framing.normal;
+    if (menu) want = framing.camp;
+    else if (w.boss >= 0) want = framing.boss;
+    else {
+      const e = w.enemies;
+      for (let i = 0; i < e.cap; i++) {
+        if (e.life[i] === Life.Alive && e.tier[i]! >= Tier.Elite && Math.hypot(e.x[i]! - x, e.z[i]! - z) < ELITE_REACH) want = framing.elite;
+      }
+      for (const s of w.level.stations) if (want === framing.normal && (s.kind === 'smith' || s.kind === 'stash') && Math.hypot(s.x - x, s.z - z) < CAMP_REACH) want = framing.camp;
+    }
+    this.stage.cam.setFraming(want);
+  }
+
+  private screen(w: World, dt: number): void {
+    const life = w.hero.hp / w.stats.maxHp;
+    const low = w.hero.dead ? 0 : clamp01((LOW_LIFE - life) / LOW_LIFE);
+    const pulse = low > 0 ? 0.32 + 0.38 * low + 0.1 * Math.sin(U.time.value * 6.4) : 0;
+    this.hurt = Math.max(0, this.hurt - dt * 1.9);
+    this.stage.setHurt(Math.min(1, Math.max(pulse, this.hurt)));
+    this.death = damp(this.death, w.hero.dead ? 1 : 0, w.hero.dead ? 1.8 : 6, dt);
+    this.stage.setDeath(this.death);
+    this.phase = damp(this.phase, w.boss >= 0 ? w.enemies.phase[w.boss]! : 0, 1.4, dt);
+    U.bossPhase.value = this.phase;
+  }
+
+  wear(gear: readonly (Item | null)[]): void {
+    this.actors.setEquipment(gear[EquipSlot.Weapon]?.base ?? null, gear[EquipSlot.Helm]?.base ?? null, gear[EquipSlot.Armor]?.base ?? null);
+  }
+
+  settings(s: GameSettings): void {
+    const { stage } = this;
+    this.audio.setMix(s);
+    stage.cam.setShakeScale(s.shake);
+    const quality = s.quality === 'auto' ? (stage.backend === 'webgpu' ? 'high' : 'medium') : s.quality;
+    stage.autoResolution = s.quality === 'auto';
+    if (stage.quality !== quality) stage.setQuality(quality);
+  }
+
+  dispose(): void {
+    this.hud.dispose();
+    this.audio.dispose();
+    this.vfx.dispose();
+    this.telegraphs.dispose();
+    this.weather.dispose();
+    this.decals.dispose();
+    this.actors.dispose();
+    this.level?.dispose();
+    this.kit.dispose();
+    this.assets.dispose();
+    this.stage.dispose();
+  }
+}

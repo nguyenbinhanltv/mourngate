@@ -1,0 +1,33 @@
+/*
+ * Tokens shared by the HUD and the panels. Sizes are written in --u: 1 % of the screen height at 16:9, less on narrow windows.
+ * Fonts are system fonts only: a sturdy transitional serif for text, carved capitals for titles, rough lapidary capitals for names.
+ */
+/* The carved face has old-style figures; its digits come from an installed serif with lining ones. */
+@font-face {
+  font-family: 'Lining Digits';
+  src: local('PT Serif'), local('PTSerif-Regular'), local('Charter Roman'), local('Palatino Linotype'), local('Cambria'), local('Noto Serif');
+  unicode-range: U+30-39;
+}
+:root {
+  --ink: #0b0d0e;
+  --iron: #101615;
+  --iron-hi: #38484f;
+  --row: #1e2221;
+  --red: #8e1010;
+  --red-deep: #390602;
+  --cream: #e6ece9;
+  --body: #bdbfb8;
+  --gold: #c4ba98;
+  --ok: #6dce6a;
+  --legend: #d48845;
+
+  --rarity-0: #e9e1de;
+  --rarity-1: #93bed0;
+  --rarity-2: #e6df83;
+  --rarity-3: #e08a42;
+  --rarity-4: #7fccb8;
+
+  --font-body: 'PT Serif', Charter, 'Bitstream Charter', 'Iowan Old Style', 'Sitka Text', 'Source Serif 4', Cambria, 'Noto Serif', Georgia, serif;
+  --font-title: 'Lining Digits', 'Plantagenet Cherokee', 'Cochin', 'Perpetua Titling MT', 'Palatino Linotype', 'Book Antiqua', Palatino, 'Noto Serif', Georgia, serif;
+  --font-display: Herculanum, 'Felix Titling', 'Perpetua Titling MT', Skia, Copperplate, 'Palatino Linotype', Georgia, serif;
+}

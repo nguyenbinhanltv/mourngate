@@ -1,0 +1,179 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ItemRef } from '../../api';
+import { Rarity, RARITY_NAMES, type RarityT } from '../../core/ids';
+import { CRAFT, canReroll, salvageYield } from '../../systems/crafting';
+import { AFFIXES, ANY_CLASS, baseOf } from '../../systems/item-gen';
+import type { Item, Profile, StatId } from '../../systems/items';
+import { itemAt } from '../../systems/profile';
+import { affixTotal, implicitOf, itemPower } from '../../systems/stats-compute';
+import { useGame } from '../use-game';
+import { AshPile, Coin, Glyph, Rule, SigilMark } from './art';
+import { CharacterDock } from './character';
+import { ItemPicture } from './item-art';
+import { ItemsProvider, Pips, affixRange, implicitLabel, statName, statValue } from './items';
+import { Btn, cx, HeadBar, int, rarityClass, Tabs } from './ui';
+
+type Work = 'temper' | 'reforge' | 'salvage';
+
+/** Affixes that may take the place of one affix: the same rule as systems/item-gen rollAffix. */
+export function candidates(it: Item, index: number, classId: number): StatId[] {
+  const own = baseOf(it.base)?.classId ?? ANY_CLASS;
+  const cls = own === ANY_CLASS ? classId : own;
+  return AFFIXES.filter((d) => d.weights[it.slot] > 0 && d.notFor !== cls && !it.affixes.some((a, i) => i !== index && a.stat === d.stat)).map((d) => d.stat);
+}
+
+const sigilsOf = (cost: { gold: number; ash: number; sigils?: number }): number => cost.sigils ?? 0;
+function Cost({ cost }: { cost: { gold: number; ash: number; sigils?: number } }): ReactNode {
+  const { gold, ash, sigils } = useGame().profile;
+  const need = sigilsOf(cost);
+  return (
+    <p className="cost">
+      <span className="sr">Cost:</span>
+      <span className={cx(gold < cost.gold && 'down')}><Coin />{int(cost.gold)}<span className="sr"> gold</span></span>
+      <span className={cx(ash < cost.ash && 'down')}><AshPile />{int(cost.ash)}<span className="sr"> ash</span></span>
+      {need > 0 && <span className={cx(sigils < need && 'down')}><SigilMark />{need}<span className="sr"> sigils</span></span>}
+    </p>
+  );
+}
+const affordable = (p: Profile, c: { gold: number; ash: number; sigils?: number }): boolean => p.gold >= c.gold && p.ash >= c.ash && p.sigils >= sigilsOf(c);
+
+function Temper({ it, at }: { it: Item; at: ItemRef }): ReactNode {
+  const game = useGame();
+  const done = it.upgraded >= CRAFT.maxUpgrade;
+  const next: Item = { ...it, upgraded: it.upgraded + 1 };
+  const cost = game.upgradeCost(it);
+  const line = (key: string, label: string, now: string, then: string): ReactNode => (
+    <div key={key}><dt>{label}</dt><dd>{now}</dd>{!done && <><dd aria-hidden="true" className="arrow" /><dd className="up">{then}</dd></>}</div>
+  );
+  return (
+    <>
+      <p className="work-note">{done ? 'This piece has taken all the heat it can.' : 'Each tempering strengthens everything on the item.'}</p>
+      <dl className="diff">
+        {line('power', 'Item Power', int(itemPower(it)), int(itemPower(next)))}
+        {line('implicit', implicitLabel(it.slot), int(implicitOf(it)), int(implicitOf(next)))}
+        {it.affixes.map((a, i) => line(String(i), statName(a.stat), `+${statValue(a.stat, affixTotal(it, a))}`, `+${statValue(a.stat, affixTotal(next, a))}`))}
+      </dl>
+      {!done && <footer className="work-foot"><Cost cost={cost} /><Btn kind="blood" glyph="hammer" disabled={!affordable(game.profile, cost)} onClick={() => game.upgrade(at)}>Temper</Btn></footer>}
+    </>
+  );
+}
+
+function Reforge({ it, at }: { it: Item; at: ItemRef }): ReactNode {
+  const game = useGame();
+  const marked = it.affixes.findIndex((a) => a.rerolled);
+  const [picked, setPicked] = useState(-1);
+  // Once an affix was reforged, only that one can be reforged again.
+  const index = marked >= 0 ? marked : picked;
+  const cost = game.rerollCost(it);
+  if (it.rarity === Rarity.Unique) return <p className="work-note">A unique item keeps its nature. It can be tempered, not reforged.</p>;
+  if (it.affixes.length === 0) return <p className="work-note">There is nothing on this item to reforge.</p>;
+  return (
+    <>
+      <p className="work-note">{marked >= 0 ? 'Only the affix you changed before can change again.' : 'Choose one affix. It is lost, and another takes its place.'}</p>
+      <div className="affix-pick" role="radiogroup" aria-label="Affix to replace">
+        {it.affixes.map((a, i) => (
+          <button key={i} type="button" role="radio" aria-checked={i === index} disabled={!canReroll(it, i)} onClick={() => setPicked(i)}>
+            <b>+{statValue(a.stat, affixTotal(it, a))}</b> {statName(a.stat)} <small>{affixRange(it, a.stat)}</small>
+          </button>
+        ))}
+      </div>
+      {index >= 0 && (
+        <div className="may-be" tabIndex={0} role="region" aria-label="Possible results">
+          <h4>It may become</h4>
+          <ul>{candidates(it, index, game.profile.classId).map((s) => <li key={s}><span>{statName(s)}</span><small>{affixRange(it, s)}</small></li>)}</ul>
+        </div>
+      )}
+      <footer className="work-foot"><Cost cost={cost} /><Btn kind="blood" glyph="anvil" disabled={index < 0 || !affordable(game.profile, cost)} onClick={() => game.reroll(at, index)}>Reforge</Btn></footer>
+    </>
+  );
+}
+
+function Break({ it, at }: { it: Item; at: ItemRef }): ReactNode {
+  const game = useGame();
+  const gain = salvageYield(it);
+  if (at.where !== 'inventory') return <p className="work-note">Take it off first. The forge breaks nothing that you wear.</p>;
+  return (
+    <>
+      <p className="work-note">The item is gone for good. Half of the ash spent on tempering comes back.</p>
+      <dl className="diff">
+        <div><dt>Ash</dt><dd /><dd /><dd className="up">+{gain.ash}</dd></div>
+        {gain.sigils > 0 && <div><dt>Sigils</dt><dd /><dd /><dd className="up">+{gain.sigils}</dd></div>}
+      </dl>
+      <footer className="work-foot"><p>{it.locked && <span className="down"><Glyph name="lock" /> Locked</span>}</p><Btn kind="blood" glyph="hammer" disabled={it.locked} onClick={() => game.salvage(at.index)}>Salvage</Btn></footer>
+    </>
+  );
+}
+
+const WORKS: readonly { id: Work; label: string; note: string }[] = [
+  { id: 'temper', label: 'Temper', note: `Heat an item up to ${CRAFT.maxUpgrade} times. Each time, all of its numbers grow. The last tempers also take sigils.` },
+  { id: 'reforge', label: 'Reforge', note: 'Burn one affix out of an item and let the fire write another. Every item bears one reforged affix, as often as you like.' },
+  { id: 'salvage', label: 'Salvage', note: 'Break an item down to ash. Legendary and unique items also leave sigils.' },
+];
+
+function SalvageAll(): ReactNode {
+  const game = useGame();
+  const piles = [Rarity.Common, Rarity.Magic, Rarity.Rare, Rarity.Legendary].map((r) => {
+    const upTo = game.profile.inventory.filter((it): it is Item => it !== null && !it.locked && it.rarity <= r);
+    const gain = upTo.reduce((sum, it) => { const y = salvageYield(it); return { ash: sum.ash + y.ash, sigils: sum.sigils + y.sigils }; }, { ash: 0, sigils: 0 });
+    return { r, count: upTo.length, gain };
+  });
+  return (
+    <div className="salvage">
+      <header><Glyph name="hammer" /><h3>Salvage All</h3><p>Locked and worn items are safe.</p></header>
+      <ul>
+        {piles.map(({ r, count, gain }) => (
+          <li key={r} className={rarityClass(r)}>
+            <i className="gem" aria-hidden="true" />
+            <span>{r === Rarity.Common ? 'All Common' : `Up to ${RARITY_NAMES[r]}`}</span><small>{count === 1 ? '1 item' : `${count} items`}</small>
+            <span className="gain"><AshPile />{gain.ash}{gain.sigils > 0 && <><SigilMark />{gain.sigils}</>}</span>
+            <Btn disabled={count === 0} aria-label={`Salvage ${r === Rarity.Common ? 'all common items' : `everything up to ${RARITY_NAMES[r]}`}`} onClick={() => game.salvageAll(r satisfies RarityT)}>Salvage</Btn>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function SmithPanel({ onClose }: { onClose: () => void }): ReactNode {
+  const game = useGame();
+  const [at, setAt] = useState<ItemRef | null>(null);
+  const [work, setWork] = useState<Work>('temper');
+  const task = WORKS.find((w) => w.id === work)!;
+  const it = at ? itemAt(game.profile, at) : null;
+  const uid = useRef(0);
+  // Sorting or salvaging may move the item on the anvil: follow it by its uid, or clear the anvil.
+  useEffect(() => {
+    if (!at) return;
+    if (it && uid.current === 0) uid.current = it.uid;
+    if (it?.uid === uid.current) return;
+    const index = game.profile.inventory.findIndex((x) => x?.uid === uid.current);
+    if (index < 0) uid.current = 0;
+    setAt(index < 0 ? null : { where: 'inventory', index });
+  }, [at, it, game.version, game]);
+  const lay = (ref: ItemRef): void => { uid.current = itemAt(game.profile, ref)?.uid ?? 0; setAt(ref); };
+  const clear = (): void => { uid.current = 0; setAt(null); };
+
+  return (
+    <ItemsProvider mode="smith" chosen={at} onChoose={lay}>
+      <section className="mg-panel dock dock-left smith" aria-label="Smith">
+        <HeadBar title="Forge">
+          <Tabs label="Work" active={work} onSelect={setWork} tabs={WORKS} />
+        </HeadBar>
+        <div className="body">
+          <div className="anvil">
+            <button type="button" className={cx('anvil-slot', it && rarityClass(it.rarity))} data-drop="anvil" aria-label={it ? `${it.name} on the anvil. Take it off` : 'Anvil: empty'} disabled={!it} onClick={clear}>
+              {it ? <ItemPicture base={it.base} /> : <Glyph name="anvil" />}
+            </button>
+            {it ? <><h3 className={rarityClass(it.rarity)}>{it.name}</h3><p>{int(itemPower(it))} Item Power</p><Pips n={it.upgraded} /></> : <p>Click an item or drop it here.</p>}
+          </div>
+          <div className="work" aria-live="polite">
+            <h3>{task.label}</h3><Rule />
+            {!it || !at ? <p className="work-note">{task.note}</p> : work === 'temper' ? <Temper it={it} at={at} /> : work === 'reforge' ? <Reforge key={it.uid} it={it} at={at} /> : <Break it={it} at={at} />}
+          </div>
+        </div>
+        <SalvageAll />
+      </section>
+      <CharacterDock onClose={onClose} />
+    </ItemsProvider>
+  );
+}

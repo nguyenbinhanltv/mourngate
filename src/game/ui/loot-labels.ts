@@ -1,0 +1,394 @@
+import type { StationKind } from '@/contracts/level';
+import { LootKind, Rarity } from '../core/ids';
+import { clamp01, damp } from '../core/math';
+import type { IsoCam } from '../render/types';
+import type { World } from '../sim/world';
+import { formatNumber } from './combat-text';
+import type { Cursor } from './cursor';
+import { FONT, getIcon, makeCanvas, type Ctx } from './icons';
+import type { Overlay } from './nameplates';
+
+/** Label colours per Rarity, the same as --rarity-* in theme.css. */
+export const RARITY_COLORS = ['#e9e1de', '#93bed0', '#e6df83', '#e08a42', '#7fccb8'] as const;
+export const STATION_NAMES: Readonly<Record<StationKind, string>> = {
+  smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Waystone', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest',
+};
+/** Key cap shown beside a station within reach. */
+const USE_KEY = 'G';
+
+const ROWS = 48;
+/** Units of 1 % of the screen height. ref: hud.md loot-labels. */
+const PLATE = 2.4;
+const PITCH = 2.7;
+const MAX_WIDTH = 44;
+/** Seconds after touchdown until the label starts, and its fade. ref: combat.md loot_timing. */
+const DELAY = 0.11;
+const FADE = 0.067;
+const STATION_NEAR = 5.5;
+const STATION_REACH = 2.6;
+
+const _p = { x: 0, y: 0, visible: false };
+
+/**
+ * Names of things on the ground. They stack upwards without overlapping; the pointer test runs on the drawn plates, and
+ * the hovered drop goes to Cursor.hoverLoot. Clicks stay with the input layer.
+ */
+export class LootLabels {
+  /** Alt: gold and filtered items too. */
+  showAll = false;
+  /** Row -> thing: loot index, or -2 - station index, or -1 free. */
+  private readonly owner = new Int16Array(ROWS).fill(-1);
+  /** What the row shows: kind and uid or amount of a drop, 1 for a station within reach. */
+  private readonly key = new Float64Array(ROWS);
+  private readonly seen = new Uint8Array(ROWS);
+  private readonly width = new Float32Array(ROWS);
+  private readonly alpha = new Float32Array(ROWS);
+  private readonly lift = new Float32Array(ROWS);
+  private readonly want = new Float32Array(ROWS);
+  private readonly cx = new Float32Array(ROWS);
+  private readonly cy = new Float32Array(ROWS);
+  private readonly depth = new Float32Array(ROWS);
+  private readonly order = new Uint8Array(ROWS);
+  private sheet: Ctx = makeCanvas(1, 1);
+  private rowH = 1;
+
+  resize(u: number): void {
+    this.rowH = Math.ceil(PLATE * u);
+    this.sheet = makeCanvas(Math.ceil(MAX_WIDTH * u), this.rowH * ROWS);
+    this.owner.fill(-1);
+  }
+
+  clear(): void {
+    this.owner.fill(-1);
+  }
+
+  draw(o: Overlay, w: World, cam: IsoCam, cursor: Cursor, dt: number): void {
+    const l = w.loot;
+    this.seen.fill(0);
+    if (l.used > 0) for (let i = 0; i < l.cap; i++) {
+      if (!l.active[i] || l.magnet[i] || l.t[i]! < l.arc[i]! + DELAY) continue;
+      const kind = l.kind[i]!;
+      if (kind === LootKind.HealthGlobe || ((kind === LootKind.Gold || l.hidden[i]) && !this.showAll)) continue;
+      this.claim(o, w, cam, i, l.x[i]!, 0.25, l.z[i]!, kind * 1e10 + (kind === LootKind.Item ? l.item[i]! : l.amount[i]!), 1.2);
+    }
+    const s = w.level.stations;
+    const h = w.hero;
+    for (let k = 0; k < s.length; k++) {
+      const d2 = (s[k]!.x - h.x) ** 2 + (s[k]!.z - h.z) ** 2;
+      const near = d2 < STATION_NEAR * STATION_NEAR;
+      if (near || cursor.hoverStation === k) this.claim(o, w, cam, -2 - k, s[k]!.x, 1.6, s[k]!.z, d2 < STATION_REACH * STATION_REACH ? 1 : 0, 2);
+    }
+    let n = 0;
+    for (let r = 0; r < ROWS; r++) {
+      if (this.owner[r] === -1) continue;
+      if (!this.seen[r]) {
+        this.owner[r] = -1;
+        continue;
+      }
+      // Nearest to the camera first; world depth keeps the order steady while the camera moves.
+      let at = n++;
+      while (at > 0 && this.depth[this.order[at - 1]!]! < this.depth[r]!) {
+        this.order[at] = this.order[at - 1]!;
+        at--;
+      }
+      this.order[at] = r;
+    }
+    this.stack(n, PITCH * o.u);
+    this.paint(o, n, cursor, dt);
+  }
+
+  /** Finds or makes the row of a thing and projects it. */
+  private claim(o: Overlay, w: World, cam: IsoCam, id: number, x: number, y: number, z: number, key: number, raise: number): void {
+    cam.worldToScreen(x, y, z, _p);
+    if (!_p.visible) return;
+    let row = -1;
+    for (let r = 0; r < ROWS; r++) {
+      if (this.owner[r] === id) {
+        row = r;
+        break;
+      }
+      if (row < 0 && this.owner[r] === -1) row = r;
+    }
+    if (row < 0) return;
+    if (this.owner[row] !== id || this.key[row] !== key) {
+      if (this.owner[row] !== id) {
+        this.alpha[row] = 0;
+        this.lift[row] = NaN;
+      }
+      this.owner[row] = id;
+      this.key[row] = key;
+      this.write(row, w, id, key, o.u);
+    }
+    this.seen[row] = 1;
+    this.cx[row] = _p.x * o.dpr;
+    this.cy[row] = _p.y * o.dpr - raise * o.u;
+    this.depth[row] = z;
+  }
+
+  private write(row: number, w: World, id: number, key: number, u: number): void {
+    const c = this.sheet;
+    const h = this.rowH;
+    const top = row * h;
+    c.clearRect(0, top, c.canvas.width, h);
+    let text: string;
+    let color: string;
+    let star = false;
+    let pen = 0.55 * u;
+    c.textBaseline = 'alphabetic';
+    c.textAlign = 'left';
+    if (id <= -2) {
+      text = STATION_NAMES[w.level.stations[-2 - id]!.kind];
+      color = '#f0ebdc';
+      if (key > 0) {
+        drawKeycap(c, USE_KEY, pen + 0.95 * u, top + h / 2, 1.9 * u, 1.95 * u, u);
+        pen += 2.5 * u;
+      }
+    } else {
+      const l = w.loot;
+      const rarity = l.rarity[id]!;
+      const kind = l.kind[id]!;
+      color = RARITY_COLORS[rarity] ?? RARITY_COLORS[0];
+      if (kind === LootKind.Item) {
+        const item = w.lootItems.get(l.item[id]!);
+        text = item ? item.name : 'Relic';
+        star = rarity >= Rarity.Legendary;
+      } else if (kind === LootKind.Gold) {
+        text = `${formatNumber(l.amount[id]!)} Gold`;
+        color = '#d9c98d';
+      } else if (kind === LootKind.Material) text = rarity >= Rarity.Legendary ? `Grave Sigil (${l.amount[id]!})` : `Ash (${l.amount[id]!})`;
+      else text = 'Tear Vial';
+    }
+    c.font = `${2.05 * u}px ${FONT.body}`;
+    c.fillStyle = color;
+    c.shadowColor = 'rgba(0,0,0,0.9)';
+    c.shadowBlur = u * 0.2;
+    c.shadowOffsetY = u * 0.08;
+    const room = c.canvas.width - pen - 3 * u;
+    let shown = text;
+    while (c.measureText(shown).width > room && shown.length > 4) shown = `${shown.slice(0, -2).trimEnd()}…`;
+    c.fillText(shown, pen, top + h * 0.74);
+    pen += c.measureText(shown).width;
+    c.shadowColor = 'transparent';
+    c.shadowOffsetY = 0;
+    if (star) {
+      starMark(c, pen + 1.35 * u, top + h * 0.5, 0.95 * u, color);
+      pen += 2.3 * u;
+    }
+    this.width[row] = Math.ceil(pen + 0.55 * u);
+  }
+
+  /** Places every plate at its spot or, where another one is, on top of that one. */
+  private stack(n: number, pitch: number): void {
+    for (let a = 0; a < n; a++) {
+      const r = this.order[a]!;
+      let y = this.cy[r]!;
+      for (let guard = 0; guard < n; guard++) {
+        let moved = false;
+        for (let b = 0; b < a; b++) {
+          const q = this.order[b]!;
+          const gap = Math.abs(this.cx[q]! - this.cx[r]!) - (this.width[q]! + this.width[r]!) / 2;
+          const other = this.cy[q]! + this.want[q]!;
+          if (gap < pitch * 0.12 && Math.abs(other - y) < pitch - 0.01) {
+            y = other - pitch;
+            moved = true;
+          }
+        }
+        if (!moved) break;
+      }
+      this.want[r] = y - this.cy[r]!;
+    }
+  }
+
+  private paint(o: Overlay, n: number, cursor: Cursor, dt: number): void {
+    const { ctx, dpr } = o;
+    const h = this.rowH;
+    const mx = cursor.x * dpr;
+    const my = cursor.y * dpr;
+    let hover = -1;
+    for (let a = n - 1; a >= 0; a--) {
+      const r = this.order[a]!;
+      this.lift[r] = Number.isNaN(this.lift[r]!) ? this.want[r]! : damp(this.lift[r]!, this.want[r]!, 22, dt);
+      this.alpha[r] = clamp01(this.alpha[r]! + dt / FADE);
+      const w = this.width[r]!;
+      const x = this.cx[r]! - w / 2;
+      const y = this.cy[r]! + this.lift[r]! - h / 2;
+      if (cursor.inside && hover < 0 && mx >= x && mx <= x + w && my >= y && my <= y + h) hover = r;
+    }
+    for (let a = 0; a < n; a++) {
+      const r = this.order[a]!;
+      const w = this.width[r]!;
+      const x = Math.round(this.cx[r]! - w / 2);
+      const y = Math.round(this.cy[r]! + this.lift[r]! - h / 2);
+      ctx.globalAlpha = this.alpha[r]!;
+      const hot = r === hover;
+      ctx.fillStyle = hot ? '#ce7b4a' : 'rgba(6,7,8,0.6)';
+      ctx.fillRect(x, y, w, h);
+      if (hot) {
+        ctx.fillStyle = 'rgba(255,226,190,0.55)';
+        ctx.fillRect(x, y, w, Math.max(1, dpr));
+        ctx.fillRect(x, y + h - Math.max(1, dpr), w, Math.max(1, dpr));
+      }
+      ctx.drawImage(this.sheet.canvas, 0, r * h, w, h, x, y, w, h);
+      if (hot) {
+        // A second pass lifts the text towards white on the bright plate.
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(this.sheet.canvas, 0, r * h, w, h, x, y, w, h);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      o.touch(x, y, w, h);
+    }
+    ctx.globalAlpha = 1;
+    const id = hover < 0 ? -1 : this.owner[hover]!;
+    cursor.hoverLoot = id >= 0 ? id : -1;
+    cursor.hoverStation = id <= -2 ? -2 - id : -1;
+  }
+
+  /** Plates on screen in the last frame, for tests. */
+  get count(): number {
+    let n = 0;
+    for (let r = 0; r < ROWS; r++) if (this.owner[r] !== -1) n++;
+    return n;
+  }
+}
+
+function starMark(c: Ctx, x: number, y: number, r: number, color: string): void {
+  c.fillStyle = '#0a0908';
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = color;
+  c.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const q = i % 2 ? r * 0.36 : r * (i % 4 ? 0.7 : 0.98);
+    c.lineTo(x + Math.sin(a) * q, y - Math.cos(a) * q);
+  }
+  c.fill();
+}
+
+/** Grey cap with a dark bold letter, centred on x, y. */
+export function drawKeycap(c: Ctx, label: string, x: number, y: number, w: number, h: number, u: number): void {
+  const l = x - w / 2;
+  const t = y - h / 2;
+  const r = 0.3 * u;
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.8)';
+  c.shadowBlur = 0.3 * u;
+  c.fillStyle = '#26282a';
+  c.beginPath();
+  c.roundRect(l - 0.1 * u, t - 0.1 * u, w + 0.2 * u, h + 0.25 * u, r);
+  c.fill();
+  c.shadowColor = 'transparent';
+  const g = c.createLinearGradient(0, t, 0, t + h);
+  g.addColorStop(0, '#aaa79d');
+  g.addColorStop(0.18, '#918f87');
+  g.addColorStop(0.8, '#827f77');
+  g.addColorStop(1, '#605d57');
+  c.fillStyle = g;
+  c.beginPath();
+  c.roundRect(l, t, w, h, r * 0.85);
+  c.fill();
+  c.strokeStyle = 'rgba(226,222,208,0.55)';
+  c.lineWidth = Math.max(0.75, 0.09 * u);
+  c.beginPath();
+  c.roundRect(l + 0.14 * u, t + 0.12 * u, w - 0.28 * u, h - 0.3 * u, r * 0.6);
+  c.stroke();
+  c.fillStyle = '#1b1713';
+  c.font = `bold ${1.75 * u}px ${FONT.body}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  c.fillText(label, x, y + 0.6 * u, w - 0.4 * u);
+  c.restore();
+}
+
+// ================================================================ recent pickups
+
+const CELLS = 4;
+const CELL_LIFE = 5.7;
+const SLOT_ICON = ['weapon', 'helm', 'armor', 'ring', 'amulet'] as const;
+
+interface Cell { el: HTMLElement; img: HTMLImageElement; num: HTMLElement; key: number; count: number; left: number; at: number }
+
+/** What was just picked up. The same kind counts up in place. */
+export class PickupTray {
+  private readonly cells: Cell[] = [];
+
+  constructor(parent: HTMLElement) {
+    for (let i = 0; i < CELLS; i++) {
+      const el = document.createElement('div');
+      el.className = 'hud-pick';
+      el.hidden = true;
+      const img = document.createElement('img');
+      img.alt = '';
+      const num = document.createElement('b');
+      el.append(img, num);
+      parent.append(el);
+      this.cells.push({ el, img, num, key: -1, count: 0, left: 0, at: -1 });
+    }
+  }
+
+  add(w: World, rarity: number, kind: number, value: number): void {
+    if (kind === LootKind.HealthGlobe || kind === LootKind.Potion) return;
+    const item = kind === LootKind.Item ? w.lootItems.get(value) : undefined;
+    const icon = kind === LootKind.Gold ? 'gold' : kind === LootKind.Material ? (rarity >= Rarity.Legendary ? 'sigil' : 'ash') : item ? SLOT_ICON[item.slot]! : 'satchel';
+    const key = kind * 64 + (item ? item.slot : 0) * 8 + rarity;
+    const n = kind === LootKind.Item ? 1 : Math.round(value);
+    let cell: Cell | null = null;
+    for (const c of this.cells) {
+      if (c.left > 0 && c.key === key) {
+        c.count += n;
+        c.left = CELL_LIFE;
+        this.write(c);
+        return;
+      }
+      if (!cell || c.left < cell.left) cell = c;
+    }
+    const c = cell!;
+    c.key = key;
+    c.count = n;
+    c.left = CELL_LIFE;
+    c.img.src = getIcon(icon);
+    c.el.dataset.rarity = String(kind === LootKind.Gold ? 0 : rarity);
+    c.at = -1;
+    c.el.hidden = true;
+    this.write(c);
+    this.arrange();
+  }
+
+  private write(c: Cell): void {
+    c.num.textContent = c.count > 1 ? formatNumber(c.count) : '';
+  }
+
+  /** Cells close ranks from the left, oldest first. */
+  private arrange(): void {
+    for (const c of this.cells) {
+      if (c.left <= 0) continue;
+      let at = 0;
+      for (const o of this.cells) if (o !== c && o.left > 0 && (o.at >= 0 ? c.at < 0 || o.at < c.at : false)) at++;
+      if (at === c.at) continue;
+      c.at = at;
+      c.el.style.setProperty('--at', String(at));
+      c.el.hidden = false;
+    }
+  }
+
+  update(dt: number): void {
+    let gone = false;
+    for (const c of this.cells) {
+      if (c.left <= 0 || (c.left -= dt) > 0) continue;
+      c.left = 0;
+      c.at = -1;
+      c.el.hidden = true;
+      gone = true;
+    }
+    if (gone) this.arrange();
+  }
+
+  clear(): void {
+    for (const c of this.cells) {
+      c.left = 0;
+      c.at = -1;
+      c.el.hidden = true;
+    }
+  }
+}

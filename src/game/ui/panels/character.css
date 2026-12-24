@@ -1,0 +1,55 @@
+/* Character dock: positions are the measured ones of docs/reference/raw/hud.md, from the panel's left edge, in --u. */
+.character .body { position: absolute; inset: calc(5.3 * var(--u)) calc(0.8 * var(--u)) auto calc(1 * var(--u)); height: calc(56.6 * var(--u)); border: calc(1.4 * var(--u)) solid transparent; border-image: var(--frame) 40 / calc(1.4 * var(--u)); background: #090a0a; }
+.lvl { position: absolute; z-index: 3; left: calc(-1.9 * var(--u)); top: calc(0.4 * var(--u)); width: calc(4.3 * var(--u)); height: calc(4.3 * var(--u)); display: grid; place-items: center; }
+.lvl::before { content: ''; position: absolute; inset: 13%; transform: rotate(45deg); background: linear-gradient(135deg, #37648f, #1a324c); border: 1px solid #000; box-shadow: inset 0 0 0 1px #6d9dc4, 0 0 0 1px #25394c, 0 0 calc(1 * var(--u)) rgb(60 130 200 / 0.4); }
+.lvl b { position: relative; color: #cfe6f7; font-size: calc(2.1 * var(--u)); font-weight: 400; }
+.stats { position: absolute; left: 0; top: 0; bottom: 0; width: calc(18.9 * var(--u)); display: flex; flex-direction: column; background: linear-gradient(90deg, #0b0d0d, #070808); box-shadow: 1px 0 0 #232b2d, 2px 0 0 #000; }
+.nameplate { flex: none; height: calc(9.3 * var(--u)); padding-top: calc(2.1 * var(--u)); text-align: center; background: radial-gradient(90% 90% at 50% 100%, rgb(70 12 10 / 0.55), transparent), var(--knot-tile) 50% 40% / calc(13 * var(--u)), #131718; background-blend-mode: normal, soft-light, normal; }
+.nameplate h3 { color: #eee7df; font: 600 calc(2.3 * var(--u)) / calc(2.5 * var(--u)) var(--f-title); letter-spacing: 0.07em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nameplate p { color: #9c968d; }
+.nameplate .rule { margin: calc(0.6 * var(--u)) calc(1.6 * var(--u)); }
+.vows { flex: none; display: flex; justify-content: center; gap: calc(1.7 * var(--u)); padding: calc(0.9 * var(--u)) 0; background: linear-gradient(#5a0f0d, #2c0505); border-block: 1px solid #7d201b; box-shadow: 0 0 0 1px #000; }
+.vows button { display: grid; place-items: center; width: calc(5.6 * var(--u)); height: calc(3.7 * var(--u)); font-size: calc(2.3 * var(--u)); color: #a8a096; background: linear-gradient(#2c3132, #171b1c); border: 1px solid #000; box-shadow: inset 0 0 0 1px #465052, 0 0 0 1px #39464a; transition: filter var(--t); }
+.vows button:hover { filter: brightness(1.3); }
+.vows button[aria-checked='true'] { color: #ffe9e0; background: radial-gradient(120% 130% at 50% 20%, #b31612, #640c0b 80%); box-shadow: inset 0 0 0 1px #dd4a3d, 0 0 0 1px #5e6d70; }
+.stats .btn-wide { flex: none; width: auto; min-height: calc(4 * var(--u)); margin: calc(0.9 * var(--u)) calc(1.1 * var(--u)) calc(0.6 * var(--u)); }
+.scores { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; padding: 0 calc(1.2 * var(--u)) !important; }
+.scores div { display: grid; grid-template-columns: calc(4.4 * var(--u)) 1fr; align-items: center; }
+.scores .gl { grid-row: span 2; font-size: calc(2.2 * var(--u)); color: #a3a096; padding: calc(0.75 * var(--u)); width: calc(3.7 * var(--u)); height: calc(3.7 * var(--u)); border-radius: 50%; background: radial-gradient(#23292b, #101314); box-shadow: 0 0 0 1px #000, 0 0 0 2px #2c3638; }
+.scores dt { color: #cdcac2; }
+.scores dd { color: #d8bd84; font-size: calc(2.2 * var(--u)) !important; letter-spacing: 0.04em; }
+.lines { flex: none; background: var(--c-row); border-top: 1px solid #2c3335; }
+.lines div { display: flex; align-items: center; justify-content: space-between; height: calc(4 * var(--u)); padding: 0 calc(1.2 * var(--u)); border-bottom: 1px solid #0d1011; box-shadow: 0 1px 0 #2a3032; }
+.lines dt { color: #c6c6c2; white-space: nowrap; letter-spacing: -0.01em; }
+.lines dd { color: var(--c-gold); letter-spacing: 0.04em; }
+
+.doll { position: absolute; left: calc(18.9 * var(--u)); right: 0; top: 0; bottom: 0; overflow: hidden; background: radial-gradient(58% 60% at 52% 34%, rgb(150 118 78 / 0.42), rgb(92 72 48 / 0.16) 60%, transparent), linear-gradient(90deg, #060707, transparent 20% 80%, #060707), var(--stone-tile) 50% 0 / calc(44 * var(--u)), #0b0b0a; box-shadow: inset 0 0 calc(5 * var(--u)) #000; }
+.effigy { position: absolute; left: 50%; bottom: calc(0.6 * var(--u)); height: calc(53 * var(--u)); transform: translateX(-51%); filter: brightness(1.12); }
+.worn { position: absolute; width: calc(5.1 * var(--u)); height: calc(7.65 * var(--u)); }
+.worn-helm { left: calc(1.1 * var(--u)); top: calc(1.4 * var(--u)); }
+.worn-armor { left: calc(1.1 * var(--u)); top: calc(10.8 * var(--u)); }
+.worn-amulet { right: calc(1.1 * var(--u)); top: calc(9.9 * var(--u)); }
+.worn-ring { right: calc(1.1 * var(--u)); top: calc(19.3 * var(--u)); }
+.worn-weapon { left: calc(1.1 * var(--u)); bottom: calc(1.4 * var(--u)); width: calc(6.3 * var(--u)); height: calc(9.45 * var(--u)); }
+.gearscore { position: absolute; right: calc(0.9 * var(--u)); bottom: calc(1.4 * var(--u)); width: calc(7 * var(--u)); display: grid; justify-items: center; color: #8f897f; font-size: calc(1.6 * var(--u)) !important; line-height: calc(1.9 * var(--u)); text-align: center; }
+.gearscore b { display: grid; place-items: center; width: calc(5 * var(--u)); height: calc(5 * var(--u)); margin-bottom: calc(0.7 * var(--u)); font-weight: 400; font-size: calc(2 * var(--u)); color: #e8d8b6; background: conic-gradient(from 45deg, #16191a, #333b3d 90deg, #16191a 180deg, #262c2d 270deg, #16191a); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.sheet { position: absolute; left: calc(19.2 * var(--u)); right: 0; top: 0; bottom: 0; overflow-y: auto; padding: calc(0.6 * var(--u)) calc(3 * var(--u)) calc(2 * var(--u)) calc(2 * var(--u)); background: linear-gradient(rgb(9 11 12 / 0.75), rgb(9 11 12 / 0.75)), var(--iron-tile); scrollbar-width: thin; scrollbar-color: #4a5557 #0b0d0e; animation: fade-in 140ms both; }
+.sheet h4 { margin: calc(1.2 * var(--u)) 0 calc(0.4 * var(--u)); color: var(--c-title); font: 600 calc(2 * var(--u)) / calc(2.6 * var(--u)) var(--f-title); letter-spacing: 0.08em; text-transform: uppercase; }
+.sheet dl div { display: flex; justify-content: space-between; padding: calc(0.32 * var(--u)) calc(0.6 * var(--u)); border-bottom: 1px solid #1d2325; }
+.sheet dd { color: var(--c-gold); white-space: pre; }
+
+.bag { position: absolute; left: calc(1 * var(--u)); right: calc(0.8 * var(--u)); top: calc(61.9 * var(--u)); height: calc(28.4 * var(--u)); padding: 0 calc(1 * var(--u)) 0 calc(2.6 * var(--u)); background: linear-gradient(#0c0f10, #090b0b); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #1f2729; }
+.bag[data-over] { box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--c-ok); }
+.bag header { position: relative; display: flex; align-items: center; height: calc(4.5 * var(--u)); margin: 0 calc(-1 * var(--u)) 0 calc(-2.6 * var(--u)); padding: 0 calc(1.4 * var(--u)) 0 calc(0.4 * var(--u)); gap: calc(1.1 * var(--u)); background: linear-gradient(90deg, rgb(16 20 21 / 0.95) 32%, rgb(16 20 21 / 0.45) 78%, rgb(16 20 21 / 0.95) 90%), var(--knot-tile) 0 50% / auto 118%; box-shadow: 0 1px 0 #000, inset 0 1px 0 #2f393b; }
+.bag h3 { color: #ddd8cf; font-size: calc(2.2 * var(--u)); }
+.bag header p { margin-left: auto; color: #96928a; }
+.bag header p.down { color: var(--c-bad); }
+.bag .grid { margin-top: calc(0.75 * var(--u)); }
+.grid > div { display: flex; }
+.grid-inventory .cell { width: calc(4.8 * var(--u)); height: calc(7.2 * var(--u)); margin: 0 calc(0.297 * var(--u)) calc(0.3 * var(--u)) 0; }
+.purse { position: absolute; left: calc(1 * var(--u)); right: calc(0.8 * var(--u)); bottom: calc(5.4 * var(--u)); display: flex; align-items: center; gap: calc(2.6 * var(--u)); height: calc(3.7 * var(--u)); padding: 0 calc(1.8 * var(--u)) !important; background: linear-gradient(#2a2e30, #1d2122); border-top: 1px solid #3b4346; box-shadow: 0 0 0 1px #000; }
+.purse div { display: flex; align-items: center; gap: calc(0.9 * var(--u)); }
+.purse dt { display: flex; align-items: center; }
+.purse dt::after { content: ''; width: 1px; height: calc(2 * var(--u)); margin-left: calc(0.8 * var(--u)); background: #565d5f; }
+.purse dd { color: #b9b5ad; font-size: calc(2.2 * var(--u)) !important; letter-spacing: 0.02em; }
+.coin { width: calc(3.1 * var(--u)); height: calc(2.6 * var(--u)); }

@@ -1,0 +1,405 @@
+import type { LevelDef } from '@/contracts/level';
+import type { GameApi, GameSettings, ItemRef, PanelId, RunOptions, RunSummary } from './api';
+import { InputLayer, type Hotkey } from './core/input';
+import { Loop } from './core/loop';
+import { Rng } from './core/rng';
+import { createWorld } from './sim/create';
+import { createDirector } from './sim/director';
+import { resetHero, respawnHero } from './sim/hero';
+import { dropItem } from './sim/loot';
+import { stepWorld } from './sim/step';
+import { HERO } from './sim/tuning';
+import { createInput, type HeroInput, type World } from './sim/world';
+import * as craft from './systems/crafting';
+import { generateDungeon } from './systems/dungeon-gen';
+import type { EquipSlotT, Item, Profile } from './systems/items';
+import { buildArena } from './systems/levels/arena';
+import { buildMourngate } from './systems/levels/mourngate';
+import * as paragon from './systems/paragon';
+import * as prof from './systems/profile';
+import { clearSave, loadProfile, saveProfile } from './systems/save';
+import * as tree from './systems/skill-tree';
+import { createStats, type HeroStats } from './systems/stats';
+import { computeStats } from './systems/stats-compute';
+import { applyDifficulty, rollDungeonAffixes } from './systems/tiers';
+import { Changed, RunRules } from './run-rules';
+import { Views } from './views';
+
+/** Seconds between two saves while something keeps changing. */
+const SAVE_EVERY = 4;
+/** Drives the hero instead of the player: demo, soak test, browser checks. */
+export type Autopilot = (w: World, out: HeroInput, dt: number) => void;
+
+const HOT_PANEL: Readonly<Partial<Record<Hotkey, PanelId>>> = { character: 'character', skills: 'skills', paragon: 'paragon', help: 'help', escape: 'pause' };
+const STATION_PANEL: Readonly<Record<string, PanelId>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint' };
+const nextFrame = (): Promise<unknown> => Promise.race([new Promise(requestAnimationFrame), new Promise((r) => setTimeout(r, 60))]);
+/** Seeds of runs nobody named. Everything after the seed is deterministic. */
+const newSeed = (): number => (Math.random() * 0x7fffffff) | 0;
+
+/** Wires simulation, views, panels and the saved profile together. The only place that writes to all of them. */
+export class Game implements GameApi {
+  version = 0;
+  profile: Profile = loadProfile();
+  readonly stats: HeroStats = createStats();
+  world: World | null = null;
+  panel: PanelId | null = null;
+  run: RunOptions | null = null;
+  summary: RunSummary | null = null;
+  loading = 0;
+  backend: GameApi['backend'] = 'pending';
+
+  views!: Views;
+  /** Slow motion of the debug tools; panels pause on top of it. */
+  speed = 1;
+  autopilot: Autopilot | null = null;
+  /** Milliseconds the fixed steps of the last frame took. */
+  simMs = 0;
+  /** Runs after every frame: debug overlay, browser checks. */
+  onFrame: ((dt: number) => void) | null = null;
+
+  private rules: RunRules | null = null;
+  private readonly subs = new Set<() => void>();
+  private readonly loop: Loop;
+  private input!: InputLayer;
+  private readonly intent = createInput();
+  private readonly rng = new Rng(newSeed());
+  private last = 0;
+  private dirty = false;
+  private saveT = 0;
+  private busy = false;
+  private leaving = false;
+  private readonly stop = new AbortController();
+  readonly debugKeys = new Set<() => void>();
+
+  constructor() {
+    computeStats(this.profile, this.stats);
+    this.loop = new Loop({ step: (dt) => this.step(dt), frame: (alpha, dt) => this.frame(alpha, dt), timeScale: () => this.timeScale() });
+  }
+
+  async start(canvas: HTMLCanvasElement, hudRoot: HTMLElement, forceWebGL: boolean): Promise<void> {
+    this.views = await Views.create(canvas, hudRoot, this, forceWebGL, (v) => this.progress(v));
+    const { stage, hud } = this.views;
+    this.backend = stage.backend;
+    this.input = new InputLayer({
+      cam: stage.cam,
+      world: () => this.world,
+      blocked: () => this.blocked,
+      wasd: () => this.profile.settings.wasd,
+      hoverLoot: () => hud.cursor.hoverLoot,
+      hotkey: (k) => this.hotkey(k),
+    }, canvas);
+    const o = { signal: this.stop.signal };
+    const fit = (): void => stage.resize(innerWidth, innerHeight);
+    addEventListener('resize', fit, o);
+    fit();
+    addEventListener('pagehide', () => this.save(), o);
+    document.addEventListener('visibilitychange', () => document.hidden && this.save(), o);
+    this.views.settings(this.profile.settings);
+    await this.build({ kind: 'campaign', tier: Math.min(this.profile.tier, this.profile.tierUnlocked) }, 0.62);
+    this.openPanel('title');
+    this.last = performance.now();
+    stage.renderer.setAnimationLoop(() => this.tick());
+  }
+
+  // ----------------------------------------------------------------------------------------------------------- frame
+
+  private get blocked(): boolean {
+    return this.panel !== null || this.summary !== null || this.loading < 1 || this.world === null;
+  }
+
+  private timeScale(): number {
+    if (this.busy || !this.world || this.loading < 1) return 0;
+    // Behind the title the hero breathes and nothing else happens; after death the world goes on.
+    const runs = this.panel === null || this.panel === 'title' || this.panel === 'death';
+    return runs && !this.summary ? this.speed : 0;
+  }
+
+  private tick(): void {
+    const now = performance.now();
+    const dt = (now - this.last) / 1000;
+    this.last = now;
+    if (!this.busy && this.world) this.advance(dt);
+  }
+
+  /** One displayed frame of `dt` seconds; browser checks call it with their own clock. */
+  advance(dt: number): void {
+    const w = this.world!;
+    w.timeScale = this.timeScale();
+    w.debug.freezeAi = this.panel === 'title' || this.frozen;
+    this.input.poll(this.intent);
+    this.simMs = 0;
+    this.loop.advance(dt);
+  }
+  /** Debug: enemies stand still. */
+  frozen = false;
+
+  private step(dt: number): void {
+    const w = this.world!;
+    const t0 = performance.now();
+    if (this.autopilot && !this.blocked) this.autopilot(w, this.intent, dt);
+    stepWorld(w, this.intent, dt);
+    this.input.consume(this.intent);
+    this.simMs += performance.now() - t0;
+  }
+
+  private frame(alpha: number, dt: number): void {
+    const w = this.world!;
+    const rules = this.rules!;
+    const changed = rules.settle();
+    if (changed) this.changed((changed & Changed.Stats) !== 0);
+    this.useStation(w, rules);
+    this.watchRun(w, rules, dt);
+    this.views.frame(w, alpha, dt, w.timeScale, this.panel === 'title');
+    rules.sweep();
+    w.events.clear();
+    if (this.dirty && (this.saveT -= dt) <= 0) this.save();
+    this.onFrame?.(dt);
+  }
+
+  private useStation(w: World, rules: RunRules): void {
+    const i = w.hero.atStation;
+    if (i < 0) return;
+    w.hero.atStation = -1;
+    const { kind } = w.level.stations[i]!;
+    const panel = STATION_PANEL[kind];
+    if (panel) this.openPanel(panel);
+    else if (kind === 'exit') this.leaving = w.director.victory > 0;
+    else if (rules.useStation(i)) this.views.level!.setStation(i, true);
+  }
+
+  private exitLit = false;
+  private watchRun(w: World, rules: RunRules, dt: number): void {
+    const h = w.hero;
+    if (w.director.victory && !this.exitLit) {
+      this.exitLit = true;
+      w.level.stations.forEach((s, i) => { if (s.kind === 'exit') this.views.level!.setStation(i, true); });
+    }
+    if (h.dead && this.panel === null && !w.director.over && h.stateT >= HERO.respawnTime + 0.5) this.openPanel('death');
+    if (this.summary) return;
+    const end = rules.ending(dt * w.timeScale, this.leaving);
+    if (!end) return;
+    this.leaving = false;
+    this.summary = end;
+    this.panel = null;
+    this.changed(true);
+    this.save();
+  }
+
+  // ------------------------------------------------------------------------------------------------------------ runs
+
+  async startRun(opts: RunOptions): Promise<void> {
+    if (this.busy) return;
+    const p = this.profile;
+    // The title stands in front of the campaign: nothing to load.
+    const here = this.run?.kind === 'campaign' && opts.kind === 'campaign' && this.run.tier === opts.tier && this.panel === 'title' && !this.summary;
+    if (here) {
+      this.openPanel(null);
+      return;
+    }
+    p.tier = opts.tier;
+    this.summary = null;
+    this.panel = null;
+    await this.build(opts, 0);
+    this.save();
+  }
+
+  /** Builds level and world, then compiles everything they need behind the loading screen. */
+  private async build(opts: RunOptions, from: number): Promise<void> {
+    this.busy = true;
+    this.progress(Math.min(0.99, from));
+    await nextFrame();
+    const seed = opts.seed ?? newSeed();
+    const affixes = opts.kind === 'dungeon' ? rollDungeonAffixes(new Rng(seed), opts.tier) : 0;
+    const level = this.level(opts, seed);
+    this.progress(from + (1 - from) * 0.25);
+    await nextFrame();
+    const p = this.profile;
+    computeStats(p, this.stats);
+    const w = createWorld(level, this.stats, seed);
+    if (opts.kind !== 'campaign') w.director = createDirector(level, opts.kind);
+    w.hero.classId = p.classId;
+    applyDifficulty(w.tier, opts.tier, p.level, affixes);
+    resetHero(w);
+    this.world = w;
+    this.run = opts;
+    this.rules = new RunRules(w, p, opts);
+    this.leaving = this.exitLit = false;
+    this.views.enter(level, w);
+    this.views.wear(p.equipped[p.classId]!);
+    this.progress(from + (1 - from) * 0.45);
+    await nextFrame();
+    await this.views.warm(w);
+    this.last = performance.now();
+    this.busy = false;
+    this.loading = 1;
+    this.notify();
+  }
+
+  private level(opts: RunOptions, seed: number): LevelDef {
+    switch (opts.kind) {
+      case 'campaign': return buildMourngate();
+      case 'dungeon': return generateDungeon(seed, opts.tier);
+      case 'bossrush': return buildArena('boss', { boss: true, seed });
+      case 'waves': return buildArena(seed % 2 ? 'snow' : 'crypt', { seed });
+    }
+  }
+
+  respawn(): void {
+    const w = this.world;
+    if (!w || !respawnHero(w)) return;
+    this.openPanel(null);
+  }
+
+  leaveRun(): void {
+    void this.startRun({ kind: 'campaign', tier: this.run?.tier ?? this.profile.tier });
+  }
+
+  // ---------------------------------------------------------------------------------------------------------- panels
+
+  private hotkey(k: Hotkey): void {
+    if (k === 'debug') return this.debugKeys.forEach((f) => f());
+    if (this.loading < 1) return;
+    const { hud } = this.views;
+    if (k === 'labels-on' || k === 'labels-off') return hud.setLabels(k === 'labels-on');
+    if (this.summary || this.panel === 'title' || this.panel === 'death') return;
+    if (k === 'map') return void (this.panel === null && hud.toggleMap());
+    const id = HOT_PANEL[k];
+    if (!id) return;
+    if (k === 'escape' && this.panel === null && hud.toggleMap(false)) return;
+    this.togglePanel(id);
+  }
+
+  openPanel(id: PanelId | null): void {
+    this.panel = id;
+    this.notify();
+  }
+  togglePanel(id: PanelId): void {
+    this.openPanel(this.panel === id ? null : id);
+  }
+
+  subscribe(cb: () => void): () => void {
+    this.subs.add(cb);
+    return () => void this.subs.delete(cb);
+  }
+  private notify(): void {
+    this.version++;
+    const playing = this.loading >= 1 && this.panel !== 'title' && !this.summary;
+    this.views?.hud.setVisible(playing);
+    for (const cb of this.subs) cb();
+  }
+  private progress(v: number): void {
+    this.loading = v;
+    this.notify();
+  }
+
+  // --------------------------------------------------------------------------------------------------------- profile
+
+  /** After any change of the profile. `stats` = gear, skills, level, class or tier changed. */
+  changed(stats = true): void {
+    const p = this.profile;
+    const w = this.world;
+    if (stats) {
+      computeStats(p, this.stats);
+      if (w && this.run) {
+        applyDifficulty(w.tier, this.run.tier, p.level, w.tier.affixes);
+        w.hero.hp = Math.min(w.hero.hp, this.stats.maxHp);
+      }
+      this.views?.wear(p.equipped[p.classId]!);
+    }
+    this.rules?.refreshBag();
+    if (!this.dirty) this.saveT = SAVE_EVERY;
+    this.dirty = true;
+    this.notify();
+  }
+
+  save(): void {
+    this.dirty = false;
+    saveProfile(this.profile);
+  }
+
+  /** Runs an item or build command: sound, stats and save on success, a refusal otherwise. */
+  private command(ok: boolean, cue: string, stats = true): boolean {
+    this.playUi(ok ? cue : 'ui.denied');
+    if (ok) this.changed(stats);
+    return ok;
+  }
+
+  equip(index: number): boolean { return this.command(prof.equipItem(this.profile, index), 'ui.equip'); }
+  unequip(slot: EquipSlotT): boolean { return this.command(prof.unequipItem(this.profile, slot), 'ui.unequip'); }
+  drop(index: number): boolean {
+    const w = this.world;
+    const it = w && !w.hero.dead ? prof.takeItem(this.profile, index) : null;
+    if (it) dropItem(w!, w!.hero.x, w!.hero.z, it);
+    return this.command(it !== null, 'ui.move', false);
+  }
+  sort(): void {
+    prof.sortItems(this.profile.inventory);
+    this.command(true, 'ui.move', false);
+  }
+  toggleLock(ref: ItemRef): void { this.command(prof.toggleLock(this.profile, ref), 'ui.click', false); }
+  toStash(index: number): boolean { return this.command(prof.moveToStash(this.profile, index), 'ui.move', false); }
+  fromStash(index: number): boolean { return this.command(prof.moveFromStash(this.profile, index), 'ui.move', false); }
+
+  salvage(index: number): boolean { return this.command(craft.salvageItem(this.profile, index), 'ui.salvage', false); }
+  salvageAll(maxRarity: number): number {
+    const n = craft.salvageAll(this.profile, maxRarity);
+    this.command(n > 0, 'ui.salvage', false);
+    return n;
+  }
+  rerollCost(item: Item): craft.CraftCost { return craft.rerollCost(item); }
+  reroll(ref: ItemRef, affixIndex: number): boolean { return this.command(craft.rerollAffix(this.profile, ref, affixIndex, this.rng), 'ui.reroll'); }
+  upgradeCost(item: Item): craft.CraftCost { return craft.upgradeCost(item); }
+  upgrade(ref: ItemRef): boolean { return this.command(craft.upgradeItem(this.profile, ref), 'ui.upgrade'); }
+  setLootFilter(minRarity: number): void {
+    prof.setLootFilter(this.profile, minRarity);
+    this.changed(false);
+  }
+
+  allocateSkill(nodeId: string): boolean { return this.command(tree.allocateSkill(this.profile, nodeId), 'ui.skill'); }
+  refundSkill(nodeId: string): boolean { return this.command(tree.refundSkill(this.profile, nodeId), 'ui.unequip'); }
+  resetSkills(): void {
+    tree.resetSkills(this.profile);
+    this.command(true, 'ui.unequip');
+  }
+  allocateParagon(cell: number): boolean { return this.command(paragon.allocateParagon(this.profile, cell), 'ui.skill'); }
+  resetParagon(): void {
+    paragon.resetParagon(this.profile);
+    this.command(true, 'ui.unequip');
+  }
+
+  selectClass(classId: number): void {
+    if (!prof.selectClass(this.profile, classId)) return;
+    this.changed();
+    const w = this.world;
+    if (!w) return;
+    const life = w.hero.hp / Math.max(1, w.stats.maxHp);
+    w.hero.classId = classId;
+    resetHero(w);
+    if (this.panel !== 'title') w.hero.hp = w.stats.maxHp * Math.min(1, life);
+  }
+
+  setSettings(patch: Partial<GameSettings>): void {
+    Object.assign(this.profile.settings, patch);
+    this.views.settings(this.profile.settings);
+    this.changed(false);
+  }
+
+  resetSave(): void {
+    clearSave();
+    this.profile = prof.createProfile();
+    this.run = null;
+    this.views.settings(this.profile.settings);
+    void this.build({ kind: 'campaign', tier: 0 }, 0).then(() => this.openPanel('title'));
+  }
+
+  playUi(cue: string): void {
+    this.views?.audio.play(cue);
+  }
+
+  dispose(): void {
+    this.stop.abort();
+    this.input.dispose();
+    this.views.stage.renderer.setAnimationLoop(null);
+    this.views.dispose();
+  }
+}
