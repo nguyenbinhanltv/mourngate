@@ -15,6 +15,7 @@ import { Cursor } from './cursor';
 import { Globe, GLOBE, paintGlobeRing, paintHound, paintRinger, RESOURCE_NAMES } from './globes';
 import { css, FONT, frameTint, HUD_LIGHT, iconCanvas, makeCanvas, noise2, Relief, type Ctx, type Rgb } from './icons';
 import { MessageLog } from './log';
+import { Look } from './look';
 import { drawKeycap, LootLabels, PickupTray } from './loot-labels';
 import { SidePanel } from './minimap';
 import { Frame, Nameplates, Overlay, TopBar } from './nameplates';
@@ -70,6 +71,8 @@ const BUFF_LOOK: readonly { id: number; icon: string; harm: boolean }[] = [
 /** Seconds a pressed icon stays dark, and the length of the ready ripple. ref: hud-slot-press, hud-ready-flash. */
 const PRESS = 5 / 60;
 const FLASH = 0.62;
+/** Below this strength of flashes nothing blinks on and off. */
+const CALM = 0.6;
 /** Metres around the anvil and the reliquary that count as the camp, unless an enemy is this close. */
 const CAMP = 9;
 const DANGER = 14;
@@ -92,6 +95,7 @@ export function createHud(root: HTMLElement, api: GameApi): Hud {
 class HudView implements Hud {
   readonly cursor: Cursor;
   private readonly el = document.createElement('div');
+  private readonly look = new Look();
   private readonly overlay: Overlay;
   private readonly plates: Nameplates;
   private readonly labels = new LootLabels();
@@ -118,11 +122,11 @@ class HudView implements Hud {
   constructor(root: HTMLElement, private readonly api: GameApi) {
     this.el.className = 'hud';
     this.overlay = new Overlay(this.el);
-    this.plates = new Nameplates(CAP.enemies);
-    this.side = new SidePanel(this.el, api);
-    this.top = new TopBar(this.el);
+    this.plates = new Nameplates(CAP.enemies, this.look);
+    this.side = new SidePanel(this.el, api, this.look);
+    this.top = new TopBar(this.el, this.look);
     this.tray = new PickupTray(this.el);
-    this.bar = new ActionBar(this.el, api, () => this.toggleMap());
+    this.bar = new ActionBar(this.el, api, this.look, () => this.toggleMap());
     this.toasts = new Toasts(this.el);
     this.log = new MessageLog(this.el);
     // Everything a canvas shows that matters is also there as text.
@@ -184,6 +188,7 @@ class HudView implements Hud {
     if (w !== this.world) this.enter(w);
     if (!this.visible) return;
     // Baking the iron takes a while, so a window that is being dragged keeps the old layout until it rests.
+    if (this.look.read(this.api.profile.settings)) this.relook();
     if (!this.frame || (this.staleSince >= 0 && performance.now() - this.staleSince > 150)) this.layout();
     // The loop does not pass its interpolation factor; this keeps labels glued to the models at any frame rate.
     this.lag = Math.max(0, Math.min(FIXED_DT, this.lag + dt * w.timeScale - (w.tick - this.lastTick) * FIXED_DT));
@@ -246,11 +251,20 @@ class HudView implements Hud {
     this.overlay.resize(w, h, dpr, f.u);
     this.plates.resize(f.d);
     this.labels.resize(f.d);
-    this.text.resize(f.d);
+    this.text.resize(f.d, this.look.numberScale);
     this.bar.resize(f);
     this.top.resize(f);
     this.side.resize(f);
     this.toasts.resize(f.d);
+  }
+
+  /** The player changed how danger, light or numbers look. */
+  private relook(): void {
+    this.el.style.setProperty('--flash', String(this.look.flashes));
+    if (!this.frame) return;
+    this.text.resize(this.frame.d, this.look.numberScale);
+    this.top.recolor();
+    this.side.map.recolor();
   }
 
   dispose(): void {
@@ -310,8 +324,8 @@ export class Meter {
 }
 
 class ActionBar {
-  private readonly life = new Globe(true);
-  private readonly resource = new Globe(false);
+  private readonly life: Globe;
+  private readonly resource: Globe;
   private readonly lifeMeter = new Meter();
   private readonly resourceMeter = new Meter();
   private readonly base = makeCanvas(1, 1);
@@ -331,7 +345,9 @@ class ActionBar {
   private buffCount = 0;
   private procT = 0;
 
-  constructor(parent: HTMLElement, private readonly api: GameApi, toggleMap: () => void) {
+  constructor(parent: HTMLElement, private readonly api: GameApi, private readonly look: Look, toggleMap: () => void) {
+    this.life = new Globe(true, look);
+    this.resource = new Globe(false, look);
     this.base.canvas.className = 'hud-bar';
     this.live.canvas.className = 'hud-bar';
     this.proc.className = 'hud-proc';
@@ -476,7 +492,7 @@ class ActionBar {
       c.textBaseline = 'alphabetic';
       c.fillStyle = 'rgba(0,0,0,0.75)';
       c.fillText(SMALL[secs]!, mx + 0.08 * d, my + 0.84 * d);
-      c.fillStyle = secs <= 3 ? '#e2c878' : '#d3c4a6';
+      c.fillStyle = secs <= 3 ? '#e2c878' : '#c8b89a';
       c.fillText(SMALL[secs]!, mx, my + 0.76 * d);
     } else {
       c.drawImage(usable ? t.ready : t.grey, x, y);
@@ -486,7 +502,7 @@ class ActionBar {
         c.fillRect(x, y, W, H);
       }
       const flash = this.ready[slot]! / FLASH;
-      if (flash < 1) ripple(c, x, y, W, H, flash, d, t.light);
+      if (flash < 1) ripple(c, x, y, W, H, flash, d, t.light * this.look.flashes);
     }
     if (h.chargesMax[slot]! > 1) count(c, SMALL[h.charges[slot]!]!, x + W - 0.55 * d, y + H - 0.6 * d, d);
   }
@@ -534,7 +550,7 @@ class ActionBar {
       c.beginPath();
       c.arc(x, y, R * 0.82, 0, TAU);
       c.clip();
-      ripple(c, x - R, y - R, R * 2, R * 2, flash, d, 1);
+      ripple(c, x - R, y - R, R * 2, R * 2, flash, d, this.look.flashes);
       c.restore();
     }
     if (slot === Slot.Potion) count(c, `${charges}/${h.chargesMax[slot]!}`, x + 1.55 * d, y + 2.35 * d, d);
@@ -556,8 +572,8 @@ class ActionBar {
       const max = h.buffsMax[look.id]!;
       const gone = max > 0 ? Math.round(clamp01(1 - left / max) * size) : 0;
       const stacks = look.id === BuffId.Fervour ? Math.min(99, h.killStreak) : 0;
-      // Seconds before it ends the tile blinks.
-      const blink = left < 1.5 && Math.floor(left * 6) % 2 ? 1 : 0;
+      // Seconds before it ends the tile blinks, or only grows dim for a player who asked for less flashing.
+      const blink = left < 1.5 && (this.look.flashes < CALM || Math.floor(left * 6) % 2) ? 1 : 0;
       const key = (((k * 512 + gone) * 128 + stacks) * 2 + blink) * 2;
       const at = from + n;
       if (key !== this.keys[at]) {
@@ -716,8 +732,8 @@ function count(c: Ctx, text: string, right: number, base: number, d: number): vo
   c.fillText(text, right, base);
 }
 
-/** Mean luma of a skill picture whose cooldown plate has the measured #3f2d23. */
-const AVERAGE = 104;
+/** Mean luma, inside the frame, of a skill picture whose cooldown plate has the measured #3f2d23. */
+const AVERAGE = 115;
 function paintTile(id: string, d: number): Tile {
   const w = Math.round(SLOT.w * d);
   const h = Math.round(SLOT.h * d);
@@ -749,9 +765,14 @@ function paintTile(id: string, d: number): Tile {
     c.putImageData(img, 0, 0);
     return c.canvas;
   };
+  // The bright metal around a dark picture says nothing about the picture.
+  const inset = Math.round(w / 8);
   let sum = 0;
-  for (let p = 0; p < from.data.length; p += 4) sum += from.data[p]! * 0.2126 + from.data[p + 1]! * 0.7152 + from.data[p + 2]! * 0.0722;
-  const light = Math.max(0.5, Math.min(1.5, sum / (w * h) / AVERAGE));
+  for (let y = inset; y < h - inset; y++) for (let x = inset; x < w - inset; x++) {
+    const p = (y * w + x) * 4;
+    sum += from.data[p]! * 0.2126 + from.data[p + 1]! * 0.7152 + from.data[p + 2]! * 0.0722;
+  }
+  const light = Math.max(0.3, Math.min(1.5, sum / ((w - inset * 2) * (h - inset * 2)) / AVERAGE));
   const put = (o: Uint8ClampedArray, p: number, r: number, g: number, b: number): void => {
     o[p] = r;
     o[p + 1] = g;
@@ -760,7 +781,7 @@ function paintTile(id: string, d: number): Tile {
   return {
     ready: ready.canvas,
     plate: variant((l, edge, o, p) => (edge ? put(o, p, body[0] * 0.36, body[1] * 0.34, body[2] * 0.32) : put(o, p, (50 + l * 0.11) * light, (36 + l * 0.08) * light, (28 + l * 0.06) * light))),
-    dark: variant((l, edge, o, p) => (edge ? put(o, p, body[0] * 0.24, body[1] * 0.24, body[2] * 0.24) : put(o, p, 5 * light + l * 0.09, 5 * light + l * 0.085, 6 * light + l * 0.08))),
+    dark: variant((l, edge, o, p) => (edge ? put(o, p, body[0] * 0.24, body[1] * 0.24, body[2] * 0.24) : put(o, p, 3 * light + l * 0.055, 3 * light + l * 0.05, 4 * light + l * 0.05))),
     grey: variant((l, _edge, o, p) => put(o, p, 6 + l * 0.52, 7 + l * 0.52, 8 + l * 0.53)),
     light,
   };

@@ -597,8 +597,16 @@ async function messages() {
     if (cells.length !== 1 || cells[0].textContent !== '100') throw new Error('the same find does not count up');
     for (const a of cells[0].getAnimations()) a.finish();
     const r = cells[0].getBoundingClientRect();
+    const [num] = cells[0].getElementsByTagName('b');
+    // Pixels of a number outside its cell, for sums that a run really brings.
+    const out = Math.max(...[1240, 9940, 32600, 130000].map((sum, k, all) => {
+      w.events.push(Ev.LootPickup, 0, 0, 0, 0, 0, 0, sum - (all[k - 1] ?? 100), Gold);
+      frame();
+      const n = num.getBoundingClientRect();
+      return Math.max(0, r.left - n.left, n.right - r.right, r.top - n.top, n.bottom - r.bottom - 0.4 * u());
+    }));
     const life = until(() => !cells[0].checkVisibility(), 8, 1 / 30) / 1000;
-    return [life, [['cell', 3.9, r.width / u(), 0.1], ['cy', 71.4, Y(r.top + r.height / 2), 0.3], ['left', -39, X(r.left), 0.3]]];
+    return [life, [['cell', 3.9, r.width / u(), 0.1], ['cy', 71.4, Y(r.top + r.height / 2), 0.3], ['left', -39, X(r.left), 0.3], ['number outside of its cell, px', 0, out, 0]]];
   });
   await measure('hud-clear-centre', () => {
     frame(300, 1 / 30);
@@ -629,7 +637,15 @@ async function groundLoot() {
   });
   none();
   await measure('loot-label-geometry', () => {
-    for (let k = 0; k < 10; k++) l.t[drop(k, h.x - 1 + (k % 4) * 0.5, h.z - 1 + Math.floor(k / 4) * 0.4, k % 5)] = 5;
+    for (let k = 0; k < 10; k++) {
+      const x = h.x - 1 + (k % 4) * 0.5;
+      const z = h.z - 1 + Math.floor(k / 4) * 0.4;
+      const i = drop(k, x, z, k % 5);
+      // A heap, not wherever the throw takes them: only labels in each other's way show the pitch.
+      l.x[i] = x;
+      l.z[i] = z;
+      l.t[i] = 5;
+    }
     frame(90);
     const t = hud.labels;
     const plates = [];

@@ -61,7 +61,8 @@ const slider = (v: number): number => clamp01(v) ** 2;
 export const VOICE_CAP = 48;
 /** Strips above the cap, in which stolen voices fade out. */
 const SPARE = 12;
-const STEAL_FADE = 0.012;
+/** A stolen voice is silent after this many seconds, and only then the new one starts: together they never exceed a limit. */
+const HANDOVER = 0.006;
 const StripState = { Free: 0, Playing: 1, Fading: 2 } as const;
 
 /** Who may sound: cooldowns, per-cue limits, global cap with priority stealing. Pure bookkeeping, no Web Audio. */
@@ -78,15 +79,17 @@ export class VoicePolicy {
   started = 0;
   dropped = 0;
   stolen = 0;
-  /** Strip that request() took away from another sound, or -1. The caller fades it. */
+  /** Strip that request() took away from another sound, or -1. The caller fades it out until `startAt`. */
   victim = -1;
+  /** When the sound of the last granted request begins: at the asked time, or a moment later when it takes over a voice. */
+  startAt = 0;
 
   /** Reserves a strip for `sec` seconds from `at`, or returns -1. */
   request(cue: number, now: number, at: number, sec: number, score: number): number {
     const def = CUES[cue]!;
     this.victim = -1;
-    // Sounds may be scheduled ahead, so the cooldown counts in both directions.
-    if (Math.abs(at - this.last[cue]!) < def.cooldownMs / 1000) return this.refuse();
+    // A blow may be booked ahead. Nothing slips in before it: the gap would close and two equal variants could meet.
+    if (at - this.last[cue]! < def.cooldownMs / 1000) return this.refuse();
     let steal = -1;
     if (this.active[cue]! >= def.maxConcurrent) {
       for (let i = 0; i < this.state.length; i++) {
@@ -103,9 +106,10 @@ export class VoicePolicy {
     const free = this.state.indexOf(StripState.Free);
     if (free < 0) return this.refuse();
     if (steal >= 0) {
+      at = Math.max(at, now + HANDOVER);
       this.leave(steal);
       this.state[steal] = StripState.Fading;
-      this.end[steal] = now + STEAL_FADE * 5;
+      this.end[steal] = at;
       this.victim = steal;
       this.stolen++;
     }
@@ -114,7 +118,7 @@ export class VoicePolicy {
     this.start[free] = at;
     this.end[free] = at + sec;
     this.score[free] = score;
-    this.last[cue] = at;
+    this.last[cue] = this.startAt = at;
     this.active[cue]!++;
     this.playing++;
     this.started++;
@@ -177,20 +181,22 @@ class Bank implements LoopSource {
     }
   }
 
-  buffer(cue: number): AudioBuffer | null {
-    return this.buffers[cue]?.[0] ?? null;
+  buffer(cue: number, variation = 0): AudioBuffer | null {
+    return this.buffers[cue]?.[variation] ?? null;
   }
   has(cue: number): boolean {
     return this.buffers[cue] !== null;
   }
-  /** Random variation, never the same twice in a row. */
-  pick(cue: number, rng: Rng): AudioBuffer {
-    const list = this.buffers[cue]!;
+  /** Number of a random variation other than the one heard last. A refused sound was not heard: see heard(). */
+  pick(cue: number, rng: Rng): number {
+    const n = this.buffers[cue]!.length;
     const last = this.lastPick[cue]!;
-    let k = list.length < 2 ? 0 : rng.int(0, list.length - (last < 0 ? 1 : 2));
-    if (list.length > 1 && last >= 0 && k >= last) k++;
-    this.lastPick[cue] = k;
-    return list[k]!;
+    if (n < 2) return 0;
+    const k = rng.int(0, n - (last < 0 ? 1 : 2));
+    return last >= 0 && k >= last ? k + 1 : k;
+  }
+  heard(cue: number, variation: number): void {
+    this.lastPick[cue] = variation;
   }
   request(cue: number): void {
     if (!this.buffers[cue] && !this.pending[cue]) void this.load(cue);
@@ -264,11 +270,15 @@ class Duck {
 }
 
 const CATEGORIES: readonly AudioCategory[] = ['hero', 'impact', 'enemy', 'boss', 'ui', 'loot', 'ambience', 'music', 'voice'];
-const BUS = CUES.map((c) => CATEGORIES.indexOf(c.category));
+/** Warnings have a bus after those of the categories. */
+const WARN_BUS = CATEGORIES.length;
+const BUS = CUES.map((c) => (c.warns ? WARN_BUS : CATEGORIES.indexOf(c.category)));
 const LIMIT_DB = -7;
 /** Measured against the reference mix: more air above 2.5 kHz, and the crowd two steps back so that single blows stand out. */
 const AIR_DB = 5;
 const CROWD_DB = -2.5;
+/** How far hero, crowd and loot step back for a warning. */
+const WARN_DIP = -5;
 
 /** Buses -> ducks -> user volumes -> limiter -> master volume. */
 class Mixer {
@@ -282,7 +292,7 @@ class Mixer {
   private readonly master: GainNode;
 
   constructor(private readonly ctx: BaseAudioContext) {
-    this.bus = CATEGORIES.map(() => ctx.createGain());
+    this.bus = Array.from({ length: CATEGORIES.length + 1 }, () => ctx.createGain());
     this.music = new Duck(ctx);
     this.ambience = new Duck(ctx);
     this.world = new Duck(ctx);
@@ -310,6 +320,7 @@ class Mixer {
     const to = (c: AudioCategory, node: AudioNode): void => void this.bus[CATEGORIES.indexOf(c)]!.connect(node);
     for (const c of ['hero', 'impact', 'enemy', 'loot'] as const) to(c, this.world.node);
     for (const c of ['boss', 'ui', 'voice'] as const) to(c, this.sfxVolume);
+    this.bus[WARN_BUS]!.connect(this.sfxVolume);
     to('music', this.music.node);
     to('ambience', this.ambience.node);
     this.world.node.connect(this.sfxVolume);
@@ -340,6 +351,8 @@ interface Strip {
   /** When its ducking starts, or -1. Sounds may be scheduled ahead, and a dip booked early would block the ones before it. */
   duckAt: number;
   level: number;
+  /** Linear gain of its sound. */
+  volume: number;
 }
 const TIER_THREAT = [1, 2.5, 5, 0] as const;
 /** Awake enemies farther away do not raise the music. */
@@ -430,7 +443,7 @@ class Engine implements AudioEngine {
         const gain = ctx.createGain();
         const pan = ctx.createStereoPanner();
         gain.connect(pan);
-        return { gain, pan, src: null, bus: -1, duckAt: -1, level: 1 };
+        return { gain, pan, src: null, bus: -1, duckAt: -1, level: 1, volume: 0 };
       });
     }
     this.refresh();
@@ -515,12 +528,14 @@ class Engine implements AudioEngine {
       // The boss fills the room from wherever it stands.
       if (def.category === 'boss') level = Math.sqrt(level);
     }
-    const buffer = this.bank.pick(cue, this.rng);
+    const variation = this.bank.pick(cue, this.rng);
+    const buffer = this.bank.buffer(cue, variation)!;
     const speed = rate * (1 + (this.rng.next() * 2 - 1) * def.pitchJitter);
-    const at = now + delay;
-    const i = this.policy.request(cue, now, at, buffer.duration / speed, def.priority - (1 - level) * 20);
-    if (this.policy.victim >= 0) this.fade(this.policy.victim, now);
+    const i = this.policy.request(cue, now, now + delay, buffer.duration / speed, def.priority - (1 - level) * 20);
     if (i < 0) return;
+    const at = this.policy.startAt;
+    if (this.policy.victim >= 0) this.fade(this.policy.victim, at);
+    this.bank.heard(cue, variation);
     const s = this.strips[i]!;
     if (s.bus !== BUS[cue]) {
       s.pan.disconnect();
@@ -528,7 +543,8 @@ class Engine implements AudioEngine {
       s.bus = BUS[cue]!;
     }
     s.gain.gain.cancelScheduledValues(0);
-    s.gain.gain.setValueAtTime(this.volume[cue]! * gain * level, now);
+    s.volume = this.volume[cue]! * gainOf(def.warns ?? 0) * gain * level;
+    s.gain.gain.setValueAtTime(s.volume, now);
     s.pan.pan.setValueAtTime(def.spatial ? panAt(dx) : 0, now);
     // A source node plays once by design; it is the only object made per sound.
     const src = ctx.createBufferSource();
@@ -550,13 +566,15 @@ class Engine implements AudioEngine {
     this.mixer!.music.dip(now, db * s.level, hold, release);
     this.mixer!.ambience.dip(now, db * s.level * 0.7, hold, release);
     if (def.category === 'voice') this.mixer!.world.dip(now, -4, hold, release);
+    else if (def.warns) this.mixer!.world.dip(now, WARN_DIP * s.level, hold, release);
   }
-  private fade(i: number, now: number): void {
+  /** Lets strip i be silent at `end`. */
+  private fade(i: number, end: number): void {
     const s = this.strips[i]!;
     s.duckAt = -1;
-    s.gain.gain.cancelScheduledValues(now);
-    s.gain.gain.setTargetAtTime(0, now, STEAL_FADE);
-    s.src?.stop(now + STEAL_FADE * 5);
+    s.gain.gain.setValueAtTime(s.volume, end - HANDOVER);
+    s.gain.gain.linearRampToValueAtTime(0, end);
+    s.src?.stop(end);
   }
   private reap(now: number): void {
     for (let i = 0; i < this.strips.length; i++) {

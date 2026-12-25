@@ -72,17 +72,19 @@ export class CombatText {
   private readonly len = new Uint8Array(CAP_TEXT);
   private readonly text = new Uint8Array(CAP_TEXT * MAX_LEN);
   private serial = 0;
+  private scale = 1;
   private average = 0;
   /** One atlas per size class: 4 tints in rows, glyphs in cells. */
   private readonly atlas: Ctx[] = [makeCanvas(1, 1), makeCanvas(1, 1)];
   private readonly advance = [new Float32Array(CHARS.length), new Float32Array(CHARS.length)];
   private readonly cell = new Float32Array(2);
 
-  /** `u` = device pixels per 1 % of the screen height. */
-  resize(u: number): void {
+  /** `u` = device pixels per 1 % of the screen height, `scale` = size the player asked for. Paints the digits anew. */
+  resize(u: number, scale = 1): void {
+    this.scale = scale;
     for (let s = 0; s < 2; s++) {
       // Digits are 0.7 em tall in the body face.
-      const font = (DIGIT_VH[s]! / 0.7) * u;
+      const font = (DIGIT_VH[s]! / 0.7) * u * scale;
       const cell = Math.ceil(font * 1.25);
       const a = (this.atlas[s] = makeCanvas(cell * CHARS.length, cell * TINTS.length));
       this.cell[s] = cell;
@@ -168,7 +170,7 @@ export class CombatText {
     for (let c = 0; c < n; c++) this.text[i * MAX_LEN + c] = CHARS.indexOf(s[c]!);
   }
 
-  draw(o: Overlay, cam: IsoCam, dt: number): void {
+  draw(o: Pick<Overlay, 'ctx' | 'dpr' | 'u' | 'touch'>, cam: Pick<IsoCam, 'worldToScreen'>, dt: number): void {
     // Large numbers last, on top.
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < CAP_TEXT; i++) {
       if (!this.live[i] || this.size[i] !== pass) continue;
@@ -189,8 +191,10 @@ export class CombatText {
       let width = 0;
       for (let c = 0; c < n; c++) width += adv[this.text[at + c]!]!;
       const s = popScale(pass, t);
-      const cx = _p.x * o.dpr + this.ox[i]! * o.u;
-      const cy = _p.y * o.dpr + (this.oy[i]! - 0.35 * (t / life)) * o.u;
+      // Larger numbers need more room around the head.
+      const room = o.u * this.scale;
+      const cx = _p.x * o.dpr + this.ox[i]! * room;
+      const cy = _p.y * o.dpr + (this.oy[i]! - 0.35 * (t / life)) * room;
       const ctx = o.ctx;
       ctx.globalAlpha = t < HOLD[pass]! ? 1 : Math.pow(1 - clamp01((t - HOLD[pass]!) / FADE[pass]!), 1.25);
       let pen = cx - (width * s) / 2;

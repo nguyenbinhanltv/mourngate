@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode }
 import { GLYPH, PARAGON_BOARDS, PARAGON_LEVEL, PARAGON_SIZE, PARAGON_SOCKET, PARAGON_START, ParagonKind, canAllocateParagon, freeParagonPoints, paragonText, type ParagonCell } from '../../systems/paragon';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rule } from './art';
-import { PointsCard, TreeScreen, statGlyph } from './skills';
+import { PointsCard, TreeScreen, count, statGlyph } from './skills';
 import { Btn, CLASSES, Confirm, cx, keyFocus } from './ui';
 
 const KIND_NAME: Readonly<Record<number, string>> = {
-  [ParagonKind.Start]: 'Threshold', [ParagonKind.Normal]: 'Common Stone', [ParagonKind.Magic]: 'Etched Stone', [ParagonKind.Rare]: 'Gilded Stone', [ParagonKind.Socket]: 'Heartstone', [ParagonKind.Gate]: 'Gate',
+  [ParagonKind.Start]: 'Threshold', [ParagonKind.Normal]: 'Plain Verse', [ParagonKind.Magic]: 'Etched Verse', [ParagonKind.Rare]: 'Gilded Verse', [ParagonKind.Socket]: 'Heartstone', [ParagonKind.Gate]: 'Gate',
 };
-const REFUSED = { ok: '', unknown: '', owned: '', path: 'Not connected to your path', points: 'No paragon points left' } as const;
+const REFUSED = { ok: '', unknown: '', owned: '', path: 'Not connected to your path', points: 'No verses left' } as const;
 
 function CellTip({ cell, rect, owned }: { cell: ParagonCell; rect: DOMRect; owned: boolean }): ReactNode {
   const game = useGame();
@@ -80,7 +80,7 @@ export function ParagonBoard({ onClose }: { onClose: () => void }): ReactNode {
       <TreeScreen active="paragon" onClose={onClose}>
         <div className="board-frame">
           <RoseWindow />
-          <div ref={board} className="board" role="grid" data-own-arrows aria-label={`Paragon board of the ${CLASSES[p.classId]!.name}`} onKeyDown={onKeyDown}>
+          <div ref={board} className="board" role="grid" data-own-arrows aria-label={`Litany of the ${CLASSES[p.classId]!.name}`} onKeyDown={onKeyDown}>
             {Array.from({ length: PARAGON_SIZE }, (_, row) => (
               <div key={row} role="row">
                 {cells.slice(row * PARAGON_SIZE, (row + 1) * PARAGON_SIZE).map((c) => {
@@ -105,14 +105,14 @@ export function ParagonBoard({ onClose }: { onClose: () => void }): ReactNode {
             ))}
           </div>
         </div>
-        <PointsCard spent={owned.length} free={free} what="Paragon Points" />
-        {p.level < PARAGON_LEVEL && <p className="board-note">The board wakes at level {PARAGON_LEVEL}.</p>}
+        <PointsCard spent={owned.length} free={free} what="Litany" unit="verse" />
+        {p.level < PARAGON_LEVEL && <p className="board-note">The Litany wakes at level {PARAGON_LEVEL}.</p>}
         <ul className="legend" aria-label="Kinds of stones">
           {[ParagonKind.Normal, ParagonKind.Magic, ParagonKind.Rare, ParagonKind.Socket, ParagonKind.Gate].map((k) => <li key={k}><i className={`pcell k${k}`} />{KIND_NAME[k]}</li>)}
         </ul>
         <footer className="bottombar"><Btn kind="blood" disabled={owned.length === 0} onClick={() => setAsking(true)}>Refund All</Btn></footer>
         {tip && <CellTip cell={cells[tip.id]!} rect={tip.rect} owned={has.has(tip.id)} />}
-        {asking && <Confirm title="Unlearn" text={`Take back all ${owned.length} paragon stones of the ${CLASSES[p.classId]!.name}? Refunds are free.`} yes="Refund all" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.resetParagon(); }} />}
+        {asking && <Confirm title="Unlearn" text={`Take back all ${count(owned.length, 'verse')} of the ${CLASSES[p.classId]!.name}? Refunds are free.`} yes="Refund all" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.resetParagon(); }} />}
       </TreeScreen>
   );
 }

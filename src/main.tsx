@@ -1,10 +1,12 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { Game } from './game/game';
+import { startCalm } from './game/ui/look';
 
 const byId = (id: string): HTMLElement => document.getElementById(id)!;
 const query = new URLSearchParams(location.search);
 const game = new Game();
+startCalm(game.profile.settings);
 const stage = byId('stage') as HTMLCanvasElement;
 stage.setAttribute('role', 'img');
 stage.setAttribute('aria-label', 'The world of Mourngate, seen from above');

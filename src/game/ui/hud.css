@@ -1,6 +1,7 @@
 /*
  * HUD layout. --u is 1 % of the screen height (hud.ts sets it on .hud and shrinks it on narrow windows); every length is
  * a multiple of it, measured from the centre line or from an edge. ref: docs/reference/raw/hud.md
+ * --flash is the strength of flashes from the settings, 1 = as designed.
  */
 .hud {
   --u: min(1vh, 0.75vw);
@@ -54,8 +55,8 @@
 
 .hud-top.is-leaving { animation: hud-warp 0.45s ease-in forwards; }
 @keyframes hud-warp {
-  35% { transform: scale(1.02, 0.86); filter: brightness(1.9); opacity: 0.95; }
-  100% { transform: scale(0.82, 0.24) translateY(calc(-6 * var(--u))); filter: brightness(2.6); opacity: 0; }
+  35% { transform: scale(1.02, 0.86); filter: brightness(calc(1 + 0.9 * var(--flash, 1))); opacity: 0.95; }
+  100% { transform: scale(0.82, 0.24) translateY(calc(-6 * var(--u))); filter: brightness(calc(1 + 1.6 * var(--flash, 1))); opacity: 0; }
 }
 
 /* ---------------------------------------------------------------- right column */
@@ -165,6 +166,7 @@
 }
 .hud-pick img { position: absolute; inset: 4%; width: 92%; height: 92%; }
 .hud-pick b { position: absolute; right: calc(0.25 * var(--u)); bottom: calc(0.05 * var(--u)); font-size: calc(1.75 * var(--u)); color: #f2f4f1; }
+.hud-pick b.is-long { right: calc(0.1 * var(--u)); font-size: calc(1.6 * var(--u)); letter-spacing: -0.02em; }
 .hud-pick[data-rarity='1'] { border-color: #6f9db2; }
 .hud-pick[data-rarity='2'] { border-color: #d9c659; background: linear-gradient(#8b7628, #3d3109); }
 .hud-pick[data-rarity='3'] { border-color: #d08a4a; background: linear-gradient(#8e4514, #3a1704); }
@@ -180,10 +182,10 @@
 @keyframes hud-gone { to { opacity: 0; } }
 /* As long as CUT in toasts.ts. */
 .hud-card.is-cut { animation: hud-gone 0.2s forwards; }
-@keyframes hud-stamp { from { opacity: 0; transform: scale(1.5); filter: brightness(2.4); } }
+@keyframes hud-stamp { from { opacity: 0; transform: scale(1.5); filter: brightness(calc(1 + 1.4 * var(--flash, 1))); } }
 @keyframes hud-draw { from { clip-path: inset(-50% 100% -50% -5%); } to { clip-path: inset(-50% -5% -50% -5%); } }
 @keyframes hud-open { from { clip-path: inset(-50% 50%); } to { clip-path: inset(-50% -5%); } }
-@keyframes hud-carve { from { opacity: 0; filter: brightness(2.6) blur(calc(0.4 * var(--u))); } 40% { opacity: 1; } }
+@keyframes hud-carve { from { opacity: 0; filter: brightness(calc(1 + 1.6 * var(--flash, 1))) blur(calc(0.4 * var(--u))); } 40% { opacity: 1; } }
 
 /* completion toast, left */
 .hud-card-side { left: 9.5%; top: calc(48 * var(--u)); width: calc(45 * var(--u)); height: calc(21.2 * var(--u)); animation: hud-gone 0.6s 5.1s both; }

@@ -310,12 +310,19 @@ const SLOT_ICON = ['weapon', 'helm', 'armor', 'ring', 'amulet'] as const;
 
 interface Cell { el: HTMLElement; img: HTMLImageElement; num: HTMLElement; key: number; count: number; left: number; at: number }
 
-/** What was just picked up. The same kind counts up in place. */
 /** Pictures that beat the drawn icon in a cell this small. The black sigil does not: it drowns in the colour of its rarity. */
 const TRAY_FILES = { gold: 'gold_pile', ash: 'ash_pile' } as const;
 /** Pixels, enough for a cell at 1440p on a dense screen. */
 const TRAY_PICTURE = 112;
 
+/** A cell has room for four signs; the exact sum stands in the message log. */
+export function trayCount(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 9950) return `${(n / 1000).toFixed(1)}k`;
+  return n < 999_500 ? `${Math.round(n / 1000)}k` : `${Math.round(n / 1e6)}M`;
+}
+
+/** What was just picked up. The same kind counts up in place. */
 export class PickupTray {
   private readonly cells: Cell[] = [];
   private readonly pictures = new Map<string, string>();
@@ -366,7 +373,9 @@ export class PickupTray {
   }
 
   private write(c: Cell): void {
-    c.num.textContent = c.count > 1 ? formatNumber(c.count) : '';
+    const text = c.count > 1 ? trayCount(c.count) : '';
+    c.num.textContent = text;
+    c.num.className = text.length > 3 ? 'is-long' : '';
   }
 
   /** Cells close ranks from the left, oldest first. */

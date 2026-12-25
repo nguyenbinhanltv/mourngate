@@ -1,12 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { RunKind, RunSummary } from '../../api';
 import { TIERS } from '../../systems/tiers';
 import { getIcon } from '../icons';
 import { useGame } from '../use-game';
-import { Coin, Glyph, Logo, Rail, Rule } from './art';
+import { Logo, Rail, Rule } from './art';
 import { Effigy } from './item-art';
 import { skillOf } from './skill-text';
-import { Btn, CLASSES, clock, CUE, cx, int, Strip } from './ui';
+import { Btn, CLASSES, CUE, cx, Strip } from './ui';
 
 const HINTS = [
   'An evade passes through any blow, if it starts in time.',
@@ -128,30 +127,6 @@ export function DeathScreen(): ReactNode {
       <Rule />
       <p id="death-text">The gate remembers you. Nothing you carry is lost.</p>
       <div className="actions"><Btn kind="blood" className="btn-big" data-autofocus onClick={() => game.respawn()}>Rise again</Btn>{away && <Btn className="btn-big" onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}</div>
-    </div>
-  );
-}
-
-const RUN_TITLES: Readonly<Record<RunKind, readonly [won: string, lost: string]>> = {
-  campaign: ['The last bell is silent', 'The road is not over'], dungeon: ['The descent is cleansed', 'The descent keeps its dead'], bossrush: ['The trial is passed', 'The trial is broken off'], waves: ['The vigil is over', 'The vigil is over'],
-};
-export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
-  const game = useGame();
-  const [won, lost] = RUN_TITLES[run.kind];
-  const facts: readonly (readonly [string, ReactNode])[] = [
-    ['Time', clock(run.time)], ...(run.kind === 'waves' ? [['Wave reached', run.wave] as const] : []), ['Enemies slain', int(run.kills)], ['Items found', int(run.items)], ['Gold', <><Coin />{int(run.gold)}</>],
-  ];
-  const tier = run.unlockedTier >= 0 ? TIERS[run.unlockedTier] : undefined;
-  return (
-    <div className={cx('screen summary', run.victory && 'won')} role="dialog" aria-modal="true" aria-labelledby="summary-title">
-      <h2 id="summary-title">{run.victory ? won : lost}</h2>
-      <Rule />
-      <dl>{facts.map(([k, v], i) => <div key={k} style={{ animationDelay: `${120 + i * 90}ms` }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      {tier && <p className="unlocked"><Glyph name="skull" />New difficulty: <b>{tier.name}</b></p>}
-      <div className="actions">
-        <Btn kind="blood" className="btn-big" data-autofocus onClick={() => game.leaveRun()}>Return to Mourngate</Btn>
-        {game.run && <Btn className="btn-big" onClick={() => void game.startRun({ kind: game.run!.kind, tier: game.run!.tier })}>Once more</Btn>}
-      </div>
     </div>
   );
 }

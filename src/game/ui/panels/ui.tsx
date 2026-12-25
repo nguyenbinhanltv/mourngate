@@ -229,11 +229,12 @@ export function Tabs<T extends string>({ tabs, active, onSelect, label, classNam
   );
 }
 
-export function Slider({ label, value, onChange, disabled }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean }): ReactNode {
+/** Values are shares; the player sees per cent. */
+export function Slider({ label, value, onChange, disabled, min = 0, max = 1, hint }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean; min?: number; max?: number; hint?: string }): ReactNode {
   return (
     <label className={cx('row slider', disabled && 'off')}>
-      <span>{label}</span>
-      <input type="range" min={0} max={100} step={5} value={Math.round(value * 100)} disabled={disabled} style={{ '--at': value } as CSSProperties} onChange={(e) => onChange(Number(e.target.value) / 100)} />
+      <span>{label}{hint && <small>{hint}</small>}</span>
+      <input type="range" min={min * 100} max={max * 100} step={5} value={Math.round(value * 100)} disabled={disabled} style={{ '--at': (value - min) / (max - min) } as CSSProperties} onChange={(e) => onChange(Number(e.target.value) / 100)} />
       <output>{Math.round(value * 100)}</output>
     </label>
   );
@@ -246,11 +247,11 @@ export function Toggle({ label, value, onChange, hint }: { label: string; value:
     </button>
   );
 }
-export function Choice<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }): ReactNode {
+export function Choice<T extends string | number>({ label, value, options, onChange, hint }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; hint?: string }): ReactNode {
   const game = useGame();
   return (
     <div className="row choice" role="radiogroup" aria-label={label}>
-      <span>{label}</span>
+      <span>{label}{hint && <small>{hint}</small>}</span>
       <div>{options.map(([id, text]) => (
         <button key={id} type="button" role="radio" aria-checked={id === value} onClick={() => { game.playUi(CUE.click); onChange(id); }}>{text}</button>
       ))}</div>
@@ -264,7 +265,7 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 const PANEL_TABS: readonly TabDef<PanelId>[] = [
   { id: 'character', label: 'Character', glyph: 'helm', hotkey: 'C' },
   { id: 'skills', label: 'Skill Tree', glyph: 'tree', hotkey: 'K' },
-  { id: 'paragon', label: 'Paragon Board', glyph: 'paragon', hotkey: 'P' },
+  { id: 'paragon', label: 'Litany', glyph: 'paragon', hotkey: 'P' },
   { id: 'settings', label: 'Settings', glyph: 'gear' },
   { id: 'help', label: 'Controls', glyph: 'book', hotkey: 'H' },
 ];

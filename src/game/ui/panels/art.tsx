@@ -94,6 +94,11 @@ export function SigilMark(): ReactNode {
   );
 }
 
+/** Material for the smith, as a sum. */
+export const Payment = ({ ash, sigils }: { ash: number; sigils: number }): ReactNode => (
+  <><b><AshPile /><span className="sr">Ash </span>{ash}</b>{sigils > 0 && <b><SigilMark /><span className="sr">Sigils </span>{sigils}</b>}</>
+);
+
 /*
  * MOURNGATE. The letters are built from flared stems and nail points on a 100-unit cap height; the A is the gate itself
  * with its portcullis half down. No font is involved.

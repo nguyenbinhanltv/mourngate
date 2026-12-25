@@ -17,6 +17,11 @@ export interface CueDef extends Omit<AudioCue, 'files' | 'source' | 'prompt' | '
   priority: number;
   /** Lowers music and ambience while it sounds: depth dB, hold s, release s. */
   duck?: readonly [db: number, hold: number, release: number];
+  /**
+   * Marks a sound that says "move": dB it stands over its place in the mix. It passes by the crowd on a bus of its own, and
+   * the crowd steps back while it sounds.
+   */
+  warns?: number;
   /** Decides when the engine decodes it ahead of time. */
   group: CueGroup;
 }
@@ -29,7 +34,7 @@ export const LOOP_GUARD = 0.1;
 
 const DEFAULTS: Record<AudioCategory, Omit<CueDef, 'id' | 'volumeDb'>> = {
   hero: { category: 'hero', cooldownMs: 50, maxConcurrent: 3, pitchJitter: 0.05, spatial: false, variations: 1, channels: 1, priority: 70, group: 'core' },
-  impact: { category: 'impact', cooldownMs: 30, maxConcurrent: 4, pitchJitter: 0.07, spatial: true, variations: 3, channels: 1, priority: 40, group: 'core' },
+  impact: { category: 'impact', cooldownMs: 24, maxConcurrent: 4, pitchJitter: 0.065, spatial: true, variations: 3, channels: 1, priority: 40, group: 'core' },
   enemy: { category: 'enemy', cooldownMs: 90, maxConcurrent: 3, pitchJitter: 0.08, spatial: true, variations: 3, channels: 1, priority: 35, group: 'core' },
   boss: { category: 'boss', cooldownMs: 180, maxConcurrent: 2, pitchJitter: 0.02, spatial: true, variations: 1, channels: 1, priority: 90, group: 'boss' },
   ui: { category: 'ui', cooldownMs: 40, maxConcurrent: 2, pitchJitter: 0.015, spatial: false, variations: 1, channels: 1, priority: 80, group: 'core' },
@@ -122,8 +127,8 @@ export const CUES: readonly CueDef[] = [
   cue('enemy.elite', 'enemy', -8, { variations: 2, cooldownMs: 1200, maxConcurrent: 1, priority: 65, duck: [-4, 0.8, 1] }),
 
   // Ground danger
-  cue('telegraph.warn', 'enemy', -16, { variations: 2, cooldownMs: 130, maxConcurrent: 2, pitchJitter: 0.02, priority: 85 }),
-  cue('telegraph.boss', 'boss', -11, { variations: 2, cooldownMs: 250, group: 'core' }),
+  cue('telegraph.warn', 'enemy', -16, { variations: 2, cooldownMs: 130, maxConcurrent: 2, pitchJitter: 0.02, priority: 85, warns: 14, duck: [-4, 0.2, 0.3] }),
+  cue('telegraph.boss', 'boss', -11, { variations: 2, cooldownMs: 250, group: 'core', warns: 9, duck: [-4, 0.25, 0.3] }),
   cue('hazard.explosion', 'enemy', -7, { cooldownMs: 60, priority: 62, duck: [-3, 0.1, 0.4] }),
   cue('hazard.frost', 'enemy', -9, { variations: 2, cooldownMs: 60, priority: 58 }),
   cue('hazard.fire', 'enemy', -12, { variations: 2, priority: 48 }),
@@ -319,7 +324,7 @@ export const WINDUP = attackTable(0);
 export const ATTACK = attackTable(1);
 
 export const HAZARD = table(16, [
-  [HazardKind.MortarRed, 'hazard.explosion'], [HazardKind.VolatileOrb, 'hazard.explosion'], [HazardKind.FrostBomb, 'hazard.frost'], [HazardKind.FirePatch, 'hazard.fire'],
+  [HazardKind.MortarRed, 'hazard.explosion'], [HazardKind.RingRed, 'hazard.explosion'], [HazardKind.VolatileOrb, 'hazard.explosion'], [HazardKind.FrostBomb, 'hazard.frost'], [HazardKind.FirePatch, 'hazard.fire'],
   [HazardKind.PoisonPool, 'hazard.poison'], [HazardKind.LightningMark, 'hazard.lightning'], [HazardKind.WardWall, 'hazard.wall'], [HazardKind.BellToll, 'boss.toll'],
   [HazardKind.HeroPillar, 'impact.holy'],
 ]);

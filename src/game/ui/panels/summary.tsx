@@ -1,0 +1,99 @@
+import type { ReactNode } from 'react';
+import type { RunKind, RunOptions, RunSummary } from '../../api';
+import { dailyReward } from '../../systems/daily';
+import { TIERS } from '../../systems/tiers';
+import { formatNumber } from '../combat-text';
+import { getIcon } from '../icons';
+import { useGame } from '../use-game';
+import { Coin, Glyph, Payment, Rule } from './art';
+import { nameOfRun, share, verdict } from './run-text';
+import { Btn, clock, cx, int } from './ui';
+
+const RUN_TITLES: Readonly<Record<RunKind, readonly [won: string, lost: string]>> = {
+  campaign: ['The last bell is silent', 'The road is not over'], dungeon: ['The descent is cleansed', 'The descent keeps its dead'], bossrush: ['The trial is passed', 'The trial is broken off'], waves: ['The vigil is over', 'The vigil is over'],
+};
+
+/** The end of a run. The upper half answers at a glance: how far, how hard, what ended it. The lower half is for the second look. */
+export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
+  const game = useGame();
+  const { detail } = run;
+  const { bestHit, killer } = detail;
+  const [won, lost] = RUN_TITLES[run.kind];
+  const waves = run.kind === 'waves';
+  const opened = run.unlockedTier >= 0 ? TIERS[run.unlockedTier] : undefined;
+  const paid = run.daily !== null && run.victory && run.before.time === 0;
+  const again: RunOptions = { kind: run.kind, tier: run.tier, ...(run.daily && { daily: run.daily }) };
+  return (
+    <div className={cx('screen summary', run.victory && 'won')} role="dialog" aria-modal="true" aria-labelledby="summary-title" aria-describedby="summary-verdict">
+      <header>
+        <h2 id="summary-title">{run.victory ? won : lost}</h2>
+        <p>{nameOfRun(run)}, {TIERS[run.tier]?.name}</p>
+      </header>
+      <dl className="glance">
+        <div>
+          <dt>{waves ? 'Wave reached' : 'Time'}</dt>
+          <dd><b>{waves ? run.wave : clock(run.time)}</b></dd>
+          <dd id="summary-verdict" className={cx(run.record && 'best')}>{run.record && <Glyph name="star" />}{verdict(run)}</dd>
+        </div>
+        <div>
+          <dt>Best hit</dt>
+          <dd><b>{bestHit.amount > 0 ? int(bestHit.amount) : 'None'}</b></dd>
+          <dd>{bestHit.source && <img src={getIcon(bestHit.source)} alt="" />}{bestHit.name || 'No blow of yours landed'}</dd>
+        </div>
+        <div className={cx(killer && 'fell')}>
+          <dt>Struck down by</dt>
+          <dd><b className="name">{killer ? killer.name : 'Nobody'}</b></dd>
+          <dd>{killer ? killer.attack : 'You stood to the end'}</dd>
+        </div>
+      </dl>
+      {(opened || paid) && (
+        <p className="unlocked">
+          {paid && <span><Glyph name="star" />First win today: <Payment {...dailyReward(run.tier)} /></span>}
+          {opened && <span><Glyph name="skull" />New difficulty: <b>{opened.name}</b></span>}
+        </p>
+      )}
+      <Rule />
+      <div className="second">
+        <Deeds damage={detail.damage} />
+        <dl className="facts">
+          {waves && <Fact name="Time">{clock(run.time)}</Fact>}
+          <Fact name="Enemies slain">{int(run.kills)}</Fact>
+          <Fact name="Great ones among them">{int(detail.eliteKills)}</Fact>
+          <Fact name="Life lost">{int(detail.taken)}</Fact>
+          <Fact name="Potions drunk">{int(detail.potions)}</Fact>
+          {detail.deaths > 0 && !waves && <Fact name="Times fallen">{int(detail.deaths)}</Fact>}
+          <Fact name="Items found">{int(run.items)}</Fact>
+          <Fact name="Gold"><Coin />{int(run.gold)}</Fact>
+        </dl>
+      </div>
+      <div className="actions">
+        <Btn kind="blood" className="btn-big" data-autofocus onClick={() => game.leaveRun()}>Return to Mourngate</Btn>
+        <Btn className="btn-big" onClick={() => void game.startRun(again)}>Once more</Btn>
+      </div>
+    </div>
+  );
+}
+
+const Fact = ({ name, children }: { name: string; children: ReactNode }): ReactNode => <div><dt>{name}</dt><dd>{children}</dd></div>;
+
+/** What did the work: one bar per source, the longest first. */
+function Deeds({ damage }: { damage: RunSummary['detail']['damage'] }): ReactNode {
+  const all = damage.reduce((sum, d) => sum + d.amount, 0);
+  const most = damage[0]?.amount ?? 0;
+  return (
+    <section className="deeds" aria-labelledby="deeds-title">
+      <h3 id="deeds-title">What did the work</h3>
+      {all <= 0 ? <p>Nothing was struck.</p> : (
+        <ol>
+          {damage.map((d) => (
+            <li key={d.source}>
+              <img src={getIcon(d.source)} alt="" />
+              <span>{d.name}</span><b>{share(d.amount / all)}</b><small>{formatNumber(d.amount)}</small>
+              <i aria-hidden="true" style={{ transform: `scaleX(${d.amount / most})` }} />
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}

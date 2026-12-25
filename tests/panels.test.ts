@@ -10,6 +10,7 @@ import { affixTotal, computeStats } from '../src/game/systems/stats-compute';
 import { createProfile } from '../src/game/systems/profile';
 import { RESOURCE_NAMES } from '../src/game/ui/globes';
 import { affixRange, statValue } from '../src/game/ui/panels/items';
+import { dayName, nameOfRun, outcome, share, verdict } from '../src/game/ui/panels/run-text';
 import { skillBody, skillLines } from '../src/game/ui/panels/skill-text';
 import { candidates } from '../src/game/ui/panels/smith';
 
@@ -99,5 +100,43 @@ describe('skill tree layout', () => {
       expect(Math.abs(n.x)).toBeLessThanOrEqual(0.8);
       expect(Math.abs(n.y)).toBeLessThanOrEqual(1.1);
     }
+  });
+});
+
+describe('the page after a run', () => {
+  type Run = Parameters<typeof verdict>[0];
+  const run = (over: Partial<Run>): string => verdict({ kind: 'dungeon', victory: true, time: 700, wave: 0, before: { time: 0, wave: 0 }, record: false, ...over });
+
+  it('says what changed against the best time', () => {
+    expect(run({ record: true })).toBe('11:40 is the time to beat now');
+    expect(run({ record: true, before: { time: 741, wave: 0 } })).toBe('New best, 0:41 faster');
+    expect(run({ before: { time: 648.2, wave: 0 } })).toBe('0:52 behind your best of 10:48');
+    expect(run({ victory: false, before: { time: 648, wave: 0 } })).toBe('Your best here still stands at 10:48');
+    expect(run({ victory: false })).toBe('No win on this difficulty yet');
+  });
+  it('never contradicts the clock beside it', () => {
+    // 700.4 and 700.9 both read 11:40.
+    expect(run({ time: 700.4, record: true, before: { time: 700.9, wave: 0 } })).toBe('New best, by less than a second');
+    expect(run({ time: 700.9, before: { time: 700.4, wave: 0 } })).toBe('As fast as your best of 11:40');
+    expect(run({ time: 700.1, record: true, before: { time: 701.9, wave: 0 } })).toBe('New best, 0:01 faster');
+  });
+  it('counts waves upwards, whatever the clock says', () => {
+    const vigil = (wave: number, best: number): string => run({ kind: 'waves', victory: wave > best, record: wave > best, wave, before: { time: 0, wave: best } });
+    expect(vigil(9, 0)).toBe('Wave 9 is the mark to beat now');
+    expect(vigil(9, 8)).toBe('New best, 1 wave further');
+    expect(vigil(9, 6)).toBe('New best, 3 waves further');
+    expect(vigil(6, 9)).toBe('3 waves short of your best, wave 9');
+    expect(vigil(8, 9)).toBe('1 wave short of your best, wave 9');
+    expect(vigil(9, 9)).toBe('As far as your best, wave 9');
+    expect(vigil(0, 0)).toBe('The first wave was the last');
+  });
+  it('names shares, ends and roads', () => {
+    expect([share(0.496), share(0.0051), share(0.0004), share(1)]).toEqual(['50%', '1%', '< 1%', '100%']);
+    expect([outcome({ kind: 'waves', victory: false, wave: 7 }), outcome({ kind: 'dungeon', victory: true, wave: 0 }), outcome({ kind: 'bossrush', victory: false, wave: 0 })]).toEqual(['Wave 7', 'Won', 'Fell']);
+    expect(nameOfRun({ kind: 'dungeon', daily: '2026-12-25' })).not.toBe(nameOfRun({ kind: 'dungeon', daily: null }));
+  });
+  it('knows today and yesterday, across the turn of a year too', () => {
+    const now = new Date(2027, 0, 1, 0, 30);
+    expect(['2027-01-01', '2026-12-31', '2026-12-30'].map((d) => dayName(d, now))).toEqual(['Today', 'Yesterday', '30 Dec']);
   });
 });

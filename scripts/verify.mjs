@@ -1,23 +1,15 @@
 // Plays the game in headless Chromium and checks it. Every check gets its own page with an empty save.
 // node scripts/verify.mjs [--dev] [--only title,combat,...] [--out artifacts/verify] [--gl] [--size 1920x1080]
 // Default server: `vite preview` of dist/ (run `pnpm build` first). --dev uses the source through a throwaway dev server.
-// Refuses a dist/ older than src/ or public/: it would test yesterday's game.
+// Refuses a dist/ that differs from what src/ and public/ would give now: it would test yesterday's game.
+// A long run goes through the queue in several jobs, so that others get their turn; the report is one.
 // Writes screenshots and report.json to --out. Exits 1 when a check fails, the page logs an error or an asset file is refused.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createServer, preview } from 'vite';
+import { build, createServer, preview } from 'vite';
 import { launch, watch } from './browser.mjs';
 
-if (!process.env.IN_SLOT) {
-  if (!process.argv.includes('--dev')) {
-    const built = statSync('dist/index.html', { throwIfNoEntry: false })?.mtimeMs ?? 0;
-    const newer = ['src', 'public'].flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, f))).find((f) => { const s = statSync(f); return s.isFile() && s.mtimeMs > built; });
-    if (newer) { console.error(`dist/ is older than ${newer}: run pnpm build first, or use --dev`); process.exit(65); }
-  }
-  const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '1', '--max', '170', '--tied', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
-  process.exit(r.status ?? 1);
-}
 const args = process.argv.slice(2);
 const has = (k) => args.includes(`--${k}`);
 const opt = (k, d) => (has(k) ? args[args.indexOf(`--${k}`) + 1] : d);
@@ -26,11 +18,11 @@ const only = opt('only', '').split(',').filter(Boolean);
 const [width, height] = opt('size', '1920x1080').split('x').map(Number);
 mkdirSync(out, { recursive: true });
 
-const server = has('dev')
-  ? await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: 'error' }).then((s) => s.listen())
-  : await preview({ preview: { port: 0 }, logLevel: 'error' });
-const base = `http://localhost:${server.httpServer.address().port}/`;
+/** Seconds: the queue ends a job after MAX, and a job begins no further check after BUDGET. */
+const MAX = 170;
+const BUDGET = 95;
 
+let base = '';
 const ensure = (ok, text) => { if (!ok) throw new Error(text); };
 /** A page in the running game, past the title. */
 async function open(page, query = '') {
@@ -47,8 +39,23 @@ const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png` });
 const hero = (page) => page.evaluate(() => { const h = __game.world.hero; return { x: h.x, z: h.z, hp: h.hp, res: h.resource, state: h.state, dead: h.dead }; });
 /** Screen position of a point next to the hero. */
 const near = (page, dx, dz) => page.evaluate(([dx, dz]) => { const o = {}; const h = __game.world.hero; __game.views.stage.cam.worldToScreen(h.x + dx, 0, h.z + dz, o); return [o.x, o.y]; }, [dx, dz]);
-/** Places the hero in front of spawn group `id`, or at a point. */
-const go = (page, x, z, yaw = Math.PI) => page.evaluate(async ([x, z, yaw]) => { const { placeHero } = window.__sim; placeHero(__game.world, x, z, yaw); __game.views.stage.cam.snap(x, z); }, [x, z, yaw]);
+/** Points the mouse at the thick of the pack: the enemy near the hero with the most others around it. */
+async function aim(page) {
+  const at = await page.evaluate(() => {
+    const { hero: h, enemies: e } = __game.world;
+    const near = [];
+    for (let i = 0; i < e.cap; i++) if (e.life[i] === 1 && Math.hypot(e.x[i] - h.x, e.z[i] - h.z) < 7) near.push(i); // Life.Alive
+    const crowd = (i) => near.filter((k) => Math.hypot(e.x[i] - e.x[k], e.z[i] - e.z[k]) < 2).length - 0.3 * Math.hypot(e.x[i] - h.x, e.z[i] - h.z);
+    const best = near.sort((a, b) => crowd(b) - crowd(a))[0];
+    if (best === undefined) return null;
+    const o = {};
+    __game.views.stage.cam.worldToScreen(e.x[best], 0.6, e.z[best], o);
+    return [o.x, o.y];
+  });
+  ensure(at, 'no enemy near the hero');
+  await page.mouse.move(...at);
+  return at;
+}
 
 /** Walks to the nearest item with the movement keys, as a player does, until one is in the bag or 8 s have passed. */
 async function walkToItem(page) {
@@ -116,29 +123,32 @@ const CHECKS = {
   },
   async combat(page, note) {
     await enter(page);
+    const damage = () => page.evaluate('__game.world.run.damage');
     await page.evaluate(() => { __game.world.debug.god = true; __cmd.spawnPack(); __cmd.spawnPack(); });
     await page.waitForTimeout(900);
-    const [mx, my] = await near(page, 1.6, 1.2);
-    await page.mouse.move(mx, my);
+    await aim(page);
     await page.mouse.down();
     await page.waitForTimeout(900);
     await shot(page, '02a-basic');
     await page.mouse.up();
-    await page.evaluate(() => __cmd.healFull());
-    await page.mouse.click(mx, my, { button: 'right' });
-    await page.waitForTimeout(330);
-    await shot(page, '02-combat-vfx-peak');
-    for (const [key, wait] of [['KeyQ', 420], ['KeyE', 300], ['KeyR', 700]]) {
+    // Every skill meets somebody: what hits the empty air proves nothing and shows nothing.
+    for (const [key, wait, name] of [['mouse', 330, '02-combat-vfx-peak'], ['KeyQ', 420], ['KeyE', 300], ['KeyR', 700]]) {
       await page.evaluate(() => { __cmd.healFull(); if (__game.world.enemies.alive < 8) __cmd.spawnPack(); });
-      await page.keyboard.press(key);
+      await page.waitForTimeout(300);
+      const at = await aim(page);
+      const before = await damage();
+      if (key === 'mouse') await page.mouse.click(...at, { button: 'right' });
+      else await page.keyboard.press(key);
       await page.waitForTimeout(wait);
-      await shot(page, `02-${key}`);
+      await shot(page, name ?? `02-${key}`);
       await page.waitForTimeout(700);
+      const dealt = Math.round((await damage()) - before);
+      note(`${key} damage`, dealt);
+      ensure(key === 'KeyE' || dealt > 0, `the skill on ${key} hits nobody`);
     }
     const run = await page.evaluate(() => ({ ...__game.world.run }));
-    note('run', run);
+    note('run', { ...run, bySource: undefined });
     ensure(run.kills > 3, 'fighting kills nothing');
-    ensure(run.damage > 0, 'no damage dealt');
   },
   async boss(page, note) {
     await enter(page);
@@ -232,6 +242,142 @@ const CHECKS = {
       await shot(page, `07-${kind}`);
     }
   },
+  /** A vigil fought and lost: the page after it tells what really happened, and the last runs remember it. */
+  async end(page, note) {
+    await enter(page);
+    await page.evaluate(async () => { await __game.startRun({ kind: 'waves', tier: 0, seed: 4 }); __game.world.debug.god = true; });
+    // Packs need the ways to the hero, which the first steps work out.
+    await page.waitForTimeout(500);
+    for (let k = 0; k < 3; k++) {
+      await page.evaluate(() => { __cmd.healFull(); __cmd.spawnPack(); });
+      await page.waitForTimeout(500);
+      const at = await aim(page);
+      await page.mouse.click(...at, { button: 'right' });
+      await page.waitForTimeout(500);
+      await page.mouse.down();
+      await page.waitForTimeout(700);
+      await page.mouse.up();
+    }
+    await page.evaluate(() => { const w = __game.world; w.debug.god = false; for (let i = 0; i < 3; i++) __cmd.spawnPack(); w.hero.hp = 1; });
+    await page.waitForFunction('__game.summary', null, { timeout: 30000 });
+    await page.waitForTimeout(1200);
+    const { summary: s, run } = await page.evaluate(() => ({ summary: __game.summary, run: { ...__game.world.run } }));
+    const { damage, bestHit, killer } = s.detail;
+    note('damage', damage.map((d) => `${d.source} ${Math.round(d.amount)}`));
+    note('best hit', bestHit);
+    note('killer', killer);
+    ensure(damage.length > 1 && damage.every((d, i) => d.name && d.amount > 0 && (!i || d.amount <= damage[i - 1].amount)), 'the damage has no sources, or they are not in order');
+    ensure(damage.reduce((a, d) => a + d.amount, 0) <= run.damage * 1.01, 'the sources add up to more than was dealt');
+    ensure(bestHit.amount > 0 && bestHit.name, 'the best hit has no name');
+    ensure(killer?.name && killer.attack, 'nobody struck the hero down');
+    for (const [w, h] of [[1280, 720], [2560, 1440], [width, height]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(250);
+      await shot(page, `09-end-${h}`);
+      const page1 = await page.evaluate(() => ({
+        text: document.querySelector('.summary').innerText,
+        bars: document.querySelectorAll('.deeds li').length,
+        out: [...document.querySelectorAll('.summary *')].filter((e) => !e.closest('svg') && e.offsetWidth).filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight; }).length,
+      }));
+      ensure(page1.bars === damage.length && page1.text.includes(killer.name) && page1.text.includes(bestHit.name), 'the page leaves something out');
+      ensure(page1.out === 0, `${page1.out} parts of the end screen lie outside of ${w}x${h}`);
+    }
+    // The way on, without a mouse.
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction('!__game.summary && __game.loading >= 1 && __game.run.kind === "waves"', null, { timeout: 30000 });
+    await page.evaluate(async () => { __game.leaveRun(); });
+    await page.waitForFunction('__game.loading >= 1 && __game.run.kind === "campaign"', null, { timeout: 30000 });
+    await page.evaluate(() => __game.openPanel('waypoint'));
+    await page.getByRole('tab', { name: 'Last runs' }).click();
+    await page.waitForTimeout(300);
+    await shot(page, '09-history');
+    const rows = await page.locator('.history tbody tr').allInnerTexts();
+    note('history', rows);
+    ensure(rows.length === 1 && rows[0].includes('Today') && rows[0].includes('The Long Vigil'), 'the run is not in the history');
+  },
+  /** The descent of the day keeps its promises: afflictions, best time and one reward. */
+  async daily(page, note) {
+    await enter(page);
+    const ask = () => page.evaluate(() => ({ ...__game.daily(__game.profile.tier), ash: __game.profile.ash, sigils: __game.profile.sigils }));
+    const promise = await ask();
+    note('today', promise);
+    ensure(promise.best === 0 && promise.reward, 'a new save has already cleared the day');
+    await page.evaluate(() => __game.openPanel('waypoint'));
+    await page.getByRole('radio', { name: /Day's Descent/ }).click();
+    await page.waitForTimeout(400);
+    await shot(page, '10-daily-open');
+    const named = await page.locator('.afflictions b').allInnerTexts();
+    await page.getByRole('button', { name: 'Set out' }).click();
+    await page.waitForFunction('__game.loading >= 1 && __game.run.daily', null, { timeout: 30000 });
+    const got = await page.evaluate('__game.world.tier.affixes');
+    note('afflictions', named);
+    ensure(got === promise.afflictions && named.length === got.toString(2).replaceAll('0', '').length, 'the afflictions are not the promised ones');
+    // The boss falls, and the hero leaves by the gate.
+    await page.evaluate(() => { __game.world.debug.god = true; __cmd.spawnBoss(); });
+    // Nothing hurts him before he has risen.
+    await page.waitForFunction('__cmd.killAll(), __game.world.director.victory', null, { timeout: 25000 });
+    await page.evaluate(() => { const w = __game.world; w.hero.atStation = w.level.stations.findIndex((s) => s.kind === 'exit'); });
+    await page.waitForFunction('__game.summary', null, { timeout: 15000 });
+    await page.waitForTimeout(1200);
+    await shot(page, '10-daily-end');
+    const end = await page.evaluate('__game.summary');
+    const after = await ask();
+    note('after', after);
+    ensure(end.victory && end.daily === promise.day && end.record, 'the first win of the day is no record');
+    const told = await page.locator('.summary .unlocked').innerText();
+    ensure(told.includes('First win today') && told.includes(String(promise.reward.ash)), 'the end screen does not tell of the reward of the day');
+    ensure(after.reward === null && Math.abs(after.best - end.time) < 0.01, 'the day does not remember its best time');
+    ensure(after.ash >= promise.ash + promise.reward.ash && after.sigils >= promise.sigils + promise.reward.sigils, 'the reward of the day was not paid');
+    await page.evaluate(() => { __game.leaveRun(); });
+    await page.waitForFunction('__game.loading >= 1 && __game.run.kind === "campaign"', null, { timeout: 30000 });
+    await page.evaluate(() => __game.openPanel('waypoint'));
+    await page.getByRole('radio', { name: /Day's Descent/ }).click();
+    await page.waitForTimeout(300);
+    await shot(page, '10-daily-done');
+    ensure((await page.locator('.road .record').innerText()).includes('Reward of the day taken'), 'the waypoint still offers the reward');
+  },
+  /** Size of the numbers, warning colours and flashes: set by hand, seen in the fight, kept over a reload. */
+  async sight(page, note) {
+    await enter(page);
+    await page.evaluate(() => __game.openPanel('settings'));
+    await page.getByRole('slider', { name: /Size of the numbers/ }).fill('160');
+    await page.getByRole('slider', { name: /Flashes/ }).fill('15');
+    await page.getByRole('radio', { name: 'Yellow and blue' }).click();
+    await page.waitForTimeout(1300);
+    await shot(page, '11-settings');
+    const want = { numberScale: 1.6, flashes: 0.15, warnings: 'clear' };
+    const settings = () => page.evaluate(() => { const { numberScale, flashes, warnings } = __game.profile.settings; return { numberScale, flashes, warnings }; });
+    note('settings', await settings());
+    ensure(JSON.stringify(await settings()) === JSON.stringify(want), 'the controls do not change the settings');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { __game.world.debug.god = true; __cmd.healFull(); __cmd.spawnPack(); __cmd.spawnElite(); });
+    await page.waitForTimeout(900);
+    const at = await aim(page);
+    await page.mouse.click(...at, { button: 'right' });
+    await page.waitForTimeout(260);
+    await shot(page, '11-clear-fight');
+    ensure((await page.evaluate(() => getComputedStyle(document.querySelector('.hud')).getPropertyValue('--flash'))) === '0.15', 'the interface still flashes');
+    await page.evaluate(() => { __cmd.spawnBoss(); });
+    await page.waitForFunction('__game.world.boss >= 0', null, { timeout: 15000 });
+    await page.waitForFunction('Array.from(__game.world.hazards.active).some((a, i) => a && __game.world.hazards.team[i] === 1)', null, { timeout: 25000 });
+    await page.evaluate(() => { __game.world.debug.god = false; __game.world.hero.hp = __game.world.stats.maxHp * 0.25; __game.world.debug.god = true; });
+    await page.waitForTimeout(450);
+    await shot(page, '11-clear-boss');
+    await page.evaluate(() => __game.save());
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction('window.__game && window.__game.loading >= 1', null, { timeout: 60000 });
+    ensure(JSON.stringify(await settings()) === JSON.stringify(want), 'the settings do not survive a reload');
+    // Somebody whose system asks for less motion starts calm.
+    const calm = await page.context().browser().newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    try {
+      const first = await calm.newPage();
+      await open(first);
+      const start = await first.evaluate(() => { const { flashes, shake } = __game.profile.settings; return { flashes, shake }; });
+      note('calm start', start);
+      ensure(start.flashes < 0.5 && start.shake === 0, 'prefers-reduced-motion does not make a new profile calm');
+    } finally { await calm.close(); }
+  },
   /** 40 enemies, 20 missiles, 12 effects, 60 decals: the budget of the brief. */
   async perf(page, note) {
     await enter(page);
@@ -280,11 +426,54 @@ const CHECKS = {
   },
 };
 
-const report = [];
+const names = Object.keys(CHECKS).filter((n) => !only.length || only.includes(n));
+const unknown = only.filter((n) => !(n in CHECKS));
+if (unknown.length) { console.error(`no such check: ${unknown.join(', ')}. There are ${Object.keys(CHECKS).join(', ')}`); process.exit(64); }
+const reportFile = join(out, 'report.json');
+const read = () => { try { return JSON.parse(readFileSync(reportFile, 'utf8')); } catch { return []; } };
+
+/** First file of dist/ that a build of now would change. Compares contents: artists install files with old times. */
+async function stale() {
+  const same = (file, bytes) => { const s = statSync(file, { throwIfNoEntry: false }); return s?.size === bytes.length && readFileSync(file).equals(bytes); };
+  const { output } = await build({ logLevel: 'silent', build: { write: false } });
+  const code = output.find((o) => !same(join('dist', o.fileName), Buffer.from(o.type === 'chunk' ? o.code : o.source)));
+  if (code) return code.fileName;
+  return readdirSync('public', { recursive: true }).find((f) => statSync(join('public', f)).isFile() && !same(join('dist', f), readFileSync(join('public', f))));
+}
+
+if (!process.env.IN_SLOT) {
+  const old = has('dev') ? undefined : await stale();
+  if (old) { console.error(`dist/ is not built from these files (${old} differs): run pnpm build first, or use --dev`); process.exit(65); }
+  rmSync(reportFile, { force: true });
+  for (let left = names; left.length;) {
+    const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '1', '--max', String(MAX), '--tied', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
+    const done = read();
+    const rest = names.filter((n) => !done.some((c) => c.name === n));
+    if (rest.length === left.length) {
+      // The job came back without a single result: the check it was busy with hangs, or the browser does not start.
+      done.push({ name: rest[0], ok: false, error: `no result: the job ended with ${r.status ?? r.signal}`, seconds: 0, facts: {}, problems: [] });
+      console.log(`FAIL ${rest[0]} ${done.at(-1).error}`);
+      writeFileSync(reportFile, JSON.stringify(done, null, 1));
+      rest.shift();
+    }
+    left = rest;
+  }
+  const report = read();
+  console.log(`${report.filter((r) => r.ok).length} of ${report.length} checks pass`);
+  process.exit(report.every((r) => r.ok) ? 0 : 1);
+}
+
+const started = Date.now();
+const server = has('dev')
+  ? await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: 'error' }).then((s) => s.listen())
+  : await preview({ preview: { port: 0 }, logLevel: 'error' });
+base = `http://localhost:${server.httpServer.address().port}/`;
+const report = read();
 const browser = await launch({ vsync: !has('uncapped') });
 try {
-  for (const [name, check] of Object.entries(CHECKS)) {
-    if (only.length && !only.includes(name)) continue;
+  for (const name of names) {
+    if (report.some((r) => r.name === name)) continue;
+    if (Date.now() - started > BUDGET * 1000) break;
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
     const page = await context.newPage();
     page.setDefaultTimeout(30000);
@@ -293,7 +482,7 @@ try {
     const t0 = Date.now();
     let error = null;
     try {
-      await check(page, (k, v) => { facts[k] = v; });
+      await CHECKS[name](page, (k, v) => { facts[k] = v; });
     } catch (e) {
       error = e.message.split('\n').slice(0, 3).join(' ');
       await shot(page, `fail-${name}`).catch(() => {});
@@ -303,11 +492,12 @@ try {
     const r = report.at(-1);
     console.log(`${r.ok ? 'PASS' : 'FAIL'} ${name} ${r.seconds.toFixed(1)}s ${error ?? ''} ${JSON.stringify(facts)}`);
     for (const p of problems.slice(0, 6)) console.log(`   [${p.kind}] ${p.text.slice(0, 400)}`);
+    // After every check: a job that is killed keeps what it has.
+    writeFileSync(reportFile, JSON.stringify(report, null, 1));
     await context.close();
   }
 } finally {
-  writeFileSync(`${out}/report.json`, JSON.stringify(report, null, 1));
   await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]);
   await Promise.race([server.close(), new Promise((r) => setTimeout(r, 2000))]);
 }
-process.exit(report.every((r) => r.ok) ? 0 : 1);
+process.exit(0);

@@ -1,9 +1,10 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '@/App';
-import type { GameApi, PanelId, RunKind } from '@/game/api';
+import type { GameApi, PanelId, RunKind, RunRecord, RunSummary } from '@/game/api';
 import { ClassId, Rarity, type RarityT } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
+import { localDay } from '@/game/run-rules';
 import * as craft from '@/game/systems/crafting';
 import { generateItem } from '@/game/systems/item-gen';
 import type { EquipSlotT, Profile } from '@/game/systems/items';
@@ -12,10 +13,11 @@ import * as prof from '@/game/systems/profile';
 import * as tree from '@/game/systems/skill-tree';
 import { createStats } from '@/game/systems/stats';
 import { computeStats } from '@/game/systems/stats-compute';
+import { afflictionsOf, dailyReward, dailySeed } from '@/game/systems/daily';
 
 /**
  * Every panel on a fake GameApi that runs the real systems on sample data.
- * ?panel=<PanelId> &class=0|1 &state=fresh|rich|full &loading=0.4 &summary=win|loss &scene=1 (real 3D stage behind) &gl=1
+ * ?panel=<PanelId> &class=0|1 &state=fresh|rich|full &loading=0.4 &summary=win|loss|short|none|first &kind=<RunKind> &daily=1 &scene=1 (real 3D stage behind) &gl=1
  * &click=<css>|<css>.. presses controls one after another, &use=<css> right-clicks, &then=<css>|.. clicks after that, &hover=<css> shows a tooltip; "@n" at the end takes the n-th match.
  * window.__api is the api; window.__log lists UI cues and commands.
  */
@@ -62,7 +64,34 @@ function sampleProfile(state: string, classId: number): Profile {
   return p;
 }
 
+const DAY = 86_400_000;
+const today = localDay(new Date());
+/** A made-up past: every kind of run, won and lost, over the last two weeks. */
+const past = (n: number): RunRecord[] => Array.from({ length: n }, (_, i): RunRecord => {
+  const kind = (['dungeon', 'waves', 'dungeon', 'bossrush', 'campaign'] as const)[i % 5]!;
+  return { day: localDay(new Date(Date.now() - Math.floor(i * 0.7) * DAY)), kind, tier: 3 - (i % 4), classId: i % 3 ? 0 : 1, victory: i % 4 !== 3, time: 340 + ((i * 137) % 900), kills: 40 + ((i * 71) % 400), wave: kind === 'waves' ? 6 + (i % 9) : 0, bestHit: 4000 + ((i * 7919) % 240_000), daily: kind === 'dungeon' && i % 2 === 0 };
+});
+
+/** A made-up run: `win` with a record, `short` of the best, `loss`, `first` win of all, `none` = nothing was struck. */
+function sampleRun(how: string, kind: RunKind, classId: number): RunSummary {
+  const hits: readonly (readonly [string, string, number])[] = classId === ClassId.Penitent
+    ? [['cindercleave', 'Cinder Cleave', 4_861_200], ['requiem', 'Requiem', 2_204_110], ['penance', 'Penance', 1_190_400], ['bleed', 'Bleeding', 702_300], ['graveEcho', 'Grave Echo', 418_900], ['detonate', 'Detonation', 230_550], ['gallowschains', 'Gallows Chains', 96_020], ['burn', 'Burning', 41_870]]
+    : [['hollowstar', 'Hollow Star', 3_120_000], ['rimeshards', 'Rime Shards', 1_840_000], ['starlesswinter', 'Starless Winter', 990_000], ['shatter', 'Shattering', 610_000], ['wintersgrasp', "Winter's Grasp", 208_000]];
+  const won = how !== 'loss' && how !== 'none';
+  const damage = how === 'none' ? [] : hits.map(([source, name, amount]) => ({ source, name, amount }));
+  return {
+    kind, victory: won, time: how === 'none' ? 9 : 754, kills: how === 'none' ? 0 : 312, gold: 8421, items: 19, wave: kind === 'waves' ? 14 : 0, unlockedTier: how === 'win' ? 4 : -1, tier: 2,
+    before: how === 'first' || how === 'none' ? { time: 0, wave: 0 } : { time: how === 'win' ? 795 : 702, wave: how === 'win' ? 11 : 17 },
+    record: how === 'win' || how === 'first', daily: q.get('daily') === '1' ? today : null,
+    detail: {
+      damage, bestHit: damage[0] ? { source: damage[1]!.source, name: damage[1]!.name, amount: 128_402 } : { source: '', name: '', amount: 0 },
+      taken: 48_210, eliteKills: 9, potions: 4, deaths: won ? 0 : 1, killer: won ? null : { name: 'Merewen the Unshriven', attack: 'Falling bell' },
+    },
+  };
+}
+
 const profile = sampleProfile(q.get('state') ?? 'rich', Number(q.get('class') ?? 0));
+if ((q.get('state') ?? 'rich') !== 'fresh') profile.history = past(20);
 const stats = createStats();
 const subs = new Set<() => void>();
 const bump = (): void => { computeStats(profile, stats); api.version++; subs.forEach((f) => f()); };
@@ -72,7 +101,7 @@ const api = {
   version: 1, profile, stats, world: null,
   panel: (q.get('panel') ?? 'character') as PanelId | null,
   run: { kind: 'dungeon', tier: 2, seed: 4 },
-  summary: summary ? { kind: (q.get('kind') ?? 'dungeon') as RunKind, victory: summary === 'win', time: 754, kills: 312, gold: 8421, items: 19, wave: 14, unlockedTier: summary === 'win' ? 4 : -1 } : null,
+  summary: summary ? sampleRun(summary, (q.get('kind') ?? 'dungeon') as RunKind, profile.classId) : null,
   loading: Number(q.get('loading') ?? 1), backend: 'webgpu',
   subscribe(cb: () => void) { subs.add(cb); return () => void subs.delete(cb); },
   openPanel(id: PanelId | null) { this.panel = id; log.push(`open:${id}`); bump(); },
@@ -90,6 +119,7 @@ const api = {
   respawn() { log.push('respawn'); this.panel = null; bump(); }, leaveRun() { log.push('leave'); this.panel = 'title'; this.summary = null; bump(); },
   setSettings(patch) { Object.assign(profile.settings, patch); did('settings', true); }, resetSave() { did('resetSave', true); },
   playUi: (cue) => void log.push(cue),
+  daily(tier) { const seed = dailySeed(today, tier); return { day: today, seed, afflictions: afflictionsOf(seed, tier), best: tier < 2 ? 611 : 0, reward: tier < 2 ? null : dailyReward(tier) }; },
 } as { -readonly [K in keyof GameApi]: GameApi[K] };
 computeStats(profile, stats);
 

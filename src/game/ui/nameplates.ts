@@ -5,6 +5,7 @@ import type { IsoCam } from '../render/types';
 import { BOSS, ENEMIES } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { fbm, FONT, HUD_LIGHT, iconCanvas, makeCanvas, Relief, type Ctx } from './icons';
+import type { DangerTones, Look } from './look';
 
 /** The one full-screen canvas for everything anchored in the world: enemy bars, loot labels, combat text. */
 export class Overlay {
@@ -103,7 +104,7 @@ export class Nameplates {
   private frame: HTMLCanvasElement | null = null;
   private frameNo = 0;
 
-  constructor(capacity: number) {
+  constructor(capacity: number, private readonly look: Look) {
     this.tail = new Float32Array(capacity).fill(1);
     this.plateOf = new Int16Array(capacity).fill(-1);
     for (let i = 0; i < PLATES; i++) this.plates.push(makeCanvas(1, 1));
@@ -166,11 +167,11 @@ export class Nameplates {
     const h = Math.max(4, Math.round(size.h * u));
     const x = cx - (w >> 1);
     const b = Math.max(1, Math.round(u * 0.13));
-    ctx.fillStyle = champion ? '#8c7a45' : '#050607';
+    ctx.fillStyle = champion ? this.look.danger.champion : '#050607';
     ctx.fillRect(x - b, cy - b, w + b * 2, h + b * 2);
     ctx.fillStyle = '#0c0a0a';
     ctx.fillRect(x, cy, w, h);
-    bar(ctx, x, cy, w, h, share, tail, shield);
+    paintLife(ctx, x, cy, w, h, share, tail, shield, this.look.danger);
     o.touch(x - b, cy - b, w + b * 2, h + b * 2);
   }
 
@@ -188,7 +189,7 @@ export class Nameplates {
     ctx.fillRect(x, cy, bw, bh);
     const inX = Math.round(u * 0.42);
     const inY = Math.round(u * 0.42);
-    bar(ctx, x + inX, cy + inY, bw - inX * 2, bh - inY * 2, share, this.tail[i]!, e.shield[i]! / Math.max(1, e.maxHp[i]!));
+    paintLife(ctx, x + inX, cy + inY, bw - inX * 2, bh - inY * 2, share, this.tail[i]!, e.shield[i]! / Math.max(1, e.maxHp[i]!), this.look.danger);
     if (this.frame) ctx.drawImage(this.frame, Math.round(x - 0.8 * u), Math.round(cy - 0.4 * u));
     // Stagger grows from the centre outwards, as on the boss bar.
     const s = clamp01(e.stagger[i]!);
@@ -244,20 +245,21 @@ export class Nameplates {
 /** The dark tail of a hit is gone after 50 to 100 ms, whatever its length. ref: hud-enemy-trail. */
 const collapse = (tail: number, share: number, dt: number): number => Math.max(share, tail - dt * Math.max(1.6, (tail - share) * 40));
 
-function bar(ctx: Ctx, x: number, y: number, w: number, h: number, share: number, tail: number, shield: number): void {
+/** Life of one enemy: what is left, what the last blow took, and the ward in front of it. All shares of the maximum. */
+export function paintLife(ctx: Ctx, x: number, y: number, w: number, h: number, share: number, tail: number, shield: number, tone: DangerTones): void {
   const fill = Math.round(w * share);
   if (tail > share) {
-    ctx.fillStyle = '#5b0d0a';
+    ctx.fillStyle = tone.tail;
     ctx.fillRect(x + fill, y, Math.round(w * (tail - share)), h);
   }
-  ctx.fillStyle = '#a0211a';
+  ctx.fillStyle = tone.bar[1];
   ctx.fillRect(x, y, fill, h);
-  ctx.fillStyle = '#c4372a';
+  ctx.fillStyle = tone.bar[0];
   ctx.fillRect(x, y, fill, Math.max(1, Math.round(h * 0.38)));
-  ctx.fillStyle = '#6d120d';
+  ctx.fillStyle = tone.bar[2];
   ctx.fillRect(x, y + h - Math.max(1, Math.round(h * 0.2)), fill, Math.max(1, Math.round(h * 0.2)));
   if (shield > 0) {
-    ctx.fillStyle = 'rgba(158,140,226,0.8)';
+    ctx.fillStyle = tone.ward;
     ctx.fillRect(x, y, Math.round(w * clamp01(shield)), Math.max(1, Math.round(h * 0.45)));
   }
 }
@@ -291,7 +293,7 @@ export class TopBar {
   private time = 0;
   private leave = 0;
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, private readonly look: Look) {
     this.c.canvas.className = 'hud-top';
     this.c.canvas.hidden = true;
     parent.append(this.c.canvas);
@@ -313,14 +315,21 @@ export class TopBar {
       o[p + 2] = 52 + l * 150;
       o[p + 3] = 255;
     });
-    this.gleam = paintStrip(w, h, 7, (v, o, p) => {
-      o[p] = 255;
-      o[p + 1] = 74;
-      o[p + 2] = 52;
+    this.glow = paintBellGlow(f.d);
+    this.recolor();
+    this.shown = -1;
+  }
+
+  /** The colours of danger were changed. */
+  recolor(): void {
+    const [r, g, b] = this.look.danger.gleam;
+    this.gleam = paintStrip(Math.round(BOSS_FILL.w * this.d), Math.round(BOSS_FILL.h * this.d), 7, (v, o, p) => {
+      o[p] = r;
+      o[p + 1] = g;
+      o[p + 2] = b;
       o[p + 3] = Math.max(0, v - 0.46) * 420;
     });
-    this.glow = paintBellGlow(f.d);
-    this.shown = this.key = -1;
+    this.key = -1;
   }
 
   reset(): void {
@@ -382,15 +391,16 @@ export class TopBar {
     const h = Math.round(BOSS_FILL.h * d);
     const W = Math.round(BOSS_FILL.w * d);
     if (shield) drift(c, this.cloud!, x, y, W, h, this.time * 2.2 * d);
-    c.fillStyle = '#4c0508';
+    const tone = this.look.danger;
+    c.fillStyle = tone.bossTail;
     c.fillRect(x + fill, y, tail - fill, h);
     if (fill > 0) {
-      blood(c, x, y, fill, h, shield ? CRIMSON : BLOOD, d);
+      blood(c, x, y, fill, h, shield ? tone.warded : tone.boss, tone.end, d);
       c.globalAlpha = shield ? 0.8 : 0.4;
       drift(c, this.gleam!, x, y, fill, h, this.time * 1.1 * d);
       c.globalAlpha = 1;
     }
-    for (let i = 1; i < BOSS.phases.length; i++) mark(c, x + BOSS.phases[i]! * BOSS_FILL.w * d, y, share <= BOSS.phases[i]!, d);
+    for (let i = 1; i < BOSS.phases.length; i++) mark(c, x + BOSS.phases[i]! * BOSS_FILL.w * d, y, share <= BOSS.phases[i]!, tone.mark, d);
     const half = stagger * (BOSS_FILL.w / 2) * d;
     const sy = Math.round(STAGGER_Y * d);
     const sh = Math.max(2, Math.round(0.42 * d));
@@ -417,10 +427,11 @@ export class TopBar {
     const x = Math.round((TOP.half - FOE_FILL.w / 2) * d);
     const h = Math.round(FOE_FILL.h * d);
     const y = Math.round((FOE_BOX.y + (FOE_BOX.h - FOE_FILL.h) / 2) * d);
-    this.c.fillStyle = '#3d0408';
+    const tone = this.look.danger;
+    this.c.fillStyle = tone.foeTail;
     this.c.fillRect(x + fill, y, tail - fill, h);
     if (fill > 0) {
-      blood(this.c, x, y, fill, h, shield ? CRIMSON : FOE, d);
+      blood(this.c, x, y, fill, h, shield ? tone.warded : tone.foe, tone.end, d);
       this.c.globalAlpha = 0.5;
       drift(this.c, this.gleam!, x, y, fill, h, this.time * 1.4 * d);
       this.c.globalAlpha = 1;
@@ -525,19 +536,15 @@ export class TopBar {
   }
 }
 
-const BLOOD = ['#cb0512', '#b8040f', '#80080d'] as const;
-const CRIMSON = ['#d8305c', '#a71a42', '#6c0f30'] as const;
-const FOE = ['#b80a22', '#98041a', '#5a0010'] as const;
-
 /** Fill with a lit upper edge and a bright line where it ends. */
-function blood(c: Ctx, x: number, y: number, w: number, h: number, tone: readonly [string, string, string], d: number): void {
+function blood(c: Ctx, x: number, y: number, w: number, h: number, tone: DangerTones['boss'], end: string, d: number): void {
   const g = c.createLinearGradient(0, y, 0, y + h);
   g.addColorStop(0, tone[0]);
   g.addColorStop(0.3, tone[1]);
   g.addColorStop(1, tone[2]);
   c.fillStyle = g;
   c.fillRect(x, y, w, h);
-  c.fillStyle = 'rgba(255,190,160,0.5)';
+  c.fillStyle = end;
   c.fillRect(x + w - Math.max(1, 0.14 * d), y, Math.max(1, 0.14 * d), h);
 }
 
@@ -551,8 +558,8 @@ function drift(c: Ctx, strip: HTMLCanvasElement, x: number, y: number, w: number
   if (first < w) c.drawImage(strip, 0, 0, w - first, h, x + first, y, w - first, h);
 }
 
-/** Limit of a phase: red and pointing down until the life falls below it, then grey and pointing up. */
-function mark(c: Ctx, x: number, y: number, passed: boolean, d: number): void {
+/** Limit of a phase: lit and pointing down until the life falls below it, then grey and pointing up. */
+function mark(c: Ctx, x: number, y: number, passed: boolean, lit: DangerTones['mark'], d: number): void {
   const w = 0.78 * d;
   const top = y - 0.62 * d;
   const low = y + 0.5 * d;
@@ -568,8 +575,8 @@ function mark(c: Ctx, x: number, y: number, passed: boolean, d: number): void {
   c.fill();
   tri(0.74);
   const g = c.createLinearGradient(0, top, 0, low);
-  g.addColorStop(0, passed ? '#8a8a84' : '#e23a34');
-  g.addColorStop(1, passed ? '#4b4b48' : '#9c0a12');
+  g.addColorStop(0, passed ? '#8a8a84' : lit[0]);
+  g.addColorStop(1, passed ? '#4b4b48' : lit[1]);
   c.fillStyle = g;
   c.fill();
 }

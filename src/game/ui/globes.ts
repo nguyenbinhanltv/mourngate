@@ -2,6 +2,7 @@ import { TAU } from '../core/constants';
 import { BuffId, ClassId } from '../core/ids';
 import { clamp01, damp, smoothstep } from '../core/math';
 import { css, fbm, HUD_LIGHT, makeCanvas, noise2, Relief, type Ctx, type Rgb } from './icons';
+import type { Look } from './look';
 
 /** Units: 1 % of the screen height. ref: hud.md globe-health-geom, globe-resource-geom. */
 export const GLOBE = { glass: 12.3, canvas: 17, ring: 13.6 } as const;
@@ -137,7 +138,7 @@ export class Globe {
   /** Cost of the last picture in ms, for the budget check. */
   cost = 0;
 
-  constructor(private readonly life: boolean) {
+  constructor(private readonly life: boolean, private readonly look: Look) {
     this.ctx = makeCanvas(1, 1);
     this.canvas = this.ctx.canvas;
     this.canvas.className = life ? 'hud-globe hud-globe-life' : 'hud-globe hud-globe-resource';
@@ -201,7 +202,7 @@ export class Globe {
   private pulse(): number {
     if (!this.life || this.level >= LOW_LIFE || this.level <= 0) return 0;
     const f = this.time % 1;
-    return Math.max(Math.exp(-f * 7), f > 0.24 ? 0.7 * Math.exp(-(f - 0.24) * 7) : 0) * (0.55 + 0.45 * (1 - this.level / LOW_LIFE));
+    return this.look.steady(Math.max(Math.exp(-f * 7), f > 0.24 ? 0.7 * Math.exp(-(f - 0.24) * 7) : 0)) * (0.55 + 0.45 * (1 - this.level / LOW_LIFE));
   }
 
   private shade(): void {
@@ -260,8 +261,9 @@ export class Globe {
     const beat = this.pulse();
     if (beat > 0.02) {
       const g = ctx.createRadialGradient(c, c, r * 0.95, c, c, c);
-      g.addColorStop(0, css([230, 28, 24], 0.75 * beat));
-      g.addColorStop(1, css([160, 0, 0], 0));
+      const [near, far] = this.look.danger.halo;
+      g.addColorStop(0, css(near, 0.75 * beat));
+      g.addColorStop(1, css(far, 0));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, size, size);
     }
@@ -276,7 +278,7 @@ export class Globe {
     if (this.barrier > 0.01) this.ward(c, r);
     ctx.restore();
     if (this.crackA > 0.02 && this.crack >= 0) {
-      ctx.globalAlpha = this.crackA * (0.78 + 0.22 * Math.sin(this.time * 5));
+      ctx.globalAlpha = this.crackA * (0.78 + 0.22 * this.look.flashes * Math.sin(this.time * 5));
       ctx.drawImage(this.cracks[this.crack]!, 0, 0);
       ctx.globalAlpha = 1;
     }
@@ -330,11 +332,13 @@ export class Globe {
   private brokenRing(c: number, beat: number): void {
     const { ctx, u } = this;
     const r = (GLOBE.ring / 2) * u;
+    const { ring, beat: [rest, add] } = this.look.danger;
+    const alarm = css([rest[0] + add[0] * beat, rest[1] + add[1] * beat, rest[2] + add[2] * beat]);
     ctx.lineCap = 'butt';
     for (let i = 0; i < RING_SEGMENTS; i++) {
       const a = (i / RING_SEGMENTS) * TAU - Math.PI / 2;
       const gold = this.barrier > 0.01 && 1 - Math.abs(((i + 0.5) / RING_SEGMENTS) * 2 - 1) <= Math.min(1, this.barrier) * 1.02;
-      ctx.strokeStyle = gold ? '#e9d6a0' : beat > 0.05 ? css([170 + 80 * beat, 26 + 30 * beat, 26 + 20 * beat]) : i % 3 ? '#96181c' : '#b8242a';
+      ctx.strokeStyle = gold ? '#e9d6a0' : beat > 0.05 ? alarm : i % 3 ? ring[0] : ring[1];
       ctx.lineWidth = (gold ? 0.24 : 0.17) * u;
       const from = a + 0.01 + SEGMENT_GAP[i % SEGMENT_GAP.length]!;
       const to = a + TAU / RING_SEGMENTS - 0.01;
@@ -472,6 +476,9 @@ export function paintGlobeRing(scale: number): HTMLCanvasElement {
   return r.render(0.25, HUD_LIGHT);
 }
 
+/** The figures beside the globes are bare stone, greyer than the iron of the tray. ref: hud-ornaments, saturation below 0.2. */
+const BARE = 0.46;
+
 /** Left ornament, 8.6 x 7.6 units: a hooded ringer kneels over the bell that no longer rings. */
 export function paintRinger(scale: number): HTMLCanvasElement {
   const r = new Relief(8.8, 7.6, scale);
@@ -513,7 +520,7 @@ export function paintRinger(scale: number): HTMLCanvasElement {
   r.chain(6.45, 2.85, 3.1, 2.75, 0.75, 1.45, 0.42);
   // candle stubs on the plinth
   r.turned(8.15, 5.45, 6.35, 0.5, (t) => 0.17 + 0.05 * Math.sin(t * 9), 'stone').turned(8.5, 5.8, 6.4, 0.4, (t) => 0.14 + 0.05 * t, 'stone');
-  return r.render(0.6, HUD_LIGHT);
+  return r.render(0.6, HUD_LIGHT, BARE);
 }
 
 /** Right ornament, 8.6 x 7.6 units: the gate-hound lies chained in front of a broken post. */
@@ -559,5 +566,5 @@ export function paintHound(scale: number): HTMLCanvasElement {
   r.limb(2.35, 4.35, 1.35, 0.2, 3.45, 3.05, 1.2, 0.2, 'iron');
   for (let i = 0; i < 4; i++) r.nail(2.5 + i * 0.26, 4.2 - i * 0.31, 2.2 + i * 0.26, 3.98 - i * 0.31, 0.17, 1.5);
   r.chain(2.7, 4.4, 4.9, 5.0, 0.42, 1.55, 0.52).chain(4.9, 5.0, 7.1, 3.35, 0.4, 1.5, 0.52);
-  return r.render(0.55, HUD_LIGHT);
+  return r.render(0.55, HUD_LIGHT, BARE);
 }

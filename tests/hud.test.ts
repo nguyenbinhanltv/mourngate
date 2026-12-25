@@ -6,9 +6,14 @@ import { SKILLS } from '@/game/sim/tuning';
 import { Notice } from '@/game/sim/director';
 import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-text';
 import { isSafeCamp, Meter } from '@/game/ui/hud';
-import { frameTint, ICON_IDS } from '@/game/ui/icons';
+import { runDetail } from '@/game/run-detail';
+import { frameTint, ICON_IDS, iconName } from '@/game/ui/icons';
 import { MessageLog } from '@/game/ui/log';
+import { trayCount } from '@/game/ui/loot-labels';
+import { DANGER, Look, startCalm } from '@/game/ui/look';
 import { affixList, eliteName } from '@/game/ui/nameplates';
+import { BACKUP_KEY, SAVE_KEY } from '@/game/systems/save';
+import { createProfile } from '@/game/systems/profile';
 import { Toast, Toasts } from '@/game/ui/toasts';
 import type { World } from '@/game/sim/world';
 import { arena, dummy } from './sim-arena';
@@ -41,6 +46,20 @@ describe('number format', () => {
       const shown = value(formatNumber(v));
       expect(shown).toBeGreaterThanOrEqual(last);
       expect(Math.abs(shown - v) / v).toBeLessThan(0.51);
+      last = shown;
+    }
+  });
+});
+
+describe('pickup tray', () => {
+  it('writes every sum with at most four signs, and never counts down', () => {
+    expect([999, 1240, 9949, 9950, 32_600, 130_000, 999_499].map(trayCount)).toEqual(['999', '1.2k', '9.9k', '10k', '33k', '130k', '999k']);
+    let last = 0;
+    for (let n = 1; n < 9e7; n = Math.ceil(n * 1.011)) {
+      const text = trayCount(n);
+      const shown = parseFloat(text) * (text.endsWith('M') ? 1e6 : text.endsWith('k') ? 1e3 : 1);
+      expect(text.length, text).toBeLessThanOrEqual(4);
+      expect(shown, text).toBeGreaterThanOrEqual(last);
       last = shown;
     }
   });
@@ -199,6 +218,19 @@ describe('art and names', () => {
     expect(affixList(all)).toHaveLength(Object.keys(Affix).length);
     for (const name of affixList(all)) expect(ICON_IDS).toContain(name.toLowerCase());
   });
+  it('has a glyph of its own for everything the end screen can name', () => {
+    const w = arena();
+    w.run.bySource.fill(1);
+    const all = new Set<string>();
+    // Only the eight strongest are told, so each gets its turn.
+    for (let by = 0; by < w.run.bySource.length; by++) {
+      w.run.bySource[by] = 1e6;
+      all.add(runDetail(w).damage[0]!.source);
+      w.run.bySource[by] = 1;
+    }
+    expect(all.size).toBeGreaterThan(20);
+    for (const source of all) expect(iconName(source), source).not.toBe('quest');
+  });
   it('names an elite the same way for its whole life', () => {
     expect(eliteName(0.37)).toBe(eliteName(0.37));
     const names = new Set(Array.from({ length: 60 }, (_, i) => eliteName((i * 0.618034) % 1)));
@@ -206,5 +238,78 @@ describe('art and names', () => {
   });
   it('knows every message of the director', () => {
     for (const [name, id] of Object.entries(Notice)) expect((Toast as Record<string, number>)[name]).toBe(id);
+  });
+});
+
+describe('how the interface looks', () => {
+  /** Linear light of a colour as somebody with this kind of sight gets it (Vienot 1999, and tritan after Brettel). */
+  const SIGHT: Record<'full' | 'protan' | 'deutan' | 'tritan', readonly (readonly number[])[]> = {
+    full: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    protan: [[0.1124, 0.8876, 0], [0.1124, 0.8876, 0], [0.004, -0.004, 1]],
+    deutan: [[0.2928, 0.7072, 0], [0.2928, 0.7072, 0], [-0.0223, 0.0223, 1]],
+    tritan: [[1, 0.1274, -0.1274], [0, 0.8739, 0.1261], [0, 0.8739, 0.1261]],
+  };
+  const seen = (color: string, sight: keyof typeof SIGHT): number[] => {
+    const [r, g, b, a] = color.startsWith('#') ? [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) : [...color.matchAll(/[\d.]+/g)].map((m) => Number(m[0]));
+    const light = [r!, g!, b!].map((v) => (((v * (a ?? 1)) / 255) ** 2.2));
+    return SIGHT[sight].map((row) => Math.max(0, row.reduce((sum, k, i) => sum + k * light[i]!, 0)));
+  };
+  const luma = (c: number[]): number => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  const contrast = (a: string, b: string, sight: keyof typeof SIGHT): number => {
+    const [x, y] = [luma(seen(a, sight)), luma(seen(b, sight))];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+
+  it('tells life, lost life and wards apart for every kind of sight, in the clear colours', () => {
+    const { bar, tail, ward, boss, bossTail, warded, foe, foeTail } = DANGER.clear;
+    for (const sight of Object.keys(SIGHT) as (keyof typeof SIGHT)[]) {
+      for (const [life, lost] of [[bar[1], tail], [boss[1], bossTail], [foe[1], foeTail]] as const) expect(contrast(life, lost, sight), `${life} on ${lost}, ${sight}`).toBeGreaterThan(3);
+      // A ward is not a brighter or darker life but another colour: more blue than yellow. Tritans tell it by its light.
+      for (const [blue, life] of [[ward, bar[1]], [warded[1], boss[1]]] as const) {
+        const [a, b] = [seen(blue, sight), seen(life, sight)];
+        if (sight === 'tritan') expect(contrast(blue, life, sight), `${blue}, ${sight}`).toBeGreaterThan(1.7);
+        else expect(a[2]! / Math.max(a[0]!, a[1]!) / (b[2]! / Math.max(b[0]!, b[1]!)), `${blue}, ${sight}`).toBeGreaterThan(5);
+      }
+    }
+    // The red of the game does not manage that: this is why the setting exists.
+    expect(contrast(DANGER.ember.bar[1], DANGER.ember.tail, 'protan')).toBeLessThan(3);
+  });
+
+  it('paints anew only when a setting changed', () => {
+    const look = new Look();
+    const { settings } = createProfile();
+    expect(look.read(settings)).toBe(false);
+    settings.master = 0.1;
+    expect(look.read(settings)).toBe(false);
+    for (const patch of [{ warnings: 'clear' }, { flashes: 0.4 }, { numberScale: 1.4 }] as const) {
+      expect(look.read(Object.assign(settings, patch))).toBe(true);
+      expect(look.read(settings)).toBe(false);
+    }
+    expect(look).toMatchObject({ danger: DANGER.clear, flashes: 0.4, numberScale: 1.4 });
+  });
+
+  it('keeps a warning on while it takes the beat out of it', () => {
+    const look = new Look();
+    expect([look.steady(0), look.steady(0.6), look.steady(1)]).toEqual([0, 0.6, 1]);
+    look.flashes = 0.15;
+    expect(look.steady(0)).toBeGreaterThan(0.4);
+    expect(look.steady(1) - look.steady(0)).toBeLessThan(0.2);
+  });
+
+  it('starts calm only for a new player whose system asks for less motion', () => {
+    const store = (keys: string[]) => () => ({ getItem: (k: string) => (keys.includes(k) ? '{}' : null) });
+    const start = (reduced: boolean, saves: () => Pick<Storage, 'getItem'>): { flashes: number; shake: number } => {
+      const { settings } = createProfile();
+      startCalm(settings, reduced, saves);
+      return { flashes: settings.flashes, shake: settings.shake };
+    };
+    const usual = start(false, store([]));
+    expect(usual.flashes).toBe(1);
+    const calm = start(true, store([]));
+    expect(calm.shake).toBe(0);
+    expect(calm.flashes).toBeLessThan(0.5);
+    expect(start(true, store([SAVE_KEY]))).toEqual(usual);
+    expect(start(true, store([BACKUP_KEY]))).toEqual(usual);
+    expect(start(true, () => { throw new Error('storage is off'); })).toEqual(calm);
   });
 });

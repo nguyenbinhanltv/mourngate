@@ -3,10 +3,12 @@ import type { GameSettings } from '../../api';
 import { Rarity, RARITY_NAMES } from '../../core/ids';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rail } from './art';
-import { Btn, Choice, CloseBtn, Confirm, Key, Slider, Strip, Tabs, Toggle } from './ui';
+import { Preview } from './preview';
+import { Btn, Choice, CloseBtn, Confirm, cx, Key, Slider, Strip, Tabs, Toggle } from './ui';
 
 const QUALITY = [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const;
 const FILTER = [[Rarity.Common, 'Everything'], [Rarity.Magic, RARITY_NAMES[Rarity.Magic]], [Rarity.Rare, RARITY_NAMES[Rarity.Rare]], [Rarity.Legendary, RARITY_NAMES[Rarity.Legendary]]] as const;
+const WARNINGS = [['ember', 'Ember'], ['clear', 'Yellow and blue']] as const;
 const BACKEND = { webgpu: 'WebGPU', webgl2: 'WebGL 2', pending: 'starting' } as const;
 
 export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
@@ -15,31 +17,39 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
   const set = (patch: Partial<GameSettings>): void => game.setSettings(patch);
   const [asking, setAsking] = useState(false);
   return (
-    <Sheet title="Settings" active="settings" onClose={onClose}>
-      <h3>Sound</h3>
-      <Slider label="Everything" value={s.master} disabled={s.muted} onChange={(master) => set({ master })} />
-      <Slider label="Effects" value={s.sfx} disabled={s.muted} onChange={(sfx) => set({ sfx })} />
-      <Slider label="Music" value={s.music} disabled={s.muted} onChange={(music) => set({ music })} />
-      <Slider label="Surroundings" value={s.ambience} disabled={s.muted} onChange={(ambience) => set({ ambience })} />
-      <Toggle label="Mute" value={s.muted} onChange={(muted) => set({ muted })} />
-      <h3>Picture</h3>
-      <Choice label="Quality" value={s.quality} options={QUALITY} onChange={(quality) => set({ quality })} />
-      <Slider label="Screen shake" value={s.shake} onChange={(shake) => set({ shake })} />
-      <Toggle label="Damage numbers" value={s.damageNumbers} onChange={(damageNumbers) => set({ damageNumbers })} />
-      <h3>Play</h3>
-      <Toggle label="Move with W A S D" hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
-      <Choice label="Show loot from" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
-      <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]}</small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
+    <Sheet title="Settings" active="settings" onClose={onClose} wide>
+      <div className="form-col">
+        <h3>Sound</h3>
+        <Slider label="Everything" value={s.master} disabled={s.muted} onChange={(master) => set({ master })} />
+        <Slider label="Effects" value={s.sfx} disabled={s.muted} onChange={(sfx) => set({ sfx })} />
+        <Slider label="Music" value={s.music} disabled={s.muted} onChange={(music) => set({ music })} />
+        <Slider label="Surroundings" value={s.ambience} disabled={s.muted} onChange={(ambience) => set({ ambience })} />
+        <Toggle label="Mute" value={s.muted} onChange={(muted) => set({ muted })} />
+        <h3>Play</h3>
+        <Toggle label="Move with W A S D" hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
+        <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
+        <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]}</small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
+      </div>
+      <div className="form-col">
+        <h3>Picture</h3>
+        <Choice label="Quality" value={s.quality} options={QUALITY} onChange={(quality) => set({ quality })} />
+        <Slider label="Screen shake" value={s.shake} onChange={(shake) => set({ shake })} />
+        <Slider label="Flashes" hint="Lightning, bursts of light and everything that pulses." value={s.flashes} min={0.15} onChange={(flashes) => set({ flashes })} />
+        <Choice label="Warning colours" value={s.warnings} options={WARNINGS} onChange={(warnings) => set({ warnings })} />
+        <Toggle label="Damage numbers" value={s.damageNumbers} onChange={(damageNumbers) => set({ damageNumbers })} />
+        <Slider label="Size of the numbers" value={s.numberScale} min={0.7} max={1.6} disabled={!s.damageNumbers} onChange={(numberScale) => set({ numberScale })} />
+        <Preview settings={s} />
+      </div>
       {asking && <Confirm title="Erase the saved game" text="Both heroes, every item in bags and reliquary, and all progress will be gone. This cannot be undone." yes="Erase everything" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.resetSave(); }} />}
     </Sheet>
   );
 }
 
-function Sheet({ title, active, onClose, children }: { title: string; active: 'settings' | 'help'; onClose: () => void; children: ReactNode }): ReactNode {
+function Sheet({ title, active, onClose, wide, children }: { title: string; active: 'settings' | 'help'; onClose: () => void; wide?: boolean; children: ReactNode }): ReactNode {
   const game = useGame();
   return (
     <div className="veil" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="dialog form" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <section className={cx('dialog form', wide && 'wide')} role="dialog" aria-modal="true" aria-labelledby="sheet-title">
         <Rail className="dialog-rail" />
         <Strip id="sheet-title">{title}</Strip>
         <CloseBtn onClose={onClose} />
@@ -79,7 +89,7 @@ const controls = (wasd: boolean): Controls => [
   ['Panels', [
     ['Character', <><Key>C</Key><Key>I</Key></>, <PadKey>Right</PadKey>],
     ['Skill tree', <Key>K</Key>, <PadKey>Left</PadKey>],
-    ['Paragon board', <Key>P</Key>, null],
+    ['Litany', <Key>P</Key>, null],
     ['Controls', <Key>H</Key>, null],
     ['Pause', <Key>Esc</Key>, <PadKey>Start</PadKey>],
   ]],

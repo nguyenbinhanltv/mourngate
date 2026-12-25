@@ -7,7 +7,8 @@ import { closeLoop } from '@/game/audio/music';
  *   ?show=impact.,enemy.  contact sheet of the shipped files (waveform, log spectrogram 30 Hz..16 kHz, numbers)
  *         &span=1.5       seconds per tile, default the longest file of the sheet;  &all=1 every variation
  *   ?seam=1               loops: 1.2 s around the loop point, played through the real loop region
- *   ?battle=horde|boss    a bot fights in the real sim, the mix is rendered offline;  &sec=24 &class=0|1 &sfx= &music= &ambience=0..1
+ *   ?battle=horde|boss|walk  a bot fights (or only walks) in the real sim, the mix is rendered offline;  &sec=24 &class=0|1 &sfx= &music= &ambience=0..1
+ *         &mood=snow|crypt  place of the walk;  loudness, peaks, gaps, and whether every warning can be heard above the rest
  *   ?live=1               unlock, mute, missing files and dispose on a real AudioContext; browsers must run with --mute-audio
  * window.__ready turns true when done, window.__audio holds the numbers.
  */
@@ -244,33 +245,100 @@ async function seams(manifest: AudioManifest): Promise<void> {
   g.__audio = out;
 }
 
+/** What the ear makes of the level (ITU-R BS.1770): loudness of blocks of `seconds`, one every 100 ms, in LUFS. */
+function loudnessOf(channels: readonly Float32Array[], seconds: number): number[] {
+  const n = channels[0]!.length;
+  const hop = RATE / 10;
+  const power = new Float64Array(Math.floor(n / hop));
+  for (const x of channels) {
+    let [x1, x2, y1, y2, z1, z2] = [0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < power.length * hop; i++) {
+      const v = x[i]!;
+      const y = 1.53512485958697 * v - 2.69169618940638 * x1 + 1.19839281085285 * x2 + 1.69065929318241 * y1 - 0.73248077421585 * y2;
+      const z = y - 2 * y1 + y2 + 1.99004745483398 * z1 - 0.99007225036621 * z2;
+      [x2, x1, y2, y1, z2, z1] = [x1, v, y1, y, z1, z];
+      power[Math.floor(i / hop)]! += (z * z) / hop;
+    }
+  }
+  const blocks = Math.round(seconds * 10);
+  return Array.from({ length: Math.max(0, power.length - blocks + 1) }, (_, k) => dB(power.subarray(k, k + blocks).reduce((p, v) => p + v, 0) / blocks) - 0.691);
+}
+/** Loudness of the whole take: blocks of 400 ms, without silence and without what lies 10 dB below the rest. */
+function integrated(blocks: readonly number[]): number {
+  const over = (gate: number): number => {
+    const loud = blocks.filter((l) => l > gate);
+    return loud.length ? dB(loud.reduce((p, l) => p + 10 ** (l / 10), 0) / loud.length) : -70;
+  };
+  return over(Math.max(-70, over(-70) - 10));
+}
+/** Critical bands of the ear, Hz. */
+const CRITICAL = [100, 200, 300, 400, 510, 630, 770, 920, 1080, 1270, 1480, 1720, 2000, 2320, 2700, 3150, 3700, 4400, 5300, 6400, 7700, 9500, 12000, 15500] as const;
+/** How far a sound stands above the rest of the mix in its best critical band during the 300 ms from `t`, dB. */
+function standsOut(sound: Float32Array, rest: Float32Array, t: number): number {
+  const band = (x: Float32Array): number[] => {
+    const sum = CRITICAL.map(() => 1e-12);
+    for (let at = Math.round(t * RATE); at < (t + 0.3) * RATE; at += SIZE / 2) {
+      spectrum(x, at).forEach((p, i) => {
+        const k = CRITICAL.findIndex((f) => (i * RATE) / SIZE < f);
+        if (k >= 0) sum[k]! += p;
+      });
+    }
+    return sum;
+  };
+  const a = band(sound);
+  const b = band(rest);
+  return Math.max(...a.map((p, k) => dB(p) - dB(b[k]!)));
+}
+
+type Scene = 'horde' | 'boss' | 'walk';
+/** Everything, only the warnings, or everything else. The parts are played with low sliders: under the limiter it cannot tilt the balance. */
+type Part = 'mix' | 'warnings' | 'rest';
+const PART_LEVEL = 0.35;
+interface Take {
+  out: AudioBuffer;
+  mono: Float32Array;
+  frames: { t: number; ms: number; voices: number; section: number }[];
+  warnings: number[];
+  phases: number[];
+  info: import('@/game/audio/engine').AudioInfo;
+  kills: number;
+}
+
 /**
- * Lets a bot fight in the real sim and renders the mix offline: one engine frame per displayed frame, exactly like the
- * game, but without a sound card. Reports level, balance, voices and the main-thread cost of onEvents.
+ * Lets a bot play in the real sim and renders the mix offline: one engine frame per displayed frame, exactly like the
+ * game, but without a sound card.
  */
-async function battle(scene: string, sec: number): Promise<void> {
-  const [{ createAudio }, { buildArena }, { createWorld }, { createStats }, { resetHero }, { spawnEnemy }, { startBoss }, { stepWorld }, { createInput }, { Slot, EnemyType, Life, Tier }, { FIXED_DT }] = await Promise.all([
-    import('@/game/audio/engine'), import('@/game/systems/levels/arena'), import('@/game/sim/create'), import('@/game/systems/stats'), import('@/game/sim/hero'), import('@/game/sim/enemies'),
-    import('@/game/sim/boss'), import('@/game/sim/step'), import('@/game/sim/world'), import('@/game/core/ids'), import('@/game/core/constants'),
+async function take(scene: Scene, sec: number, part: Part): Promise<Take> {
+  const [{ createAudio }, { Q }, { buildArena }, { createWorld }, { createStats }, { resetHero }, { spawnEnemy }, { startBoss }, { stepWorld }, { createInput }, { Slot, EnemyType, Life, Tier }, { Ev }, { FIXED_DT }] = await Promise.all([
+    import('@/game/audio/engine'), import('@/game/audio/cues'), import('@/game/systems/levels/arena'), import('@/game/sim/create'), import('@/game/systems/stats'), import('@/game/sim/hero'), import('@/game/sim/enemies'),
+    import('@/game/sim/boss'), import('@/game/sim/step'), import('@/game/sim/world'), import('@/game/core/ids'), import('@/game/core/events'), import('@/game/core/constants'),
   ]);
   const boss = scene === 'boss';
-  const w = createWorld(buildArena(boss ? 'boss' : 'crypt', { seed: 5 }), createStats(), 11);
+  const w = createWorld(buildArena(boss ? 'boss' : ((query.get('mood') ?? 'crypt') as 'snow' | 'crypt'), { seed: 5 }), createStats(), 11);
   w.hero.classId = Number(query.get('class') ?? 0);
   w.debug.god = true;
   resetHero(w);
   const h = w.hero;
   const ctx = new OfflineAudioContext(2, Math.ceil(sec * RATE), RATE);
   const engine = createAudio({ context: () => ctx });
-  engine.setMix({ master: 1, sfx: Number(query.get('sfx') ?? 0.9), music: Number(query.get('music') ?? 0.7), ambience: Number(query.get('ambience') ?? 0.8), muted: false });
+  const slider = (name: string, value: number): number => Number(query.get(name) ?? value) * (part === 'mix' ? 1 : PART_LEVEL);
+  const beds = part === 'warnings' ? 0 : 1;
+  engine.setMix({ master: 1, sfx: slider('sfx', 0.9), music: slider('music', 0.7) * beds, ambience: slider('ambience', 0.8) * beds, muted: false });
   engine.unlock();
   await engine.warmup(h.classId, true);
+  if (part !== 'mix') {
+    const { volume } = engine as unknown as { volume: Float32Array };
+    for (let i = 0; i < volume.length; i++) if ((i === Q.warn || i === Q.warnBoss) !== (part === 'warnings')) volume[i] = 0;
+  }
   const input = createInput();
   const cycle = [Slot.Tactical, Slot.Core, Slot.Guard, Slot.Core, Slot.Ultimate, Slot.Core, Slot.Swap, Slot.Evade];
-  const frames: { t: number; ms: number; voices: number; section: number }[] = [];
+  const frames: Take['frames'] = [];
+  const warnings: number[] = [];
+  const phases: number[] = [];
   const listener = { x: 0, z: 0 };
   let turn = 0;
   const step = (n: number): void => {
-    if (!boss && n % 90 === 60 && w.enemies.alive < 32) {
+    if (scene === 'horde' && n % 90 === 60 && w.enemies.alive < 32) {
       for (let k = 0; k < 9; k++) {
         const a = (k / 9) * Math.PI * 2 + n;
         spawnEnemy(w, [EnemyType.Husk, EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler][(k * 7 + n / 90) % 4 | 0]!, h.x + Math.sin(a) * 7, h.z + Math.cos(a) * 7, k === 0 && n % 360 === 60 ? Tier.Elite : Tier.Normal, 0, -1, true);
@@ -286,7 +354,8 @@ async function battle(scene: string, sec: number): Promise<void> {
     }
     input.pressed = input.held = 0;
     input.moveX = input.moveZ = 0;
-    if (near >= 0) {
+    if (scene === 'walk') [input.moveX, input.moveZ] = [Math.cos(n / 150), Math.sin(n / 150)];
+    else if (near >= 0) {
       const dx = w.enemies.x[near]! - h.x;
       const dz = w.enemies.z[near]! - h.z;
       input.aimX = w.enemies.x[near]!;
@@ -300,7 +369,6 @@ async function battle(scene: string, sec: number): Promise<void> {
     if (n % 2 === 0) h.resource = w.stats.maxResource;
     stepWorld(w, input, FIXED_DT);
   };
-  const every = 1 / 60;
   let ticks = 0;
   const frame = (t: number): void => {
     while (ticks * FIXED_DT <= t) step(ticks++);
@@ -309,10 +377,16 @@ async function battle(scene: string, sec: number): Promise<void> {
     const before = performance.now();
     engine.onEvents(w, listener);
     const ms = performance.now() - before;
+    for (let i = 0; i < w.events.count; i++) {
+      const e = w.events.items[i]!;
+      if (e.type === Ev.BossPhase) phases.push(t);
+      else if (e.type === Ev.HazardSpawn && w.hazards.team[e.a] === 1 && w.hazards.windup[e.a]! > 0.2 && t - (warnings.at(-1) ?? -1) > 0.3) warnings.push(t);
+    }
     w.events.clear();
     const i = engine.info;
     frames.push({ t, ms, voices: i.voices, section: i.section });
   };
+  const every = 1 / 60;
   for (let k = 0; k < sec / every - 1; k++) {
     void ctx.suspend(k * every).then(async () => {
       frame(k * every);
@@ -325,23 +399,47 @@ async function battle(scene: string, sec: number): Promise<void> {
     });
   }
   const out = await ctx.startRendering();
-  const x = mid(out);
-  const m = measure(x);
-  const cost = frames.map((f) => f.ms).sort((a, b) => a - b);
-  const info = engine.info;
+  const { info } = engine;
   engine.dispose();
-  const max = Math.max(...frames.map((f) => f.voices));
+  return { out, mono: mid(out), frames, warnings, phases, info, kills: w.run.kills };
+}
+const quantile = (list: readonly number[], q: number): number => [...list].sort((a, b) => a - b)[Math.floor(q * (list.length - 1))] ?? 0;
+const round = (v: number, digits = 1): number => +v.toFixed(digits);
+
+/** Reports level, balance, voices, gaps, what covers the warnings, and the main-thread cost of onEvents. */
+async function battle(scene: Scene, sec: number): Promise<void> {
+  const mix = await take(scene, sec, 'mix');
+  const { out, mono, frames, info } = mix;
+  const channels = [out.getChannelData(0), out.getChannelData(1)];
+  const m = measure(mono);
+  const momentary = loudnessOf(channels, 0.4);
+  const near = (t: number, from: number, to: number): number => round(integrated(momentary.slice(Math.max(0, Math.round((t + from) * 10)), Math.round((t + to) * 10))));
+  // A gap: the first second is the fade-in of the score, after that nothing should fall silent.
+  let quiet = 0;
+  let gap = 0;
+  for (const l of momentary.slice(10)) gap = Math.max(gap, (quiet = l < -50 ? quiet + 0.1 : 0));
+  let above: number[] = [];
+  let peak = -120;
+  if (mix.warnings.length) {
+    const alone = await take(scene, sec, 'warnings');
+    const rest = await take(scene, sec, 'rest');
+    above = mix.warnings.filter((t) => t < sec - 0.4).map((t) => round(standsOut(alone.mono, rest.mono, t)));
+    peak = measure(alone.mono).peakDb - 20 * Math.log10(PART_LEVEL);
+  }
+  const cost = frames.map((f) => f.ms);
   const report = {
-    peakDb: +m.peakDb.toFixed(1), rmsDb: +m.rmsDb.toFixed(1), bands: m.bands.map((b) => +(b + m.rmsDb).toFixed(1)), ...info, maxVoices: max,
-    meanVoices: +(frames.reduce((a, f) => a + f.voices, 0) / frames.length).toFixed(1),
-    msMedian: +cost[cost.length >> 1]!.toFixed(3), ms95: +cost[Math.floor(cost.length * 0.95)]!.toFixed(3), msMax: +cost.at(-1)!.toFixed(2), kills: w.run.kills,
+    lufs: round(integrated(momentary)), loudestLufs: round(Math.max(...momentary)), quietestLufs: round(Math.min(...momentary.slice(10))), longestGapSec: round(gap),
+    peakDb: round(m.peakDb), rmsDb: round(m.rmsDb), bands: m.bands.map((b) => round(b + m.rmsDb)),
+    warnings: { count: above.length, peakDb: round(peak), worstDb: quantile(above, 0), tenthDb: quantile(above, 0.1), medianDb: quantile(above, 0.5), covered: above.filter((v) => v < 0).length, all: above.join(' ') },
+    phases: mix.phases.map((t) => ({ t: round(t), before: near(t, -3, 0), first: near(t, 0, 1), after: near(t, 1, 5) })),
+    ...info, maxVoices: Math.max(...frames.map((f) => f.voices)), meanVoices: round(frames.reduce((a, f) => a + f.voices, 0) / frames.length),
+    msMedian: round(quantile(cost, 0.5), 3), ms95: round(quantile(cost, 0.95), 3), msMax: round(Math.max(...cost), 2), kills: mix.kills,
     sections: frames.filter((f, i) => i === 0 || f.section !== frames[i - 1]!.section).map((f) => `${f.t.toFixed(1)}s:${f.section}`).join(' '),
   };
   g.__audio = report;
   // The finished mix, so that ffmpeg can measure it: node side reads it as base64 16-bit PCM.
   g.__pcm = (): string => {
-    const l = out.getChannelData(0);
-    const r = out.getChannelData(1);
+    const [l, r] = channels as [Float32Array, Float32Array];
     const pcm = new Int16Array(l.length * 2);
     for (let i = 0; i < l.length; i++) {
       pcm[i * 2] = Math.max(-1, Math.min(1, l[i]!)) * 32767;
@@ -353,7 +451,7 @@ async function battle(scene: string, sec: number): Promise<void> {
     return btoa(s);
   };
   const c = canvas(innerWidth, innerHeight);
-  drawSound(c, x, sec, 4, 40, innerWidth - 8, innerHeight - 170);
+  drawSound(c, mono, sec, 4, 40, innerWidth - 8, innerHeight - 170);
   c.fillStyle = '#efe6d2';
   c.fillText(`${scene}  ${JSON.stringify(report)}`.slice(0, 260), 4, 6);
   const base = innerHeight - 10;
@@ -408,7 +506,7 @@ async function live(): Promise<void> {
 const manifest = (await (await fetch(`${BASE}audio-manifest.json`)).json()) as AudioManifest;
 const scene = query.get('battle');
 if (query.get('live') === '1') await live();
-else if (scene) await battle(scene, Number(query.get('sec') ?? 24));
+else if (scene) await battle(scene as Scene, Number(query.get('sec') ?? 24));
 else if (query.get('seam') === '1') await seams(manifest);
 else await sheet(manifest, query.get('show') ?? 'impact.');
 g.__ready = true;

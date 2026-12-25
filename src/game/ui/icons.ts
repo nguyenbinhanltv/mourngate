@@ -282,8 +282,8 @@ export class Relief {
     });
   }
 
-  /** Lights the field. `chips` 0..1 breaks the edges of stone, `gain` scales the light that comes back. */
-  render(chips = 0.5, gain = 1): HTMLCanvasElement {
+  /** Lights the field. `chips` 0..1 breaks the edges of stone, `gain` scales the light that comes back, `grey` 0..1 takes the cool cast out. */
+  render(chips = 0.5, gain = 1, grey = 0): HTMLCanvasElement {
     const { nx, ny, k, z, mat } = this;
     const n = nx * ny;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -357,9 +357,13 @@ export class Relief {
       const lo = v < 0.45 ? m.dark : m.mid;
       const hi = v < 0.45 ? m.mid : m.light;
       const t = v < 0.45 ? v / 0.45 : clamp01((v - 0.45) / 0.55);
-      out[at * 4] = (lerp(lo[0], hi[0], t) + spec * 150 + rim * 70) * gain;
-      out[at * 4 + 1] = (lerp(lo[1], hi[1], t) + spec * 160 + rim * 94) * gain;
-      out[at * 4 + 2] = (lerp(lo[2], hi[2], t) + spec * 165 + rim * 106) * gain;
+      const red = lerp(lo[0], hi[0], t) + spec * 150 + rim * 70;
+      const green = lerp(lo[1], hi[1], t) + spec * 160 + rim * 94;
+      const blue = lerp(lo[2], hi[2], t) + spec * 165 + rim * 106;
+      const luma = red * 0.2126 + green * 0.7152 + blue * 0.0722;
+      out[at * 4] = lerp(red, luma, grey) * gain;
+      out[at * 4 + 1] = lerp(green, luma, grey) * gain;
+      out[at * 4 + 2] = lerp(blue, luma, grey) * gain;
       out[at * 4 + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
@@ -786,9 +790,12 @@ const DISC_TINT: Readonly<Record<string, Rgb>> = {
 const ALIAS: Readonly<Record<string, string>> = {
   frozen: 'frostbound', explosive: 'volatile', vampiric: 'bloodfed', hasted: 'frenzied', shielded: 'warded', plagued: 'blighted', stormcaller: 'stormcalled',
   chill: 'chilled', burn: 'burning', poison: 'poisoned', staggered: 'stun', bag: 'satchel', health: 'globe', material: 'ash', item: 'sigil', objective: 'quest', armour: 'armor',
+  // Reactions and legendary powers borrow the glyph of what they do.
+  shatter: 'frostbound', thermal: 'burning', hemorrhage: 'bleed', detonate: 'volatile',
+  cinderwake: 'burning', bloodcandle: 'bloodfed', hollowcrown: 'boss', lastrites: 'aegis', brokenvow: 'vulnerable', pilgrimstride: 'haste', thorns: 'armor', tollingblow: 'boss', shackledsaint: 'pulled', graveecho: 'volatile', winterheart: 'frostbound',
 };
 /** Accepts 'cindercleave', 'skill.cindercleave', 'affix.Frostbound' ... */
-function resolve(id: string): string {
+export function iconName(id: string): string {
   const key = id.slice(id.lastIndexOf('.') + 1).toLowerCase();
   const name = ALIAS[key] ?? key;
   return name in GLYPHS ? name : 'quest';
@@ -804,7 +811,7 @@ export function paintGlyph(ctx: Ctx, id: string, x: number, y: number, size: num
   mask.translate(pad, pad);
   mask.scale(k, k);
   mask.fillStyle = mask.strokeStyle = '#fff';
-  GLYPHS[resolve(id)]!(mask);
+  GLYPHS[iconName(id)]!(mask);
   const body = makeCanvas(full, full, true);
   body.drawImage(mask.canvas, 0, 0);
   body.globalCompositeOperation = 'source-atop';
@@ -921,7 +928,7 @@ const urls = new Map<string, string>();
 
 /** The finished icon as a square canvas: skills on leaded glass, affixes and statuses as discs, the rest as cream glyphs. */
 export function iconCanvas(id: string): HTMLCanvasElement {
-  const name = resolve(id);
+  const name = iconName(id);
   const have = canvases.get(name);
   if (have) return have;
   const ctx = makeCanvas(ICON, ICON, true);
@@ -960,7 +967,7 @@ export function iconCanvas(id: string): HTMLCanvasElement {
  * gate, quest. A prefix up to the last dot is ignored; unknown ids give a plain lozenge.
  */
 export function getIcon(id: string): string {
-  const name = resolve(id);
+  const name = iconName(id);
   let url = urls.get(name);
   if (!url) urls.set(name, (url = iconCanvas(name).toDataURL()));
   return url;

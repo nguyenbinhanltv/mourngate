@@ -26,18 +26,18 @@ const MOD_GLYPH: Readonly<Record<SkillModId, GlyphName>> = {
 const nodeGlyph = (n: SkillNode): GlyphName | null => (n.kind === 'passive' ? statGlyph(n.stat!) : n.kind === 'mod' ? MOD_GLYPH[n.id as SkillModId] : null);
 const slotIcon = (classId: number, slot: number): string => getIcon(skillOf(classId, slot)?.id ?? 'evade');
 
-const points = (n: number, more = ''): string => `${n} ${more}${n === 1 ? 'point' : 'points'}`;
+export const count = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
-/** Full-screen frame shared by the skill tree and the paragon board. */
+/** Full-screen frame shared by the skill tree and the Litany. */
 export function TreeScreen({ active, onClose, children }: { active: 'skills' | 'paragon'; onClose: () => void; children: ReactNode }): ReactNode {
   const game = useGame();
   const p = game.profile;
   return (
-    <section className="mg-panel full" aria-label={active === 'skills' ? 'Skill tree' : 'Paragon board'}>
+    <section className="mg-panel full" aria-label={active === 'skills' ? 'Skill tree' : 'Litany'}>
       <div className="tree-bg" aria-hidden="true"><i /><i /></div>
       {children}
       <header className="topbar">
-        <Tabs label="Growth" active={active} onSelect={(id) => game.openPanel(id)} tabs={[{ id: 'skills', label: 'Skill Tree', badge: freeSkillPoints(p) > 0 }, { id: 'paragon', label: 'Paragon', badge: freeParagonPoints(p) > 0 }]} />
+        <Tabs label="Growth" active={active} onSelect={(id) => game.openPanel(id)} tabs={[{ id: 'skills', label: 'Skill Tree', badge: freeSkillPoints(p) > 0 }, { id: 'paragon', label: 'Litany', badge: freeParagonPoints(p) > 0 }]} />
         <CloseBtn onClose={onClose} />
       </header>
       <div className="classes" role="radiogroup" aria-label="Class">
@@ -50,10 +50,10 @@ export function TreeScreen({ active, onClose, children }: { active: 'skills' | '
     </section>
   );
 }
-export function PointsCard({ spent, free, what }: { spent: number; free: number; what: string }): ReactNode {
+export function PointsCard({ spent, free, what, unit = 'point' }: { spent: number; free: number; what: string; unit?: string }): ReactNode {
   return (
     <div className="points" role="status">
-      <p><i>{points(spent)} spent</i></p><h2>{what}</h2>
+      <p><i>{count(spent, unit)} spent</i></p><h2>{what}</h2>
       <p className={cx('points-free', free > 0 && 'on')}><span><b>{free}</b></span></p>
     </div>
   );
@@ -131,7 +131,7 @@ const Seat = ({ kind }: { kind: SkillNode['kind'] }): ReactNode => (
 
 const REASON = { ok: '', unknown: '', maxed: 'Highest rank reached', points: 'No skill points left' } as const;
 function reason(classId: number, skills: Readonly<Record<string, number>>, node: SkillNode, state: ReturnType<typeof canAllocateSkill>): string {
-  if (state === 'gate') return `Spend ${points(SECTION_GATES[node.section]! - spentPoints(skills, classId, node.section), 'more ')} above to open`;
+  if (state === 'gate') return `Spend ${count(SECTION_GATES[node.section]! - spentPoints(skills, classId, node.section), 'more point')} above to open`;
   if (state === 'path') return `Needs rank ${node.parentRank} of ${skillNode(classId, node.parent!)!.name}`;
   return REASON[state];
 }
@@ -289,7 +289,7 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
                   {n.kind !== 'passive' && <img src={slotIcon(classId, n.slot)} alt="" draggable={false} />}
                   {n.kind !== 'hub' && <Glyph name={nodeGlyph(n)!} />}
                   {n.maxRank > 1 && <span className="rank"><b>{rank}</b>/{n.maxRank}</span>}
-                  {n.kind === 'hub' && closed && missing > 0 && <span className="gate"><Glyph name="lock" />{points(missing)}</span>}
+                  {n.kind === 'hub' && closed && missing > 0 && <span className="gate"><Glyph name="lock" />{count(missing, 'point')}</span>}
                 </button>
               );
             })}
@@ -311,7 +311,7 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
         </div>
         <footer className="bottombar"><Btn kind="blood" disabled={spent === 0} onClick={() => setAsking(true)}>Refund All</Btn></footer>
         {tip && tipNode && <NodeTip node={tipNode} rect={tip.rect} />}
-        {asking && <Confirm title="Unlearn" text={`Take back ${points(spent)} of the ${CLASSES[classId]!.name}? Refunds are free.`} yes="Refund all" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.resetSkills(); }} />}
+        {asking && <Confirm title="Unlearn" text={`Take back ${count(spent, 'point')} of the ${CLASSES[classId]!.name}? Refunds are free.`} yes="Refund all" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.resetSkills(); }} />}
       </TreeScreen>
   );
 }

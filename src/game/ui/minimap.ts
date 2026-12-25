@@ -8,6 +8,7 @@ import { gateOpen } from '../sim/nav';
 import type { World } from '../sim/world';
 import { TIERS } from '../systems/tiers';
 import { css, fbm, FONT, iconCanvas, makeCanvas, noise2, paintGlyph, type Ctx } from './icons';
+import type { Look } from './look';
 import { STATION_NAMES } from './loot-labels';
 import type { Frame } from './nameplates';
 
@@ -43,6 +44,8 @@ export class Minimap {
   private paper: HTMLCanvasElement | null = null;
   private paperBig: HTMLCanvasElement | null = null;
   private words: HTMLCanvasElement | null = null;
+  /** Enemies worth a mark. */
+  private marks: Readonly<Record<string, HTMLCanvasElement>> = {};
   private level: LevelDef | null = null;
   /** Whole level drawn once, `ink` pixels per cell, and the explored cells as alpha. */
   private drawn: HTMLCanvasElement | null = null;
@@ -58,7 +61,7 @@ export class Minimap {
   private open = false;
   private arrow: HTMLCanvasElement | null = null;
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, private readonly look: Look) {
     this.el.className = 'hud-map';
     this.el.append(this.small.canvas);
     this.big.className = 'hud-bigmap';
@@ -86,8 +89,15 @@ export class Minimap {
     a.shadowBlur = 0.4 * u;
     paintGlyph(a, 'hero', 0.45 * u, 0.45 * u, 2.1 * u, [255, 255, 250], [206, 208, 200], null, 7);
     this.arrow = a.canvas;
+    this.recolor();
     this.wait = RATE;
     this.lastCell = -1;
+  }
+
+  /** The colours of danger were changed. */
+  recolor(): void {
+    this.marks = { elite: this.look.mapMark('elite'), boss: this.look.mapMark('boss') };
+    this.words = null;
   }
 
   setLevel(level: LevelDef): void {
@@ -217,7 +227,7 @@ export class Minimap {
       px = Math.max(edge, Math.min(W - edge, px));
       py = Math.max(edge, Math.min(H - edge, py));
       const s = size * k;
-      c.drawImage(iconCanvas(id), px - s / 2, py - s / 2, s, s);
+      c.drawImage(this.marks[id] ?? iconCanvas(id), px - s / 2, py - s / 2, s, s);
     };
     for (let i = 0; i < l.stations.length; i++) {
       const s = l.stations[i]!;
@@ -262,7 +272,7 @@ export class Minimap {
       const widths = row.map(([, name]) => 2.5 * u + c.measureText(name).width);
       let x = (W - widths.reduce((a, b) => a + b, (row.length - 1) * 2.4 * u)) / 2;
       row.forEach(([icon, name], k) => {
-        c.drawImage(iconCanvas(icon), x, y - 1.6 * u, 2.2 * u, 2.2 * u);
+        c.drawImage(this.marks[icon] ?? iconCanvas(icon), x, y - 1.6 * u, 2.2 * u, 2.2 * u);
         c.fillText(name, x + 2.5 * u, y);
         x += widths[k]! + 2.4 * u;
       });
@@ -393,9 +403,11 @@ const GOALS: Readonly<Record<number, Goal>> = {
   [Objective.LightTheWay]: { title: 'Light the Way', line: 'Braziers rekindled' },
   [Objective.Boss]: { title: 'End the Hymn', line: 'Descend to the drowned singer' },
   [Objective.Waves]: { title: 'Keep the Vigil', line: 'Wave' },
-  [Objective.BossRush]: { title: 'The Unending Encore', line: 'Verses silenced' },
+  [Objective.BossRush]: { title: 'The Unending Encore', line: 'Hymns silenced' },
 };
 const ROWS = 3;
+/** Number on the bell of the difficulty row, by tier: the two easy ones have none. */
+const RANKS = ['', '', 'I', 'II', 'III', 'IV'];
 
 /** Zone name and clock, minimap, difficulty and objectives. */
 export class SidePanel {
@@ -421,7 +433,7 @@ export class SidePanel {
   private secs = -1;
   private d = 7.2;
 
-  constructor(parent: HTMLElement, private readonly api: GameApi) {
+  constructor(parent: HTMLElement, private readonly api: GameApi, look: Look) {
     this.column.className = 'hud-side';
     const head = document.createElement('div');
     head.className = 'hud-zoneline';
@@ -429,7 +441,7 @@ export class SidePanel {
     cap.textContent = 'M';
     head.append(this.zone, cap, this.clock);
     this.column.append(head);
-    this.map = new Minimap(this.column);
+    this.map = new Minimap(this.column, look);
     // The large map belongs to the whole screen, not to the column.
     parent.append(this.map.big);
     const tier = document.createElement('div');
@@ -490,7 +502,7 @@ export class SidePanel {
     this.tierShown = index;
     const t = TIERS[index] ?? TIERS[0]!;
     this.tierName.textContent = t.name;
-    paintEmblem(this.emblem, /\b[IVX]+$/.exec(t.name)?.[0] ?? '', this.d);
+    paintEmblem(this.emblem, RANKS[index] ?? '', this.d);
   }
 
   private showGoal(w: World): void {

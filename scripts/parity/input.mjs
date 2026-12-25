@@ -19,6 +19,8 @@ const PAD = { a: 0, b: 1, x: 2, y: 3, start: 9, up: 12, down: 13, left: 14, righ
 /** As long as STARTLE in ui.tsx, and a little more. */
 const STARTLE = 1000;
 const STATIONS = ['smith', 'stash', 'waypoint'];
+/** What a choice inside a panel turns it into. */
+const PAGES = { waypoint: ["The Day's Descent", 'Last runs', 'Roads'] };
 /** Buttons that end the run or the save; they have a test of their own below. */
 const FINAL = /Erase|Leave|Title|Return|Depart|Travel|Descend|Begin/i;
 
@@ -57,6 +59,7 @@ async function setup(mode) {
     stock() {
       for (let i = 0; i < 20; i++) p.inventory[i] = item(i, 5000, i % 2);
       for (let i = 0; i < 12; i++) p.stash[i] = item(i, 9000, 0);
+      p.history = Array.from({ length: 20 }, (_, i) => ({ day: '2026-12-24', kind: 'waves', tier: 0, classId: 0, victory: false, time: 60 + i, kills: i, wave: 1 + i, bestHit: 100, daily: false }));
       g.changed();
     },
     state() {
@@ -107,7 +110,8 @@ async function setup(mode) {
       for (let i = 0; i < 40 && !h.dead; i++) { h.iframes = 0; damageHero(g.world, 1e6, -1, 0); }
     },
     finish() {
-      g.summary = { kind: 'waves', victory: false, time: 754, kills: 312, gold: 8421, items: 19, wave: 14, unlockedTier: -1 };
+      const detail = { damage: [{ source: 'cindercleave', name: 'Cinder Cleave', amount: 9000 }], bestHit: { source: 'cindercleave', name: 'Cinder Cleave', amount: 410 }, taken: 900, eliteKills: 3, potions: 2, deaths: 1, killer: null };
+      g.summary = { kind: 'waves', tier: 0, daily: null, victory: false, time: 754, kills: 312, gold: 8421, items: 19, wave: 14, unlockedTier: -1, detail, before: { time: 0, wave: 16 }, record: false };
       g.changed();
     },
   };
@@ -190,6 +194,15 @@ async function walk(page) {
     const { total, missed } = await page.evaluate(() => T.reach());
     if (missed.length) wrong(`${id}: arrows never reach ${missed.length} of ${total}: ${missed.slice(0, 4).join(' | ')}`);
     for (let i = 0; i < 26; i++) { await use.move(i); await look(`${id} move ${i}`); }
+    for (const name of PAGES[id] ?? []) {
+      const found = await page.evaluate((name) => { const el = [...document.querySelectorAll('.mg [data-scope] button')].find((b) => b.textContent.includes(name)); el?.focus(); return !!el; }, name);
+      if (!found) { wrong(`${id}: no way to ${name}`); continue; }
+      await use.act();
+      await frames();
+      await look(`${id}, ${name}`);
+      const r = await page.evaluate(() => T.reach());
+      if (r.missed.length) wrong(`${id}, ${name}: arrows never reach ${r.missed.slice(0, 4).join(' | ')}`);
+    }
     const before = await page.evaluate(() => T.hero());
     if (mode === 'keys') for (const k of ['KeyQ', 'KeyW', 'KeyR', 'KeyX', 'KeyF', 'KeyD', 'Space', 'KeyG', 'KeyM']) { await key(k); await look(`${id} ${k}`); }
     if ((await state()).panel === id && (await page.evaluate(() => T.hero())) !== before) wrong(`${id}: a key moved the hero`);

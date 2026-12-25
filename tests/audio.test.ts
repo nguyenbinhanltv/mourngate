@@ -4,18 +4,18 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { type AudioManifest, validateAudioManifest } from '@/contracts/audio-manifest';
-import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, LAND, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SWING, VOICE, WINDUP } from '@/game/audio/cues';
+import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SWING, VOICE, WINDUP } from '@/game/audio/cues';
 import { createAudio, levelAt, panAt, VOICE_CAP, VoicePolicy } from '@/game/audio/engine';
 import { MusicDirector, nextOnGrid, SCORE, Section, stemLevel } from '@/game/audio/music';
 import { synthesize, synthRate } from '@/game/audio/synth';
 import { Ev } from '@/game/core/events';
-import { ClassId, EnemyType, Slot, Tier } from '@/game/core/ids';
+import { ClassId, DamageType, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
 import type { World } from '@/game/sim/world';
 import { ENEMIES } from '@/game/sim/tuning';
 import { SFX_PROMPTS, VOICE_LINES } from '../scripts/audio-prompts';
 import { decode, loudness, master, SR, wav } from '../scripts/bake-audio';
 import { call, costOf, finish, hashOf, lineRequest, sfxRequest } from '../scripts/gen-elevenlabs';
-import { arena } from './sim-arena';
+import { arena, dummy } from './sim-arena';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const AUDIO = join(ROOT, 'public/assets/audio');
@@ -47,6 +47,11 @@ describe('cue list', () => {
         if (cls === ClassId.Penitent && slot === Slot.Basic) continue;
         expect(Math.max(CAST[cls * 8 + slot]!, LAND[cls * 8 + slot]!), `class ${cls} slot ${slot}`).toBeGreaterThanOrEqual(0);
       }
+    }
+  });
+  it('sounds every area that goes off without the blow of a weapon', () => {
+    for (const kind of [HazardKind.MortarRed, HazardKind.RingRed, HazardKind.VolatileOrb, HazardKind.FrostBomb, HazardKind.LightningMark, HazardKind.BellToll]) {
+      expect(CUES[HAZARD[kind]!], `hazard ${kind}`).toBeDefined();
     }
   });
   it('finds interface cues with and without their prefix', () => {
@@ -94,6 +99,26 @@ describe('voice policy', () => {
     expect(starts.length).toBeGreaterThan(0);
     expect(p.playing).toBeLessThanOrEqual(def.maxConcurrent);
     for (let k = 1; k < starts.length; k++) expect(starts[k]! - starts[k - 1]!).toBeGreaterThanOrEqual(def.cooldownMs / 1000 - 1e-9);
+  });
+  it('waits until a stolen voice is silent, so that a cue never sounds more often than its limit', () => {
+    const p = new VoicePolicy();
+    const sounding: { from: number; to: number; strip: number }[] = [];
+    let stolen = 0;
+    for (let k = 0; k < 200; k++) {
+      const t = 1 + k * 0.005;
+      for (let i = 0; i < p.state.length; i++) p.finished(i, t);
+      const strip = p.request(flesh, t, t, 0.5, def.priority);
+      if (strip < 0) continue;
+      if (p.victim >= 0) {
+        stolen++;
+        sounding.findLast((s) => s.strip === p.victim)!.to = p.startAt;
+      }
+      expect(p.startAt).toBeGreaterThanOrEqual(t);
+      expect(p.startAt - t).toBeLessThan(0.01);
+      sounding.push({ from: p.startAt, to: p.startAt + 0.5, strip });
+    }
+    expect(stolen).toBeGreaterThan(5);
+    expect(Math.max(...sounding.map((s) => sounding.filter((o) => o.from <= s.from && o.to > s.from).length))).toBe(def.maxConcurrent);
   });
   it('never plays more than the cap and lets important sounds in', () => {
     const p = new VoicePolicy();
@@ -205,52 +230,119 @@ describe('engine without a sound card', () => {
   });
 });
 
-describe('sounds that are still to come', () => {
-  const CUE_TIMES = { voiceDeath: 3.4, victory: 8 } as const;
-  /** Drives the real engine with an audio context that only writes down which cue starts when. */
-  const setup = async (): Promise<{ audio: ReturnType<typeof createAudio>; heard: (cue: number) => number[]; play: (w: World, seconds: number) => Promise<void> }> => {
-    const starts: { buffer: unknown; at: number }[] = [];
-    const param = { value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} };
-    const node = (): object => {
-      const n = {
-        gain: param, pan: param, threshold: param, knee: param, ratio: param, attack: param, release: param, frequency: param, playbackRate: param, buffer: null as unknown,
-        connect: (to: object) => to, disconnect() {}, stop() {}, start: (at: number) => void starts.push({ buffer: n.buffer, at }),
-      };
-      return n;
-    };
-    const ctx = { currentTime: 0, destination: {}, createGain: node, createStereoPanner: node, createDynamicsCompressor: node, createWaveShaper: node, createBiquadFilter: node, createBufferSource: node };
-    vi.stubGlobal('AudioBuffer', class {
-      readonly data: Float32Array;
-      readonly duration: number;
-      constructor(readonly o: { length: number; numberOfChannels: number; sampleRate: number }) { this.data = new Float32Array(o.length); this.duration = o.length / o.sampleRate; }
-      get length(): number { return this.o.length; }
-      get numberOfChannels(): number { return this.o.numberOfChannels; }
-      getChannelData(): Float32Array { return this.data; }
-    });
-    const audio = createAudio({ manifest: { ...manifest, cues: [] }, context: () => ctx as unknown as BaseAudioContext });
-    audio.setMix({ master: 1, sfx: 1, music: 1, ambience: 1, muted: false });
-    audio.unlock();
-    await audio.warmup(ClassId.Penitent, true);
-    const { bank } = audio as unknown as { bank: { buffers: (unknown[] | null)[] } };
-    return {
-      audio,
-      heard: (cue) => starts.filter((s) => bank.buffers[cue]?.includes(s.buffer)).map((s) => s.at),
-      play: async (w, seconds) => {
-        for (let i = 0; i < Math.round(seconds * 60); i++) {
-          ctx.currentTime += 1 / 60;
-          w.time += 1 / 60;
-          audio.onEvents(w, { x: 0, z: 0 });
-          w.events.clear();
-          // Lines of the boss are loaded on demand, between two frames.
-          await new Promise(setImmediate);
-        }
+/** Drives the real engine with an audio context that only writes down which cue starts when. */
+interface Knob { value: number; lowest: number }
+interface Note { buffer: unknown; at: number; rate: number; path: Knob[] }
+const recorder = async (): Promise<{ audio: ReturnType<typeof createAudio>; notes: (cue: number) => Note[]; heard: (cue: number) => number[]; play: (w: World, seconds: number) => Promise<void> }> => {
+  const starts: Note[] = [];
+  /** Jumps where the real one glides: what counts is how loud a path is, and how far it was ever turned down. */
+  const param = (value = 0): Knob & object => {
+    const set = (v: number): void => { p.value = v; p.lowest = Math.min(p.lowest, v); };
+    const p = { value, lowest: 1, setValueAtTime: set, setTargetAtTime: set, linearRampToValueAtTime() {}, cancelScheduledValues() {} };
+    return p;
+  };
+  interface Node { gain: Knob; next: Node | null }
+  const node = (): object => {
+    const n = {
+      gain: param(1), pan: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), frequency: param(), playbackRate: { value: 1 }, buffer: null as unknown, next: null as Node | null,
+      connect(to: Node) { n.next = to; return to; }, disconnect() {}, stop() {},
+      start(at: number) {
+        const path: Knob[] = [];
+        for (let to = n.next; to?.gain; to = to.next) path.push(to.gain);
+        starts.push({ buffer: n.buffer, at, rate: n.playbackRate.value, path });
       },
     };
+    return n;
   };
+  const ctx = { currentTime: 0, destination: {}, createGain: node, createStereoPanner: node, createDynamicsCompressor: node, createWaveShaper: node, createBiquadFilter: node, createBufferSource: node };
+  vi.stubGlobal('AudioBuffer', class {
+    readonly data: Float32Array;
+    readonly duration: number;
+    constructor(readonly o: { length: number; numberOfChannels: number; sampleRate: number }) { this.data = new Float32Array(o.length); this.duration = o.length / o.sampleRate; }
+    get length(): number { return this.o.length; }
+    get numberOfChannels(): number { return this.o.numberOfChannels; }
+    getChannelData(): Float32Array { return this.data; }
+  });
+  const audio = createAudio({ manifest: { ...manifest, cues: [] }, context: () => ctx as unknown as BaseAudioContext });
+  audio.setMix({ master: 1, sfx: 1, music: 1, ambience: 1, muted: false });
+  audio.unlock();
+  await audio.warmup(ClassId.Penitent, true);
+  const { bank } = audio as unknown as { bank: { buffers: (unknown[] | null)[] } };
+  const notes = (cue: number): Note[] => starts.filter((s) => bank.buffers[cue]?.includes(s.buffer));
+  return {
+    audio,
+    notes,
+    heard: (cue) => notes(cue).map((s) => s.at),
+    play: async (w, seconds) => {
+      for (let i = 0; i < Math.round(seconds * 60); i++) {
+        ctx.currentTime += 1 / 60;
+        w.time += 1 / 60;
+        audio.onEvents(w, { x: 0, z: 0 });
+        w.events.clear();
+        // Lines of the boss are loaded on demand, between two frames.
+        await new Promise(setImmediate);
+      }
+    },
+  };
+};
+
+describe('light hits', () => {
+  it('keep their gap, their variety and their pitch in a dense fight', async () => {
+    const { audio, notes, play } = await recorder();
+    const w = arena();
+    const foes = Array.from({ length: 20 }, (_, k) => dummy(w, Math.sin(k) * 2, Math.cos(k) * 2));
+    const flesh = id('impact.flesh');
+    // A cleave through three bodies in every other frame: its blows are staggered and overlap with those of the next one.
+    for (let frame = 0; frame < 240; frame++) {
+      if (frame % 2 === 0) for (let k = 0; k < 3; k++) w.events.push(Ev.EnemyHit, foes[(frame + k) % 20]!, DamageType.Physical, 0, 0, 0, 1, 20, 0, 0);
+      await play(w, 1 / 60);
+    }
+    const heard = notes(flesh).sort((a, b) => a.at - b.at);
+    expect(heard.length).toBeGreaterThan(20);
+    for (let k = 1; k < heard.length; k++) {
+      expect(heard[k]!.at - heard[k - 1]!.at, `hit ${k}`).toBeGreaterThanOrEqual(0.024 - 1e-9);
+      expect(heard[k]!.buffer === heard[k - 1]!.buffer, `hit ${k} repeats the one before`).toBe(false);
+    }
+    const pitch = Math.max(...heard.map((n) => Math.abs(n.rate - 1)));
+    expect(pitch).toBeLessThanOrEqual(0.065);
+    expect(pitch).toBeGreaterThan(0.05);
+    audio.dispose();
+  }, 30_000);
+});
+
+describe('warnings', () => {
+  it('are louder than any common blow, and the crowd steps back for them', async () => {
+    const { audio, notes, play } = await recorder();
+    const w = arena();
+    const loudness = (n: Note): number => n.path.reduce((g, k) => g * k.value, 1);
+    const last = (cue: number): Note => notes(cue).at(-1)!;
+    const crowd = ['impact.flesh', 'impact.heavy', 'enemy.husk.attack', 'enemy.hauler.attack', 'enemy.oathbound.attack'].map(id);
+    for (const cue of crowd) {
+      audio.play(CUES[cue]!.id, 0, 0);
+      await play(w, 0.1);
+    }
+    const blows = crowd.map(last);
+    const loudest = Math.max(...blows.map(loudness));
+    for (const cue of [Q.warn, Q.warnBoss]) {
+      const { path } = blows[0]!;
+      for (const k of path) k.lowest = 1;
+      audio.play(CUES[cue]!.id, 0, 0);
+      await play(w, 0.5);
+      const warning = last(cue);
+      expect(loudness(warning), CUES[cue]!.id).toBeGreaterThanOrEqual(loudest);
+      expect(Math.min(...path.filter((k) => !warning.path.includes(k)).map((k) => k.lowest)), 'the crowd').toBeLessThan(0.7);
+      expect(warning.path.slice(1).every((k) => k.lowest >= 1), 'the warning itself').toBe(true);
+    }
+    audio.dispose();
+  }, 30_000);
+});
+
+describe('sounds that are still to come', () => {
+  const CUE_TIMES = { voiceDeath: 3.4, victory: 8 } as const;
   const killBoss = (w: World): void => w.events.push(Ev.EnemyDeath, 0, EnemyType.Boss, 0, 0, 0, 0, 0, Tier.Boss);
 
   it('come at their time', async () => {
-    const { audio, heard, play } = await setup();
+    const { audio, heard, play } = await recorder();
     const w = arena();
     await play(w, 1);
     killBoss(w);
@@ -264,7 +356,7 @@ describe('sounds that are still to come', () => {
   }, 30_000);
 
   it('are forgotten with the place they belong to, and wait while it stands still', async () => {
-    const { audio, heard, play } = await setup();
+    const { audio, heard, play } = await recorder();
     const w = arena();
     killBoss(w);
     await play(w, 2);
