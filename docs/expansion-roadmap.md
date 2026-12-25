@@ -58,7 +58,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Run history | tested, played | Damage by source, best hit, what struck you down, the distance to your record, the last twenty runs. Without it a player cannot tell which change of build helped. |
 | Daily descent | tested, played | One undervault per day with fixed afflictions, the same for everyone. No server needed: the date is the seed. |
 | Reading aids | tested, played | Size of the damage numbers, a second colour set for warnings, less flashing, with a preview in the settings. |
-| Requiem as a leap | tested, played | The reference ultimate leaves the ground; ours was cast on the spot. |
+| Requiem as a leap | tested, played | The reference ultimate leaves the ground; ours was cast on the spot. The first pillar falls behind him, so he is seen at the moment of his blow. |
 | Grave Ring | tested, played | The answer of an elite to a hero who stays close: a thin ring at its feet, then the ground bursts. |
 | The hero behind things | played | Dim, in his own colours, where a body or a wall covers him. Drawn before himself, so he never shows through his own body. |
 

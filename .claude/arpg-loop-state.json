@@ -1,8 +1,8 @@
 {
   "updated": "2026-12-25",
   "phase": "5: checking run history, daily descent and reading aids; building the second great enemy",
-  "parityScore": "234/236",
-  "parityNote": "Independent check of 2026-12-25 at noon: 234 of 236 targets, repeats counted. 17 of the 18 old misses are gone. Left: grade-top-haze (1.15 against 0.45-0.65, the crypt is the worst zone) and perf-frame-p95 (17.1 ms on a busy machine, the old build measures the same; repeat it on a quiet one). Passes that prove little: snow-, crypt- and boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual. Repeat the score when the second round of models is in.",
+  "parityScore": "235/236",
+  "parityNote": "Independent check of 2026-12-25 at noon: 234 of 236 targets, repeats counted. One of its two misses, perf-frame-p95, was measured again on a quieter machine the same day: 11.8 ms, limit 16.67. Left: grade-top-haze (1.15 against 0.45-0.65, the crypt is the worst zone). Passes that prove little: snow-, crypt- and boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual. Repeat the whole score when the second round of models is in.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
@@ -90,11 +90,10 @@
     "person": "nobody has played or listened yet"
   },
   "loop": {
-    "iteration": 2,
-    "target": "Relics: the power of a salvaged legendary stays with the smith and can be set into another item",
-    "lens": "new feature: build depth",
-    "why": "A second copy of a legendary was only ash, and a build waited for one lucky drop. Every legendary now counts, it needs no new asset, and it uses the smith, the materials and the powers that are there.",
-    "also": "First planned as 'Reliquary of powers'; the stash already has the name Reliquary.",
+    "iteration": 3,
+    "target": "Requiem: the hero stays visible at the first toll",
+    "lens": "parity: readability of effects",
+    "why": "The strongest moment of the Penitent hid him: the first pillar of light stood in him for eight frames, and three white rings on top of each other were a white disc. The independent check named it, it is seen every 42 seconds, and it is one file.",
     "queue": [
       "Gear on the body",
       "Bell-shrines",
@@ -103,35 +102,39 @@
       "A second set of rooms"
     ],
     "result": {
-      "tests": "776 of 776",
-      "browser": "idle, loot, panels, save, combat, boss, perf, leak pass on WebGPU; no console or page errors",
-      "played": "salvage, relic kept, set into another item, worn, reload: the power works and is still there",
+      "film": "burnt-out pixels where he stands, frames 1, 3, 5 after the blow: snow 0.35, 0.24, 0.19 -> 0.15, 0.03, 0.01; crypt 0.36, 0.27, 0.20 -> 0.32, 0.15, 0.00. What is left is the ground around him; his figure is dark against it from the first frame, the same on WebGPU and WebGL2",
+      "tests": "776 of 776; the test of the landing now fails when the first toll gets more than one white ring",
+      "browser": "idle, loot, combat, boss, perf, leak pass on WebGPU, combat passes on WebGL2; no console or page errors",
+      "targets": "light-pillar 0.15 s and ultimate-cooldown pass",
       "frameMs": {
         "median": 16.7,
         "p95": 16.8,
         "max": 16.8
       },
-      "drawCalls": 183,
-      "triangles": 1652093,
+      "drawCalls": 180,
+      "triangles": 1742946,
       "gpuMemoryMb": 965,
       "leakAfter10Resets": {
         "geometries": 0,
         "textures": 0
       }
     },
-    "finding": "Two readers found eight defects before the commit, all fixed: a warning that never came for amulets and rings, a false one for items of the same slot, the price of tempered rare items, a save that could hold unknown relics, and texts. The pictures of the tightest cases then showed one warning cut off.",
-    "nextTarget": "Requiem: the hero stays visible at the first toll",
+    "finding": "Not taken: framing the whole great enemy in a front-on fight. In 15 frames of the reference fight his head is above the picture or behind the life bar in about half, because the camera is locked to the hero there as here. Changing it would move away from the reference.",
+    "nextTarget": "Gear on the body",
     "done": [
       {
         "iteration": 1,
         "target": "The hero never shows through his own body",
         "commit": "dad541a"
+      },
+      {
+        "iteration": 2,
+        "target": "Relics: the power of a salvaged legendary stays with the smith and can be set into another item",
+        "commit": "1e3fea7"
       }
     ]
   },
   "checkNextBest": [
-    "Frame the whole great enemy in a front-on fight: his head and shoulders are cut off by the top of the screen and his life bar",
-    "Keep the hero visible at the first toll of Requiem: a white disc of 3 m hides him for three frames",
     "Give the Rimebinder more of the new systems: she never meets the Grave Ring and cannot cause Hemorrhage or Detonation",
     "Penitent in the Long Vigil: bot runs end at waves 6 and 8, hers at 11 and 13"
   ]

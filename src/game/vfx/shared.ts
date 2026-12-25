@@ -293,7 +293,7 @@ export const alignY = (v: V3, dir: V3): V3 => {
   const side = normalize(cross(dir, vec3(0.31, 0.12, 0.94)));
   return side.mul(v.x).add(dir.mul(v.y)).add(cross(side, dir).mul(v.z)) as V3;
 };
-const camLocal: V3 = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz as V3;
+export const camLocal: V3 = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz as V3;
 /** Metres that flat things on the floor are pulled towards the camera: clear of the uneven stones, below the ankles of who stands there. */
 export const LIFT = 0.055;
 /** Moves a local point towards the camera: same place on screen, but in front of bumps of the floor. */

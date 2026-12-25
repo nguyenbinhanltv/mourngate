@@ -14,7 +14,7 @@ import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
 import { SKILL_TREES, allocateSkill } from '@/game/systems/skill-tree';
 import { ICON_IDS } from '@/game/ui/icons';
-import { contactOf, E, Particles, R } from '@/game/vfx/particles';
+import { contactOf, E, Particles, R, RingStyle } from '@/game/vfx/particles';
 import { PRESETS } from '@/game/vfx/presets';
 import { BELL_MOUTH } from '@/game/vfx/presets/bosstoll';
 import { RING_SIZE } from '@/game/vfx/presets/footring';
@@ -274,7 +274,13 @@ describe('the leap of the ultimate', () => {
     ring.mockClear();
     while (w.hero.y > 0) step();
     for (let k = 0; k < 3; k++) step();
-    expect(ring.mock.calls.some((c) => c[0] === R.gold && Math.abs(c[1] - landing) < 0.1 && c[4] > 2.5)).toBe(true);
+    // One white ring where his blade comes down. More light than that, and he is lost in it at the moment of his blow.
+    const white = ring.mock.calls.filter((c) => c[0].style !== RingStyle.Shock);
+    expect(white).toHaveLength(1);
+    expect(white[0]![0]).toMatchObject({ style: RingStyle.Impact, mid: R.gold.mid });
+    expect(Math.abs(white[0]![1] - landing)).toBeLessThan(0.1);
+    expect(white[0]![4]).toBeGreaterThan(2.5);
+    expect(white[0]![0].gain).toBeLessThanOrEqual(0.6);
     expect(cracks).toHaveLength(1);
     // He walks away; the later tolls stay.
     const walk = input();
