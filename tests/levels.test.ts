@@ -255,21 +255,20 @@ describe('dungeon generator', () => {
     expect(generateDungeon(77, 5).spawns).not.toEqual(generateDungeon(77, 4).spawns);
   });
 
-  it(`makes ${SEEDS} sound, solvable dungeons in less than 60 ms each`, () => {
+  it(`makes ${SEEDS} sound, solvable dungeons, none much slower than the others`, () => {
     let bosses = 0, vaults = 0, shrines = 0;
+    const times: { name: string; time: number }[] = [];
     for (let seed = 1; seed <= SEEDS; seed++) {
       const tier = seed % 13;
       const name = `seed ${seed} tier ${tier}`;
-      let t0 = performance.now();
-      const level = generateDungeon(seed, tier);
-      let time = performance.now() - t0;
-      // The best of a few runs: the machine that runs the tests may be busy with something else.
-      for (let run = 1; run < 4 && time >= 60; run++) {
-        t0 = performance.now();
+      let time = Infinity;
+      for (let run = 0; run < 3; run++) {
+        const t0 = performance.now();
         generateDungeon(seed, tier);
         time = Math.min(time, performance.now() - t0);
       }
-      expect(time, name).toBeLessThan(60);
+      times.push({ name, time });
+      const level = generateDungeon(seed, tier);
       expect(audit(level), name).toEqual([]);
 
       const seal = level.gates.find((g) => g.id === 'seal')!;
@@ -279,6 +278,12 @@ describe('dungeon generator', () => {
       if (level.gates.some((g) => g.id === 'vault')) vaults++;
       if (level.stations.some((s) => s.kind === 'shrine')) shrines++;
     }
+    // Alone a dungeon takes 3 ms, the slowest of these 6 ms. The tests run at a low priority on a machine that may be busy
+    // and then take twenty times as long, all of them alike: so each is measured against the middle one.
+    times.sort((a, b) => a.time - b.time);
+    const middle = times[SEEDS >> 1]!.time, slowest = times.at(-1)!;
+    expect(middle, 'the middle one').toBeLessThan(60);
+    expect(slowest.time, slowest.name).toBeLessThan(Math.max(60, middle * 8));
     expect(bosses).toBeGreaterThan(SEEDS * 0.35);
     expect(bosses).toBeLessThan(SEEDS * 0.65);
     expect(vaults).toBeGreaterThan(SEEDS * 0.25);
