@@ -39,7 +39,8 @@ export const rng = new Rng(0x5eed);
 /** What effects may ask from the game. The system installs it; without a host (studio sandbox) these are no-ops. */
 export interface FxHost {
   emit(spec: EmitSpec, x: number, y: number, z: number, n: number, dx: number, dy: number, dz: number, scale: number): void;
-  ring(spec: RingSpec, x: number, y: number, z: number, radius: number, life: number, yaw: number): void;
+  /** `gain`: how bright, 1 = as the spec says. */
+  ring(spec: RingSpec, x: number, y: number, z: number, radius: number, life: number, yaw: number, gain: number): void;
   light(x: number, y: number, z: number, color: number, intensity: number, radius: number, life: number): void;
   decal(kind: FxDecalKind, x: number, z: number, yaw: number, size: number, life: number): void;
 }
@@ -48,7 +49,7 @@ export type FxDecalKind = 'scorch' | 'blood' | 'frost' | 'crack' | 'wax' | 'ash'
 let host: FxHost | null = null;
 export const setFxHost = (h: FxHost | null): void => void (host = h);
 export const emit = (spec: EmitSpec, x: number, y: number, z: number, n: number, dx = 0, dy = 1, dz = 0, scale = 1): void => host?.emit(spec, x, y, z, n, dx, dy, dz, scale);
-export const ring = (spec: RingSpec, x: number, y: number, z: number, radius: number, life: number, yaw = 0): void => host?.ring(spec, x, y, z, radius, life, yaw);
+export const ring = (spec: RingSpec, x: number, y: number, z: number, radius: number, life: number, yaw = 0, gain = 1): void => host?.ring(spec, x, y, z, radius, life, yaw, gain);
 export const light = (x: number, y: number, z: number, color: number, intensity: number, radius: number, life: number): void => host?.light(x, y, z, color, intensity, radius, life);
 /** Seconds every mark on the ground stays, its fade included. */
 export const MARK_LIFE = 7.5;

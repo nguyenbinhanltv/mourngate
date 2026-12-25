@@ -29,11 +29,14 @@ const RATE = 1 / 30;
 const ICON_SIZE = 2.7;
 
 const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest' };
-/** Two lines under the large map: who may be there, and the places. */
-const LEGEND: readonly (readonly (readonly [icon: string, name: string])[])[] = [
+type LegendRow = readonly (readonly [icon: string, name: string])[];
+const LEGEND: readonly LegendRow[] = [
   [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate'], ['bell', STANDING_BELL]],
   (['smith', 'stash', 'waypoint', 'shrine', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
 ];
+
+/** Two lines under the large map: who may be there, and the places. The bell only where one hangs. */
+export const legendOf = (l: LevelDef): readonly LegendRow[] => (l.bells?.length ? LEGEND : LEGEND.map((row) => row.filter(([icon]) => icon !== 'bell')));
 
 /** Map in the corner and its large copy. North (-z) is up. Ground appears where the hero has been. */
 export class Minimap {
@@ -280,7 +283,7 @@ export class Minimap {
     c.font = `${1.8 * u}px ${FONT.body}`;
     c.textAlign = 'left';
     c.fillStyle = '#b3ab98';
-    LEGEND.forEach((row, i) => {
+    legendOf(l).forEach((row, i) => {
       const y = c.canvas.height - (5.6 - i * 2.8) * u;
       const widths = row.map(([, name]) => 2.5 * u + c.measureText(name).width);
       let x = (W - widths.reduce((a, b) => a + b, (row.length - 1) * 2.4 * u)) / 2;

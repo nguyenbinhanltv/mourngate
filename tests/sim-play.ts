@@ -27,6 +27,8 @@ export interface PlayOptions {
   seed?: number;
   /** A hero with history; a fresh one at level 1 by default. */
   profile?: Profile;
+  /** False: the bot fights as if no bell held. */
+  heeds?: boolean;
   /** Changes the level before the world is made from it. */
   prepare?: (level: LevelDef) => void;
 }
@@ -42,7 +44,7 @@ export class Play {
   private readonly bot: Bot;
   private readonly tier: number;
 
-  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), prepare }: PlayOptions = {}) {
+  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), heeds = true, prepare }: PlayOptions = {}) {
     this.profile = profile;
     this.tier = tier;
     profile.classId = classId;
@@ -65,7 +67,7 @@ export class Play {
         return n;
       },
     };
-    this.bot = createBot(kit);
+    this.bot = createBot(kit, heeds);
   }
 
   /** One frame of one fixed step. `watch` sees the events of the step before they are cleared. */

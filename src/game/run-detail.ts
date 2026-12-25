@@ -5,7 +5,7 @@ import { ENEMIES, SKILLS } from './sim/tuning';
 import { ATTACK_SLOTS, type World } from './sim/world';
 import { POWERS } from './systems/items-powers';
 import { DUNGEON_AFFIXES } from './systems/tiers';
-import { BELL_ECHO, BELL_WORDS } from './ui/bell-words';
+import { BELL_WORDS } from './ui/bell-words';
 import { eliteName } from './ui/nameplates';
 
 /** Turns the numbers a run collected (sim/ledger.ts) into names for the summary. */
@@ -34,7 +34,6 @@ const NAMES: readonly (Named | undefined)[] = Array.from({ length: SOURCE_COUNT 
   if (by === Source.Bleed) return { source: 'bleed', name: 'Bleeding' };
   if (by === Source.Thorns) return { source: 'thorns', name: 'Thorns' };
   if (by < Source.Thorns) return REACTIONS[by - Source.Reaction];
-  if (by === Source.BellEcho) return { source: 'bellecho', name: BELL_ECHO };
   const bell = BELL_WORDS[by - Source.Bell];
   if (bell) return { source: bell.icon, name: bell.name };
   const power = POWERS[by - Source.Power];

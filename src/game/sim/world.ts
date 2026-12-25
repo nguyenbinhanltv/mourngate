@@ -158,6 +158,8 @@ export function createHazardPool(n: number = CAP.hazards) {
     lead: new Int16Array(n),
     /** Hero's: the Source of its damage. Enemy's: blame code (sim/ledger.ts). */
     by: new Int32Array(n),
+    /** Strength of a toll that is not always alike (Ev.HazardFire): how many of the dead were let go, or hundredths of the most it can be worth. Everything else: 0. */
+    toll: u8(n),
   };
 }
 export type HazardPool = ReturnType<typeof createHazardPool>;
@@ -283,8 +285,12 @@ export interface BellSim {
   readonly state: Uint8Array;
   /** The bell that is Called or Held, -1 = none; BellRule while it holds, else -1; seconds it still holds. */
   at: number; rule: number; left: number;
-  /** Bell Across the Water: enemy index the next toll would fall on, -1 = none. */
+  /** Bell Across the Water: index of the marked enemy, whom he struck last and the next toll falls on, -1 = none. */
   far: number;
+  /** Bell Across the Water: what that toll would be worth if he struck somebody where he aims now, 0 = nothing to 1 = the most the rule gives. */
+  farWorth: number;
+  /** Bell of the Dead: how many of the fallen he has gathered and not yet let go, 0 to BELL.dead.most. */
+  gathered: number;
   // What follows belongs to sim/bells.ts alone.
   /** Seconds since the stroke; ranks marked so far; living bodies of the pack; next one of BellDef.places. */
   t: number; rank: number; pack: number; place: number;
@@ -292,16 +298,25 @@ export interface BellSim {
   marks: number; opened: number;
   readonly markX: Float32Array; readonly markZ: Float32Array; readonly markT: Float32Array;
   readonly markType: Uint8Array; readonly markTier: Uint8Array;
-  /** Bell of the Dead: tolls it may ring right now, and tolls left in this ringing. */
-  credit: number; tolls: number;
-  /** Bell Across the Water: seconds until it may toll again, and 1 once a direct blow has landed. */
-  farT: number; struck: number;
+  /**
+   * Bell of the Dead: Blow.cast of the last core skill that struck somebody, how many of the dead fly with it, the strongest it
+   * has struck so far, and seconds until they fall on him.
+   */
+  carrier: number; carried: number; prey: number; looseT: number;
+  /** Bell Across the Water: seconds until it may toll again. Of the direct blows of this step: whom they struck or -1, and how many metres from the marked one. */
+  farT: number; struck: number; apart: number;
+  /** Blow.cast of the blow that struck him, and of the last one that struck the marked foe. */
+  struckBy: number; markedBy: number;
+  /** 1 once a blow of this step has struck the marked one as well, and seconds for which others count as struck by that same blow. */
+  again: number; againT: number;
   /** Bell of Vows: 1 while a free core skill is its gift and not yet used. */
   gift: number;
   /** Seconds of warning still to be given before the end, and 1 once the pack is paid for. */
   fades: number; paid: number;
   /** Where the last of the pack fell. */
   fellX: number; fellZ: number;
+  /** World.time until which the interact key rings no bell, because he has just picked something up; and the latest to which pressing it can move that. */
+  deafUntil: number; deafMost: number;
 }
 
 export interface RunStats {

@@ -296,7 +296,7 @@ export class Particles {
     }
   }
 
-  ring(s: RingSpec, x: number, y: number, z: number, radius: number, life: number, yaw: number): void {
+  ring(s: RingSpec, x: number, y: number, z: number, radius: number, life: number, yaw: number, gain: number): void {
     const now = this.clock.value;
     this.rings.next(slot, now + life);
     const d = slot.data;
@@ -311,7 +311,7 @@ export class Particles {
     d[o + 6] = yaw;
     d[o + 7] = life;
     d[o + 8] = s.style;
-    d[o + 9] = s.gain;
+    d[o + 9] = s.gain * gain;
     d[o + 10] = rng.next();
     for (let i = 0; i < 3; i++) {
       d[o + 16 + i] = s.mid[i]!;

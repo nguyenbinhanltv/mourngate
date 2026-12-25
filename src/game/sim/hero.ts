@@ -4,7 +4,7 @@ import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, 
 import { clamp, clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
-import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, ringBell, ringNearest } from './bells';
+import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, deafen, ringBell, ringNearest } from './bells';
 import { breakAlong, breakInWedge } from './breakables';
 import {
   applyStatus, areaScale, attackSpeed, damageHero, endBuff, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
@@ -15,7 +15,7 @@ import { powerSource } from './ledger';
 import { pickup, wanted } from './loot';
 import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, syncBreakables, walkLine, type Vec2 } from './nav';
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
-import { AI, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, RANK, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { AI, BELL, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, RANK, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /**
@@ -222,18 +222,24 @@ function interact(w: World): void {
   if (h.atStation >= 0) return;
   let drop = -1;
   let isItem = false;
+  let falling = false;
   best = HERO.pickupRadius * HERO.pickupRadius;
   for (let i = 0; i < l.cap; i++) {
-    if (!l.active[i] || l.hidden[i] || l.t[i]! < l.arc[i]!) continue;
+    if (!l.active[i] || l.hidden[i]) continue;
     const item = l.kind[i] === LootKind.Item;
     const d = dist2(h.x, h.z, l.x[i]!, l.z[i]!);
+    if (l.t[i]! < l.arc[i]!) {
+      falling ||= item && d < BELL.fallsNear * BELL.fallsNear;
+      continue;
+    }
     if (d > HERO.pickupRadius * HERO.pickupRadius || (isItem && !item) || (isItem === item && d > best) || !wanted(w, l.kind[i]!)) continue;
     best = d;
     isItem = item;
     drop = i;
   }
-  if (drop >= 0) pickup(w, drop);
-  else ringNearest(w);
+  // Whoever taps for a thing that has not come down yet does not mean the bell either.
+  if (drop < 0 ? falling : pickup(w, drop)) deafen(w);
+  else if (drop < 0) ringNearest(w);
 }
 
 // ------------------------------------------------------------------------------------------------------------- timers

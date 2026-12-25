@@ -6,7 +6,7 @@ import type { Rgb } from './icons';
 /** Everything the interface says about a standing bell (docs/standing-bells.md). */
 export interface BellWords {
   name: string;
-  /** The whole rule in one line: the banner when he rings it. {swap} is the skill that changes the weapon, see `bellLine`. */
+  /** What to do, in one line: the banner when he rings it. {swap} is the skill that changes the weapon, see `bellLine`. */
   rule: string;
   /** Glyph of the tile, the banner and the end screen. */
   icon: string;
@@ -14,15 +14,13 @@ export interface BellWords {
 
 /** By BellRule. */
 export const BELL_WORDS: readonly BellWords[] = [
-  { name: 'Bell of the Dead', rule: 'Each kill tolls and strikes all beside it.', icon: 'belldead' },
+  { name: 'Bell of the Dead', rule: 'Gather six dead, then loose them with your core skill.', icon: 'belldead' },
   { name: 'Bell of Vows', rule: 'Each {swap} tolls. Your next core skill is free.', icon: 'bellvow' },
   { name: 'Wayfarer\'s Bell', rule: 'Evade freely. Each landing tolls.', icon: 'bellstep' },
-  { name: 'Bell Across the Water', rule: 'Each blow tolls on the farthest foe.', icon: 'bellfar' },
+  { name: 'Bell Across the Water', rule: 'Strike one, cross over, strike another. The first tolls.', icon: 'bellfar' },
 ];
 /** The rule in the words of a class: each has its own name for the skill it asks for, and that name is what he looks for in the bar. */
 export const bellLine = (rule: number, classId: number): string => BELL_WORDS[rule]!.rule.replace('{swap}', SKILLS[classId]![Slot.Swap]!.name);
-/** What a toll strikes when it falls on somebody whom a toll has killed. */
-export const BELL_ECHO = 'Echo of the Dead';
 /** On the ground before anybody knows which one it is, and in the legend of the map. */
 export const STANDING_BELL = 'Standing Bell';
 /** The whole pack fell while the rule held. */

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AudioManifest, validateAudioManifest } from '@/contracts/audio-manifest';
-import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SCENES, SWING, TOLL_RATE, VOICE, VOICES, WINDUP } from '@/game/audio/cues';
+import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SCENES, SWING, TOLL_GAIN, TOLL_RATE, VOICE, VOICES, WINDUP } from '@/game/audio/cues';
 import { createAudio, levelAt, panAt, VOICE_CAP, VoicePolicy } from '@/game/audio/engine';
 import { MusicDirector, nextOnGrid, SCORE, Section, stemLevel } from '@/game/audio/music';
 import { synthesize, synthRate } from '@/game/audio/synth';
@@ -15,7 +15,7 @@ import { BossMode, SCRIPTS, Web } from '@/game/sim/boss';
 import { Source } from '@/game/sim/ledger';
 import { stepWorld } from '@/game/sim/step';
 import { createInput, type World } from '@/game/sim/world';
-import { ENEMIES, WRIGHT_AI } from '@/game/sim/tuning';
+import { BELL, ENEMIES, WRIGHT_AI } from '@/game/sim/tuning';
 import { SFX_PROMPTS, VOICE_LINES } from '../scripts/audio-prompts';
 import { decode, loudness, master, SR, wav } from '../scripts/bake-audio';
 import { call, costOf, finish, hashOf, lineRequest, sfxRequest } from '../scripts/gen-elevenlabs';
@@ -411,21 +411,24 @@ describe('a standing bell', () => {
   it('has its own note for every rule, taps out the last seconds and is caught at the end', async () => {
     const { audio, notes, forget, play } = await recorder();
     const w = arena();
-    const say = async (type: number, b: number, v: number, flags = 0): Promise<void> => {
-      w.events.push(type as typeof Ev.BellRung, 0, b, 0, 0, 0, 0, v, DamageType.Holy, flags);
+    const say = async (type: number, b: number, v: number, flags = 0, last: number = DamageType.Holy): Promise<void> => {
+      w.events.push(type as typeof Ev.BellRung, 0, b, w.hero.x, w.hero.z, 0, 0, v, last, flags);
       await play(w, 1);
     };
     await say(Ev.BellRung, BellRule.Far, 1.1);
     expect(notes(Q.bellWake)).toHaveLength(1);
-    for (let rule = 0; rule < TOLL_RATE.length; rule++) await say(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Bell + rule);
+    // With all of the dead, and across the water as weak as they come.
+    for (let rule = 0; rule < TOLL_RATE.length; rule++) await say(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Bell + rule, BELL.dead.most);
     const tolls = notes(Q.bellToll);
     expect(tolls).toHaveLength(TOLL_RATE.length);
-    tolls.forEach((n, rule) => expect(Math.abs(n.rate / TOLL_RATE[rule]! - 1), `rule ${rule}`).toBeLessThan(0.013));
+    tolls.forEach((n, rule) => expect(Math.abs(n.rate / TOLL_RATE[rule]![rule === BellRule.Far ? 0 : 1] - 1), `rule ${rule}`).toBeLessThan(0.013));
     expect(notes(HAZARD[HazardKind.HeroPillar]!), 'the common blast').toHaveLength(0);
     for (const left of [3, 2, 1]) await say(Ev.BellFade, 0, left);
     const taps = notes(Q.bellLast).map((n) => n.rate);
     expect(taps).toEqual([...taps].sort((a, b) => b - a));
     expect(new Set(taps).size).toBe(3);
+    const loud = notes(Q.bellLast).map((n) => n.path[0]!.value);
+    expect(loud).toEqual([...loud].sort((a, b) => a - b));
     await say(Ev.BellOver, 0, BellEnd.HeroFell);
     expect(notes(Q.bellEnd)).toHaveLength(0);
     await say(Ev.BellOver, 0, BellEnd.RanOut);
@@ -433,6 +436,50 @@ describe('a standing bell', () => {
     forget();
     await say(Ev.BellPaid, 0, 0);
     expect(notes(Q.objective)).toHaveLength(1);
+    audio.dispose();
+  }, 30_000);
+
+  it('grows deeper and louder with each of the dead that is let go, and with every metre between two blows', async () => {
+    const { audio, notes, forget, play } = await recorder();
+    const w = arena();
+    const { x, z } = w.hero;
+    const toll = async (rule: number, aside: number, strength: number): Promise<{ rate: number; loud: number }> => {
+      forget();
+      w.events.push(Ev.HazardFire, 0, HazardKind.HeroPillar, x + aside, z, 0, 0, 3, strength, Source.Bell + rule);
+      // Shorter than the sound, or another one may take over its strip.
+      await play(w, 0.3);
+      const heard = notes(Q.bellToll);
+      expect(heard).toHaveLength(1);
+      // Its own gain: what lies behind it is turned down now and then by other sounds.
+      return { rate: heard[0]!.rate, loud: heard[0]!.path[0]!.value };
+    };
+    const dead = [];
+    for (let n = 1; n <= BELL.dead.most; n++) dead.push(await toll(BellRule.Dead, 0, n));
+    for (let k = 1; k < dead.length; k++) {
+      expect(dead[k]!.rate, `${k + 1} dead`).toBeLessThan(dead[k - 1]!.rate);
+      expect(dead[k]!.loud, `${k + 1} dead`).toBeGreaterThan(dead[k - 1]!.loud);
+    }
+    expect(dead.at(-1)!.loud / dead[0]!.loud).toBeCloseTo(TOLL_GAIN[BellRule.Dead][1] / TOLL_GAIN[BellRule.Dead][0], 1);
+    const close = await toll(BellRule.Far, 2, BELL.far.least * 100), across = await toll(BellRule.Far, 10, 100);
+    expect(across.loud, 'the farther apart the louder, wherever he stands').toBeGreaterThan(close.loud);
+    expect(across.rate).toBeLessThan(close.rate);
+    audio.dispose();
+  }, 30_000);
+
+  it('says with one high note that all of the dead are gathered', async () => {
+    const { audio, notes, forget, play } = await recorder();
+    const w = arena();
+    const heard = async (dead: number): Promise<number> => {
+      forget();
+      w.bells.gathered = dead;
+      await play(w, 0.3);
+      return notes(Q.bellToll).length;
+    };
+    const { most } = BELL.dead;
+    expect(await heard(most - 1)).toBe(0);
+    expect(await heard(most)).toBe(1);
+    expect(notes(Q.bellToll)[0]!.rate, 'higher than every toll').toBeGreaterThan(Math.max(...TOLL_RATE.flat()) * 1.05);
+    expect(await heard(most), 'however long he holds them back').toBe(0);
     audio.dispose();
   }, 30_000);
 });

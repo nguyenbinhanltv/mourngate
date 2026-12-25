@@ -270,13 +270,18 @@ export const Q = {
   wardEnds: need('skill.reliquaryward.aftermath'), victory: need('music.victory'), defeat: need('music.defeat'),
 } as const;
 
-/** Speed and loudness of a toll by BellRule: each bell has its own note. The one that answers every blow is soft. */
-export const TOLL_RATE = [1, 1.12, 0.84, 1.33] as const;
-export const TOLL_GAIN = [1, 1, 1, 0.7] as const;
-/** The echo of a toll is heard behind it. */
-export const ECHO_GAIN = 0.55;
-/** Speed of the tap with 3, 2 and 1 seconds left: it sinks. */
+/**
+ * Speed and loudness of a toll by BellRule, from the weakest to the strongest (`tollStrength`): each bell has its own note.
+ * The more of the dead are let go at once, the deeper and louder their toll. The one across the water is deeper and
+ * louder the farther apart two blows fall.
+ */
+export const TOLL_RATE = [[1, 0.7], [1.12, 1.12], [0.84, 0.84], [1.5, 1.22]] as const;
+export const TOLL_GAIN = [[0.45, 1.4], [1, 1], [1, 1], [0.6, 1]] as const;
+/** The same strike, high and short, when he has gathered all of the dead he has room for: higher than any toll, so that it is taken for none. */
+export const ALL_THERE = { rate: 1.75, gain: 1.2 } as const;
+/** Speed and loudness of the tap with 1, 2 and 3 seconds left: it sinks and swells, or nobody hears it in a fight. */
 export const LAST_RATE = [0.88, 0.94, 1] as const;
+export const LAST_GAIN = [2, 1.7, 1.4] as const;
 
 /** The lines of a great enemy. -1: nobody has recorded it, and the words only stand on the screen (ui/boss-words.ts). */
 export interface BossVoice {

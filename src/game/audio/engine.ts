@@ -3,14 +3,15 @@ import type { ZoneMood } from '@/contracts/level';
 import type { GameSettings } from '../api';
 import { json, readAsset } from '../core/asset-file';
 import { Ev, type GameEvent, HitFlag } from '../core/events';
-import { BellEnd, BellRule, BuffId, ClassId, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
-import { clamp, clamp01 } from '../core/math';
+import { BellEnd, BuffId, ClassId, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
+import { clamp, clamp01, lerp } from '../core/math';
 import { Rng } from '../core/rng';
-import { Source } from '../sim/ledger';
+import { BELL } from '../sim/tuning';
 import type { World } from '../sim/world';
+import { isToll, tollRule, tollStrength } from '../render/bell-look';
 import { staysInWeb } from '../render/web';
 import {
-  ATTACK, BREAK, CAST, type CueGroup, CUES, cueIndex, DEATH, DROP, ECHO_GAIN, ELEMENT, HAZARD, LAND, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
+  ALL_THERE, ATTACK, BREAK, CAST, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, LAST_GAIN, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
   TOLL_RATE, VOICE, VOICES, WINDUP,
 } from './cues';
 import { closeLoop, type LoopSource, Music } from './music';
@@ -634,6 +635,7 @@ class Engine implements AudioEngine {
     this.playDue(w);
     this.watchBoss(w);
     this.watchHero(w, now);
+    this.watchDead(w);
     this.watchEnemies(w, now);
     this.rareSounds(mood, now);
     this.music!.update(now, mood, true, this.threat, w.boss >= 0 ? w.enemies.phase[w.boss]! : -1, w.hero.dead > 0);
@@ -725,14 +727,14 @@ class Engine implements AudioEngine {
         break;
       }
       case Ev.HazardFire:
-        if (e.flags >= Source.Bell && e.flags <= Source.BellEcho) this.toll(e);
+        if (isToll(e)) this.toll(e);
         else this.emit(this.blast(w, e), x, z);
         break;
       case Ev.BellRung:
         this.emit(Q.bellWake, x, z);
         break;
       case Ev.BellFade:
-        this.emit(Q.bellLast, x, z, 1, LAST_RATE[Math.round(e.v) - 1] ?? 1);
+        this.emit(Q.bellLast, x, z, LAST_GAIN[Math.round(e.v) - 1] ?? 1, LAST_RATE[Math.round(e.v) - 1] ?? 1);
         break;
       case Ev.BellOver:
         // The hero has his own last sound.
@@ -801,12 +803,11 @@ class Engine implements AudioEngine {
   }
   /** A standing bell strikes with one of the hero's areas. */
   private toll(e: GameEvent): void {
-    if (e.flags === Source.BellEcho) {
-      this.emit(Q.bellToll, e.x, e.z, ECHO_GAIN, TOLL_RATE[BellRule.Dead]);
-      return;
-    }
-    const rule = e.flags - Source.Bell;
-    this.emit(Q.bellToll, e.x, e.z, TOLL_GAIN[rule], TOLL_RATE[rule]);
+    const rule = tollRule(e);
+    const strength = tollStrength(e);
+    const [low, high] = TOLL_GAIN[rule]!;
+    const [first, last] = TOLL_RATE[rule]!;
+    this.emit(Q.bellToll, e.x, e.z, lerp(low, high, strength), first * (last / first) ** strength);
   }
   /** What is heard when an area goes off. */
   private blast(w: World, e: GameEvent): number {
@@ -881,6 +882,15 @@ class Engine implements AudioEngine {
     if (w.hero.dead || life >= 0.3 || now < this.nextHeartbeat) return;
     this.emit(Q.heartbeat, this.lx, this.lz, 1 - life);
     this.nextHeartbeat = now + 0.6 + life * 1.6;
+  }
+
+  /** Bell of the Dead: how many he had gathered a frame ago. */
+  private gathered = 0;
+  /** The last one he has room for is there: one high note tells him, while his eyes are in the fight. */
+  private watchDead(w: World): void {
+    const { gathered } = w.bells;
+    if (gathered === BELL.dead.most && this.gathered < gathered) this.emit(Q.bellToll, w.hero.x, w.hero.z, ALL_THERE.gain, ALL_THERE.rate);
+    this.gathered = gathered;
   }
 
   private watchEnemies(w: World, now: number): void {

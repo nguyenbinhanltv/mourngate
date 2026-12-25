@@ -12,7 +12,7 @@ import { BossMode, Web } from '@/game/sim/boss';
 import { cordCount } from '@/game/sim/bosses/wright';
 import { hazardSpec, spawnBurst, spawnHazard } from '@/game/sim/hazards';
 import { Source } from '@/game/sim/ledger';
-import { BOSS_AI, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
+import { BELL, BOSS_AI, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
 import { createInput, type World } from '@/game/sim/world';
 import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
@@ -384,25 +384,32 @@ describe('standing bells', () => {
   };
   type Kind = 'wave' | 'thin' | 'call';
   /** Shows one event and returns the rings of bells it drew, as rule and kind. */
-  const tell = (type: number, b: number, v: number, flags = 0, a = 0): { rings: [number, Kind][]; vfx: VfxSystem } => {
+  const tell = (type: number, b: number, v: number, flags = 0, a = 0, last: number = DamageType.Holy, aside = 3): { rings: [number, Kind][]; gain: number; vfx: VfxSystem } => {
     const drawn = vi.spyOn(Particles.prototype, 'ring');
     const { vfx } = bench();
     const w = ringing();
-    w.events.push(type as typeof Ev.BellRung, a, b, 3, 3, 0, 0, v, DamageType.Holy, flags);
+    w.events.push(type as typeof Ev.BellRung, a, b, w.hero.x + aside, w.hero.z, 0, 0, v, last, flags);
     vfx.onEvents(w);
     vfx.update(w, DT);
+    // The rings that follow one another.
+    for (let t = 0; t < (type === Ev.HazardFire ? 0.3 : 0); t += DT) {
+      w.events.clear();
+      w.time += DT;
+      vfx.update(w, DT);
+    }
     const rings = drawn.mock.calls.flatMap(([spec]) => TOLLS.flatMap((t, rule) => (['wave', 'thin', 'call'] as const).filter((k) => t[k] === spec).map((k): [number, Kind] => [rule, k])));
+    const gain = Math.max(0, ...drawn.mock.calls.map((call) => call[7]));
     drawn.mockRestore();
-    return { rings, vfx };
+    return { rings, gain, vfx };
   };
 
   it('toll in their own light, and other blasts of the hero stay what they are', () => {
     for (const rule of Object.values(BellRule)) {
-      // One ring in the other, or two that cross.
-      const thin = Array.from({ length: rule === BellRule.Dead || rule === BellRule.Vow ? 2 : 1 }, (): [number, Kind] => [rule, 'thin']);
-      expect(tell(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Bell + rule).rings).toEqual([[rule, 'wave'], ...thin]);
+      // The rings of the vows cross. One of the dead is weak, and so are two blows that fell close together: no wave.
+      const weak = rule === BellRule.Dead || rule === BellRule.Far;
+      const thin = Array.from({ length: rule === BellRule.Vow ? 2 : 1 }, (): [number, Kind] => [rule, 'thin']);
+      expect(tell(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Bell + rule, 0, 1).rings).toEqual(weak ? thin : [[rule, 'wave'], ...thin]);
     }
-    expect(tell(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.BellEcho).rings, 'the echo').toEqual([[BellRule.Dead, 'wave'], [BellRule.Dead, 'thin'], [BellRule.Dead, 'thin']]);
     expect(tell(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Burn).rings).toEqual([]);
     // What the sim says about a real one.
     const drawn = vi.spyOn(Particles.prototype, 'ring');
@@ -410,6 +417,35 @@ describe('standing bells', () => {
     spawnBurst(w, 0, 0, 3, 10, DamageType.Holy, 0, 0, Source.Bell + BellRule.Vow);
     play(w, bench().vfx, 30);
     expect(drawn.mock.calls.map(([spec]) => spec)).toContain(TOLLS[BellRule.Vow]!.wave);
+    drawn.mockRestore();
+  });
+
+  it('toll brighter with each of the dead and every metre between two blows, and the other two always alike', () => {
+    const bright = (rule: number, last: number, aside: number): number => tell(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Bell + rule, 0, last, aside).gain;
+    const dead = Array.from({ length: BELL.dead.most }, (_, k) => bright(BellRule.Dead, k + 1, 3));
+    expect(dead).toEqual([...dead].sort((a, b) => a - b));
+    expect(dead.at(-1)! / dead[0]!).toBeGreaterThan(3);
+    // All of them together have more rings as well.
+    expect(tell(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Bell, 0, BELL.dead.most).rings.length).toBeGreaterThan(4);
+    const water = [BELL.far.least, 0.6, 0.8, 1].map((worth) => bright(BellRule.Far, worth * 100, 3));
+    expect(water).toEqual([...water].sort((a, b) => a - b));
+    expect(water.at(-1)! / water[0]!).toBeGreaterThan(2);
+    for (const rule of [BellRule.Vow, BellRule.Step]) expect(bright(rule, DamageType.Holy, 0)).toBe(1);
+  });
+
+  it('close a ring on him once he has gathered all of the dead, and not before', () => {
+    const drawn = vi.spyOn(Particles.prototype, 'ring');
+    const { vfx } = bench();
+    const w = ringing();
+    const calls = (dead: number): number => {
+      drawn.mockClear();
+      w.bells.gathered = dead;
+      for (let k = 0; k < 5; k++) vfx.update(w, DT);
+      return drawn.mock.calls.filter(([spec]) => spec === TOLLS[BellRule.Dead]!.call).length;
+    };
+    const { most } = BELL.dead;
+    // Once for each time they are complete, however long he holds them back.
+    expect([0, most - 1, most, most, 0, 1, most].map(calls)).toEqual([0, 0, 1, 0, 0, 0, 1]);
     drawn.mockRestore();
   });
 

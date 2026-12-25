@@ -1,17 +1,18 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Ev, HitFlag } from '@/game/core/events';
-import { Affix, BellEnd, BellRule, BuffId, ClassId, EnemyType, LootKind, Rarity } from '@/game/core/ids';
+import { Affix, BellEnd, BellRule, BuffId, ClassId, EnemyType, LootKind, Rarity, Slot } from '@/game/core/ids';
 import { freeEnemy } from '@/game/sim/enemies';
-import { ENEMIES, SKILLS } from '@/game/sim/tuning';
+import { BELL, ENEMIES, SKILLS } from '@/game/sim/tuning';
 import { SCRIPTS } from '@/game/sim/boss';
 import { Notice } from '@/game/sim/director';
 import { Source } from '@/game/sim/ledger';
-import { BELL_CUT, BELL_WORDS, bellLine } from '@/game/ui/bell-words';
+import { BELL_CUT, BELL_WORDS, bellLine, STANDING_BELL } from '@/game/ui/bell-words';
 import { BOSS_WORDS } from '@/game/ui/boss-words';
 import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-text';
 import type { IsoCam } from '@/game/render/types';
 import type { Cursor } from '@/game/ui/cursor';
-import { isSafeCamp, Meter } from '@/game/ui/hud';
+import { calledFaintly, calledSlot, isSafeCamp, Meter } from '@/game/ui/hud';
+import { legendOf } from '@/game/ui/minimap';
 import { runDetail } from '@/game/run-detail';
 import { frameTint, ICON_IDS, iconName } from '@/game/ui/icons';
 import { MessageLog } from '@/game/ui/log';
@@ -19,6 +20,8 @@ import { BAR_ROOM, LootLabels, trayCount } from '@/game/ui/loot-labels';
 import { DANGER, Look, startCalm } from '@/game/ui/look';
 import { affixList, eliteName, type Overlay } from '@/game/ui/nameplates';
 import { BACKUP_KEY, SAVE_KEY } from '@/game/systems/save';
+import { generateDungeon } from '@/game/systems/dungeon-gen';
+import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { createProfile } from '@/game/systems/profile';
 import { Toast, Toasts } from '@/game/ui/toasts';
 import type { World } from '@/game/sim/world';
@@ -316,8 +319,48 @@ describe('the words of a standing bell', () => {
     expect(bellLine(BellRule.Vow, ClassId.Penitent)).toBe('Each Change of Vow tolls. Your next core skill is free.');
     expect(bellLine(BellRule.Vow, ClassId.Rimebinder)).toBe('Each Umbral Veil tolls. Your next core skill is free.');
     const w = arena();
-    for (let by: number = Source.Bell; by <= Source.BellEcho; by++) w.run.bySource[by] = 100 - by;
-    expect(runDetail(w).damage.map((d) => d.name)).toEqual([...BELL_WORDS.map((b) => b.name), 'Echo of the Dead']);
+    BELL_WORDS.forEach((_, rule) => { w.run.bySource[Source.Bell + rule] = 9 - rule; });
+    expect(runDetail(w).damage.map((d) => d.name)).toEqual(BELL_WORDS.map((b) => b.name));
+  });
+});
+
+describe('what a standing bell asks for', () => {
+  it('glows on the key of the skill that tolls, while it is ready, and on none for the bell across the water', () => {
+    const w = arena();
+    const h = w.hero;
+    expect(calledSlot(w), 'no bell').toBe(-1);
+    w.bells.gathered = BELL.dead.most;
+    for (const [rule, slot] of [[BellRule.Dead, Slot.Core], [BellRule.Far, -1], [BellRule.Vow, Slot.Swap], [BellRule.Step, Slot.Evade]] as const) {
+      w.bells.rule = rule;
+      expect(calledSlot(w), `rule ${rule}`).toBe(slot);
+      if (slot < 0) continue;
+      h.cooldown[slot] = 0.5;
+      h.charges[slot] = 1;
+      expect(calledSlot(w), 'another charge is left').toBe(slot);
+      h.charges[slot] = 0;
+      expect(calledSlot(w), 'cooling').toBe(-1);
+      h.cooldown[slot] = 0;
+      h.dead = 1;
+      expect(calledSlot(w), 'fallen').toBe(-1);
+      h.dead = 0;
+    }
+  });
+
+  it('asks for patience until all the dead are there that he can gather, and is silent about one or two', () => {
+    const w = arena();
+    w.bells.rule = BellRule.Dead;
+    const say = (n: number): string => (w.bells.gathered = n, calledSlot(w) !== Slot.Core ? 'dark' : calledFaintly(w) ? 'faint' : 'full');
+    expect(Array.from({ length: BELL.dead.most + 1 }, (_, n) => say(n))).toEqual(['dark', 'dark', 'dark', 'faint', 'faint', 'faint', 'full']);
+    w.bells.rule = BellRule.Vow;
+    expect([calledSlot(w), calledFaintly(w)]).toEqual([Slot.Swap, false]);
+  });
+
+  it('stands in the legend of the map only where a bell hangs', () => {
+    const named = (l: Parameters<typeof legendOf>[0]): string[] => legendOf(l).flat().map(([, name]) => name);
+    const without = named(buildMourngate());
+    expect(without).not.toContain(STANDING_BELL);
+    expect(without).toContain('Sealed Gate');
+    expect(named(generateDungeon(1, 0))).toEqual([...without.slice(0, 3), STANDING_BELL, ...without.slice(3)]);
   });
 });
 

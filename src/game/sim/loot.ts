@@ -5,6 +5,7 @@ import { dist2 } from '../core/math';
 import { generateItem, rollRarity } from '../systems/item-gen';
 import type { Item } from '../systems/items';
 import { monsterLevel } from '../systems/tiers';
+import { deafen } from './bells';
 import { giveLife } from './combat';
 import { isOpen, nearestOpen, walkLine, type Vec2 } from './nav';
 import { HERO, LEVEL_SCALE, LOOT } from './tuning';
@@ -229,7 +230,7 @@ export function stepLoot(w: World, dt: number): void {
     const d = Math.sqrt(dx * dx + dz * dz);
     if (l.kind[i] === LootKind.Item) {
       if (d >= HERO.walkPickup) l.laid[i] = 0;
-      else if (!l.hidden[i] && !l.laid[i] && l.t[i]! > l.arc[i]! + LOOT.settle) pickup(w, i);
+      else if (!l.hidden[i] && !l.laid[i] && l.t[i]! > l.arc[i]! + LOOT.settle && pickup(w, i)) deafen(w);
       continue;
     }
     if (!l.magnet[i]) {

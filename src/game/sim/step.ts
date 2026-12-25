@@ -25,7 +25,7 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   stepLoot(w, dt);
   stepBreakables(w, dt);
   stepDirector(w, dt);
-  stepBells(w, dt);
+  stepBells(w, input, dt);
   stepStatuses(w, dt);
 }
 

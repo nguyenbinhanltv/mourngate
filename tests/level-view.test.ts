@@ -10,7 +10,7 @@ import { cellAt, createLevelFields, distanceField } from '@/game/render/material
 import { createTerrain } from '@/game/render/terrain';
 import type { Stage } from '@/game/render/types';
 import { HERO_SHADOW_LAYER, U } from '@/game/render/uniforms';
-import { BellState } from '@/game/core/ids';
+import { BellRule, BellState, Life } from '@/game/core/ids';
 import { createBells } from '@/game/sim/bells';
 import { ChestState } from '@/game/sim/director';
 import { createNav, setGate } from '@/game/sim/nav';
@@ -219,24 +219,53 @@ describe('level view', () => {
     const [bell] = dungeon.bells!;
     f.at(bell!.x, bell!.z);
     const glyphs = Object.values(f.layers).flatMap(meshes).find((o) => o.name === 'station-glyphs')!;
-    const signs = dungeon.bells!.length * 2 + 1;
-    const live = glyphs.geometry.getAttribute('gB').array;
-    /** Light of the k-th sign of the bells. */
-    const level = (k: number): number => live[(live.length / 4 - signs + k) * 4 + 1]!;
+    // After them the sign of the hero and the thread to a foe.
+    const mark = dungeon.bells!.length * 2, thread = mark + 1;
+    const live = glyphs.geometry.getAttribute('gB').array, place = glyphs.geometry.getAttribute('gA').array;
+    const first = live.length / 4 - thread - 1;
+    /** Light, direction and last number of the k-th sign of the bells. */
+    const level = (k: number): number => live[(first + k) * 4 + 1]!;
+    const yaw = (k: number): number => live[(first + k) * 4 + 2]!;
+    const last = (k: number): number => live[(first + k) * 4 + 3]!;
     const go = (seconds: number): void => { for (let t = 0; t < seconds; t += 1 / 60) { w.time += 1 / 60; v.update(w, 1 / 60); } };
     go(0.1);
-    expect([level(0), level(1), level(signs - 1)], 'a bell that waits').toEqual([1, 1, 0]);
-    Object.assign(w.bells, { at: 0, rule: bell!.rule, left: BELL.seconds });
+    expect([level(0), level(1), level(mark), level(thread)], 'a bell that waits').toEqual([1, 1, 0, 0]);
+    Object.assign(w.bells, { at: 0, rule: BellRule.Dead, left: BELL.seconds, gathered: 3 });
     w.bells.state[0] = BellState.Held;
     go(1);
-    expect([level(0), level(1), level(signs - 1)], 'while the rule holds').toEqual([1, 0, 1]);
-    w.bells.left = 1.5;
-    go(0.1);
-    expect(level(signs - 1), 'the last seconds').not.toBe(1);
+    expect([level(0), level(1), level(mark), level(thread)], 'while the rule holds').toEqual([1, 0, 1, 0]);
+    expect(yaw(mark), 'the dead he has gathered').toBe(3);
+
+    // Two foes across the water: the thread leads to the marked one, and swings over to the next.
+    const { x, z } = bell!;
+    Object.assign(w.enemies, { cap: 2, life: [Life.Alive, Life.Alive], x: [x + 8, x], z: [z, z - 6] });
+    Object.assign(w.bells, { rule: BellRule.Far, far: 0, farWorth: 0.7 });
+    go(0.5);
+    const at = (first + thread) * 4;
+    expect([level(thread), last(thread)].map((v) => +v.toFixed(3))).toEqual([1, 0.7]);
+    expect(yaw(thread)).toBeCloseTo(Math.PI / 2, 2);
+    expect(place[at + 3]).toBeCloseTo(8, 2);
+    // The needle on him goes to the other one, on whom a blow would toll.
+    expect(Math.abs(yaw(mark))).toBeCloseTo(Math.PI, 2);
+    w.bells.far = 1;
+    go(1);
+    expect(Math.abs(yaw(thread))).toBeCloseTo(Math.PI, 2);
+    expect(place[at + 3]).toBeCloseTo(6, 2);
+    w.bells.far = -1;
+    go(0.5);
+    expect(level(thread), 'nobody is marked').toBe(0);
+
+    w.bells.left = 1.9;
+    go(0.02);
+    expect(level(mark), 'the beat of the last seconds').toBeGreaterThan(1);
+    U.flashes.value = 0.15;
+    go(0.02);
+    expect(level(mark), 'with less flashing').toBeLessThan(1.06);
+    U.flashes.value = 1;
     Object.assign(w.bells, { at: -1, rule: -1, left: 0 });
     w.bells.state[0] = BellState.Spent;
     go(2);
-    expect([level(0), level(1), level(signs - 1)], 'a spent bell').toEqual([0, 0, 0]);
+    expect([level(0), level(1), level(mark), level(thread)], 'a spent bell').toEqual([0, 0, 0, 0]);
     v.dispose();
   });
 

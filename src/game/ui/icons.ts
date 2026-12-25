@@ -734,8 +734,9 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     bell(c, 50, 55, 0.78);
   },
   belldead: (c) => {
-    bell(c, 50, 53, 0.62);
-    for (let i = 0; i < 12; i++) spin(c, 50, 50, (i * TAU) / 12, () => disc(c, 0, -43, i % 2 ? 3.4 : 5));
+    // The six he can gather, as flames over it.
+    bell(c, 50, 66, 0.62);
+    for (let i = 0; i < 6; i++) drop(c, 50 + Math.sin((i - 2.5) * 0.52) * 43, 62 - Math.cos((i - 2.5) * 0.52) * 45, 0.42);
   },
   bellvow: (c) => {
     spin(c, 50, 30, 0.24, () => bell(c, 0, 26, 0.7));
@@ -825,7 +826,6 @@ const BELL_TINT: Readonly<Record<string, Rgb>> = Object.fromEntries(BELL_WORDS.m
 const ALIAS: Readonly<Record<string, string>> = {
   frozen: 'frostbound', explosive: 'volatile', vampiric: 'bloodfed', hasted: 'frenzied', shielded: 'warded', plagued: 'blighted', stormcaller: 'stormcalled',
   chill: 'chilled', burn: 'burning', poison: 'poisoned', staggered: 'stun', bag: 'satchel', health: 'globe', material: 'ash', item: 'sigil', objective: 'quest', armour: 'armor',
-  bellecho: 'belldead',
   // Reactions and legendary powers borrow the glyph of what they do.
   shatter: 'frostbound', thermal: 'burning', hemorrhage: 'bleed', detonate: 'volatile',
   cinderwake: 'burning', bloodcandle: 'bloodfed', hollowcrown: 'boss', lastrites: 'aegis', brokenvow: 'vulnerable', pilgrimstride: 'haste', thorns: 'armor', tollingblow: 'boss', shackledsaint: 'pulled', graveecho: 'volatile', winterheart: 'frostbound',

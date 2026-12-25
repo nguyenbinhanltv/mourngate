@@ -1,4 +1,4 @@
-import { CAP } from '../core/constants';
+import { CAP, FIXED_DT } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
 import { BuffId, ClassId, DamageType, Life, ProjectileKind, Slot, Status } from '../core/ids';
 import { turnTowards, yawOf } from '../core/math';
@@ -279,6 +279,16 @@ function hitEnemies(w: World, i: number, ax: number, az: number, bx: number, bz:
   }
 }
 
+/** World.tick at which projectile i was thrown (Blow.cast). */
+const castAt = (w: World, i: number): number => w.tick + 1 - Math.round((w.projectiles.maxLife[i]! - w.projectiles.life[i]!) / FIXED_DT);
+
+/** True while a Hollow Star of that cast has not burst yet. */
+export function starFlies(w: World, cast: number): boolean {
+  const p = w.projectiles;
+  for (let i = 0; i < p.cap; i++) if (p.active[i] && p.team[i] === 0 && p.kind[i] === ProjectileKind.FrostOrb && castAt(w, i) === cast) return true;
+  return false;
+}
+
 function contact(w: World, i: number, target: number): void {
   const p = w.projectiles;
   const slot = p.slot[i]!;
@@ -290,6 +300,7 @@ function contact(w: World, i: number, target: number): void {
   }
   const b = setBlow(slot, p.damage[i]!, p.dtype[i]!, p.weight[i]!, p.knock[i]!);
   b.source = p.by[i]!;
+  b.cast = castAt(w, i);
   if (p.kind[i] === ProjectileKind.FrostShard && slot === Slot.Basic) {
     const deep = hasMod(w, Slot.Basic, SkillMod.deepChill);
     b.status = Status.Chill;
@@ -333,6 +344,7 @@ function pulse(w: World, i: number, dt: number): boolean {
   p.tick[i] = p.tick[i]! + p.tickEvery[i]!;
   const b = setBlow(p.slot[i]!, p.damage[i]!, p.dtype[i]!, 0, p.knock[i]!);
   b.source = p.by[i]!;
+  b.cast = castAt(w, i);
   b.status = Status.Chill;
   b.time = SKILLS[ClassId.Rimebinder]![Slot.Core]!.p.chill!;
   b.power = FROST.star;
@@ -347,6 +359,7 @@ function burstStar(w: World, i: number, x: number, z: number): void {
   const share = w.projectiles.damage[i]! / step.coef;
   const b = setBlow(Slot.Core, def.p.burstCoef! * share, def.dtype, def.p.burstWeight!, def.p.burstKnock!);
   b.source = w.projectiles.by[i]!;
+  b.cast = castAt(w, i);
   b.status = Status.Chill;
   b.time = def.p.chill!;
   b.power = FROST.starBurst;

@@ -866,6 +866,11 @@ export const BELL = {
   /** Seconds a rule holds, and seconds from the stroke until it begins and the first rank climbs out. */
   seconds: 20,
   delay: 1.1,
+  /** So long after something was picked up with the interact key, or an item by walking over it, that key rings no bell. Pressed before that, it waits as long again, but never more than `tapping` seconds in all: an impatient hand would wait for ever. */
+  afterLoot: 0.5,
+  tapping: 2,
+  /** An item that comes down within this many metres holds that key back as well: he is tapping for it already. */
+  fallsNear: 4,
   /** Between two bodies of one rank. */
   bodyGap: 0.06,
   /** The second rank is marked when this few of the pack live, or this long after the first one climbed. */
@@ -887,13 +892,22 @@ export const BELL = {
   /** No place closer to the hero than this is marked, and nobody climbs out closer than that. */
   markFrom: 3,
   riseFrom: 1.5,
-  /** Share of the victim's life, held between two amounts; `echo`: share of a toll for whoever a toll has killed. */
-  dead: { radius: 3.2, share: 0.4, least: 0.3, most: 2.5, echo: 0.6, knock: 2, delay: 0.16, perSecond: 3, perRinging: 40 },
+  /**
+   * Whoever falls is gathered, up to `most`; the next core skill looses all of them in one toll on the strongest it strikes.
+   * `most` of them are worth `amount`, fewer that times (their share ** growth): five a third of it, four next to nothing.
+   * It has to be so steep, because he who never waits has three to five at hand with every cast. `wait`: seconds after its
+   * first blow in which a cast still looks for somebody stronger, as long as the wave of Cinder Cleave runs.
+   */
+  dead: { radius: 2.6, amount: 4, growth: 6, most: 6, wait: 0.26, knock: 2, delay: 0.12 },
   /** `cooldown`: the longest one of the swap here, of the evade below. */
   vow: { radius: 3.6, amount: 0.75, knock: 1, delay: 0.06, cooldown: 0.7, freeCore: 2.5 },
   step: { radius: 3.8, amount: 0.6, knock: 4, delay: 0.05, cooldown: 1.1 },
-  /** Falls on the farthest enemy between `from` and `to` metres, at most once every `every` seconds. */
-  far: { radius: 1.4, amount: 0.15, perMetre: 0.035, knock: 1, delay: 0.1, every: 0.25, from: 2, to: 11 },
+  /**
+   * The foe he struck last is marked, and a direct blow on another one tolls on him: worth nothing when the two stand closer
+   * than `from` metres, the share `least` of `amount` there and all of it from `full` metres on, at most once every `every`
+   * seconds. What a blow strikes up to `sameBlow` seconds after the marked one still belongs to that blow, and tolls nothing.
+   */
+  far: { radius: 3.2, amount: 2.5, least: 0.4, from: 5, full: 8.5, sameBlow: 0.3, knock: 1, delay: 0.1, every: 0.4 },
 } as const;
 
 /** Wave survival. A wave is a purse of points; every enemy type has a price. */
@@ -1006,9 +1020,12 @@ export const BOT = {
   /**
    * Rings a standing bell with this share of life, when no living pack has its middle closer than `clear` metres: one within
    * `near` before the next pack, the others after all of them. `reach`: from here it rings. `into`: evades into enemies this
-   * close when every landing tolls.
+   * close when every landing tolls. Bell of the Dead: it keeps its core skill back until `enough` of them are gathered or fewer
+   * than `last` seconds are left, but never for `spare` or less: those are worth next to nothing, and whoever falls to the cast
+   * is gathered anew. Bell Across the Water: it evades when more than `dash` metres are missing. For either it walks up to
+   * `pull` metres, and strikes with its core skill from the share `wave` of that one's reach.
    */
-  bell: { life: 0.7, clear: 14, near: 22, reach: 1.9, into: 6 },
+  bell: { life: 0.7, clear: 14, near: 22, reach: 1.9, into: 6, enough: 6, spare: 3, last: 3, pull: 4, dash: 1, wave: 0.9 },
   /** Weight of toughness against attack when it compares items. */
   toughness: 0.7,
 } as const;
