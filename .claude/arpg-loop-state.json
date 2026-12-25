@@ -73,7 +73,8 @@
     "inProgress": [
       "ready for strangers (branch loop)",
       "gear on the body: plan (branch loop2)",
-      "darker body for Wystan (branch wright-body)"
+      "darker body for Wystan (branch wright-body)",
+      "standing bells (branch bells)"
     ]
   },
   "standIns": [
@@ -95,38 +96,19 @@
     "person": "nobody has played or listened yet"
   },
   "loop": {
-    "iteration": 6,
-    "target": "Haze by height, and Wystan in every undervault",
-    "lens": "parity: the last missed target; expansion: second great enemy",
-    "why": "grade-top-haze was the only target still missed, and the cause was found in minutes while iteration 5 (ready for strangers) runs beside it. Wystan was finished and checked on his own branch.",
+    "iteration": 7,
+    "target": "Bell-shrines: standing bells in the undervaults that change one rule for twenty seconds",
+    "lens": "new feature expansion",
+    "why": "Gear on the body is first in the queue but its plan is still being reviewed, and ready for strangers is with its checker. The bells come next by value for the effort: a peak in the middle of a run and a reason to leave the shortest way. They touch simulation, effects and one prop, which the running groups hardly edit.",
     "queue": [
       "Gear on the body",
-      "Bell-shrines",
       "Contracts of the ringers",
       "Last rites",
       "Snow that looks trodden, not cut",
       "A second set of rooms"
     ],
-    "result": {
-      "haze": "crypt 1.11 to 0.57, snow 0.64 to 0.47, arena 0.55 to 0.47; far candles are round again instead of blocks",
-      "wystan": "six moves, a web of up to five nails, binding, three phases; ends all undervaults, rounds two and four of the Trial",
-      "tests": "878 of 878",
-      "browser": "15 of 15 on WebGPU, combat, boss and perf on WebGL 2 before the last touch to the haze; idle, combat, boss, loot, perf, leak, sight and end again after it",
-      "frameMs": {
-        "median": 16.7,
-        "p95": 16.8,
-        "max": 16.8
-      },
-      "drawCalls": 181,
-      "triangles": 1673037,
-      "gpuMemoryMb": 1027,
-      "leakAfter10Resets": {
-        "geometries": 0,
-        "textures": 0
-      }
-    },
     "finding": "The combat check of verify.mjs counted enemies asleep in the next halls and then found nobody near the hero: 1 of 6 runs failed. It counts those within 7 m now.",
-    "nextTarget": "Ready for strangers (iteration 5, being checked), then Gear on the body",
+    "nextTarget": "Merge ready for strangers when its check is through, then Gear on the body",
     "done": [
       {
         "iteration": 1,
@@ -147,8 +129,31 @@
         "iteration": 4,
         "target": "Second round of models in the game, and no piece twice in a row",
         "commit": "1180227"
+      },
+      {
+        "iteration": 6,
+        "target": "Haze by height, and Wystan in every undervault",
+        "commit": "204ba18"
       }
-    ]
+    ],
+    "previousResult": {
+      "haze": "crypt 1.11 to 0.57, snow 0.64 to 0.47, arena 0.55 to 0.47; far candles are round again instead of blocks",
+      "wystan": "six moves, a web of up to five nails, binding, three phases; ends all undervaults, rounds two and four of the Trial",
+      "tests": "878 of 878",
+      "browser": "15 of 15 on WebGPU, combat, boss and perf on WebGL 2 before the last touch to the haze; idle, combat, boss, loot, perf, leak, sight and end again after it",
+      "frameMs": {
+        "median": 16.7,
+        "p95": 16.8,
+        "max": 16.8
+      },
+      "drawCalls": 181,
+      "triangles": 1673037,
+      "gpuMemoryMb": 1027,
+      "leakAfter10Resets": {
+        "geometries": 0,
+        "textures": 0
+      }
+    }
   },
   "checkNextBest": [
     "Give the Rimebinder more of the new systems: she never meets the Grave Ring and cannot cause Hemorrhage or Detonation",
