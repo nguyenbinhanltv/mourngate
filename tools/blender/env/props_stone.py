@@ -19,71 +19,106 @@ def plinth(k, seed):
     k.add('drum', drum, 1000)
 
 
+def cowl(vx=.0105):
+    """A hood round its own centre, its mouth towards -Y: a pointed arch with a turned-back edge, and deep in its shadow a drowned singer's face."""
+    q = [S.ball('h', (0, .04, .015), (.205, .235, .262), (-10, 0, 0)), S.ball('f', (0, -.085, .0), (.180, .165, .235)), S.tube('peak', [(0, .02, .19), (0, .19, .250), (.015, .335, .17), (.03, .40, .03)], [.150, .105, .055, .016], seg=14, sub=18),
+         S.tube('low', [(0, .0, -.10), (0, .02, -.27)], [.17, .19], seg=16)]
+    o = K.fuse(q, vx, 'cowl', 1, m.stone_lt)
+    p = co(o)                                                            # pleats gathered from the rim to the point
+    a = np.arctan2(p[:, 0], p[:, 2] + .06)
+    set_co(o, p + normals(o) * (np.sin(a * 8 + noise.fbm(p, 3, 2, 2) * 3) * .013 * np.clip((p[:, 1] + .13) / .1, 0, 1))[:, None])
+    # the arch: pointed above, drawn in at the chin, its brow well forward
+    t = np.linspace(0, 2 * math.pi, 18, endpoint=False)
+    C, N = np.cos(t), np.sin(t)
+    ax = N * (.150 - .030 * np.clip(-C, 0, 1) - .035 * np.clip(C, 0, 1) ** 2)
+    az = C * .205 + .060 * np.clip(C, 0, 1) ** 8
+    ay = -.195 - .070 * C
+    rim = [S.tube('rim', list(zip((ax * (1 + .16 * f)).tolist(), (ay + .13 * f).tolist(), (az * (1 + .06 * f)).tolist())), [.030 + .012 * f] * 18, seg=8, sub=72, closed=True) for f in (0, .3, .65, 1)]
+    o = K.fuse([o, *rim], vx, 'cowl', 0, m.stone_lt)
+    pts = [(x * .90, y, z * .93) for y in (-.40, -.02) for x, z in zip(ax, az)]
+    K.boolean(o, [_prism(pts, 18)])
+    face = K.fuse([S.ball('fa', (0, -.055, .005), (.092, .075, .125)), S.tube('no', [(0, -.128, .045), (0, -.152, -.015)], [.013, .021], seg=8), S.tube('br', [(-.065, -.095, .050), (0, -.128, .062), (.065, -.095, .050)], [.018, .020, .018], seg=8), S.ball('ch', (0, -.110, -.105), (.038, .030, .028))], .0075, 'face', 1, m.stone_lt)
+    K.boolean(face, [S.ball('e', (x, -.135, .022), (.027, .034, .017)) for x in (-.038, .038)] + [S.ball('mo', (0, -.140, -.058), (.024, .045, .030))])
+    K.displace(o, .006, 3.2, 2, 6, vector=True)
+    K.chip(o, 12, (.02, .05), .35, 7, mask=lambda p, n: (p[:, 1] > -.12) * 1.0)
+    paint(o, m.void, lambda c, n: (c[:, 1] > -.19) & (c[:, 1] < .02) & (n[:, 1] < .4) & (np.hypot(c[:, 0] / .145, c[:, 2] / .235) < 1))
+    return o, face
+
+
 def ringer_body(broken):
-    """Hooded mourner in heavy folds; the right arm lifts a bell."""
+    """Hooded mourner in heavy folds; the right arm, clear of the body, lifts a bell. Returns (parts: name -> mesh, right hand, left hand)."""
     z = .84
     c = lambda x, y, h: np.array([x, y, z + h])
-    robe = S.cloth('robe', [ring(c(0, .06, 2.02), .34, .23), ring(c(0, .04, 1.62), .33, .25), ring(c(.01, .02, 1.12), .36, .31), ring(c(.02, .02, .55), .46, .42), ring(c(.02, .0, .02), .63, .60)],
-                   closed=True, res=(200, 90), folds=10, fold_amp=.062, fold_top=.12, torn=.02, rips=0, thick=.05, seed=21, mat=m.stone_lt)
-    core = S.tube('core', [c(0, .05, 2.0), c(0, .03, 1.3), c(.02, .01, .6), c(.02, 0, .06)], [.27, .29, .40, .53], seg=20, sub=20)
-    bow = [robe, core]
-    # shoulders and mantle
-    bow.append(S.tube('sh', [c(-.40, .05, 1.96), c(0, .10, 2.07), c(.40, .05, 1.94)], [(.17, .19), (.22, .24), (.17, .19)], seg=18, sub=20))
-    mantle = S.cloth('mantle', [ring(c(0, .03, 2.20), .24, .24), ring(c(0, .04, 2.02), .50, .33), ring(c(0, .05, 1.78), .60, .41), ring(c(0, .06, 1.50), .60, .44)], closed=True, res=(170, 50), folds=9, fold_amp=.036, torn=.16, rips=4, thick=.045, seed=5)
-    bow.append(mantle)
-    if not broken:
-        h = c(0, -.09, 2.40)
-        hood = [S.ball('h', h + (0, .03, .02), (.235, .27, .275), (-18, 0, 0)), S.tube('peak', [h + (0, .02, .16), h + (0, .17, .22), h + (.02, .32, .10)], [.18, .12, .045]),
-                S.tube('cowl', [h + (0, -.01, -.10), c(0, .05, 2.05)], [.235, .33]), S.tube('brow', [h + (-.19, -.13, -.18), h + (-.16, -.24, .06), h + (0, -.29, .17), h + (.16, -.24, .06), h + (.19, -.13, -.18)], [.05, .055, .06, .055, .05])]
-        bow += hood
-    else:
-        bow.append(S.tube('neck', [c(0, .04, 1.95), c(0, -.02, 2.28)], [.24, .17], seg=16))
+    robe = S.cloth('robe', [ring(c(0, .06, 2.02), .30, .21), ring(c(0, .04, 1.62), .31, .24), ring(c(.01, .02, 1.22), .32, .27), ring(c(.03, .02, .60), .43, .40), ring(c(.03, .0, .02), .60, .57)],
+                   closed=True, res=(260, 90), folds=9, fold_amp=.098, fold_top=.30, torn=.02, rips=0, thick=.05, seed=21, mat=m.stone_lt)
+    core = S.tube('core', [c(0, .05, 2.16), c(0, .03, 1.3), c(.02, .01, .6), c(.03, 0, .06)], [.21, .25, .34, .46], seg=20, sub=20)
+    girdle = S.tube('girdle', [tuple(q) for q in ring(c(.01, .02, 1.24), .36, .31, 12)], [.036] * 12, seg=8, sub=40, closed=True)
+    bow = [robe, core, girdle, S.tube('ge', [c(.10, -.30, 1.23), c(.12, -.40, 1.05), c(.10, -.44, .74)], [.034, .030, .038], seg=8, sub=14)]
+    # shoulders, the mantle with a hem that stands well clear of the robe, and a rolled collar the neck rises from
+    bow.append(S.tube('sh', [c(-.36, .05, 1.93), c(0, .10, 2.03), c(.38, .05, 1.92)], [(.15, .17), (.21, .23), (.16, .18)], seg=18, sub=20))
+    bow.append(S.cloth('mantle', [ring(c(0, .03, 2.14), .24, .23), ring(c(.01, .04, 1.99), .45, .32), ring(c(.02, .05, 1.76), .55, .42), ring(c(.02, .05, 1.47), .60, .49)], closed=True, res=(200, 56), folds=7, fold_amp=.060, fold_top=.10, torn=.07, rips=1, thick=.050, seed=5))
+    bow.append(S.tube('collar', [tuple(q + (0, 0, .030 * math.sin(i * 2.4) - .10 * (q[1] - .03))) for i, q in enumerate(ring(c(0, .03, 2.155), .262, .245, 12))], [.052, .046, .056, .048, .052, .058, .047, .054, .049, .056, .050, .046], seg=9, sub=48, closed=True))
     # left arm: hangs forward and holds the rope that falls to the plinth
-    hl = c(.40, -.50, 1.18)
-    bow.append(S.tube('al', [c(.40, .03, 1.95), c(.55, -.10, 1.60), c(.50, -.36, 1.36), hl + (0, .05, .04)], [.15, .165, .15, .13], seg=16, sub=26))
-    slv = S.cloth('sl', [ring(c(.51, -.30, 1.38), .13, .13), ring(c(.49, -.36, 1.12), .15, .13), ring(c(.47, -.34, .84), .11, .09)], closed=True, res=(60, 30), folds=5, fold_amp=.03, torn=.2, rips=1, thick=.05, seed=9)
-    bow.append(slv)
-    bow.append(S.ball('fl', hl, (.085, .10, .085)))
-    # right arm: up, sleeve slipped back
-    sh, el = c(-.40, .04, 1.96), c(-.62, -.16, 2.22)
-    hr = c(-.56, -.30, 2.66)
+    hl = c(.42, -.52, 1.18)
+    bow.append(S.tube('al', [c(.38, .03, 1.90), c(.58, -.10, 1.60), c(.53, -.38, 1.36), hl + (0, .05, .04)], [.14, .150, .135, .075], seg=16, sub=26))
+    bow.append(S.cloth('sl', [ring(c(.54, -.32, 1.38), .13, .13), ring(c(.52, -.38, 1.12), .155, .135), ring(c(.50, -.36, .80), .12, .10)], closed=True, res=(70, 30), folds=5, fold_amp=.040, torn=.12, rips=1, thick=.05, seed=9))
+    bow.append(S.ball('fl', hl, (.080, .095, .080)))
+    o = K.fuse(bow, .0138, 'figure', 1, m.stone_lt)
+    if broken:                                                           # the head broke off and took the front of the collar with it: a flat, slanting, pale break
+        nk, nv = c(0, .0, 2.150), unit((.26, -.40, .88))
+        o = K.fuse([o, S.tube('neck', [c(0, .05, 1.90), c(0, .03, 2.10), c(0, .0, 2.40)], [.18, .165, .165], seg=18, sub=16)], .0138, 'figure', 0, m.stone_lt)
+        K.cut(o, nk, nv)
+        K.remesh(o, .0138)
+        K.displace(o, .020, 7, 3, 3, 'ridged', mask=lambda p, n: ((np.abs((p - nk) @ nv) < .010) & (n @ nv > .8)) * 1.0)
+    K.displace(o, .014, 2.2, 3, 31, vector=True)
+    K.displace(o, .0065, 7, 3, 32, 'ridged', stretch=(1, 1, .22))
+    K.chip(o, 34, (.025, .080), .42, 33, mask=lambda p, n: (p[:, 2] < z + 2.0) * 1.0)
     if broken:
-        hr = c(-.60, -.22, 2.36)
-        bow.append(S.tube('ar', [sh, el, hr], [.16, .165, .10], seg=16, sub=20))
-    else:
-        bow.append(S.tube('ar', [sh, el, el + (.0, -.03, .10), hr], [.16, .175, .13, .072], seg=16, sub=26))
-        bow.append(S.ball('fr', hr + (0, 0, .03), (.075, .085, .08)))
-    slv = S.cloth('sr', [ring(el + (.02, .02, .10), .15, .15), ring(el + (.0, .02, -.18), .20, .17), ring(el + (.02, .06, -.52), .13, .10)], closed=True, res=(60, 30), folds=5, fold_amp=.032, torn=.22, rips=1, thick=.05, seed=14)
-    bow.append(slv)
-    o = K.fuse(bow, .0155, 'figure', 1, m.stone_lt)
+        paint(o, m.stone_br, lambda q, n: ((q - nk) @ nv > -.035) & (n @ nv > .72))
+    parts = dict(figure=o)
+    # right arm: straight out from the shoulder and up, with daylight between it and the head; the sleeve has slid to the elbow
+    sh, el = c(-.33, .05, 1.94), c(-.76, -.04, 2.03)
+    hr = c(-.83, -.46, 2.60) if not broken else c(-.80, -.25, 2.32)
+    arm = [S.tube('ar', [sh, (sh + el) / 2 + (0, 0, .03), el, el * .5 + hr * .5 + (0, .02, -.01), hr], [.13, .135, .135, .088, .062 if not broken else .076], seg=16, sub=30),
+           S.cloth('cap', [ring(sh + (-.02, 0, .0), .18, .18), ring(sh + (-.11, -.01, -.02), .205, .20), ring(sh + (-.17, -.01, -.16), .215, .22)], closed=True, res=(70, 24), folds=5, fold_amp=.026, torn=.10, rips=1, thick=.045, seed=3),
+           S.cloth('sr', [ring(el * .62 + hr * .38, .112, .112), ring(el + (.0, .01, .05), .175, .165), ring(el + (.02, .05, -.20), .165, .135), ring(el + (.03, .08, -.46), .085, .075)], closed=True, res=(80, 40), folds=5, fold_amp=.044, fold_top=.3, torn=.16, rips=1, thick=.045, seed=14),
+           S.tube('sc', [el + (0, .02, .02), el + (.02, .06, -.34)], [.13, .06], seg=12)]
     if not broken:
-        K.boolean(o, [S.ball('face', c(0, -.36, 2.33), (.145, .24, .20), (16, 0, 0)), S.ball('face2', c(0, -.20, 2.30), (.15, .17, .19))])
-        K.remesh(o, .0155)
-    else:
-        neck = c(0, .0, 2.17)
-        K.cut(o, neck, (.25, -.35, 1))
-        K.remesh(o, .0155)
-        K.cut(o, hr, (-.3, .2, 1))
-        K.remesh(o, .0155)
-    K.displace(o, .02, 2.2, 3, 31, vector=True)
-    K.displace(o, .010, 7, 3, 32, 'ridged', stretch=(1, 1, .22))
-    K.chip(o, 70, (.025, .075), .4, 33)
-    K.displace(o, .006, 16, 1, 34, 'pits')
-    return o, hr, hl
+        arm.append(S.ball('fr', hr + (0, 0, .02), (.078, .088, .082)))
+    a = K.fuse(arm, .0128, 'arm', 1, m.stone_lt)
+    if broken:
+        av = unit(hr - el)
+        ac = hr - av * .06
+        K.cut(a, ac, av)
+        K.remesh(a, .0128)
+        K.displace(a, .035, 8, 3, 4, 'ridged', mask=lambda p, n: (np.abs((p - ac) @ av) < .03) * 1.0)
+    K.displace(a, .0055, 8, 3, 36, 'ridged', stretch=(1, 1, .3))
+    K.chip(a, 12, (.02, .055), .4, 37)
+    if broken:
+        paint(a, m.stone_br, lambda q, n: ((q - ac) @ av > -.03) & (n @ av > .3))
+    parts['arm'] = a
+    if not broken:
+        for n, q in zip(('hood', 'face'), cowl()):
+            parts[n] = S.place(q, c(0, -.03, 2.42), (-20, 0, -16))         # he looks up at his bell
+    return parts, hr, hl
 
 
 @piece('statue_ringer', 'stone', 14)
 def statue_ringer(k):
     plinth(k, 11)
-    o, hr, hl = ringer_body(False)
-    k.add('figure', o, 3600, texel=1.15, sharp=None)
+    q, hr, hl = ringer_body(False)
+    k.add('figure', q['figure'], 2850, texel=1.1, sharp=None)
+    k.add('arm', q['arm'], 620, texel=1.1, sharp=None)
+    k.add('hood', q['hood'], 780, texel=1.25, sharp=None)
+    k.add('face', q['face'], 170, texel=1.5, sharp=None)
     # the bell in the raised hand: real bronze that has bled verdigris
     top = hr + (0, -.02, .15)
     grip = S.tube('grip', [top, hr + (0, 0, -.13)], [.035, .032], mat=m.woodz)
-    bl = S.lathe('bell', [(.03, .0), (.085, -.012), (.115, -.06), (.125, -.17), (.15, -.26), (.215, -.35), (.225, -.375), (.20, -.37)], 40, .006, 3, loc=hr + (0, 0, -.12), mat=m.bronze)
+    bl = S.lathe('bell', [(.03, .0), (.085, -.012), (.115, -.06), (.125, -.17), (.15, -.26), (.215, -.35), (.225, -.375), (.20, -.37)], 40, .006, 3, thick=.020, loc=hr + (0, 0, -.12), mat=m.bronze)
+    K.remesh(bl, .009)
     clap = S.tube('clap', [hr + (0, 0, -.3), hr + (.03, -.02, -.55)], [.02, .045], mat=m.iron)
     rough(bl, .01, .003, 9, 4, 6)
-    k.add('bell', [grip, bl, clap], 460, texel=1.2)
+    k.add('bell', [grip, bl, clap], 520, texel=1.2, cage=.02)
     # rope down to the plinth and once around the feet
     z = .86
     rp = [hl + (.0, -.02, .10), hl + (-.01, -.05, -.05), hl + (.02, -.10, -.40), (.44, -.66, z + .30), (.40, -.72, z + .05), (.18, -.78, z + .04), (-.10, -.74, z + .045), (-.30, -.80, z + .03), (-.42, -.92, z - .04), (-.47, -1.0, z - .28), (-.44, -1.05, z - .5)]
@@ -95,24 +130,24 @@ def statue_ringer(k):
     c.pool((.63, -.62, .845), .2, 2, h=.025)
     c.pool((-.67, -.54, .845), .15, 4, h=.025)
     c.finish(tris=520, vx=.009, mat=m.wax_dk)
-    n = [S.nail('n', p + d * .10, -np.array(d), .28, .034, seed=i, mat=m.iron) for i, (p, d) in enumerate(((np.array([-.10, .05, 3.52]), unit([-.35, .1, 1])), (np.array([.07, .10, 3.50]), unit([.3, .4, 1])), (np.array([.17, -.05, 3.42]), unit([.8, -.2, .8])),
-                                                                                                          (np.array([-.30, .22, 2.95]), unit([-.5, .8, .5])), (np.array([.28, .28, 2.90]), unit([.4, .9, .5]))))]
+    n = [S.nail('n', p + d * .10, -np.array(d), .28, .034, seed=i, mat=m.iron) for i, (p, d) in enumerate(((np.array([-.12, .02, 3.49]), unit([-.45, .1, 1])), (np.array([.05, .05, 3.52]), unit([.15, .3, 1])), (np.array([.17, .0, 3.42]), unit([.8, .0, .8])),
+                                                                                                          (np.array([-.22, .33, 2.80]), unit([-.4, .9, .5])), (np.array([.28, .34, 2.76]), unit([.4, .9, .5]))))]
     k.add('nails', n, 300, sharp=None)
 
 
 @piece('statue_headless', 'stone', 12)
 def statue_headless(k):
     plinth(k, 41)
-    o, hr, hl = ringer_body(True)
-    k.add('figure', o, 3200, texel=1.15, sharp=None)
+    q, hr, hl = ringer_body(True)
+    k.add('figure', q['figure'], 2800, texel=1.1, sharp=None)
+    k.add('arm', q['arm'], 480, texel=1.1, sharp=None)
     # the head lies at the feet, the bell has rolled off and split
-    hd = K.fuse([S.ball('h', (0, 0, 0), (.225, .26, .265)), S.tube('pk', [(0, .02, .14), (0, .17, .18), (.02, .30, .05)], [.17, .11, .04]), S.tube('nk', [(0, .02, -.12), (0, .03, -.24)], [.2, .19]),
-                 S.tube('brow', [(-.19, -.14, -.18), (-.16, -.24, .05), (0, -.29, .15), (.16, -.24, .05), (.19, -.14, -.18)], [.045] * 5)], .012, 'head', 1, m.stone_lt)
-    K.boolean(hd, [S.ball('f', (0, -.30, -.02), (.14, .24, .19))])
-    K.cut(hd, (0, 0, -.2), (.2, -.1, -1))
-    K.erode(hd, .7, .5, 5, 26)
-    S.place(hd, (-.45, -.77, 1.02), (62, 18, -52))
-    k.add('head', hd, 560)
+    hd, fc = cowl()
+    K.cut(hd, (0, 0, -.19), (.2, -.1, -1))
+    for q_ in (hd, fc):
+        S.place(q_, (-.45, -.72, 1.035), (-52, 14, -30))
+    k.add('head', hd, 620, sharp=None, texel=1.2)
+    k.add('face', fc, 150, sharp=None, texel=1.4)
     b = S.lathe('bell', [(.03, .0), (.085, -.012), (.115, -.06), (.125, -.17), (.15, -.26), (.215, -.35), (.23, -.385)], 40, .006, 3, thick=.022, mat=m.bronze)
     K.remesh(b, .009)
     K.boolean(b, [S.extrude('cr', [(-.05, -.02), (.05, -.02), (.0, .3)], [(.16, 0, -.45), (.17, .02, -.3), (.15, 0, -.18)], scale=[.8, .5, .1])])
@@ -122,7 +157,10 @@ def statue_headless(k):
     k.add('rope', S.rope('rope', rp, .036, pitch=3.2, mat=m.rope), 150, texel=.8, sharp=None)
     ch = [(-1.0, -.40, .30), (-.99, -.78, .24), (-.62, -1.03, .30), (-.1, -1.0, .52), (.36, -1.02, .44), (.80, -.88, .28), (1.02, -.44, .34)]
     k.add('chain', S.chain('chain', ch, .10, .017, ring=10, mat=m.iron), 700, texel=.7, sharp=None)
-    k.add('nails', [S.nail('n', p, d, .22, .036, seed=i, mat=m.iron) for i, (p, d) in enumerate((((-1.03, -.38, .33), (1, .2, 0)), ((1.04, -.42, .37), (-1, .2, 0)), ((-.1, -1.05, .56), (0, 1, 0)), ((.02, -.03, 3.1), (.1, .1, -1)), ((-.12, .05, 3.08), (0, 0, -1))))], 260, sharp=None)
+    # iron pins once held the head and the hand
+    ax = unit(hr - np.array([-.76, -.04, 2.87]))
+    k.add('pins', [bar([(.03, .02, 2.92), (.035, .0, 3.06), (.05, -.01, 3.17), (.15, .03, 3.25)], [.030, .029, .026, .020], 3, square=True), bar([hr - ax * .14, hr + ax * .02, hr + ax * .12 + (.02, 0, 0)], [.018, .017, .014], 4, square=True)], 80, sharp=None)
+    k.add('nails', [S.nail('n', p, d, .22, .036, seed=i, mat=m.iron) for i, (p, d) in enumerate((((-1.03, -.38, .33), (1, .2, 0)), ((1.04, -.42, .37), (-1, .2, 0)), ((-.1, -1.05, .56), (0, 1, 0)), ((-.20, .33, 2.80), (.2, -1, -.5)), ((.24, .36, 2.76), (-.1, -1, -.5))))], 260, sharp=None)
     c = Candles(k)
     c.pool((.05, -.60, .845), .17, 7, h=.028)
     for i, (x, y, r, h) in enumerate(((.02, -.62, .045, .05), (.12, -.55, .036, .09), (-.06, -.54, .03, .03))):
@@ -168,7 +206,16 @@ def effigy():
          S.tube('armL', [(-.45, .22, .08), (-.22, .26, .11), (-.10, .08, .20)], [.075, .07, .055]), S.tube('armR', [(-.45, -.22, .08), (-.22, -.26, .11), (-.10, -.08, .20)], [.075, .07, .055]),
          S.lathe('bell', [(.001, .13), (.03, .125), (.05, .10), (.055, .05), (.085, .0), (.095, -.02), (.001, -.02)], 24, loc=(-.04, 0, .17), rot=(0, 84, 0)),
          S.box('pillow', (-.72, 0, .02), (.42, .50, .10)), S.ball('ft', (.84, .06, .09), (.05, .055, .10)), S.ball('ft2', (.84, -.07, .085), (.05, .055, .095))]
-    o = K.fuse(q, .010, 'effigy', 2)
+    q += [S.tube('rim', [(-.70 + math.cos(t) * .118 - .03 * max(0, -math.cos(t)) ** 4, math.sin(t) * .098, .172) for t in np.linspace(0, 6.283, 14, endpoint=False)], [.020] * 14, seg=8, sub=48, closed=True),
+          S.tube('c1', [(-.12, .125, .13), (-.09, .115, .20), (-.13, .05, .235), (-.17, .03, .19)], [.034, .036, .036, .034], seg=8, sub=18), S.tube('c2', [(-.12, -.125, .13), (-.09, -.115, .20), (-.13, -.05, .235), (-.17, -.03, .19)], [.034, .036, .036, .034], seg=8, sub=18),
+          S.tube('belt', [(.04, -.215, .04), (.05, -.15, .150), (.05, 0, .185), (.05, .15, .150), (.04, .215, .04)], [.018] * 5, seg=8, sub=24), S.tube('hem', [(.80, -.17, .03), (.79, -.10, .125), (.77, 0, .10), (.79, .10, .130), (.80, .17, .03)], [.022] * 5, seg=8, sub=24)]
+    o = K.fuse(q, .0085, 'effigy', 1)
+    p = co(o)                                                            # the robe falls in straight, deep folds from the belt to the feet
+    w = noise.fbm(p * (.8, 1, 1), 2.0, 2, 12)
+    skirt = mg.util.smoothstep(.05, .22, p[:, 0]) * (p[:, 0] < .78) * (np.abs(p[:, 1]) < .22) * (p[:, 2] > .035)
+    chest = mg.util.smoothstep(-.52, -.42, p[:, 0]) * (p[:, 0] < -.02) * (p[:, 2] > .04) * .45
+    g = np.sin(p[:, 1] * (58 - 14 * p[:, 0]) + w * 5)
+    set_co(o, p + normals(o) * ((np.sign(g) * np.abs(g) ** .7 - .3) * .0125 * np.maximum(skirt, chest * (np.abs(p[:, 1]) < .19)))[:, None])
     K.boolean(o, [S.ball('fc', (-.70, 0, .205), (.108, .088, .080))])
     face = K.fuse([S.ball('fa', (-.695, 0, .135), (.092, .066, .052)), S.tube('no', [(-.725, 0, .180), (-.685, 0, .204), (-.672, 0, .190)], [.012, .016, .017], seg=8), S.ball('br', (-.742, 0, .170), (.020, .056, .018)), S.ball('ch', (-.622, 0, .168), (.022, .026, .016))], .0065, 'face', 1)
     K.boolean(face, [S.ball('e', (-.716, y, .196), (.017, .023, .020)) for y in (-.032, .032)] + [S.ball('mo', (-.647, 0, .198), (.009, .028, .016))])
@@ -188,10 +235,10 @@ def sarcophagus(k):
     lid = K.fuse([S.box('l1', (0, 0, .845), (2.27, .985, .10)), S.box('l2', (0, 0, .915), (2.12, .86, .07), taper=.94)], .0125, 'lid', 1, m.stone)
     K.erode(lid, .8, .6, 9, 60)
     ef = S.place(effigy(), (0, 0, .925))
-    lid = K.fuse([lid, ef], .0115, 'lid', 0, m.stone_lt)
+    lid = K.fuse([lid, ef], .0100, 'lid', 0, m.stone_lt)
     K.chip(lid, 40, (.015, .05), .4, 3)
     K.displace(lid, .004, 18, 1, 8, 'pits')
-    k.add('lid', lid, 1500, texel=1.25, sharp=55)
+    k.add('lid', lid, 1750, texel=1.25, sharp=55)
     n = [S.nail('n', (x, y, .955 + .03), (0, 0, -1), .16, .034, bend=.3, seed=i, mat=m.iron) for i, (x, y) in enumerate(((-1.04, -.42), (-.35, -.455), (.35, -.45), (1.03, -.43), (1.04, .42), (.33, .455), (-.36, .45), (-1.04, .43)))]
     k.add('nails', n, 380, sharp=None)
     ch = S.chain('chain', [(.46, -.53, .08), (.45, -.55, .55), (.45, -.54, .88), (.44, -.36, 1.0), (.43, 0, 1.12), (.44, .36, 1.0), (.45, .54, .88), (.45, .55, .5), (.45, .53, .08)], .085, .015, ring=10, mat=m.iron)
@@ -230,19 +277,19 @@ def sarcophagus_open(k):
     bones.append(S.hand('hd', (-.28, y0 - .49, .98), (.1, -.3, -1), (0, 1, 0), .20, 25, 12, 1, .6, 4, m.bone))
     k.add('bones', bones, 900, sharp=None)
     # the lid was broken from the inside: one half leans on the rim, the other lies in the snow
-    lid = K.fuse([S.box('l1', (0, 0, .05), (2.26, .98, .10)), S.box('l2', (0, 0, .12), (2.12, .86, .06), taper=.94), S.place(effigy(), (0, 0, .12))], .0135, 'lid', 1, m.stone_lt)
+    lid = K.fuse([S.box('l1', (0, 0, .05), (2.26, .98, .10)), S.box('l2', (0, 0, .12), (2.12, .86, .06), taper=.94), S.place(effigy(), (0, 0, .12))], .0105, 'lid', 0, m.stone_lt)
     a = dup(lid, 'lidA')
     K.cut(a, (.12, 0, 0), (1, .35, .1))
     K.cut(lid, (.22, 0, 0), (-1, -.35, -.1))
     for o, s in ((a, 2), (lid, 3)):
-        K.erode(o, .8, .6, s, 50)
+        K.erode(o, .5, .6, s, 40)
         K.displace(o, .03, 5, 3, s, mask=lambda p, n: (np.abs(n[:, 0]) > .7) * 1.0)
     S.place(a, (0, 0, 0), (0, 0, 0))
     S.place(a, (-.08, -.36, .47), (52, 0, 5))
     S.place(lid, (-.68, 0, 0))
     S.place(lid, (.82, -.42, .40), (63, 24, -9))
-    k.add('lidA', a, 1100, sharp=55)
-    k.add('lidB', lid, 1000, sharp=55)
+    k.add('lidA', a, 1450, sharp=55, texel=1.2)
+    k.add('lidB', lid, 1000, sharp=55, texel=1.1)
     n = [S.nail('n', p, d, .2, .036, bend=.7, seed=i, mat=m.iron) for i, (p, d) in enumerate((((-1.05, -.45, .05), (.6, -.4, -.1)), ((-.80, -.72, .04), (-.5, .7, -.05)), ((-1.02, y0 - .43, .87), (0, .1, -1)), ((1.02, y0 + .43, .87), (0, .1, -1)), ((-1.18, -.10, .04), (.2, 1, 0)), ((.35, y0 + .455, .87), (.1, 0, -1))))]
     k.add('nails', n, 300, sharp=None)
     k.add('chain', S.chain('chain', [(-1.1, .1, .20), (-1.22, -.12, .05), (-1.0, -.34, .035), (-1.30, -.52, .035), (-1.48, -.36, .035)], .085, .015, ring=10, mat=m.iron), 420, texel=.7, sharp=None)
@@ -332,76 +379,178 @@ def dais(k):
     c.finish(tris=200, vx=.012, mat=m.wax_dk, texel=.8)
 
 
-def broken_blocks(k, spec, seed, vx, tris, name='blocks', wear=1.1):
-    """spec: (x, y, z, w, d, h, rx, ry, rz, substance)."""
-    out = [block(s[:3], s[3:6], s[6:9], seed + i, vx=vx, chips=22, wear=wear, mat=getattr(m, s[9] if len(s) > 9 else 'stone')) for i, s in enumerate(spec)]
-    r = S.rng(seed)
-    for i, o in enumerate(out):                                          # each stone lost a corner
-        p = co(o)
-        c = p.mean(0)
-        d = unit(np.array([r.normal(), r.normal(), r.uniform(.1, 1)]))
-        K.cut(o, c + d * np.percentile((p - c) @ d, 93), d)
-    k.add(name, out, tris, voxel=None, sharp=42)
-    return out
+def chunk(size, seed, kind='slab', mat=None, vx=.0095):
+    """Broken masonry. size = the dressed stone it was; slanted breaks turn it into a flag with a burst outline ('slab'), a stone split on the slant ('wedge') or a splinter ('shard').
+
+    Dressed faces stay flat and tooled, broken ones are bowed and stepped: that contrast is what reads as masonry from far.
+    """
+    r = S.rng(seed + 400)
+    half = np.array(size, float) / 2
+    o = S.box('chunk', (0, 0, 0), size, mat=mat or m.rub)
+    cuts = []
+
+    def brk(v, share):
+        v = unit(v)
+        c = v * float(np.abs(v) @ half) * share
+        K.cut(o, c, v)
+        cuts.append((c, v))
+    t = r.uniform(0, 6.28)
+    if kind == 'slab':
+        for i in range(3):
+            a = t + i * 2.09 + r.normal(0, .32)
+            brk((math.cos(a), math.sin(a), r.uniform(-.6, .6)), r.uniform(.40, .66))
+    elif kind == 'wedge':
+        a = r.choice((0, math.pi)) + r.normal(0, .35)
+        brk((math.cos(a) * .62, math.sin(a) * .62, .78), r.uniform(.12, .26))
+        brk((-math.cos(a), -math.sin(a) + r.normal(0, .3), r.uniform(-.1, .4)), r.uniform(.66, .84))
+        brk((r.normal(0, .4), r.choice((-1, 1)), r.uniform(-.2, .5)), r.uniform(.55, .8))
+    else:
+        for i in range(4):
+            a = t + i * 1.57 + r.normal(0, .4)
+            brk((math.cos(a), math.sin(a), r.uniform(-.9, .9)), r.uniform(.34, .62))
+    K.remesh(o, vx)
+    K.smooth(o, 1, .5)
+    s = float(np.prod(size) ** (1 / 3))
+    p, n = co(o), normals(o)
+    raw = np.zeros(len(p))
+    for c, v in cuts:
+        raw = np.maximum(raw, (np.abs((p - c) @ v) < vx * 1.7) * (n @ v > .5))
+    K.displace(o, .055 * s, 1.7 / s, 2, seed, mask=raw)
+    K.displace(o, .045 * s, 4.5 / s, 3, seed + 1, 'ridged', mask=raw)
+    K.displace(o, .010 * s, 6 / s, 3, seed + 2)
+    K.displace(o, .012 * s, 12 / s, 1, seed + 3, 'pits', mask=1 - raw)
+    K.chip(o, 9, (.05 * s, .2 * s), .42, seed + 4)
+    return o
 
 
-def scree(k, n, rx, ry, seed, size=(.05, .13), tris=26, avoid=0.0, z=0.0, mats=('stone', 'stone_dk')):
-    r = S.rng(seed)
-    out = []
+def lay(o, x, y, rot=(0, 0, 0), sink=.02, on=0.0):
+    """Turn a stone and let it down until it sits `sink` deep in what is at height `on`."""
+    S.place(o, (0, 0, 0), rot)
+    return S.place(o, (x, y, on - sink - float(co(o)[:, 2].min())))
+
+
+def chunks(k, spec, seed, vx, tris, name='stones', sharp=40):
+    """spec: (kind, (w, d, h), x, y, (rx, ry, rz), sink, on, substance)."""
+    k.add(name, [lay(chunk(s[1], seed + 7 * i, s[0], getattr(m, s[7] if len(s) > 7 else 'rub'), vx), s[2], s[3], s[4], s[5], s[6] if len(s) > 6 else 0.0) for i, s in enumerate(spec)], tris, sharp=sharp)
+
+
+def crumbs(k, n, spots, seed, size=(.03, .08), mats=('rub', 'rub_lt', 'rub_dk'), name='crumbs', texel=.6):
+    """Splinters that flew off: small convex hulls, thick near the heap and thin farther out. spots: (x, y, radius)."""
+    r = S.rng(seed + 900)
+    high, low = [], []
     for i in range(n):
-        a, d = r.uniform(0, 6.28), math.sqrt(r.uniform(avoid, 1))
-        s = r.uniform(*size)
-        o = S.ball('s', (0, 0, 0), (s * .5, s * r.uniform(.3, .5), s * r.uniform(.2, .42)), seg=14, mat=getattr(m, mats[i % len(mats)]))
-        K.displace(o, s * .3, 1.3 / s, 2, seed + i, vector=True)
-        K.chip(o, 5, (s * .2, s * .45), .7, seed + i)
-        out.append(S.place(o, (math.cos(a) * rx * d, math.sin(a) * ry * d, s * .12 + z), (r.uniform(-30, 30), r.uniform(-30, 30), r.uniform(0, 360))))
-    k.add('scree', out, n * tris, texel=.8, sharp=None)
+        x, y, R = spots[int(r.integers(len(spots)))]
+        a, d = r.uniform(0, 6.28), R * r.uniform(.25, 1) ** .8
+        s = r.uniform(*size) * (1.25 - .6 * d / R)
+        q = unit(r.normal(0, 1, (8, 3))) * (s * .55, s * r.uniform(.3, .45), s * r.uniform(.18, .32))
+        c, w = math.cos(a * 3), math.sin(a * 3)
+        q = np.column_stack([q[:, 0] * c - q[:, 1] * w + x + math.cos(a) * d, q[:, 0] * w + q[:, 1] * c + y + math.sin(a) * d, q[:, 2] - q[:, 2].min() - .004])
+        bm = bmesh.new()
+        for v in q:
+            bm.verts.new(v)
+        h = bmesh.ops.convex_hull(bm, input=bm.verts[:])
+        bmesh.ops.delete(bm, geom=list({v for v in h['geom_interior'] + h['geom_unused'] if isinstance(v, bmesh.types.BMVert)}), context='VERTS')
+        me = bpy.data.meshes.new('crumb')
+        bm.to_mesh(me)
+        bm.free()
+        o = bpy.data.objects.new('crumb', me)
+        bpy.context.scene.collection.objects.link(o)
+        low.append(dup(o, 'crumb_low'))
+        md = o.modifiers.new('s', 'SUBSURF')
+        md.subdivision_type, md.levels = 'SIMPLE', 2
+        apply_mods(o)
+        set_mat(o, getattr(m, mats[i % len(mats)]))
+        high.append(o)
+    lo = join(low, name + '_low')
+    lo.data.materials.clear()
+    k.add(name, high, 0, texel=texel, low=lo, cage=.006)
 
 
-@piece('rubble_s', 'stone', 3, stretch=.4)
+def apron(k, blobs, seed, tris, rim=.011, step=.010, mat=None, name='dust', texel=.65, fray=.5):
+    """Dust that gathered at the foot of a heap. blobs: (x, y, radius, height). Its outline frays into tongues and islands: never a disc."""
+    b = np.array(blobs, float)
+    lo, hi = (b[:, :2] - b[:, 2:3]).min(0), (b[:, :2] + b[:, 2:3]).max(0)
+    nx, ny = (np.ceil((hi - lo) / step)).astype(int)
+    x, y = np.meshgrid(np.linspace(lo[0], hi[0], nx + 1), np.linspace(lo[1], hi[1], ny + 1))
+    P = np.stack([x.ravel(), y.ravel(), x.ravel() * 0], 1)
+    d = 1 - np.hypot(P[:, 0:1] - b[:, 0], P[:, 1:2] - b[:, 1]) / b[:, 2]
+    f = d.max(1) + noise.fbm(P, 5, 4, seed, .6) * fray * 1.5 - .16
+    rise = (np.clip(d, 0, 1) ** 1.3 * b[:, 3]).max(1)
+    z = rim + rise + noise.fbm(P, 26, 3, seed + 1) * .006
+    on = (f > 0) & (d.max(1) > 0)
+    i = np.arange((nx + 1) * ny).reshape(ny, nx + 1)[:, :-1].ravel()
+    q = np.stack([i, i + 1, i + nx + 2, i + nx + 1], 1)
+    q = q[on[q].all(1)]
+    edge = np.bincount(q.ravel(), minlength=len(P)) < 4                   # the rim dives into the floor
+    z = np.where(edge, -.012, z)
+    o = mg.util.new_obj(name, np.column_stack([P[:, :2], z]), q.tolist(), mat or m.dust)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(o.data)
+    bm.free()
+    K.smooth(o, 1, .5, False)
+    k.add(name, o, tris, texel=texel, sharp=None, cage=.02)
+
+
+@piece('rubble_s', 'stone', 4, stretch=.4)
 def rubble_s(k):
-    broken_blocks(k, [(-.12, .06, -.05, .34, .28, .25, 9, -12, 20), (.16, -.04, -.05, .28, .24, .19, -14, 10, -35, 'stone_dk'), (.02, -.20, -.04, .20, .17, .14, 6, 20, 55), (.02, .06, .14, .22, .17, .13, 24, -14, 70, 'stone_lt'), (-.27, -.12, -.03, .15, .14, .11, 5, 5, 10, 'stone_dk')], 7, .0095, 420)
-    scree(k, 9, .38, .28, 3, (.05, .10), 20, .35)
+    chunks(k, [('wedge', (.36, .25, .21), -.05, .10, (0, 0, 24), .03), ('slab', (.46, .38, .085), .07, -.05, (21, -16, -28), .03, .0, 'rub_lt'), ('slab', (.32, .27, .07), -.22, -.10, (4, 6, 70), .02), ('shard', (.24, .18, .13), .27, .12, (12, 18, 40), .03, .0, 'rub_dk')], 7, .0085, 460)
+    crumbs(k, 15, ((-.02, .0, .36), (.16, -.06, .24), (-.20, -.10, .2)), 3, (.035, .085))
+    apron(k, ((-.06, .03, .30, .035), (.14, .0, .25, .03), (-.24, -.12, .16, .014)), 4, 130)
+
+
+@piece('rubble_s_b', 'stone', 4, stretch=.4)
+def rubble_s_b(k):
+    """The other small heap: one long slab that broke in two over a stone, no cube on top."""
+    chunks(k, [('slab', (.44, .28, .090), -.15, .02, (5, -30, 12), .02, .0, 'rub_lt'), ('slab', (.30, .25, .085), .21, -.03, (-6, 15, -9), .02), ('wedge', (.24, .19, .25), .05, .13, (0, 0, 130), .03, .0, 'rub_dk'), ('shard', (.19, .14, .11), -.05, -.20, (14, 8, 95), .02), ('shard', (.13, .11, .08), .33, .18, (8, 20, 20), .01, .0, 'rub_lt')], 29, .0085, 460)
+    crumbs(k, 17, ((.04, .02, .36), (-.22, -.12, .22), (.24, .12, .20)), 11, (.03, .08))
+    apron(k, ((-.14, .02, .28, .028), (.18, .02, .26, .030), (.02, -.18, .18, .014)), 9, 130)
 
 
 def moulding(length, seed, vx=.012):
     """Broken length of a rib or cornice: a profile swept along X, lying on its back."""
     prof = [(-.17, 0), (-.17, .07), (-.12, .09), (-.13, .16), (-.07, .19), (-.05, .27), (.05, .27), (.07, .19), (.13, .16), (.12, .09), (.17, .07), (.17, 0)]
-    o = S.extrude('mould', prof, [(-length / 2, 0, 0), (0, 0, 0), (length / 2, 0, 0)], sub=4, up=(0, 0, 1), mat=m.stone_lt)
+    o = S.extrude('mould', prof, [(-length / 2, 0, 0), (0, 0, 0), (length / 2, 0, 0)], sub=4, up=(0, 0, 1), mat=m.rub_lt)
     p = co(o)
     if np.ptp(p[:, 2]) < np.ptp(p[:, 1]) * .5:
         S.place(o, (0, 0, 0), (90, 0, 0))
+    r = S.rng(seed)
+    for e in (-1, 1):                                                    # both ends broke on the slant
+        K.cut(o, (e * length * r.uniform(.36, .44), 0, .13), (e, r.normal(0, .35), r.uniform(-.5, .5)))
     K.remesh(o, vx)
-    K.displace(o, .03, 5, 3, seed, mask=lambda p, n: (np.abs(n[:, 0]) > .7) * 1.0)
+    K.displace(o, .03, 5, 3, seed, mask=lambda p, n: (np.abs(n[:, 0]) > .6) * 1.0)
     K.erode(o, .8, .45, seed, 40)
     return S.place(o, (0, 0, -float(co(o)[:, 2].min())))
 
 
-@piece('rubble_m', 'stone', 5, stretch=.4)
+@piece('rubble_m', 'stone', 6, stretch=.4)
 def rubble_m(k):
-    broken_blocks(k, [(-.40, .16, -.08, .58, .46, .42, 8, -9, 14), (.22, .22, -.08, .52, .44, .34, -10, 8, -24, 'stone_dk'), (-.05, -.30, -.08, .46, .34, .30, 12, 10, 38, 'stone_lt'), (.52, -.16, -.06, .34, .30, .24, -8, -16, 60), (-.05, .10, .26, .42, .32, .24, 20, -12, 50, 'stone_lt'),
-                      (-.60, -.28, -.05, .28, .24, .19, 10, 14, 12, 'stone_dk')], 21, .0125, 900)
-    o = S.place(moulding(.62, 5), (.36, -.02, .22), (18, -24, 28))
-    k.add('mould', o, 260)
-    scree(k, 18, .76, .56, 5, (.07, .16), 22, .4)
+    chunks(k, [('wedge', (.66, .46, .40), -.28, .14, (0, 0, 16), .06), ('wedge', (.50, .40, .34), .34, .20, (0, 0, 205), .05, .0, 'rub_dk'), ('slab', (.74, .58, .125), .02, -.02, (17, -20, -22), .02, .10, 'rub_lt'), ('slab', (.56, .44, .10), -.42, -.24, (7, 4, 48), .03),
+               ('slab', (.44, .36, .09), .44, -.26, (-9, 12, 80), .02, .0, 'rub_dk'), ('shard', (.34, .26, .20), .10, -.40, (10, 24, 12), .04), ('shard', (.26, .22, .16), -.62, .20, (20, 8, 130), .03, .0, 'rub_lt')], 21, .0115, 1000)
+    k.add('mould', S.place(moulding(.62, 5), (.20, .20, .235), (14, -20, 32)), 300)
+    crumbs(k, 30, ((0, 0, .74), (-.35, -.2, .34), (.42, -.2, .34)), 5, (.045, .12))
+    apron(k, ((-.22, .06, .50, .06), (.30, .06, .48, .06), (.05, -.30, .30, .03), (-.52, -.26, .22, .012)), 14, 260, step=.013)
 
 
 @piece('rubble_l', 'organic', 8, stretch=.4)
 def rubble_l(k):
-    broken_blocks(k, [(-.75, .30, -.12, .95, .75, .66, 7, -8, 12), (.35, .45, -.12, .90, .70, .60, -9, 7, -20, 'stone_dk'), (-.20, -.45, -.12, .80, .55, .48, 12, 9, 34), (.95, -.05, -.10, .62, .56, .44, -8, -14, 58, 'stone_lt'), (-1.10, -.35, -.10, .52, .46, .36, 9, 12, 16, 'stone_dk'),
-                      (-.10, .22, .42, .78, .52, .38, 16, -10, 42, 'stone_lt'), (.55, -.62, -.08, .48, .36, .30, 8, -12, 24), (1.15, .55, -.08, .42, .38, .30, 12, 6, 70, 'stone_dk')], 51, .0165, 1700)
-    k.add('mould', [S.place(moulding(1.05, 5, .014), (.62, -.05, .34), (14, -26, 30)), S.place(moulding(.7, 8, .014), (-.95, -.62, .0), (0, -4, -38))], 520)
+    chunks(k, [('wedge', (1.05, .78, .66), -.62, .32, (0, 0, 12), .10), ('wedge', (.92, .70, .58), .42, .44, (0, 0, 198), .10, .0, 'rub_dk'), ('slab', (1.15, .90, .19), -.02, .06, (15, -17, -16), .04, .24, 'rub_lt'), ('slab', (.92, .72, .16), -.86, -.34, (8, 6, 40), .04),
+               ('slab', (.80, .62, .15), .96, -.22, (-10, 14, 72), .04, .0, 'rub_dk'), ('wedge', (.62, .48, .40), .30, -.46, (0, 0, 80), .08), ('slab', (.60, .46, .13), -.40, .30, (-22, 16, 60), .03, .40), ('shard', (.50, .42, .32), 1.10, .46, (14, 20, 30), .06, .0, 'rub_lt'),
+               ('shard', (.42, .34, .26), -1.22, .16, (18, 10, 140), .05, .0, 'rub_dk'), ('slab', (.52, .40, .11), .70, -.78, (5, -4, 20), .03)], 51, .0155, 1900)
+    k.add('mould', [S.place(moulding(1.05, 5, .014), (.50, .10, .40), (14, -22, 30)), S.place(moulding(.7, 8, .014), (-1.0, -.70, .0), (0, -4, -38))], 520)
     # a drowned face looks out of the heap
-    hd = K.fuse([S.ball('h', (0, 0, 0), (.20, .235, .26)), S.tube('br', [(-.17, -.14, -.12), (-.15, -.22, .06), (0, -.26, .16), (.15, -.22, .06), (.17, -.14, -.12)], [.045] * 5)], .011, 'head', 1, m.stone_lt)
+    hd = K.fuse([S.ball('h', (0, 0, 0), (.20, .235, .26)), S.tube('br', [(-.17, -.14, -.12), (-.15, -.22, .06), (0, -.26, .16), (.15, -.22, .06), (.17, -.14, -.12)], [.045] * 5)], .011, 'head', 1, m.rub_lt)
     K.boolean(hd, [S.ball('f', (0, -.27, -.02), (.13, .14, .17))])
-    face = K.fuse([S.ball('fa', (0, -.10, -.02), (.115, .10, .16)), S.tube('no', [(0, -.18, .05), (0, -.225, -.03)], [.018, .028]), S.ball('ch', (0, -.17, -.13), (.05, .04, .035))], .011, 'face', 1, m.stone_lt)
+    face = K.fuse([S.ball('fa', (0, -.10, -.02), (.115, .10, .16)), S.tube('no', [(0, -.18, .05), (0, -.225, -.03)], [.018, .028]), S.ball('ch', (0, -.17, -.13), (.05, .04, .035))], .011, 'face', 1, m.rub_lt)
     K.boolean(face, [S.ball('e1', (.045, -.205, .035), (.03, .03, .022)), S.ball('e2', (-.045, -.205, .035), (.03, .03, .022)), S.ball('mo', (0, -.215, -.085), (.035, .035, .03))])
-    hd = K.fuse([hd, face], .010, 'head', 1, m.stone_lt)
+    hd = K.fuse([hd, face], .010, 'head', 1, m.rub_lt)
     K.erode(hd, .5, .4, 5, 26)
-    k.add('head', S.place(hd, (-.30, -.80, .20), (-28, 22, -24)), 520, texel=1.3)
+    k.add('head', S.place(hd, (-.30, -.80, .16), (-34, 22, -24)), 520, texel=1.3)
     bar_ = bar([(.05, .1, .6), (.18, -.15, .85), (.42, -.30, .88)], [.024, .022, .018], 3, square=True)
     k.add('iron', [bar_, S.nail('n', (-.62, .02, .72), (.2, .1, -1), .3, .05, seed=2, mat=m.iron)], 120, sharp=None)
-    scree(k, 34, 1.45, 1.05, 9, (.09, .22), 22, .45)
+    crumbs(k, 48, ((0, 0, 1.36), (-.7, -.4, .6), (.8, -.3, .6)), 9, (.06, .17))
+    apron(k, ((-.55, .15, .85, .10), (.50, .15, .85, .10), (.05, -.55, .55, .05), (-1.0, -.45, .4, .02), (1.05, -.1, .42, .03)), 19, 420, step=.02)
 
 
 @piece('headstone_a', 'stone', 4)

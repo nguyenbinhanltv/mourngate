@@ -60,6 +60,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Reading aids | tested, played | Size of the damage numbers, a second colour set for warnings, less flashing, with a preview in the settings. |
 | Requiem as a leap | tested, played | The reference ultimate leaves the ground; ours was cast on the spot. The first pillar falls behind him, so he is seen at the moment of his blow. |
 | Grave Ring | tested, played | The answer of an elite to a hero who stays close: a thin ring at its feet, then the ground bursts. |
+| Looks | tested, played | Bones, rubble and carpets come in two looks that take turns, and one pot of a group is already smashed. The same heap no longer lies six times on one screen. No level moved. |
 | The hero behind things | played | Dim, in his own colours, where a body or a wall covers him. Drawn before himself, so he never shows through his own body. |
 
 Being built now: **Wystan, the Blind Coffinwright** (`great-enemy-2.md`), the end of every undervault and every other bell of the Trial.
@@ -71,9 +72,11 @@ Best value for the effort first. One entry per milestone.
 | Feature | What the player gets | What it needs |
 |---|---|---|
 | Gear on the body | The helm and chest that drop are the ones the hero wears, not only a change of colour. A drop is seen, not read. | Blender: four helms and three chests per class on the existing skeleton. `hero-view.ts` swaps meshes instead of dyes. |
+| Ready for strangers | A first visit that does not look broken: a failed model is asked for again, a lost graphics device is explained, a phone is told before 51 MB. Words that belong to the reference game are gone. | `deployment.md`, sections 2 to 4. Needed before the first release. |
 | Bell-shrines | One or two standing bells per undervault. Rung, they give 20 s of one strong rule (every kill rings again, the vow swap has no cooldown, blows chain) and wake a pack. A reason to leave the shortest way, and a peak in the middle of a run. | Three to five rules in `sim/affixes.ts`, one prop variant, one effect, one cue. |
 | Contracts of the ringers | One optional task per undervault: a named elite with a trait of its own, an urn carried to the altar, a pack killed within a time. Told by the tracker, paid in materials. | Rules in the director, texts, a line in the tracker. |
 | Last rites | A staggered elite or one below a tenth of its life can be finished with the basic attack in one heavy blow of its own: 0.6 s, not hittable, heals a little. Weight without hitstop, and a goal in a crowded fight. | One clip per class, one rule, one effect. The reference shows no finisher, so it must stay short. |
+| Snow that looks trodden, not cut | The broken pillars (14 on the way, up to six on a screen) look like stacked cake, drift edges like a saw. The first zone is the first impression. | Blender: `pillar_broken_a`, `_b` and a low third. `materials-env.ts`: calmer drift edge, softer puddles, a worn path. |
 | A second set of rooms | Ossuary, cistern and chandlery next to the present halls. After ten descents a player knows every room by heart. | About twelve pieces in Blender, room recipes in `systems/dungeon-gen.ts`. |
 
 ## Decisions

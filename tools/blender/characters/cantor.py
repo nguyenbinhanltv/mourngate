@@ -29,7 +29,7 @@ ID = 'cantor'
 WORK = mg.ROOT / 'artifacts/art/cantor'
 OUT = mg.ROOT / 'public/assets/characters/cantor'
 UNIT = 2.5                                                     # metres per model unit
-EMIT = .75                                                     # crack; the game multiplies by .35 .. 1.65 (phase) and adds up to 4 in a windup
+EMIT = .32                                                     # crack; the game multiplies by .35 .. 1.65 (phase) and adds up to 4 in a windup
 SIDES = (('L', 1), ('R', -1))
 TEXTURE = 2048
 
@@ -84,7 +84,7 @@ def on_bell(deg, z, off=0.0):
     return bw(np.stack([np.sin(a) * r, -np.cos(a) * r, np.asarray(z, float) + 0 * a], -1))
 
 
-HAMMER = np.array([1.50, -.14, .295])                          # middle of the left hammer head in the rest pose
+HAMMER = np.array([1.41, -.14, .295])                          # middle of the left hammer head in the rest pose
 
 
 def bones():
@@ -104,7 +104,7 @@ def bones():
     R.add_chain(t, 'gut', 'spine', [(0, .02, 1.16), (.02, -.22, .92)])
     for s, m in SIDES:
         M = np.array([m, 1, 1])
-        sh, el, wr = np.array([.56, .08, 1.98]) * M, np.array([1.20, .27, 1.63]) * M, np.array([1.46, -.10, .68]) * M
+        sh, el, wr = np.array([.56, .08, 1.98]) * M, np.array([1.17, .27, 1.63]) * M, np.array([1.37, -.10, .68]) * M
         b('clavicle_' + s, 'chest', np.array([.10, .07, 1.97]) * M, sh)
         b('upperarm_' + s, 'clavicle_' + s, sh, el)
         b('forearm_' + s, 'upperarm_' + s, el, wr)
@@ -116,6 +116,7 @@ def bones():
         e, w = np.array([.19, -.34, .95]) * M, np.array([.040, -.745, .90]) * M
         b('pray_' + s, 'spine', e, w)
         b('phand_' + s, 'pray_' + s, w, w + (-.02 * m, -.06, .21))
+        b('rib_' + s, 'chest', np.array([.40, -.06, 1.62]) * M, np.array([.40, -.36, 1.56]) * M)      # opens like a gate when the bell falls out
         R.add_chain(t, 'sleeve' + s, 'upperarm_' + s, [sh * .42 + el * .58 + (0, 0, -.06), sh * .42 + el * .58 + (0, .02, -.32), sh * .42 + el * .58 + (0, .03, -.60)])
         q = el + (wr - el) * .80 + (.10 * m, .02, 0)
         R.add_chain(t, 'link' + s, 'forearm_' + s, [q, q + (.02 * m, 0, -.17), q + (.03 * m, 0, -.36)])
@@ -240,10 +241,42 @@ def jag(pts, amp, seed, step=.03):
     return np.array(out)
 
 
+def wet(ob, mask=None):
+    """cn_wet: the film of water on skin that looks up."""
+    p, n = co(ob), normals(ob)
+    w = sm(.10, .62, n[:, 2] + .30 * noise.fbm(p, 5, 3, 401))
+    set_attr(ob, 'cn_wet', w if mask is None else w * mask(p))
+    return ob
+
+
+def fray(ob, sigma=.030, cell=.0125, seed=0):
+    """cn_fray: 1 along torn edges, rips and holes of a sheet. There a point has cloth on one side only, so a blurred count of the points drops to about half."""
+    p = co(ob)
+    lo_ = p.min(0) - 4 * sigma
+    q = ((p - lo_) / cell).astype(int)
+    n = q.max(0) + int(4 * sigma / cell) + 2
+    d = np.zeros(n, np.float32)
+    d[q[:, 0], q[:, 1], q[:, 2]] = 1                                       # filled cells, so dense spots of the mesh do not count more
+    r = int(3 * sigma / cell)
+    k = np.exp(-(np.arange(-r, r + 1) * cell / sigma) ** 2 / 2)
+    f = np.fft.rfftn(d, n)
+    for ax in range(3):
+        w = np.zeros(n[ax])
+        w[np.arange(-r, r + 1) % n[ax]] = k / k.sum()
+        g = np.fft.rfft(w) if ax == 2 else np.fft.fft(w)
+        f *= g.reshape([-1 if i == ax else 1 for i in range(3)])
+    b = np.fft.irfftn(f, n)[q[:, 0], q[:, 1], q[:, 2]]
+    b = b / np.percentile(b, 55)
+    b += .10 * noise.fbm(p, 9, 3, 410 + seed)
+    set_attr(ob, 'cn_fray', sm(.90, .64, b))
+    mg.log(f'{ob.name}: {np.mean(b < .69) * 100:.0f} % of the cloth is torn edge')
+    return ob
+
+
 def chain_pair(name, pts, mat, link=.125, wire=.020, seed=0):
     """Forged chain and its low mesh: the same links with fewer sides."""
     hi = S.chain(name, pts, link, wire, seg=7, ring=16, jitter=10, seed=seed, mat=mat)
-    lo = S.chain(name + '_lo', pts, link, wire * 1.12, seg=3, ring=6, jitter=10, seed=seed)
+    lo = S.chain(name + '_lo', pts, link, wire * 1.10, seg=4, ring=8, jitter=10, seed=seed)
     return hi, tri(lo)
 
 
@@ -260,12 +293,20 @@ def joined(pairs, name):
 
 
 # --- materials -------------------------------------------------------------------------------------------------------
-def layered(m, glow=False, soot=False, trim=None):
-    """Crack light (cn_glow), black mouths (cn_soot) and woven borders (cn_trim) on top of any smart material."""
+def layered(m, glow=False, soot=False, trim=None, lead=False, wet=None, fray=None):
+    """Extra layers on top of any smart material, each driven by an attribute of the high mesh: woven borders (cn_trim), black mouths (cn_soot),
+    pale lead rims (cn_lead), water on skin (cn_wet), torn threads (cn_fray), and the bell: weather (cn_run, cn_burnt, cn_bright), cracks (cn_crack), ember (cn_glow)."""
     g = MT.G(m.node_tree)
     b = B._principled(m)
     P = g.attr('mg_pos', 1)
     color = lambda: b.inputs['Base Color'].links[0].from_socket
+
+    def paint(f, c, rough, metal=None):
+        g.put(b.inputs['Base Color'], g.mix(f, color(), c))
+        for k, v in (('Roughness', rough), ('Metallic', metal)):
+            if v is not None:
+                q = b.inputs[k]
+                g.put(q, g.lerp(f, q.links[0].from_socket if q.links else q.default_value, v))
     if trim:
         a = g.attr('cn_trim')
         n = g.noise(P, 7, 4, .65)
@@ -275,16 +316,28 @@ def layered(m, glow=False, soot=False, trim=None):
         c = g.mix(g.mul(g.step(g.attr('mg_edge'), .15, .6), .6), c, trim[2])
         c = g.mix(g.step(n, .52, .66), c, color())                       # half of the thread has rotted away
         g.put(b.inputs['Base Color'], g.mix(a, color(), c))
+    if wet:                                                               # water stands on what looks up: a film that mirrors, broken by dry islands
+        f = g.mul(g.attr('cn_wet'), g.step(g.noise(P, 6, 4, .6), .36, .56))
+        paint(g.mul(f, .40), wet, None)
+        paint(f, color(), .22)
+    if fray:
+        paint(g.mul(g.attr('cn_fray'), g.step(g.noise(P, 16, 4, .7), .30, .55, .35, .95)), fray, .93)
+    if lead:                                                              # beaten lead, rubbed pale; it is not a mirror, so it reads in the dark as well
+        f = g.mul(g.attr('cn_lead'), g.step(g.noise(P, 13, 4, .7), .28, .46, .25, 1))
+        paint(f, g.mix(g.step(g.noise(P, 26, 3), .40, .62), '#8f8c80', '#c6c2b2'), .42, .12)
     if soot:
-        g.put(b.inputs['Base Color'], g.mix(g.attr('cn_soot'), color(), '#070606'))
-        r = b.inputs['Roughness']
-        g.put(r, g.lerp(g.attr('cn_soot'), r.links[0].from_socket if r.links else r.default_value, .95))      # black must not shine
+        paint(g.attr('cn_soot'), '#070606', .95)                          # black must not shine
     if glow:
-        a = g.attr('cn_glow')
-        g.put(b.inputs['Base Color'], g.mix(g.step(a, .15, .7), color(), '#1a0c07'))
-        c = g.mix(g.step(a, .02, .45), '#000000', '#a82a0c')
-        c = g.mix(g.step(a, .45, .85), c, '#ff5a2a')
-        g.put(b.inputs['Emission Color'], g.mix(g.step(a, .9, 1), c, '#ff8a4e'))
+        f = g.attr('cn_run')
+        paint(f, g.mix(g.step(g.noise(P, 21, 4, .6), .36, .62), '#16251f', '#2f4d42'), .86, 0)
+        paint(g.mul(g.attr('cn_burnt'), .90), '#100d08', .92, 0)            # on top: the verdigris comes out from under the soot
+        paint(g.attr('cn_bright'), '#b3955c', .30, .6)
+        paint(g.step(g.attr('cn_crack'), .04, .5, 0, .72), '#1b130c', .95, 0)      # heat has blackened the lips
+        paint(g.step(g.attr('cn_crack'), .5, .8), '#050302', 1.0, 0)
+        a = g.attr('cn_glow')                                              # soft: a deep red that ends in nothing, bright only in the middle of the open splits
+        c = g.mix(g.step(a, .0, .55), '#000000', '#8a1e06')
+        c = g.mix(g.step(a, .34, .85), c, '#ff5a2a')
+        g.put(b.inputs['Emission Color'], g.mix(g.step(a, .94, 1.0), c, '#ff7d42'))
         b.inputs['Emission Strength'].default_value = EMIT
     return m
 
@@ -295,18 +348,18 @@ def mats():
     pale = {**flesh, 'base': '#9a9880', 'dark': '#5d6054', 'light': '#c2bda1', 'edge': '#d8d3b8', 'tint': '#5c4a48', 'tint_amount': .45, 'grime_amount': 0, 'pattern_dark': .28}
     cloth = dict(base='#2b3a3c', dark='#172022', light='#435552', tint='#2a2f26', tint_amount=.4, edge='#5c6d68', edge_amount=.28, dirt='#080b0b', macro=1.6, rough=.74, rough_var=.3, streaks=.55, streak_scale=8, grime='#0f1516', grime_z=(.0, .75), grime_amount=.7, detail=1.3)
     return dict(
-        flesh=layered(MT.dead_skin('flesh', **flesh)),
+        flesh=layered(MT.dead_skin('flesh', **flesh), wet='#7a7f70'),
         face=layered(MT.dead_skin('face', **pale), soot=True),
         choir=layered(MT.dead_skin('choir', **{**pale, 'base': '#7a7d6b', 'dark': '#464b41', 'light': '#a09f88', 'edge': '#bfbca3'}), soot=True),
         bone=MT.bone('rib', base='#857d64', dark='#4b4636', light='#aaa184', edge='#c9c0a0', edge_amount=.6, tint='#4c4a34', grime_amount=0, detail=1.2),
-        bell=layered(MT.bronze('bell', base='#75603a', dark='#43371f', light='#94753f', edge='#d0b173', edge_amount=.8, metal=.62, patina_amount=.42, patina_scale=4.5, patina='#437062', grime_amount=0, streaks=.7, streak_scale=7), glow=True),
-        pipe=layered(MT.bronze('pipe', base='#5f5c52', dark='#34332d', light='#8b8674', edge='#a9a28a', edge_amount=.45, metal=.5, patina='#3d5b51', patina_amount=.38, patina_scale=3.2, grime='#13110e', grime_z=(1.9, 2.75), grime_amount=.85, streaks=.9, streak_scale=11), soot=True),
+        bell=layered(MT.bronze('bell', base='#4f4027', dark='#282114', light='#66532f', tint='#302a1d', tint_amount=.55, edge='#7d6840', edge_amount=.35, metal=.5, rough=.54, patina_amount=.14, patina_scale=4.5, patina='#2b463d', grime_amount=0, streaks=.9, streak_scale=8), glow=True),
+        pipe=layered(MT.bronze('pipe', base='#5f5c52', dark='#34332d', light='#8b8674', edge='#a9a28a', edge_amount=.45, metal=.5, patina='#3d5b51', patina_amount=.38, patina_scale=3.2, grime='#13110e', grime_z=(1.9, 2.75), grime_amount=.85, streaks=.9, streak_scale=11), soot=True, lead=True),
         iron=MT.rusted_iron('iron', base='#2f3132', dark='#1c1e20', light='#4a4a47', tint='#4b3123', tint_amount=.45, edge='#aaa79a', edge_amount=.85, metal=.6, rough=.6, patina='#573422', patina_amount=.3, patina_scale=8, grime='#0f1212', grime_amount=.0),
         chain=MT.rusted_iron('chain', base='#26292c', dark='#15171a', light='#3c3e40', tint='#4a2f22', tint_amount=.5, edge='#8f908a', edge_amount=.8, metal=.55, rough=.55, patina_amount=.25, grime_amount=0, detail=1.4),
-        cope=layered(MT.wool('cope', **cloth), trim=('#6d5d38', '#2f2a1c', '#a08c5c')),
+        cope=layered(MT.wool('cope', **cloth), trim=('#6d5d38', '#2f2a1c', '#a08c5c'), fray='#8b978d'),
         robe=MT.wool('skirt', **{**cloth, 'base': '#23282b', 'dark': '#121517', 'light': '#383f41', 'edge': '#58615e'}),
         stole=layered(MT.linen('stole', base='#4a2420', dark='#28120f', light='#683730', edge='#8a5a4a', edge_amount=.4, tint='#33302a', tint_amount=.5, dirt='#0d0807', grime='#141413', grime_z=(.1, .8), grime_amount=.8, detail=1.3), trim=('#7c6a42', '#4a2420', '#b09c68')),
-        linen=MT.linen('ruff', base='#57564a', dark='#302f27', light='#6f6c5b', edge='#8e8971', edge_amount=.35, tint='#33392f', tint_amount=.55, dirt='#14140f', grime_amount=0, streaks=.8, streak_scale=7, macro=2.0, detail=1.3),
+        linen=layered(MT.linen('ruff', base='#67655a', dark='#38372e', light='#858170', edge='#9c967e', edge_amount=.35, tint='#3d4338', tint_amount=.5, dirt='#14140f', grime_amount=0, streaks=.8, streak_scale=7, macro=2.0, detail=1.3), fray='#b5af99'),
         wax=MT.wax('wax', base='#8f8464', dark='#57503a', light='#b3a783', edge='#d2c8a6', tint='#4b4c39', dirt='#25231a', grime_amount=0, detail=1.3),
         hair=MT.leather('hair', base='#15150f', dark='#090907', light='#2a291e', tint='#1d2016', edge='#4a4a3a', edge_amount=.35, rough=.30, scratches=0, grime_amount=0),
         clapper=MT.bronze('hbell', base='#57503a', dark='#2d2a1e', light='#786c49', edge='#b9a878', edge_amount=.85, metal=.55, patina_amount=.5, patina_scale=4, patina='#3b5f54', grime='#0f100d', grime_z=(.0, .5), grime_amount=.6, streaks=.6),
@@ -347,6 +400,7 @@ def trunk(t, M):
     K.displace(o, .012, 7, 3, 6)
     K.displace(o, .010, 13, 3, 7, 'ridged', stretch=(1.0, 1.0, .45), mask=lambda P, N: sm(-.3, .5, noise.fbm(P, 3, 2, 8)))
     K.displace(o, .010, 9, 2, 9, 'pits', mask=lambda P, N: sm(.0, .5, noise.fbm(P, 2.4, 2, 19)))      # sores
+    wet(o, lambda p: sm(1.45, 1.85, p[:, 2]))
     return mg.set_mat(o, M['flesh'])
 
 
@@ -396,6 +450,7 @@ def limb(t, s, m, M):
     K.displace(o, .009, 11, 3, 30 + m, 'ridged', stretch=(1.0, 1.0, .35))
     K.displace(o, .022, 3.2, 2, 40 + m, vector=True)
     K.displace(o, .008, 10, 2, 45 + m, 'pits', mask=lambda P, N: sm(.0, .5, noise.fbm(P, 3, 2, 46)))
+    wet(o)
     return mg.set_mat(o, M['flesh'])
 
 
@@ -519,8 +574,35 @@ def leg(t, s, m, M):
 
 # --- high poly: bronze and iron --------------------------------------------------------------------------------------
 WEDGE = [(-4, -.86), (-3, -.77), (-9, -.70), (-1, -.62), (-6, -.545), (3, -.47), (0, -.41), (9, -.33), (15, -.40), (12, -.47), (22, -.53), (18, -.61), (29, -.68), (26, -.76), (32, -.86)]
-CRACKS = [([(9, -.33), (5, -.25), (12, -.18), (7, -.10), (10, -.03)], 1.0), ([(-1, -.62), (-13, -.58), (-22, -.62), (-31, -.56), (-39, -.575)], .85), ([(18, -.61), (31, -.55), (39, -.58), (52, -.53)], .8),
-          ([(3, -.47), (-8, -.40), (-13, -.31), (-21, -.27)], .7), ([(12, -.18), (22, -.15), (30, -.19)], .55), ([(29, -.68), (43, -.71), (55, -.79)], .7), ([(-22, -.62), (-26, -.72), (-24, -.80)], .6), ([(-13, -.31), (-11, -.22)], .5)]
+# points (degrees, height), half width where it begins and where it ends: open splits run out into hairlines
+CRACKS = [([(9, -.33), (5, -.25), (12, -.18), (7, -.10), (10, -.03)], .0230, .0040), ([(-1, -.62), (-13, -.58), (-22, -.62), (-31, -.56), (-39, -.575)], .0150, .0010), ([(18, -.61), (31, -.55), (39, -.58), (52, -.53)], .0135, .0010),
+          ([(3, -.47), (-8, -.40), (-13, -.31), (-21, -.27)], .0095, .0008), ([(12, -.18), (22, -.15), (30, -.19)], .0060, .0005), ([(29, -.68), (43, -.71), (55, -.79)], .0110, .0020), ([(-22, -.62), (-26, -.72), (-24, -.80)], .0060, .0045), ([(-13, -.31), (-11, -.22)], .0035, .0005)]
+BANDS = [(-.125, .8), (-.245, 1.0), (-.505, 1.0), (-.655, .9), (-.735, .5)]      # height of the raised rings, how much ran off them
+
+
+def weather(p, out):
+    """What two hundred years under water left on the bell: verdigris that ran down from every ring, soot in the corner below it, bright metal at the lip and where something struck it."""
+    a, z = np.arctan2(p[:, 0], -p[:, 1]), p[:, 2]
+    ring = lambda k, zz=0: np.column_stack([np.sin(a), np.cos(a), a * 0 + zz]) * k                      # noise that closes round the bell
+    run, soot = np.zeros(len(p)), np.zeros(len(p))
+    for i, (zb, k) in enumerate(BANDS):
+        b = zb - .009
+        t = b - z
+        sway = .030 * noise.fbm(np.column_stack([np.sin(a), np.cos(a), z * 3.0]), 2.0, 2, 300 + i)
+        q = np.column_stack([np.sin(a + sway), np.cos(a + sway), a * 0 + i * 3.7])
+        n = noise.fbm(q, 9.0, 3, 310 + i)
+        long = .035 + .30 * np.clip(noise.fbm(q, 4.0, 2, 320 + i) + .22, 0, .8)
+        on = (t > -.012) * sm(1.0, .15, t / long)
+        run = np.maximum(run, on * sm(-.10, .22, n + .16 * sm(.05, .0, t)) * k)
+        soot = np.maximum(soot, sm(.070, .006, t + .026 * n) * (t > -.004) * (.55 + .45 * k))
+    lip = sm(-.752, -.772, z + .010 * noise.fbm(ring(1, 0), 7, 3, 330))
+    scrape = noise.fbm(np.column_stack([a * 3 + z * 5, z * 26, a * 0]), 1.6, 3, 331, kind='ridged')
+    hits = np.zeros(len(p))
+    for d, zz, r in ((-58, -.60, .13), (61, -.52, .12), (-34, -.36, .07), (47, -.69, .10), (180, -.66, .16)):      # his own hammers
+        e = np.hypot(((a - math.radians(d) + np.pi) % (2 * np.pi) - np.pi) * .36, z - zz) / r
+        hits = np.maximum(hits, sm(1.0, .2, e) * sm(.52, .72, scrape))
+    bright = np.maximum(lip * sm(-.35, .25, noise.fbm(ring(1, 0), 11, 3, 332)), hits * .8)
+    return run * out * (1 - .8 * lip), soot * out, bright * np.maximum(out, lip)
 
 
 def bell(M):
@@ -558,30 +640,41 @@ def bell(M):
         return tri(S._fix(mg.util.new_obj('wedge', v, [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, n + i, n + (i + 1) % n, (i + 1) % n) for i in range(n)])))
     sh = mg.util.dup(o, 'shard')
     K.boolean(o, [cutter(1.0)])
-    K.boolean(sh, [cutter(.955)], 'INTERSECT')
+    K.boolean(sh, [cutter(.965)], 'INTERSECT')
     ring = np.vstack([out, out[:1]])
-    lines = [(jag(q, .008, 30 + i), w) for i, (q, w) in enumerate(CRACKS)]
+    lines = [(jag(q, .008, 30 + i), w0, w1) for i, (q, w0, w1) in enumerate(CRACKS)]
     for x in (o, sh):
-        K.remesh(x, .0082)
+        K.remesh(x, .0074)
         p, n = co(x), normals(x)
         rad = np.hypot(p[:, 0], p[:, 1])
         q = np.stack([np.arctan2(p[:, 0], -p[:, 1]) * .34, p[:, 2]], 1)
         front = np.abs(q[:, 0]) < .60
         radial = (n[:, 0] * p[:, 0] + n[:, 1] * p[:, 1]) / np.maximum(rad, 1e-4)
+        inner = (radial < -.2) & (p[:, 2] < -.10)
         e, _ = poly_dist(q, ring)
-        glow = np.where(e < .5, np.maximum(.55 * np.exp(-(e / .017) ** 1.3), sm(.013, .006, e) * (radial < .75)), 0)
+        wall = (sm(.016, .008, e) * (radial < .72) if x is o else sm(.034, .022, e) * (radial < .72)) * ~inner      # the broken faces of the big split
+        crack = np.maximum(wall, .42 * np.exp(-(e / .016) ** 1.4) * (radial >= .72))
+        glow = np.maximum(wall * (.12 + .75 * sm(-.15, .45, noise.fbm(p, 11, 3, 27))) * sm(.0, .012, e + .004), .13 * np.exp(-e / .020))
         cutd = np.zeros(len(p))
-        for ln, w in lines:
-            d, s = poly_dist(q, ln)
-            k = w * (1 - .75 * s)
-            glow = np.maximum(glow, np.maximum(fall(d, .0045 * k, .0125 * k + .0035), .48 * k * np.exp(-(d / .016) ** 1.3)))
-            cutd = np.maximum(cutd, fall(d, .002, .016 * k + .003) * k)
-        glow *= front
-        inner = (radial < -.2) & (p[:, 2] < -.12)
-        ash = noise.fbm(p, 7, 4, 25, kind='ridged')                       # crusted ash with live seams, hottest high up in the bell
-        coal = (.05 + .85 * sm(.42, .80, ash)) * (.25 + .75 * sm(-.74, -.35, p[:, 2])) * sm(-.80, -.70, p[:, 2]) * .62
-        set_co(x, p - n * (cutd * front * (radial > .2) * .020)[:, None])
-        set_attr(x, 'cn_glow', np.clip(np.where(inner, np.maximum(glow, coal), glow), 0, 1))
+        for i, (ln, w0, w1) in enumerate(lines):
+            d, t = poly_dist(q, ln)
+            u = np.column_stack([t * 9 + i * 5.1, t * 0, t * 0])
+            hw = (w0 + (w1 - w0) * t ** .75) * np.clip(1 + 1.1 * noise.fbm(u, 1.0, 2, 40 + i), .25, 1.7)            # it opens and pinches shut
+            live = np.clip(.62 + .9 * noise.fbm(u + 3, .8, 2, 60 + i), .12, 1)
+            crack = np.maximum(crack, np.maximum(np.clip((hw + .0056 - d) / .0072, 0, 1), .38 * np.exp(-(d / (.006 + hw)) ** 2)))
+            glow = np.maximum(glow, np.maximum(fall(d, 0, hw * .95 + .0032) * np.minimum(1, .16 + hw / .0170) * live, .17 * np.minimum(1, hw / .012) * live * np.exp(-d / .020)))
+            cutd = np.maximum(cutd, fall(d, .25 * hw, hw + .0045) * np.minimum(.026, .004 + 1.3 * hw))
+        for v in (crack, glow, cutd):
+            v *= front
+        ash = noise.fbm(p, 7, 4, 25, kind='ridged')                       # inside: crusted soot, a few seams still alive high up
+        coal = .50 * sm(.56, .86, ash) * sm(-.66, -.30, p[:, 2])
+        run, soot, bright = weather(p, sm(.25, .6, radial) * (p[:, 2] < -.09))
+        set_co(x, p - n * (cutd * (radial > .2))[:, None])
+        set_attr(x, 'cn_glow', np.clip(np.where(inner, coal, glow), 0, 1))
+        set_attr(x, 'cn_crack', np.clip(np.where(inner, 0, crack), 0, 1))
+        set_attr(x, 'cn_burnt', np.clip(np.where(inner, 1, soot), 0, 1))
+        set_attr(x, 'cn_run', np.where(inner, 0, run))
+        set_attr(x, 'cn_bright', np.where(inner, 0, bright))
         S.deform(x, lambda P, N: bw(P))
         mg.set_mat(x, M['bell'])
     return o, sh
@@ -632,6 +725,10 @@ def pipes(M):
             black = np.where(slot, 1.0, 0)
             black = np.maximum(black, sm(L - .05, L - .16, p[:, 2]) * (np.hypot(p[:, 0], p[:, 1]) < w * .90) * (p[:, 2] > L - .4))
             set_attr(ob, 'cn_soot', black)
+            rr = np.hypot(p[:, 0], p[:, 1])
+            edge = sm(L - .046, L - .030, p[:, 2]) * (rr > w * .83)                                  # rolled lead on the open end
+            lips = on * np.maximum(sm(.030, .012, np.abs(v - .066)), sm(.026, .010, np.abs(v + .014))) * (v != 0)      # and round the mouth
+            set_attr(ob, 'cn_lead', np.clip(np.maximum(edge, lips), 0, 1) * (1 - np.where(slot, 1, 0)))
             set_co(ob, p)
         K.dent(hi, 7, (w * .5, w * 1.3), .20, 100 + i, lambda P, N: (P[:, 2] < L - .1).astype(float))
         ph = r.uniform(0, 6.28, 2)
@@ -769,7 +866,7 @@ def cope(M, body):
     y = np.minimum(np.abs(p[:, 0] - .02 * np.sin(p[:, 2] * 5)) + 9 * (p[:, 2] > 1.52), np.abs(np.abs(p[:, 0]) * .72 - (p[:, 2] - 1.46) * .69) + 9 * (p[:, 2] < 1.40))
     cross = sm(.090, .078, y) * (p[:, 1] > .2)
     set_attr(c, 'cn_trim', np.clip(np.maximum.reduce([sm(.135, .115, d) * sm(.015, .03, d), sm(.05, .035, np.abs(hem - .16)), cross]), 0, 1))
-    return mg.set_mat(c, M['cope'])
+    return mg.set_mat(fray(c), M['cope'])
 
 
 STOLE = [(.20, -.13, 2.13), (.335, -.27, 2.02), (.425, -.40, 1.82), (.455, -.50, 1.52), (.440, -.56, 1.22), (.405, -.57, .94), (.415, -.62, .62), (.44, -.70, .30)]
@@ -809,7 +906,7 @@ def ruff(M):
     K.remesh(c, .0088)
     K.displace(c, .006, 9, 3, 171, 'ridged')
     K.displace(c, .018, 4, 2, 172, vector=True)
-    return mg.set_mat(c, M['linen'])
+    return mg.set_mat(fray(c, .022, .010, 1), M['linen'])
 
 
 def sleeve(t, s, m, M):
@@ -837,7 +934,7 @@ def sleeve(t, s, m, M):
     o = K.fuse(walls, .0112, 'sleeve' + s, smooth_it=1)
     K.displace(o, .010, 7, 3, 184 + m, 'ridged', stretch=(1, 1, .5))
     K.displace(o, .018, 3, 2, 186 + m, vector=True)
-    return mg.set_mat(o, M['linen'])
+    return mg.set_mat(fray(o, .026, .0112, 2), M['linen'])
 
 
 def weeds(M, body):
@@ -933,18 +1030,18 @@ def high():
 
     tr = trunk(t, M)
     body = bvh(tr)
-    put('trunk', tr, 5600, bone=BODY, power=4, smooth=4)
+    put('trunk', tr, 5600, bone=BODY, power=3, smooth=14)
     put('ribs', make(ribs, M), 900, bone='chest', texel=1.1)
     h = make(head, M)
     if h:
         put('head', h[0], 2500, bone=['head', 'jaw'], texel=1.5)
         put('hair', h[1:], bone='head')
     for i, c in enumerate(make(choir, M) or ()):
-        put(f'choir{i}', c, 470, bone='chest', texel=1.3)
+        put(f'choir{i}', c, 900, bone='chest', texel=1.3)
     h = make(bell, M)
     if h:
-        put('bell', h[0], 2700, bone='bell', texel=1.35)
-        put('shard', h[1], 380, bone='shard', texel=1.35)
+        put('bell', h[0], 2700, bone='bell', texel=1.5)
+        put('shard', h[1], 380, bone='shard', texel=1.5)
     put('clapper', make(clapper, M), 200, bone='tongue_1', texel=.8)
     for k, h in (make(pipes, M) or {}).items():
         put('pipes' + k, h, bone=f'pipe{k}_1', cage=.028)
@@ -953,7 +1050,7 @@ def high():
         put('comb', h, 640, bone='chest', texel=.8)
     put('nails', make(nails, M), bone='chest', texel=.8)
     for s, m in SIDES:
-        put('arm' + s, make(limb, t, s, m, M), 1900, bone=['clavicle_' + s, 'upperarm_' + s, 'forearm_' + s, 'hand_' + s], power=5, smooth=4)
+        put('arm' + s, make(limb, t, s, m, M), 1900, bone=['clavicle_' + s, 'upperarm_' + s, 'forearm_' + s, 'hand_' + s], power=5, smooth=7)
         put('hammer' + s, make(hammer, t, s, m, M), 1700, bone='hand_' + s, texel=1.1)
         put('leg' + s, make(leg, t, s, m, M), 620, bone=['hips', 'thigh_' + s, 'shin_' + s, 'foot_' + s], power=5, smooth=3, texel=.8)
         put('little' + s, make(little_arm, t, s, m, M), 720, bone=['pray_' + s, 'phand_' + s], power=6, texel=1.2)
@@ -1074,6 +1171,9 @@ def maps():
     mat.node_tree.nodes.active = tex
     ms = [m for m in HI.data.materials if m]
     imgs = {}
+    for m in ms:                                                           # the blend file may be older than EMIT
+        q = B._principled(m).inputs['Emission Strength']
+        q.default_value = EMIT if q.default_value > 0 and B._principled(m).inputs['Emission Color'].links else 0
     for what, kind in (('color', 'EMIT'), ('orm', 'EMIT'), ('normal', 'NORMAL'), ('emissive', 'EMIT')):
         im = bpy.data.images.new(f'{ID}_{what}', TEXTURE, TEXTURE, alpha=False)
         im.colorspace_settings.name = 'sRGB' if what in ('color', 'emissive') else 'Non-Color'

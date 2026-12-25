@@ -40,7 +40,7 @@ export const GEAR_LOOKS: Readonly<Record<string, GearLook>> = {
   coif: look(0x3d3a38, 0x6d7074, 0.7),
   plate_penitent: PLAIN,
   robe_mourner: look(0x2f2638, 0x4b4458, 0.8),
-  hauberk: look(0x6b4a34, 0xa0592f, 0.75),
+  hauberk: look(0x6b4a34, 0xa0592f, 0.3),
   cuirass_bell: look(0x2f4a42, 0xa07c3e, 0.8, 0x7fd0a8, 0.15),
   mantle_frost: look(0x9fc0d0, 0xa8c4d2, 0.75, 0x6fc4ff, 0.5),
   rags_saint: look(0xe6dcc4, 0xc0a368, 0.8, 0xffd890, 0.35),

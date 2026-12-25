@@ -1,12 +1,12 @@
 {
   "updated": "2026-12-25",
-  "phase": "5: checking run history, daily descent and reading aids; building the second great enemy",
+  "phase": "5: second round of models is in; building the second great enemy; preparing the release",
   "parityScore": "235/236",
   "parityNote": "Independent check of 2026-12-25 at noon: 234 of 236 targets, repeats counted. One of its two misses, perf-frame-p95, was measured again on a quieter machine the same day: 11.8 ms, limit 16.67. Left: grade-top-haze (1.15 against 0.45-0.65, the crypt is the worst zone). Passes that prove little: snow-, crypt- and boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual. Repeat the whole score when the second round of models is in.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "765 of 765",
+    "unitTests": "780 of 780",
     "openTests": [],
     "browser": {
       "pass": [
@@ -23,26 +23,24 @@
         "perf",
         "leak"
       ],
-      "open": [
-        "full run on the tree of 10:15, with the new checks end, daily and sight"
-      ]
+      "open": []
     },
     "webgl2": "combat, boss and perf pass at 1080p (resolution 0.85)"
   },
   "metrics": {
-    "scene": "42 enemies, 40 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
+    "scene": "45 enemies, 30 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models, second round",
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.8,
-    "simMs": 0.1,
+    "simMs": 0.2,
     "drawCalls": 179,
-    "triangles": 1567648,
+    "triangles": 1643827,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
     },
     "p99FrameMs": 16.8,
     "note": "Frame times are capped by the display.",
-    "gpuMemoryMb": 965
+    "gpuMemoryMb": 953
   },
   "expansion": {
     "shipped": [
@@ -75,7 +73,7 @@
   "standIns": [
     "weapon mace_nail"
   ],
-  "next": "Independent check of the targets and features; second art round: votary, hauler, props, cantor; then the Coffinwright, then gear on the body.",
+  "next": "Repeat the whole score; ready for strangers (docs/deployment.md) or gear on the body; merge the Coffinwright when his check is through.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",
@@ -90,37 +88,39 @@
     "person": "nobody has played or listened yet"
   },
   "loop": {
-    "iteration": 3,
-    "target": "Requiem: the hero stays visible at the first toll",
-    "lens": "parity: readability of effects",
-    "why": "The strongest moment of the Penitent hid him: the first pillar of light stood in him for eight frames, and three white rings on top of each other were a white disc. The independent check named it, it is seen every 42 seconds, and it is one file.",
+    "iteration": 4,
+    "target": "Second round of models in the game, and no piece twice in a row",
+    "lens": "craft: assets; parity: density without repetition",
+    "why": "Nine agents of work lay uncommitted, about 41 of 54 remarks of the art review were solved in it, and its one new defect, bright holes in the carpets, was on every crypt screen.",
     "queue": [
+      "Ready for strangers",
       "Gear on the body",
       "Bell-shrines",
       "Contracts of the ringers",
       "Last rites",
+      "Snow that looks trodden, not cut",
       "A second set of rooms"
     ],
     "result": {
-      "film": "burnt-out pixels where he stands, frames 1, 3, 5 after the blow: snow 0.35, 0.24, 0.19 -> 0.15, 0.03, 0.01; crypt 0.36, 0.27, 0.20 -> 0.32, 0.15, 0.00. What is left is the ground around him; his figure is dark against it from the first frame, the same on WebGPU and WebGL2",
-      "tests": "776 of 776; the test of the landing now fails when the first toll gets more than one white ring",
-      "browser": "idle, loot, combat, boss, perf, leak pass on WebGPU, combat passes on WebGL2; no console or page errors",
-      "targets": "light-pillar 0.15 s and ultimate-cooldown pass",
+      "models": "cantor, hauler, votary, props rebuilt; new: bones_pile_b, urn_b, rubble_s_b, rug_runner_b; dark soil in every carpet hole; the starting hauberk dyes at 0.3 instead of 0.75, so the pale cloth stays pale",
+      "levels": "53 heaps of bones are 27 and 26, 88 of rubble 44 and 44, 18 lengths of carpet 9 and 9 in four positions; the fixed daily descents are unchanged",
+      "tests": "780 of 780, four new",
+      "browser": "idle, combat, boss, loot, panels, perf, leak pass on WebGPU",
       "frameMs": {
         "median": 16.7,
         "p95": 16.8,
         "max": 16.8
       },
-      "drawCalls": 180,
-      "triangles": 1742946,
-      "gpuMemoryMb": 965,
+      "drawCalls": 179,
+      "triangles": 1643827,
+      "gpuMemoryMb": 953,
       "leakAfter10Resets": {
         "geometries": 0,
         "textures": 0
       }
     },
-    "finding": "Not taken: framing the whole great enemy in a front-on fight. In 15 frames of the reference fight his head is above the picture or behind the life bar in about half, because the camera is locked to the hero there as here. Changing it would move away from the reference.",
-    "nextTarget": "Gear on the body",
+    "finding": "A first version smashed the pots while the level was still being built and changed the daily descents of every day. The test of the fixed days caught it; now it happens last and spends no random number.",
+    "nextTarget": "Ready for strangers",
     "done": [
       {
         "iteration": 1,
@@ -131,11 +131,43 @@
         "iteration": 2,
         "target": "Relics: the power of a salvaged legendary stays with the smith and can be set into another item",
         "commit": "1e3fea7"
+      },
+      {
+        "iteration": 3,
+        "target": "Requiem: the hero stays visible at the first toll",
+        "commit": "f9520b8"
       }
     ]
   },
   "checkNextBest": [
     "Give the Rimebinder more of the new systems: she never meets the Grave Ring and cannot cause Hemorrhage or Detonation",
     "Penitent in the Long Vigil: bot runs end at waves 6 and 8, hers at 11 and 13"
-  ]
+  ],
+  "artReview": {
+    "by": "independent art director, 2026-12-25",
+    "scores": {
+      "penitent": 7.5,
+      "rimebinder": 7.5,
+      "husk": 7.5,
+      "votary": 8,
+      "hauler": 7.5,
+      "oathbound": 7.5,
+      "cantor": 8,
+      "arch": 7,
+      "props": 7.5
+    },
+    "next": [
+      "Penitent: cowl reads as hair from behind",
+      "snow: drift edges and broken pillars",
+      "floor: single slabs shine like metal, no worn path",
+      "Oathbound elite: no silhouette of its own",
+      "Cantor: glow of the cracks per phase",
+      "Rimebinder: crown and mask"
+    ],
+    "solvedSince": [
+      "starting dye",
+      "carpet holes",
+      "second heap of bones, pot, rubble and carpet"
+    ]
+  }
 }

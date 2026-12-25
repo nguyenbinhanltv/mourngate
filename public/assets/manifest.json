@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T03:09:08.877Z",
+  "generatedAt": "2026-12-25T05:56:06.104Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -2761,7 +2761,7 @@
       "kind": "character",
       "path": "characters/cantor/anim-events.json",
       "bytes": 10456,
-      "sha256": "e8fbd326f763410a69dcb745f7658566a8699ef17125d26c312349da7833f589",
+      "sha256": "c5973bd0b98fc0805629d82432ad8e6fa55141fae1aacec3c5bdac20b6d6a271",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2769,8 +2769,8 @@
       "id": "cantor",
       "kind": "character",
       "path": "characters/cantor/cantor.glb",
-      "bytes": 5485360,
-      "sha256": "c3106d21ff7909cced94250baeac20377856f3781f3601340b8f846be61c728f",
+      "bytes": 5856652,
+      "sha256": "35c4d05e48c537cff5cd0249c2dcfb6e919f8a8d9f5024f909d06d9c750f44b1",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2779,7 +2779,7 @@
       "kind": "character",
       "path": "characters/hauler/anim-events.json",
       "bytes": 7371,
-      "sha256": "9062e9b969475f60e43209976a354c42f46c2a27eb6e702c958e1e62100829b6",
+      "sha256": "336d2fe59b00bc3e54d9f49ec6e2645bfb03fdfcbb25f9adffc2248c839c2f8c",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2787,8 +2787,8 @@
       "id": "hauler",
       "kind": "character",
       "path": "characters/hauler/hauler.glb",
-      "bytes": 1616644,
-      "sha256": "fd83e3bb72b71ab0d69452d68d420cb8e55ca8153257a2ee66131da4384f4197",
+      "bytes": 1917792,
+      "sha256": "5ea2a580db632b8eff265209b6c6b1795ba9579c3557cb1c14e53d8cc23a903d",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2869,7 +2869,7 @@
       "kind": "character",
       "path": "characters/votary/anim-events.json",
       "bytes": 4115,
-      "sha256": "a402444d2ded6107cc871915140292965de9d783f0933f74c8caa64a35fb5c4e",
+      "sha256": "7fdbebc630494fd3a1cfca9d116e8d11db57eb6faacb57018d88b281e40f3dfb",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2877,8 +2877,8 @@
       "id": "votary",
       "kind": "character",
       "path": "characters/votary/votary.glb",
-      "bytes": 1578772,
-      "sha256": "dd23754354185fa74ecb4b13772343e5223b0fcb44074a7cf42e857a76393b35",
+      "bytes": 1600724,
+      "sha256": "ca772d849be657415286b9d2327543b6dbae85d4fc75e919986b62ca3373bf92",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3075,8 +3075,8 @@
       "id": "props",
       "kind": "environment",
       "path": "env/props.glb",
-      "bytes": 13050788,
-      "sha256": "4dde842e85be4d8de82edf438708c45021ea807b2c488f03143a632e5bc5b4d7",
+      "bytes": 14418468,
+      "sha256": "9561860836f75d0dee50ad411290f5bc6bee86c8a9b4c68aede920f28beb94bf",
       "source": "blender",
       "licence": "project-made"
     },

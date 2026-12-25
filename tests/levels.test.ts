@@ -7,7 +7,7 @@ import { bodyHp } from '@/game/sim/enemies';
 import { createNav, isOpen, lineOfSight, nearestOpen, setGate, type Nav } from '@/game/sim/nav';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
-import { LevelBuilder } from '@/game/systems/levels/builder';
+import { LevelBuilder, LOOKS } from '@/game/systems/levels/builder';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { HERO_RADIUS, Walk, audit, cellOf, isElite, openNav, typeAt } from './level-audit';
 import { findConflicts, fixtureSpacing, looksAlong, wallAlignment } from './level-review';
@@ -216,6 +216,38 @@ describe('Mourngate', () => {
       const near = things.filter((p) => Math.abs(p.x - s.x) <= 9 && Math.abs(p.z - s.z) <= 7.5).length;
       expect(near, s.id).toBeGreaterThanOrEqual(30);
     }
+  });
+});
+
+describe('looks of a piece', () => {
+  const level = buildMourngate();
+  const all = (piece: string): LevelDef['props'] => level.props.filter((p) => p.piece === piece);
+
+  it('swaps like for like: every look has the size and the collider of the piece it stands for', () => {
+    for (const [asked, looks] of Object.entries(LOOKS)) {
+      expect(looks[0]).toBe(asked);
+      for (const look of looks) expect(PIECES[look], look).toEqual(PIECES[asked]);
+    }
+  });
+
+  it('takes turns, so that no look is used much more than another', () => {
+    for (const looks of Object.values(LOOKS)) {
+      const counts = looks.map((look) => all(look).length);
+      expect(Math.min(...counts), looks.join()).toBeGreaterThan(4);
+      expect(Math.max(...counts) - Math.min(...counts), looks.join()).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('never lays two lengths of carpet alike side by side', () => {
+    const nave = [...all('rug_runner'), ...all('rug_runner_b')].filter((p) => p.x === 0).sort((a, b) => a.z - b.z);
+    expect(nave.length).toBeGreaterThan(10);
+    for (let i = 1; i < nave.length; i++) expect(nave[i]!.piece).not.toBe(nave[i - 1]!.piece);
+    expect(new Set(nave.map((p) => `${p.piece} ${Math.round(Math.cos(p.rotY ?? 0))}`)).size).toBe(4);
+  });
+
+  it('leaves a smashed pot beside the groups of whole ones, and never inside one', () => {
+    expect(all('urn_b').length).toBeGreaterThan(4);
+    for (const u of all('urn_b')) for (const b of level.breakables) expect(Math.hypot(b.x - u.x, b.z - u.z)).toBeGreaterThan(0.4);
   });
 });
 

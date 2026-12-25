@@ -156,8 +156,52 @@ def hanging(fl, name='hang'):
     return ob
 
 
-def lay_wax(ob, fl, cap=None, cap_h=.010, soft=2, gain=.55):
-    """Raise flows and a poured sheet (cap = 0..1 per vertex) out of the surface; writes vt_wax (mask) and vt_wh (thickness)."""
+def around(a):
+    """Angles as points of a circle: noise of them closes round a body."""
+    return np.stack([np.cos(a), np.sin(a), a * 0], 1)
+
+
+def runs(p, a, freq, seed, bend=.05):
+    """Runs of wax side by side round a body: 0 between two of them .. 1 on the crest. They wander a little on the way down."""
+    a = a + bend * noise.fbm(p, 7, 2, seed + 40)
+    return np.clip(.5 + 1.25 * noise.fbm(around(a), freq, 2, seed), 0, 1)
+
+
+def pour(ob, a, s, layers):
+    """Sheets of wax that came down one over the other: (thickness, mask, age). a = angle, s = metres from the source, per vertex.
+
+    layer = (end, vary, reach, freq, thick, age, seed): the sheet ends about `end` metres down, crests run `reach` further and the lip is swollen."""
+    p = co(ob)
+    H, M, AGE = np.zeros(len(p)), np.zeros(len(p)), np.zeros(len(p))
+    for end, vary, reach, freq, thick, age, seed in layers:
+        r = runs(p, a, freq, seed)
+        t = end + vary * noise.fbm(around(a), 2.2, 3, seed + 3) + reach * r ** 2 - s                       # metres to the lip, > 0 = under wax
+        crest = np.sqrt(np.clip(1 - (1 - r) ** 2, 0, 1))
+        h = thick * (.18 + .82 * crest) + thick * .8 * np.exp(-((t - .014) / .013) ** 2) * (.3 + .7 * crest)
+        H += h * np.sqrt(sm(-.002, .012, t))
+        M = np.maximum(M, sm(-.003, .005, t))
+        AGE = np.where(t > 0, age, AGE)
+    return H, M, AGE
+
+
+def soaked(ob, a, up, layer):
+    """A hem that has stood in wax: (thickness, mask, age). up = metres above the hem; layer = (height, vary, reach, freq, thick, seed), crests climb `reach` further."""
+    p = co(ob)
+    height, vary, reach, freq, thick, seed = layer
+    r = runs(p, a, freq, seed, .08)
+    t = height + vary * noise.fbm(around(a), 2.6, 4, seed + 3) + reach * r ** 4 - up
+    crest = np.sqrt(np.clip(1 - (1 - r) ** 2, 0, 1))
+    h = thick * (.30 + .70 * crest) * np.sqrt(sm(-.004, .11, t)) + thick * .7 * np.exp(-((up - .012) / .022) ** 2)
+    return h * (t > -.004), sm(-.006, .012, t), sm(.10, .0, t) * .9
+
+
+def fold_lines(ob, reach=.05):
+    """vt_fold: the crests of the big folds, where cloth is worn pale."""
+    set_attr(ob, 'vt_fold', sm(.06, .50, K.curvature(ob, reach)) * np.clip(.75 + .9 * noise.fbm(co(ob), 6, 3, 77), .25, 1))
+
+
+def lay_wax(ob, fl, cap=None, cap_h=.010, soft=2, gain=.55, sheet=None):
+    """Raise flows and a poured sheet (cap = 0..1 per vertex, or `sheet` from pour / soaked) out of the surface; writes vt_wax (mask), vt_wh (thickness), vt_age."""
     p, n = co(ob), normals(ob)
     h, m = np.zeros(len(p)), np.zeros(len(p))
     wob = 1 + .28 * noise.fbm(p, 22, 2, 91)
@@ -175,11 +219,14 @@ def lay_wax(ob, fl, cap=None, cap_h=.010, soft=2, gain=.55):
         c = np.clip(cap, 0, 1)
         h = np.maximum(h * (1 + .3 * c), cap_h * np.minimum(1, c * 2.2) ** .5 * (c > .02) + h * .75 * c)
         m = np.maximum(m, sm(.05, .3, c))
+    if sheet is not None:
+        set_attr(ob, 'vt_age', np.where(h > sheet[0], .35, sheet[2]))
+        h, m = np.maximum(h, sheet[0]) + .45 * np.minimum(h, sheet[0]), np.maximum(m, sheet[1])
     h = smooth_field(ob, h, soft, .6)
     set_co(ob, p + n * h[:, None])
     set_attr(ob, 'vt_soak', np.clip(smooth_field(ob, m, 9, .8) * 2.2, 0, 1))      # grease darkens the cloth round the wax
     set_attr(ob, 'vt_wax', np.clip(m, 0, 1))
-    set_attr(ob, 'vt_wh', np.clip(h / .013, 0, 1))
+    set_attr(ob, 'vt_wh', np.clip(h / (.013 if sheet is None else .020), 0, 1))
     return m
 
 
@@ -193,6 +240,14 @@ def glow_near(ob, at, reach=.05, k=.30):
         g = np.maximum(g, k * np.exp(-(np.linalg.norm(d, axis=1) / reach) ** 1.6))
     old = get_attr(ob, 'vt_glow') if 'vt_glow' in ob.data.attributes else 0
     set_attr(ob, 'vt_glow', np.maximum(old, g))
+
+
+def char_near(ob, at, reach=.16, base=.0):
+    """vt_char: soot, thick round the wicks and thinner over the rest."""
+    p = co(ob)
+    d = np.min([np.linalg.norm((p - q) * (1, 1, .8), axis=1) for q in at], 0)
+    n = noise.fbm(p * (1, 1, .45), 13, 4, 61)
+    set_attr(ob, 'vt_char', np.clip((base + .75 * np.exp(-(d / reach) ** 2)) * sm(-.16, .22, n) * 1.15, 0, 1))
 
 
 def tri(ob):
@@ -233,8 +288,8 @@ def one_sided(high, tris, axis, keep=.045):
 
 
 # --- materials -------------------------------------------------------------------------------------------------------
-def with_layers(m, wax=True, glow=False, soot=False):
-    """Wax (vt_wax, vt_wh) and candle light (vt_glow) on top of any smart material."""
+def with_layers(m, wax=True, glow=False, soot=False, ridge=None):
+    """Worn folds (vt_fold), wax (vt_wax, vt_wh, vt_age, vt_char) and candle light (vt_glow) on top of any smart material."""
     g = MT.G(m.node_tree)
     b = B._principled(m)
     P = g.attr('mg_pos', 1)
@@ -242,13 +297,17 @@ def with_layers(m, wax=True, glow=False, soot=False):
     if wax:
         a, h = g.attr('vt_wax'), g.attr('vt_wh')
         n, f = g.noise(P, 11, 4, .6), g.noise(P, 34, 3, .6)
-        c = g.mix(g.step(g.add(h, g.mul(g.sub(f, .5), .5)), .12, .75), '#5b4227', '#9d8b64')
-        c = g.mix(g.mul(g.step(n, .46, .68), .8), c, '#c2b28a')
+        c = g.mix(g.step(g.add(h, g.mul(g.sub(f, .5), .4)), .10, .62), '#4a3218', '#937e54')          # thin wax lets the cloth through, thick wax is pale
+        c = g.mix(g.mul(g.step(g.add(h, g.mul(g.sub(n, .5), .8)), .50, .95), .85), c, '#c6b78f')
         c = g.mix(g.mul(g.step(g.noise(P, 5, 3), .5, .7), .4), c, '#7a5a34')
-        c = g.mix(g.mul(g.attr('mg_cav'), .85), c, '#33230f')
-        c = g.mix(g.mul(g.step(g.attr('mg_edge'), .12, .6), .7), c, '#ddd0ac')
-        c = g.mix(g.mul(g.step(g.add(z, g.mul(g.sub(n, .5), .5)), .34, .02), .72), c, '#4a3b28')      # trodden and dirty near the floor
+        c = g.mix(g.mul(g.attr('vt_age'), .55), c, '#6a4a26')                                          # old wax has gone the colour of tallow
+        c = g.mix(g.mul(g.attr('mg_cav'), .75), c, '#33220f')
+        c = g.mix(g.mul(g.step(g.attr('mg_edge'), .12, .6), .6), c, '#ddd0ac')
+        c = g.mix(g.attr('vt_char'), c, '#17100a')
+        c = g.mix(g.mul(g.step(g.add(z, g.mul(g.sub(n, .5), .5)), .30, .02), .45), c, '#57462f')      # trodden and dirty near the floor
         old = b.inputs['Base Color'].links[0].from_socket
+        if ridge:
+            old = g.mix(g.mul(g.attr('vt_fold'), g.sub(1.0, g.mul(g.step(z, .30, .02), .4))), old, ridge)
         old = g.mix(g.mul(g.attr('vt_soak'), .75), old, '#0f0b08')
         g.put(b.inputs['Base Color'], g.mix(a, old, c))
         g.put(b.inputs['Roughness'], g.lerp(a, b.inputs['Roughness'].links[0].from_socket, g.add(.36, g.mul(f, .16))))
@@ -272,11 +331,11 @@ def mats():
     robe = dict(base='#2b2622', dark='#181513', light='#473d35', tint='#38241e', tint_amount=.4, edge='#6a5c4c', edge_amount=.45, dirt='#0b0908', grime='#3d3227', grime_z=(.0, .42), grime_amount=.75)
     wax = dict(base='#a39168', dark='#6a5535', light='#c8b88f', tint='#7a5a34', edge='#e2d6b2', edge_amount=.55, dirt='#33230f', dirt_amount=.85, grime_amount=0, streaks=.35)
     return dict(
-        robe=with_layers(MT.wool('robe', **robe)),
-        coat=with_layers(MT.wool('coat', **{**robe, 'base': '#241f1c', 'light': '#3d322c', 'tint': '#3f221c', 'edge': '#6e5d4b', 'edge_amount': .55})),
-        cowl=with_layers(MT.wool('cowl', **{**robe, 'base': '#332c26', 'dark': '#1c1815', 'light': '#4a4037', 'edge': '#63564a', 'grime_amount': 0}), glow=True),
+        robe=with_layers(MT.wool('robe', **robe), ridge='#54483c'),
+        coat=with_layers(MT.wool('coat', **{**robe, 'base': '#28221e', 'light': '#443830', 'tint': '#3f221c', 'edge': '#96806a', 'edge_amount': .85, 'edge_lo': .25, 'edge_hi': .65}), ridge='#615142'),
+        cowl=with_layers(MT.wool('cowl', **{**robe, 'base': '#332c26', 'dark': '#1c1815', 'light': '#4a4037', 'edge': '#7a6a59', 'grime_amount': 0}), glow=True, ridge='#5b4e41'),
         sleeve=with_layers(MT.wool('sleeve', **{**robe, 'base': '#2f2823', 'light': '#453b33', 'grime_amount': 0})),
-        stole=with_layers(MT.linen('stole', base='#4c201b', dark='#2a1210', light='#6b322a', edge='#94644f', edge_amount=.45, tint='#3a2a22', tint_amount=.45, dirt='#140a08', grime='#2c211a', grime_z=(.2, .75), grime_amount=.6)),
+        stole=with_layers(MT.linen('stole', base='#6c2e27', dark='#411b17', light='#8a4438', edge='#b98a68', edge_amount=.6, tint='#523a2e', tint_amount=.35, dirt='#1d0f0c', grime='#3a2a20', grime_z=(.2, .62), grime_amount=.5)),
         wax=with_layers(MT.wax('wax', **wax), wax=False, glow=True),
         face=with_layers(MT.wax('face', **{**wax, 'base': '#ad9b72', 'light': '#d0c198'}), wax=False, glow=True, soot=True),
         orb=with_layers(MT.wax('orb', **{**wax, 'base': '#8f7a50', 'dark': '#523d22', 'light': '#bba878'}), wax=False, glow=True),
@@ -302,22 +361,24 @@ def cassock(M):
     z = np.array([1.35, 1.2, 1.05, .9, .6, .3, .10])
     cy, rx, ry = prof(z)
     core = S.tube('core', np.stack([z * 0, cy, z], 1), np.stack([rx - .034, ry - .034], 1), seg=40, sub=40)
+    K.boolean(core, [S.ball('hollow', (0, .068, .02), (.315, .310, .30))])     # hollow underneath: no big flat triangles that every swing of the hem pulls apart
     o = K.fuse([c, core], .0115, 'cassock', smooth_it=1)
     T = bvh(o)
-    # wax has soaked the hem and run down from the hands and the belt
+    # the hem has stood in wax: one uneven border, a few long runs come down into it from the hands and the belt
     r = S.rng(7)
-    hem = [on_robe(z, d, .02) for z, d in zip(*spill(r, 8, (3, 6), (.20, .44), -150, 210))]
-    front = [on_robe(z, d, .02) for z, d in zip(*spill(r, 2, (3, 5), (.84, .98), -30, 30))]
-    fl = flows(T, hem, (.16, .40), 11, radius=(.011, .021), wander=.2) + flows(T, front, (.25, .72), 12, radius=(.009, .016), wander=.2)
+    long = [on_robe(z, d, .02) for d, z in ((-37, .52), (-9, .66), (4, .44), (31, .60), (78, .42), (150, .40), (-128, .46), (-80, .38))]
+    front = [on_robe(z, d, .02) for z, d in zip(*spill(r, 1, (3, 4), (.86, .96), -16, 22))]
+    fl = flows(T, long, (.40, .62), 11, radius=(.012, .019), wander=.22) + flows(T, front, (.22, .50), 12, radius=(.009, .015), wander=.2)
     o = K.fuse([o, *hanging(fl)], .0115, 'cassock', smooth_it=0)
     K.displace(o, .006, 8, 4, 5, 'ridged', stretch=(1, 1, .45))
     K.displace(o, .016, 3, 3, 6, vector=True, mask=lambda P, N: sm(1.1, .5, P[:, 2]))
     p = co(o)
-    a = np.degrees(np.arctan2(p[:, 0], -(p[:, 1] - prof(p[:, 2])[0])))
-    lvl = .035 + .20 * noise.fbm(np.stack([np.cos(np.radians(a)), np.sin(np.radians(a)), a * 0], 1), 2.3, 5, 3) + .045 * np.cos(np.radians(a - 20))
-    crust = sm(.028, -.022, p[:, 2] - lvl) * (np.linalg.norm((p - np.stack([p[:, 0] * 0, prof(p[:, 2])[0], p[:, 2]], 1))[:, :2], axis=1) > .33)
-    K.displace(o, .009, 26, 2, 8, 'billow', mask=crust)
-    lay_wax(o, fl, crust, .012)
+    a = np.arctan2(p[:, 0], -(p[:, 1] - prof(p[:, 2])[0]))
+    fold_lines(o)
+    out = np.linalg.norm((p - np.stack([p[:, 0] * 0, prof(p[:, 2])[0], p[:, 2]], 1))[:, :2], axis=1) > .33
+    h, m, age = soaked(o, a, p[:, 2] - .01, (.128, .09, .20, 4.6, .013, 3))
+    lay_wax(o, fl, sheet=(h * out, m * out, age))
+    K.displace(o, .004, 26, 2, 8, 'billow', mask=m * out)
     S.deform(o, lambda P, N: np.column_stack([P[:, :2], np.maximum(P[:, 2], .004)]))
     return mg.set_mat(o, M['robe'])
 
@@ -335,12 +396,21 @@ def coat(M):
     K.remesh(c, .0105)
     T = bvh(c)
     r = S.rng(23)
-    st = [on_robe(z, d, .06) for z, d in zip(*spill(r, 5, (3, 6), (.98, 1.12), 62, 298))]
-    fl = flows(T, st, (.16, .62), 24, radius=(.008, .017), wander=.16)
+    st = [on_robe(z, d, .06) for z, d in zip(*spill(r, 4, (2, 4), (.98, 1.12), 62, 298))] + [on_robe(z, d, .06) for d, z in ((57, .60), (112, .74), (168, .66), (205, .80), (262, .62), (301, .70))]
+    fl = flows(T, st, (.28, .60), 24, radius=(.009, .017), wander=.16)
     c = K.fuse([c, *hanging(fl, 'hc')], .0105, 'coat', smooth_it=0)
     K.displace(c, .006, 9, 4, 18, 'ridged', stretch=(1, 1, .4))
     K.displace(c, .016, 3.2, 3, 19, vector=True, mask=lambda P, N: sm(1.1, .6, P[:, 2]))
-    lay_wax(c, fl)
+    fold_lines(c)
+    # the torn hem of the coat is soaked as well, so that the two borders read as one
+    p = co(c)
+    a = np.arctan2(p[:, 0], -(p[:, 1] - prof(p[:, 2])[0]))
+    k = ((a + math.pi) / (2 * math.pi) * 72).astype(int) % 72
+    low = np.array([p[(k == i) & (p[:, 2] < .5), 2].min() if ((k == i) & (p[:, 2] < .5)).any() else .2 for i in range(72)])
+    for _ in range(3):
+        low = (np.roll(low, 1) + low * 2 + np.roll(low, -1)) / 4
+    up = p[:, 2] - low[k]
+    lay_wax(c, fl, sheet=soaked(c, a, up, (.078, .08, .20, 4.6, .012, 21)))
     return mg.set_mat(c, M['coat'])
 
 
@@ -352,19 +422,20 @@ def mantle(M):
     o = K.fuse([c, plug], .0095, 'mantle', smooth_it=1)
     T = bvh(o)
     r = S.rng(37)
-    st, ln = [], []
-    for d in np.r_[np.linspace(100, 260, 13) + r.uniform(-5, 5, 13), np.linspace(-95, 95, 13) + r.uniform(-6, 6, 13)]:
+    st = []
+    for d in np.linspace(-170, 170, 15) + r.uniform(-9, 9, 15):              # single runs that get past the sheets
         q = ring((0, -.09, 1.405), .19, .145, [d])[0]
         st.append(q)
-    fl = flows(T, st, (.10, .34), 38, radius=(.013, .025), wander=.22)
+    fl = flows(T, st, (.16, .36), 38, radius=(.012, .021), wander=.22)
     o = K.fuse([o, *hanging(fl, 'hm')], .0095, 'mantle', smooth_it=0)
     K.displace(o, .005, 10, 4, 33, 'ridged', stretch=(1, 1, .5))
     K.displace(o, .011, 4, 3, 34, vector=True, mask=lambda P, N: sm(1.42, 1.25, P[:, 2]))
     p = co(o)
     a = np.arctan2(p[:, 0], -(p[:, 1] + .08))
-    d = np.stack([np.cos(a), np.sin(a), a * 0], 1)
-    lvl = 1.335 + .065 * noise.fbm(d, 2.4, 4, 12) - .035 * np.cos(a + math.pi) - .03 * np.sin(a)      # the sheet comes lower behind and on its left
-    lay_wax(o, fl, sm(-.012, .016, p[:, 2] - lvl), .012)
+    fold_lines(o, .04)
+    down = np.interp(p[:, 2], [1.135, 1.265, 1.365, 1.44, 1.475], [.48, .33, .19, .08, 0]) - .03 * np.sin(a) + .03 * np.cos(a)      # the sheets come lower behind and on its left
+    lay_wax(o, fl, soft=1, sheet=pour(o, a, down, [(.18, .10, .17, 3.0, .008, .9, 12), (.10, .07, .19, 3.9, .016, .15, 14)]))
+    char_near(o, [*STUBS_TOP, np.array((0, .06, 1.46))], .15, .22)
     glow_near(o, [np.array(q) for q in STUBS_TOP], .045, .14)
     return mg.set_mat(o, M['cowl'])
 
@@ -627,7 +698,7 @@ def orb(M):
 
 
 def stole(M):
-    """Two bands of an old vestment, pinned down by seals of wax."""
+    """Two bands of an old vestment."""
     out = []
     for m, end, sd in ((1, .30, 0), (-1, .44, 1)):
         path = [(.070 * m, -.232, 1.425), (.092 * m, -.262, 1.30), (.098 * m, -.200, 1.12)] + [tuple(on_robe(z, m * d, .030)) for z, d in ((.95, 28), (.75, 23), (.55, 20), (end + .08, 18), (end, 18))]
@@ -640,16 +711,7 @@ def stole(M):
         out.append(S.cloth('stole', rows, res=(22, 110), folds=1, fold_amp=.010, fold_top=.4, torn=.05, rips=1, thick=.019, seed=101 + sd))
     o = K.fuse(out, .0085, 'stole', smooth_it=1)
     K.displace(o, .004, 14, 3, 103, 'ridged', stretch=(1, 1, .5))
-    seals = [(.045, .058, .37), (-.05, .050, .60)]
-    p = co(o)
-    cap = np.zeros(len(p))
-    for x, r_, z in seals:
-        i = np.nonzero((np.sign(p[:, 0]) == np.sign(x)) & (np.abs(p[:, 2] - z) < .012))[0]
-        if len(i):
-            c = p[i].mean(0)
-            d = np.linalg.norm(p - c, axis=1) + noise.fbm(p, 30, 2, 8) * .008
-            cap = np.maximum(cap, sm(r_ * 1.08, r_ * .72, d) * (.62 + .38 * sm(r_ * .5, r_ * .62, d)))
-    lay_wax(o, [], cap, .015, soft=1)
+    lay_wax(o, [])
     return mg.set_mat(o, M['stole'])
 
 
@@ -748,14 +810,16 @@ def dress(arm, lo):
     chest, hips = sm(1.13, 1.30, z), sm(1.12, .97, z)
     spine = 1 - chest - hips
     W = {'hips': hips * (1 - down), 'spine': np.maximum(spine, 0) * (1 - down), 'chest': chest * (1 - down)}
+    inside = (part[idx] == names.index('cassock')) * sm(.86, .45, np.hypot(q[:, 0], q[:, 1] - prof(z)[0]) / prof(z)[1]) * (z < .42) * sm(.10, .27, z)      # the hollow under the hem
+    W['hips'] = W['hips'] + inside * .55
     for k in order:
-        W[f'robe{k}_1'], W[f'robe{k}_2'] = side[k] * down * (1 - second), side[k] * down * second
+        W[f'robe{k}_1'], W[f'robe{k}_2'] = side[k] * down * (1 - second) * (1 - inside * .55), side[k] * down * second * (1 - inside * .55)
     put(idx, W)
     idx = np.nonzero(part == names.index('mantle'))[0]
     q = p[idx]
     out = np.abs(q[:, 0])
-    arm_w = .88 * sm(.145, .31, out) * sm(1.47, 1.36, q[:, 2])
-    cl = .55 * sm(.09, .19, out) * (1 - arm_w)
+    arm_w = .72 * sm(.12, .37, out) * sm(1.48, 1.33, q[:, 2])
+    cl = .60 * sm(.08, .20, out) * (1 - arm_w)
     nk = .7 * sm(1.43, 1.485, q[:, 2]) * sm(.13, .07, out)
     L = q[:, 0] > 0
     W = {'chest': np.maximum(1 - arm_w - cl - nk, 0), 'neck': nk}
@@ -840,6 +904,59 @@ def burning(clip, t):
     return 1.0 if float(clip.track('fire')(t)[0]) > .5 else .01
 
 
+def calm(Rg, frames, keep=(.45, .40), most=(16, 18)):
+    """The five chains of the robe move as one skirt: the sway and the spread that they share stay, what a single chain does on its own is cut down.
+
+    Without this neighbours swing apart and pull the cloth between them out of its length. keep, most = share and degrees left per bone of a chain."""
+    ks = list(ROBE)
+    an = np.radians([ROBE[k] for k in ks])
+    tang = np.stack([np.cos(an), np.sin(an), an * 0], 1)                   # a chain that swings outwards turns about this axis
+    F = np.zeros((15, 4))                                                  # rotation vector = sway + spread * tangent
+    F[:, :3] = np.tile(np.eye(3), (5, 1))
+    F[:, 3] = tang.ravel()
+    fit = np.linalg.pinv(F)
+    for P in frames:
+        H = (P['hips'] @ Rg.rest['hips'].inverted()).to_quaternion()
+        for i, (kp, mx) in enumerate(zip(keep, most)):
+            names = [f'robe{k}_{i + 1}' for k in ks]
+            e = []
+            for b in names:
+                q = H.inverted() @ P[b].to_quaternion() @ Rg.rest[b].to_quaternion().inverted()
+                q = -q if q.w < 0 else q
+                e.append(np.array(q.to_exponential_map()))
+            e = np.array(e)
+            fix = (F @ (fit @ e.ravel())).reshape(5, 3)
+            r = (e - fix) * kp
+            m = np.linalg.norm(r, axis=1, keepdims=True)
+            lim = math.radians(mx)
+            r = r / np.maximum(m, 1e-9) * lim * np.tanh(m / lim)
+            for b, v in zip(names, fix + r):
+                q = H @ Quaternion(Vector(v)) @ Rg.rest[b].to_quaternion()
+                M = q.to_matrix().to_4x4()
+                M.translation = Rg.carry(P, b).translation
+                P[b] = M
+
+
+def lift_hem(sk, Rg, clip, frames, dead=False):
+    """Where the hem would sink into the floor the lower half of the chain gets shorter: the cloth bunches up. Works on the vertices, not on the bones."""
+    zone = {k: np.nonzero(np.isin(sk.part, [sk.names.index(n) for n in ('cassock', 'coat', 'stole')]) & (sk.w[f'robe{k}_2'] > .4))[0] for k in ROBE}
+    n = len(frames)
+    for _ in range(3):
+        q = [sk.verts(P) for P in frames]
+        for k, idx in zone.items():
+            b = f'robe{k}_2'
+            low = np.array([min(0.0, v[idx, 2].min() - .002) for v in q])
+            if low.min() > -.004:
+                continue
+            pad = np.r_[low[-3:-1], low, low[1:3]] if clip.loop else np.r_[low[:1], low[:1], low, low[-1:], low[-1:]]
+            low = np.array([np.min(pad[i + 1:i + 4]) * .5 + pad[i:i + 5].mean() * .5 for i in range(n)])
+            if clip.loop:
+                low[-1] = low[0]
+            for f, P in enumerate(frames):
+                h = max(P[b].translation.z, .08)
+                P[b] = P[b] @ Matrix.Diagonal((1, max(1 + low[f] / h, .55), 1, 1))
+
+
 _soft = A._springs
 
 
@@ -858,6 +975,7 @@ def springs(Rg, clip, frames):
         k = burning(clip, f / N)
         for b in ('flame_1', 'crown_1'):
             P[b] = P[b] @ Matrix.Scale(k, 4)
+    calm(Rg, frames)
     if clip.post:
         clip.post(Rg, clip, frames)
 
@@ -979,28 +1097,29 @@ def clips():
     wind = dict(hips_pos=(-.03, -.12, -.06), hips=(-6, -26, -3), spine=(-9, -14, -6), chest=(-11, -24, -12), neck=(-4, 16, 0), head=(-14, 46, 6), orb=(-.46, -.28, 1.80, 1), orb_s=1.18,
                 upperarm_R=(120, 0, 0, -30), forearm_R=(70, 0, 0), upperarm_L=(88, 0, 0, 6), forearm_L=(6, 0, 0), hand_L=(-24, 0, 0), foot_L=(.03, .22, .0, 12, 0), foot_R=(-.05, -.20, 0, 0, 34), **aim)
     coil = {**wind, 'hips_pos': (-.04, -.18, -.10), 'hips': (-8, -33, -3), 'chest': (-14, -31, -14), 'head': (-12, 56, 6), 'orb': (-.49, -.40, 1.74, 1), 'orb_s': 1.25, 'reach_L': (.14, .95, 1.48)}
-    hitp = dict(hips_pos=(.02, .20, -.07), hips=(9, 10, 2), spine=(5, 8, 2), chest=(6, 18, 4), neck=(-6, -4, 0), head=(-34, -16, 0), orb=(-.10, .96, 1.50, 1), orb_s=1.15,
-                upperarm_R=(98, 0, 0, 8), forearm_R=(8, 0, 0), upperarm_L=(-20, 0, 6), forearm_L=(40, 0, 0), foot_L=(.03, .36, 0, 0, 0), foot_R=(-.05, -.24, 0, -26, 24), cup_L=0, dir_R=(-.05, -.90, -.35), fing_R=(0, .3, .95), reach_L=(.48, -.06, 1.12), reach_w_L=.8)
-    over = {**hitp, 'hips_pos': (.05, .24, -.13), 'hips': (7, 18, 3), 'spine': (3, 11, 3), 'chest': (2, 24, 7), 'head': (-26, -24, -4), 'orb': (.28, .78, .92, 1), 'orb_s': .02, 'dir_R': (-.3, -.75, .55), 'fing_R': (.5, .6, -.6), 'reach_L': (.52, -.22, 1.10)}
+    # the throw goes across the body, 35 degrees off the facing: from the front the arm is one long diagonal over an upright chest
+    hitp = dict(hips_pos=(.03, .16, -.08), hips=(3, 20, 3), spine=(-2, 10, 4), chest=(-6, 22, 6), neck=(-4, -10, 0), head=(-20, -30, -4), orb=(.36, .82, 1.56, 1), orb_s=1.15,
+                upperarm_R=(96, 0, 0, 36), forearm_R=(8, 0, 0), upperarm_L=(-24, 0, 4), forearm_L=(74, 0, 0), foot_L=(.03, .36, 0, 0, 0), foot_R=(-.05, -.24, 0, -26, 24), cup_L=0, dir_R=(-.50, -.80, -.30), fing_R=(.1, .35, .9), reach_L=(.30, .06, .98), reach_w_L=.8)
+    over = {**hitp, 'hips_pos': (.06, .19, -.12), 'hips': (4, 28, 5), 'spine': (0, 14, 6), 'chest': (-3, 28, 9), 'head': (-18, -44, -8), 'orb': (.84, .48, 1.40, 1), 'orb_s': .02, 'dir_R': (-.1, -.2, 1), 'fing_R': (.9, .3, -.25), 'reach_L': (.34, -.02, .98)}
     beg = dict(hips_pos=(.0, .02, -.07), hips=(5, 4, 2), spine=(3, 2, 0), chest=(2, 4, 0), head=(-10, -4, 6), orb=(0, .40, .98, 0), orb_s=.45, foot_L=(.02, .16, 0, 0, 6), foot_R=(-.02, -.12, 0, 0, 14))
     clip('attack1', T, [(0, dict(reach_L=(.2, .6, 1.2), reach_w_L=0)), (.09, dict(hips_pos=(.02, .02, -.08), hips=(8, 8, 2), chest=(8, 10, 4), head=(4, 0, 0), orb=(.04, .36, 1.04, 0), reach_L=(.2, .7, 1.2), reach_w_L=0), 'inout'),
-                        (.24, wind, 'out'), (.37, coil, 'inout'), (.40, {**mix(coil, hitp, .38), 'orb': (-.36, .24, 1.92, 1)}, 'in'), (.4348, hitp, 'linear'), (.455, {**mix(hitp, over, .35), 'orb_s': .02}, 'linear'), (.50, over, 'out'),
-                        (.62, {**over, 'hips_pos': (.05, .22, -.13), 'chest': (0, 21, 6), 'orb': (.26, .76, .95, 1)}, 'inout'), (.80, {**beg, 'reach_L': (.3, .4, 1.0), 'reach_w_L': 0}, 'inout'), (1, dict(reach_L=(.2, .6, 1.2), reach_w_L=0), 'inout')],
-         overlap=.02, events=attack_events(.6, .08, .7, ev('sfx_cue', .02, id='enemy.votary.windup', socket=HEAD), ev('footstep', .24, socket=GROUND), ev('sfx_cue', .425, id='enemy.votary.attack', socket=RIGHT),
+                        (.24, wind, 'out'), (.37, coil, 'inout'), (.40, {**mix(coil, hitp, .42), 'orb': (-.52, .34, 1.78, 1)}, 'in'), (.4348, hitp, 'linear'), (.455, {**mix(hitp, over, .35), 'orb_s': .02}, 'linear'), (.50, over, 'out'),
+                        (.62, {**over, 'hips_pos': (.06, .18, -.12), 'chest': (-2, 26, 8), 'orb': (.60, .56, 1.08, 1)}, 'inout'), (.80, {**beg, 'reach_L': (.3, .4, 1.0), 'reach_w_L': 0}, 'inout'), (1, dict(reach_L=(.2, .6, 1.2), reach_w_L=0), 'inout')],
+         overlap=.02, springs=cloth(sleeve=dict(stiffness=48, gravity=.45, inertia=1.5)), events=attack_events(.6, .08, .7, ev('sfx_cue', .02, id='enemy.votary.windup', socket=HEAD), ev('footstep', .24, socket=GROUND), ev('sfx_cue', .425, id='enemy.votary.attack', socket=RIGHT),
                                            ev('vfx_spawn', .6 / T, id='hitspark', socket=RIGHT), ev('footstep', .44, socket=GROUND)))
 
     # mortar: sinks around the orb, then rises for half a second until both arms carry it above the candles, trembles there, and lets it go
     T = 1.15 + .08 + .6
     low = dict(hips_pos=(0, -.04, -.16), hips=(9, 0, 0), spine=(8, 0, 0), chest=(9, 0, 0), neck=(4, 0, 0), head=(2, 0, 0), orb=(0, .46, .84, 1), orb_s=.92, dir_L=(.75, .1, -.6), dir_R=(-.75, .1, -.6))
-    hand_up = dict(dir_L=(.80, -.05, -.60), dir_R=(-.80, -.05, -.60), fing_L=(-.1, .1, 1), fing_R=(.1, .1, 1))
-    high_ = dict(hips_pos=(0, .02, .015), hips=(-6, 0, 0), spine=(-14, 0, 0), chest=(-20, 0, 0), neck=(-10, 0, 0), head=(-26, 0, 0), orb=(0, .17, 2.00, 1), orb_s=1.5, upperarm_L=(160, 0, 0), upperarm_R=(160, 0, 0),
+    hand_up = dict(dir_L=(.88, .22, -.42), dir_R=(-.88, .22, -.42), fing_L=(.62, .10, .78), fing_R=(-.62, .10, .78))        # claws: the fingers end outside of the orb
+    high_ = dict(hips_pos=(0, .0, .015), hips=(-3, 0, 0), spine=(-7, 0, 0), chest=(-9, 0, 0), neck=(-6, 0, 0), head=(-22, 0, 0), orb=(0, .02, 2.16, 1), orb_s=1.3, upperarm_L=(160, 0, 0), upperarm_R=(160, 0, 0),
                  clavicle_L=(0, 0, 22), clavicle_R=(0, 0, 22), foot_L=(.03, .06, 0, -14, 10), foot_R=(-.03, -.05, 0, -14, 14), **hand_up)
-    top = {**high_, 'hips_pos': (0, .0, .035), 'chest': (-23, 0, 0), 'head': (-30, 0, 0), 'orb': (0, .14, 2.05, 1), 'orb_s': 1.8}
-    dip = {**high_, 'hips_pos': (0, -.02, -.12), 'spine': (-10, 0, 0), 'chest': (-14, 0, 0), 'orb': (0, .22, 1.80, 1), 'orb_s': 1.85, 'foot_L': (.03, .06, 0, 0, 10), 'foot_R': (-.03, -.05, 0, 0, 14)}
-    toss = {**high_, 'hips_pos': (0, .05, .05), 'hips': (-8, 0, 0), 'chest': (-22, 0, 0), 'head': (-34, 0, 0), 'orb': (0, .30, 2.16, 1), 'orb_s': 1.8, 'foot_L': (.03, .06, 0, -24, 10), 'foot_R': (-.03, -.05, 0, -24, 14)}
+    top = {**high_, 'hips_pos': (0, .0, .035), 'chest': (-11, 0, 0), 'head': (-26, 0, 0), 'orb': (0, -.03, 2.24, 1), 'orb_s': 1.4}
+    dip = {**high_, 'hips_pos': (0, -.02, -.12), 'spine': (-4, 0, 0), 'chest': (-5, 0, 0), 'orb': (0, .02, 2.04, 1), 'orb_s': 1.5, 'foot_L': (.03, .06, 0, 0, 10), 'foot_R': (-.03, -.05, 0, 0, 14)}
+    toss = {**high_, 'hips_pos': (0, .05, .05), 'hips': (-5, 0, 0), 'chest': (-14, 0, 0), 'head': (-32, 0, 0), 'orb': (0, .14, 2.26, 1), 'orb_s': 1.45, 'foot_L': (.03, .06, 0, -24, 10), 'foot_R': (-.03, -.05, 0, -24, 14)}
     wide = {**toss, 'cup_L': 0, 'cup_R': 0, 'orb_s': .02, 'orb': (0, .30, 2.2, 1), 'reach_L': (.50, .16, 1.93), 'reach_R': (-.50, .16, 1.93), 'reach_w_L': 1, 'reach_w_R': 1, 'hand_L': (-34, 0, 0), 'hand_R': (-34, 0, 0), 'chest': (-26, 0, 0), 'head': (-38, 0, 0), 'hips_pos': (0, .02, .02)}
     sag = dict(hips_pos=(0, -.02, -.12), hips=(8, 0, 0), spine=(7, 0, 2), chest=(8, 0, 0), head=(2, 0, 6), orb=(0, .42, .96, 0), orb_s=.4)
-    clip('special1', T, [(0, {}), (.10, low, 'out'), (.17, {**low, 'hips_pos': (0, -.05, -.185), 'orb': (0, .45, .80, 1)}, 'inout'), (.36, high_, 'inout'), (.46, top, 'out'), (.56, {**top, 'orb_s': 2.0, 'chest': (-24, 0, 1), 'orb': (0, .13, 2.06, 1)}, 'inout'),
+    clip('special1', T, [(0, {}), (.10, low, 'out'), (.17, {**low, 'hips_pos': (0, -.05, -.185), 'orb': (0, .45, .80, 1)}, 'inout'), (.36, high_, 'inout'), (.46, top, 'out'), (.56, {**top, 'orb_s': 1.5, 'chest': (-12, 0, 1), 'orb': (0, -.04, 2.25, 1)}, 'inout'),
                          (.603, dip, 'inout'), (.6284, toss, 'in'), (.645, {**mix(toss, wide, .4), 'orb_s': .02, 'cup_L': .3, 'cup_R': .3}, 'linear'), (.69, wide, 'out'), (.78, {**wide, 'reach_L': (.55, .14, 1.90), 'reach_R': (-.55, .14, 1.90), 'hips_pos': (0, 0, -.02)}, 'inout'), (.90, sag, 'inout'), (1, {}, 'inout')],
          base=APART, overlap=.02, noise=.9, events=attack_events(1.15, .08, .6, ev('sfx_cue', .02, id='enemy.votary.windup', socket=HEAD), ev('sfx_cue', .62, id='enemy.votary.attack', socket=HEAD), ev('vfx_spawn', 1.15 / T, id='hitspark', socket=RIGHT), cancel=.8))
 
@@ -1014,9 +1133,9 @@ def clips():
          loop=True, base=Z, overlap=.12, noise=.6)
 
     clip('death', .75, [(0, mix(STANCE, rec, .5)), (.08, {**rec, 'fire': .7}, 'out'),
-                        (.20, dict(hips_pos=(.0, -.05, -.24), hips=(-4, -6, 2), spine=(-6, 0, 0), chest=(-14, -6, 4), head=(-22, 0, -8), orb=(.04, .40, 1.10, 1), orb_s=.8, cup_L=0, cup_R=0, upperarm_L=(66, 0, 30), upperarm_R=(60, 0, 34), forearm_L=(50, 0, 0), forearm_R=(50, 0, 0), fire=.35, leg_ik=.3), 'in'),
-                        (.36, dict(hips_pos=(.02, -.03, -.62), hips=(12, 4, 4), spine=(10, 4, 4), chest=(16, 6, 6), head=(6, 4, 6), orb=(.10, .52, .60, 1), orb_s=.5, cup_L=0, cup_R=0, upperarm_L=(70, 0, 40), upperarm_R=(66, 0, 40), forearm_L=(34, 0, 0), forearm_R=(30, 0, 0), fire=.01, leg_ik=0), 'linear'),
-                        (.52, DEAD, 'in'), (.62, {**DEAD, 'hips': (26, 10, 10), 'chest': (17, 12, 12), 'head': (-2, 24, 14)}, 'out'), (.74, DEAD, 'in'), (1, DEAD)],
+                        (.20, dict(hips_pos=(.0, -.05, -.24), hips=(-4, -6, 2), spine=(-6, 0, 0), chest=(-14, -6, 4), head=(-22, 0, -8), orb=(.04, .40, 1.10, 1), orb_s=.8, cup_L=0, cup_R=0, upperarm_L=(66, 0, 30), upperarm_R=(60, 0, 34), forearm_L=(50, 0, 0), forearm_R=(50, 0, 0), fire=.35, leg_ik=.3, thigh_L=(60, 0, 8), shin_L=(110, 0, 0), thigh_R=(56, 0, 10), shin_R=(110, 0, 0)), 'in'),
+                        (.36, dict(hips_pos=(.02, -.03, -.62), hips=(12, 4, 4), spine=(10, 4, 4), chest=(16, 6, 6), head=(6, 4, 6), orb=(.10, .52, .60, 1), orb_s=.5, cup_L=0, cup_R=0, upperarm_L=(70, 0, 40), upperarm_R=(66, 0, 40), forearm_L=(34, 0, 0), forearm_R=(30, 0, 0), fire=.01, leg_ik=0, thigh_L=(84, 0, 10), shin_L=(138, 0, 0), thigh_R=(78, 0, 14), shin_R=(138, 0, 0)), 'linear'),
+                        (.52, DEAD, 'in'), (.62, {**DEAD, 'hips': (26, 14, 10), 'chest': (17, 26, 12), 'head': (-6, 84, 0)}, 'out'), (.74, DEAD, 'in'), (1, DEAD)],
          base=APART, overlap=.02, post=collapse, events=[ev('sfx_cue', 0.02, id='enemy.votary.death', socket=HEAD), ev('footstep', .45, socket=GROUND)])
 
     clip('death2', .75, [(0, mix(STANCE, rec, .5)), (.10, {**rec, 'hips_pos': (-.02, -.20, -.10), 'hips': (-18, -14, 4), 'fire': .7}, 'out'),
@@ -1035,10 +1154,10 @@ def clips():
 
 
 # --- deaths: the robe piles up, the hearse breaks off, candles roll away ----------------------------------------------
-DEAD = dict(hips_pos=(.03, -.10, -.64), hips=(32, 10, 10), spine=(22, 6, 6), chest=(23, 10, 10), neck=(-6, 0, 0), head=(-8, 26, 14), orb=(.52, .92, .05, 1), orb_s=.45, cup_L=0, cup_R=0, fire=.01,
+DEAD = dict(hips_pos=(.03, -.10, -.64), hips=(32, 14, 10), spine=(22, 14, 6), chest=(23, 24, 10), neck=(-10, 42, 0), head=(-12, 92, 0), orb=(.52, .92, .05, 1), orb_s=.45, cup_L=0, cup_R=0, fire=.01,
             reach_L=(.56, .50, .07), reach_R=(-.36, .70, .07), reach_w_L=1, reach_w_R=1, leg_ik=0, thigh_L=(86, 0, 10), shin_L=(140, 0, 0), thigh_R=(80, 0, 14), shin_R=(140, 0, 0))
 BACK = dict(hips_pos=(-.02, -.02, -.73), hips=(-78, -20, 6), spine=(-15, 0, 3), chest=(-19, -8, 6), neck=(-6, 0, 0), head=(16, 22, 12), orb=(.42, .66, .05, 1), orb_s=.45, cup_L=0, cup_R=0, fire=.01,
-            reach_L=(.60, -.16, .07), reach_R=(-.52, -.66, .07), reach_w_L=1, reach_w_R=1, leg_ik=0, thigh_L=(16, 0, 14), shin_L=(24, 0, 0), thigh_R=(24, 0, 8), shin_R=(46, 0, 0))
+            reach_L=(.60, -.16, .07), reach_R=(-.52, -.66, .07), reach_w_L=1, reach_w_R=1, leg_ik=0, thigh_L=(9, 0, 14), shin_L=(18, 0, 0), thigh_R=(28, 0, 8), shin_R=(40, 0, 0))
 
 
 def basis(d, up):
@@ -1185,10 +1304,13 @@ def write_checked(arm, lo, cl):
     Rg = A.Rig(arm)
     for c in cl:
         fr = A.solve(Rg, c)
+        if c.name != 'spawn':
+            lift_hem(sk, Rg, c, fr)
         q = [sk.verts(P) for P in fr]
         z = np.array([v[:, 2].min() for v in q])
         if c.name in ('death', 'death2'):
-            v = q[-1]
+            v, k = q[-1], int(z.argmin())
+            mg.log(f'{c.name}: lowest point {z.min():.3f} ({sk.names[sk.part[int(q[k][:, 2].argmin())]]} at {k / (len(fr) - 1):.2f})')
             low = {n: round(float(v[sk.part == i, 2].min()), 2) for i, n in enumerate(sk.names)}
             mg.log(c.name, 'rests: top', round(float(v[:, 2].max()), 2), 'reach', round(float(np.linalg.norm(v[:, :2], axis=1).max()), 2), 'lowest per part', low)
         elif c.name != 'spawn':
@@ -1196,9 +1318,22 @@ def write_checked(arm, lo, cl):
             mg.log(f'{c.name}: lowest point {z.min():.3f} ({sk.names[sk.part[int(q[k][:, 2].argmin())]]} at {k / (len(fr) - 1):.2f}) .. {z.max():.3f}')
         if c.gait:
             foot_report(sk, c, q)
+        stretch_report(sk, c, q, mg.util.edges(lo))
         write(arm, c, fr)
     A.rest(arm)
     return cl
+
+
+def stretch_report(sk, c, q, e, parts=('cassock', 'coat', 'stole', 'mantle')):
+    """The edge of the clothes that is pulled furthest out of its rest length."""
+    e = e[np.isin(sk.part[e[:, 0]], [sk.names.index(n) for n in parts])]
+    L0 = np.linalg.norm(sk.p[e[:, 0], :3] - sk.p[e[:, 1], :3], axis=1)
+    d = np.stack([np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1) - L0 for v in q])
+    under = (sk.p[:, 2] < .42) & (np.hypot(sk.p[:, 0], sk.p[:, 1] - prof(sk.p[:, 2])[0]) < .8 * prof(sk.p[:, 2])[1])
+    seen = d[:, ~(under[e[:, 0]] | under[e[:, 1]])].max()
+    f, i = np.unravel_index(d.argmax(), d.shape)
+    who = max(sk.w, key=lambda b: sk.w[b][e[i, 0]])
+    mg.log(f"{c.name}: worst stretch {d[f, i]:.2f} m of {L0[i]:.2f} ({sk.names[sk.part[e[i, 0]]]}, {who}, at {f / (len(q) - 1):.2f}), without the hollow under the hem {seen:.2f}; 99.5% {np.percentile(d.max(0), 99.5):.2f} m")
 
 
 def foot_report(sk, c, q):

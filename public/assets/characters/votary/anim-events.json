@@ -2,7 +2,7 @@
   "version": 1,
   "character": "votary",
   "height": 2.297,
-  "triangles": 8931,
+  "triangles": 8928,
   "clips": {
     "idle": {
       "duration": 3.2,

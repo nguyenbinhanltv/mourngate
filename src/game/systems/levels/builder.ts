@@ -71,6 +71,8 @@ export const STATION_PIECE: Readonly<Record<StationKind, KitPieceId>> = {
   smith: 'anvil', stash: 'stash_reliquary', waypoint: 'waypoint', exit: 'portal_frame', shrine: 'shrine', chest: 'chest',
 };
 export const BREAKABLE_PIECE: readonly KitPieceId[] = ['urn', 'crate', 'barrel'];
+const URN = BREAKABLE_PIECE.indexOf('urn');
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 const HALF_WALL = 0.5;
 /** Half width of the hole in a window or niche: nothing can hang there. */
@@ -133,6 +135,16 @@ const MOONLIGHT: Readonly<Record<ZoneMood, number>> = { snow: 0xb9c9cc, crypt: 0
 /** The curb around an arena, one per wedge. No piece meets its own copy. */
 export const ARENA_RIMS: readonly KitPieceId[] = ['arena_rim', 'arena_rim_b', 'arena_rim_c'];
 
+/**
+ * Pieces that lie about often come in several looks, which take turns. The level code asks for the first; all looks of a
+ * piece have the same size, and no random number is spent, so a new look never moves anything else.
+ */
+export const LOOKS: Readonly<Partial<Record<KitPieceId, readonly KitPieceId[]>>> = {
+  bones_pile: ['bones_pile', 'bones_pile_b'],
+  rubble_s: ['rubble_s', 'rubble_s_b'],
+  rug_runner: ['rug_runner', 'rug_runner_b'],
+};
+
 /** Ground litter and free-standing pieces that suit each mood. */
 export const DRESSING: Readonly<Record<ZoneMood, { litter: Weighted<KitPieceId>; standing: Weighted<KitPieceId> }>> = {
   snow: {
@@ -167,10 +179,14 @@ export class LevelBuilder {
   private readonly queue: Int32Array;
   private visits = 0;
   private readonly props: PropPlacement[] = [];
+  /** How often each piece of LOOKS was placed. */
+  private readonly looked: Partial<Record<KitPieceId, number>> = {};
   private readonly lights: LightDef[] = [];
   /** Flames that thinFlames may put out: candles, whose wax stays, and spare torches with the piece on the wall. */
   private readonly spare = new Map<LightDef, PropPlacement | null>();
   private breakables: LevelDef['breakables'] = [];
+  /** Groups of pots, for `smashSome`. */
+  private readonly potGroups: { x: number; z: number; spread: number }[] = [];
   private readonly spawns: SpawnGroup[] = [];
   private readonly gates: GateDef[] = [];
   private readonly stations: StationDef[] = [];
@@ -669,6 +685,7 @@ export class LevelBuilder {
       const r = spread * Math.sqrt(this.rng.next());
       if (this.breakable(this.rng.pick(kinds), x + Math.sin(a) * r, z + Math.cos(a) * r)) placed++;
     }
+    if (placed > 1 && kinds.includes(URN)) this.potGroups.push({ x, z, spread });
     return placed;
   }
 
@@ -717,6 +734,7 @@ export class LevelBuilder {
     this.closeUnreachable();
     this.spreadZones();
     this.breakables = this.breakables.filter((b) => this.isFree(b.x, b.z));
+    this.smashSome();
     return {
       ...this.head,
       w: this.w, h: this.h, originX: this.x0, originZ: this.z0,
@@ -724,6 +742,19 @@ export class LevelBuilder {
       props: this.props, lights: this.lights, breakables: this.breakables, spawns: this.spawns, gates: this.gates, stations: this.stations,
       heroSpawn: this.hero, boss: this.bossDef,
     };
+  }
+
+  /**
+   * Somebody was here before: one pot beside each group is already smashed. It comes last and spends no random number, so
+   * that the levels stay the ones people have played.
+   */
+  private smashSome(): void {
+    this.potGroups.forEach(({ x, z, spread }, group) => {
+      for (let i = 0; i < 6; i++) {
+        const a = group * GOLDEN_ANGLE + (i * Math.PI) / 3;
+        if (this.tryProp('urn_b', x + Math.sin(a) * spread, z + Math.cos(a) * spread, a)) return;
+      }
+    });
   }
 
   /** Torches and banners need plain masonry behind them: closes the window or niche they would hang in. */
@@ -803,8 +834,16 @@ export class LevelBuilder {
 
   // ---- helpers ----------------------------------------------------------------------------------------------------
 
-  private addProp(piece: KitPieceId, x: number, z: number, rotY: number, o: PropOptions = {}): void {
-    const p: PropPlacement = { piece, x, z, rotY };
+  private addProp(asked: KitPieceId, x: number, z: number, rotY: number, o: PropOptions = {}): void {
+    const looks = LOOKS[asked];
+    const p: PropPlacement & { rotY: number } = { piece: asked, x, z, rotY };
+    if (looks) {
+      const n = this.looked[asked] ?? 0;
+      this.looked[asked] = n + 1;
+      p.piece = looks[n % looks.length]!;
+      // Every second round lies the other way about, so that a row of rugs shows its damage in four places, not in one.
+      if (Math.floor(n / looks.length) % 2) p.rotY += Math.PI;
+    }
     if (o.y !== undefined) p.y = o.y;
     if (o.scale !== undefined) p.scale = o.scale;
     if (o.occluder !== undefined) p.occluder = o.occluder;

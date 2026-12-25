@@ -21,7 +21,7 @@ FWD, UP, LEFT = A.FWD, A.UP, A.LEFT
 C = None                                                       # the module cantor.py
 SIDES = (('L', 1), ('R', -1))
 HP = {}                                                        # points of the hammers in the rest pose, for their contact with the floor
-REST = (3.75, .35, .74, 0, 1, 0, 1, 1)
+REST = (3.52, .35, .74, 0, 1, 0, 1, 1)
 EXTRA = dict(ham_L=REST, ham_R=REST, elb_L=(.733, -.574, .366), elb_R=(.733, -.574, .366), shake=0.0, pipe=0.0, look=1.0)
 
 
@@ -230,12 +230,77 @@ def pinned(t0, t1, amount=.85):
     return post
 
 
+def both_of(*fs):
+    def post(*a):
+        for f in fs:
+            f(*a)
+    return post
+
+
+def fallen_bell(t0, t1, at=(2.20, 1.95), mouth=(.42, .90), spin=150):
+    """From t0 the bell no longer hangs on him: it strikes the floor at t1, tips over, rolls to `at` (his left; the reward chest comes to stand 5 m from the corpse on the
+    side of the hero, so nothing may lie further out in front) and rests there on lip and shoulder."""
+    def post(Rg, clip, frames):
+        N, dt = len(frames) - 1, clip.duration / (len(frames) - 1)
+        f0, f1 = round(t0 * N), round(t1 * N)
+        rest = Rg.rest['bell']
+        old = [P['bell'].copy() for P in frames]
+        head = Rg.head['bell']
+        d0, up0 = Vector(C.BM - C.BT).normalized(), Vector(-C.BY).normalized()                  # crown to mouth, the side with the crack
+        slope = math.radians(17)
+        d1 = Vector((mouth[0], -mouth[1], 0)).normalized() * math.cos(slope) + UP * math.sin(slope)
+        side = d1.cross(UP).normalized()
+        u1 = Quaternion(d1, math.radians(-24)) @ side.cross(d1).normalized()                    # the crack looks up, a little to the front
+        lie = frame(d1, u1) @ frame(d0, up0).transposed()                                       # rest space -> lying
+        q1 = lie.to_quaternion()
+        pts = HP['bell'] - np.array(head)
+        low = lambda q: float((pts @ np.array(q.to_matrix()).T)[:, 2].min())
+        D = lambda M: M.to_3x3() @ rest.to_3x3().inverted()
+        q0 = D(old[f0]).to_quaternion()
+        qa = Quaternion(LEFT, math.radians(18)) @ q0                                            # it lands on the lip
+        p0 = old[f0].translation
+        pa = Vector((p0.x + .15, p0.y - .35, -low(qa) + .02))
+        mid = Quaternion(d1, math.radians(spin)) @ q1
+        pe = Vector((at[0], -at[1], -low(q1))) - lie @ ((Vector((C.BT + C.BM) / 2) * C.UNIT - head)) * 1.0
+        pe.z = -low(q1)
+        for f in range(f0, N + 1):
+            P, t = frames[f], (f - f1) * dt
+            if f < f1:
+                k = ((f - f0) / (f1 - f0)) ** 2
+                q, p = q0.slerp(qa, k), p0.lerp(pa, k)
+                p.z = max(p.z, -low(q))
+            else:
+                k = min(1.0, t / .70)
+                e = 1 - (1 - k) ** 2.2
+                q = qa.slerp(mid, min(1, e * 1.6)) if e < .45 else qa.slerp(mid, min(1, .45 * 1.6)).slerp(q1, float(sm(.45, 1, e)))
+                if k >= 1:                                               # it rocks until it is still
+                    s = t - .70
+                    q = Quaternion(d1, math.radians(7) * math.exp(-3.2 * s) * math.sin(s * 8.5)) @ q1
+                p = pa.lerp(pe, e)
+                hop = max(0.0, .42 * math.sin(math.pi * min(t / .26, 1))) + max(0.0, .12 * math.sin(math.pi * min(max(t - .26, 0) / .18, 1)))
+                p.z = -low(q) + hop
+            M = (q.to_matrix() @ rest.to_3x3()).to_4x4()
+            M.translation = p
+            move = M @ old[f].inverted()
+            P['bell'] = M
+            P['shard'] = move @ P['shard']
+            for b in ('tongue_1', 'tongue_2'):                           # the clapper falls against the wall that lies below
+                if b in P:
+                    o = M @ rest.inverted() @ Rg.head[b]
+                    axis, k = q @ d0, float(sm(t0, t1 + .10, f / N))
+                    want = (axis - UP * .24 * k).normalized()
+                    r0 = Rg.rest[b].to_3x3()
+                    turn = (Rg.dir[b]).rotation_difference(want)
+                    P[b] = Matrix.Translation(o if b == 'tongue_1' else P['tongue_1'] @ Rg.rest['tongue_1'].inverted() @ Rg.head[b]) @ (turn.to_matrix() @ r0).to_4x4()
+    return post
+
+
 A._springs, A._gait = springs, gait
 
 
 # --- clips -----------------------------------------------------------------------------------------------------------
 STANCE = dict(hips_pos=(0, .05, -.12), hips=(7, 0, 0), spine=(6, 0, 1), chest=(4, -3, 0), neck=(4, 0, 0), head=(-6, 5, 5), jaw=(0, 0, 0), foot_L=(.05, .22, 0, 0, 6), foot_R=(.0, -.20, 0, 0, 14),
-              ham_L=G(3.72, .95, 8), ham_R=G(3.80, .30, 4))
+              ham_L=G(3.48, .95, 8), ham_R=G(3.54, .30, 4))
 CLOTH = {'*': dict(stiffness=30, damping=5, gravity=.35, inertia=.6, floor=.12),
          'skirt': dict(stiffness=30, damping=5.5, gravity=.12, inertia=.55, floor=.14, collide=.42),
          'cope': dict(stiffness=26, damping=5, gravity=.36, inertia=.55, floor=.16),
@@ -243,7 +308,7 @@ CLOTH = {'*': dict(stiffness=30, damping=5, gravity=.35, inertia=.6, floor=.12),
          'tongue': dict(stiffness=16, damping=1.0, gravity=.85, inertia=.7, floor=-99),
          'sleeve': dict(stiffness=26, damping=4, gravity=.85, inertia=.6, floor=.1),
          'link': dict(stiffness=22, damping=2.4, gravity=.97, inertia=.9, floor=.12),
-         'gut': dict(stiffness=70, damping=6, gravity=.05, inertia=.7, floor=-99)}
+         'gut': dict(stiffness=110, damping=9, gravity=.03, inertia=.4, floor=-99)}
 
 
 def cloth(calm=0.0, **k):
@@ -314,7 +379,7 @@ def clips():
         (.50, dict(hips_pos=(-.10, .10, -.22), hips=(12, -7, -3), spine=(8, 4, 3), chest=(6, 9, 7), neck=(4, -3, 0), head=(-10, -6, -6))),
         (.62, dict(hips_pos=(-.13, .10, -.25), hips=(13, -4, -4), spine=(9, 5, 2), chest=(7, 13, 4), head=(-9, -9, -5))),
         (.80, dict(hips_pos=(-.02, .10, -.12), hips=(10, 3, -1), spine=(7, 2, -3), chest=(4, 7, -5), head=(-13, -7, 3)))],
-        loop=True, base={**STANCE, 'foot_L': (0, .1, 0, 0, 6), 'foot_R': (0, .1, 0, 0, 8), 'ham_L': G(3.65, .75, 6), 'ham_R': G(3.7, .75, 6)}, overlap=.06, bell=1.0,
+        loop=True, base={**STANCE, 'foot_L': (0, .1, 0, 0, 6), 'foot_R': (0, .1, 0, 0, 8), 'ham_L': G(3.45, .75, 6), 'ham_R': G(3.5, .75, 6)}, overlap=.06, bell=1.0,
         gait=dict(stride=st, lift=.34, duty=.46, width=1.05, heel=42, toe=10, ph={'_L': 0, '_R': .5}), crutch=dict(stride=st, duty=.60, lift=1.0, L=.78, R=.28), springs=cloth(calm=.40),
         events=[thud(0), thud(.22, LEFT_), thud(.5), thud(.72, RIGHT)])
 
@@ -333,11 +398,11 @@ def clips():
     T = .85 + .12 + .75
     plant = G(3.3, 1.3, 14)
     lift = dict(hips_pos=(.12, .0, -.20), hips=(8, -8, 2), spine=(6, -8, 0), chest=(2, -12, 4), head=(-8, 14, 2), ham_L=plant, ham_R=F(4.4, -1.2, 2.2, (.4, .9, .1)))
-    wound = dict(hips_pos=(.18, -.18, -.38), hips=(6, -26, 5), spine=(4, -20, 4), chest=(-6, -24, 9), neck=(0, 14, 0), head=(-10, 40, 0), jaw=(16, 0, 0), foot_L=(.15, .55, 0, 0, -4), foot_R=(.05, -.55, 0, 0, 30), ham_L=plant, ham_R=F(3.9, -3.4, 4.6, (.55, .75, .15)))
-    coil = {**wound, 'hips_pos': (.20, -.26, -.46), 'hips': (6, -30, 6), 'chest': (-8, -29, 11), 'jaw': (22, 0, 0), 'ham_R': F(3.4, -3.8, 5.0, (.62, .68, .15))}
+    wound = dict(hips_pos=(.18, -.18, -.38), hips=(6, -26, 5), spine=(4, -20, 4), chest=(-6, -24, 9), neck=(0, 14, 0), head=(-10, 40, 0), jaw=(16, 0, 0), foot_L=(.15, .55, 0, 0, -4), foot_R=(.05, -.55, 0, 0, 30), ham_L=plant, ham_R=F(3.65, -3.1, 4.6, (.55, .75, .15)))
+    coil = {**wound, 'hips_pos': (.20, -.26, -.46), 'hips': (6, -30, 6), 'chest': (-8, -29, 11), 'jaw': (22, 0, 0), 'ham_R': F(3.2, -3.45, 5.0, (.62, .68, .15))}
     go = dict(hips_pos=(.10, .10, -.46), hips=(14, -14, 2), spine=(12, -10, 0), chest=(10, -14, 0), neck=(0, 8, 0), head=(-16, 26, 0), jaw=(24, 0, 0), foot_L=(.15, .75, 0, 0, -4), foot_R=(.05, -.55, 0, -12, 30), ham_L=plant, ham_R=F(5.6, .3, 1.5, (-.1, 1, 0)))
     hit = {**go, 'hips_pos': (.02, .32, -.52), 'hips': (20, 4, 0), 'spine': (15, 0, 0), 'chest': (15, 0, -2), 'head': (-22, 10, 0), 'ham_R': F(3.9, 4.0, .9, (-.8, .6, 0))}
-    mid = {**hit, 'hips': (20, 14, -1), 'spine': (15, 10, -1), 'chest': (15, 13, -4), 'head': (-20, -8, 0), 'ham_R': F(-.3, 5.9, .8, (-1, -.05, 0))}
+    mid = {**hit, 'hips': (20, 14, -1), 'spine': (15, 10, -1), 'chest': (15, 13, -4), 'head': (-20, -8, 0), 'ham_R': F(-.3, 5.6, .8, (-1, -.05, 0))}
     far = {**hit, 'hips_pos': (-.06, .28, -.50), 'hips': (17, 26, -2), 'spine': (12, 20, -2), 'chest': (11, 24, -6), 'head': (-16, -20, 0), 'ham_R': F(-3.6, 4.3, 1.0, (-.65, -.75, .1))}
     past = {**far, 'hips_pos': (-.14, .16, -.42), 'hips': (13, 32, -3), 'spine': (9, 25, -3), 'chest': (6, 30, -8), 'head': (-12, -30, 0), 'jaw': (12, 0, 0), 'ham_R': F(-4.6, 2.6, 1.7, (-.2, -.95, .2)), 'ham_L': plant}
     drag = {**STANCE, 'hips_pos': (-.05, .14, -.30), 'hips': (12, 14, 0), 'spine': (9, 10, 0), 'chest': (8, 12, -2), 'head': (-10, -10, 2), 'ham_L': plant, 'ham_R': F(1.0, 3.6, 1.2, (-.5, .8, .1)), 'foot_L': (.1, .6, 0, 0, 0)}
@@ -351,19 +416,19 @@ def clips():
     rear = dict(hips_pos=(0, -.30, .02), hips=(-13, 0, 0), spine=(-15, 0, 0), chest=(-18, 0, 0), neck=(-8, 0, 0), head=(-10, 0, 0), jaw=(30, 0, 0), ham_L=F(3.5, .3, 8.8, (0, 1, .1)), ham_R=F(3.8, .1, 8.5, (0, 1, .1)), foot_L=(.12, .35, 0, 0, 12), foot_R=(.12, -.40, 0, 0, 18), pray_L=(16, 0, 0), pray_R=(16, 0, 0))
     hold = {**rear, 'hips_pos': (0, -.38, .04), 'hips': (-15, 0, 0), 'spine': (-17, 0, 0), 'chest': (-21, 0, 0), 'ham_L': F(3.2, -.5, 9.0, (0, .95, .3)), 'ham_R': F(3.6, -.7, 8.7, (0, .95, .3)), 'shake': .03}
     fall = dict(hips_pos=(0, .20, -.25), hips=(10, 0, 0), spine=(6, 0, 0), chest=(4, 0, 0), head=(-16, 0, 0), jaw=(34, 0, 0), ham_L=F(1.7, 4.3, 6.4, (0, .75, -.65)), ham_R=F(1.8, 4.1, 6.2, (0, .75, -.65)), foot_L=(.12, .55, 0, 0, 10), foot_R=(.12, -.35, 0, -14, 16))
-    slam = dict(hips_pos=(0, .42, -.62), hips=(28, 0, 0), spine=(20, 0, 0), chest=(20, 0, 0), neck=(0, 0, 0), head=(-34, 0, 0), jaw=(30, 0, 0), ham_L=F(1.15, 5.0, .9, (0, .02, -1), 0, 1), ham_R=F(1.25, 4.7, .9, (0, .02, -1), 0, 1), foot_L=(.12, .60, 0, 0, 10), foot_R=(.12, -.35, 0, -30, 16))
-    over = {**slam, 'hips_pos': (0, .46, -.80), 'hips': (31, 0, 0), 'spine': (23, 0, 0), 'chest': (24, 0, 0), 'head': (-30, 0, 0), 'jaw': (14, 0, 0)}
-    rest_ = {**slam, 'hips_pos': (0, .36, -.62), 'hips': (25, 0, 0), 'spine': (18, 0, 0), 'chest': (17, 0, 2), 'head': (-24, 0, 6), 'jaw': (8, 0, 0)}
+    slam = dict(hips_pos=(0, .34, -.26), hips=(23, 0, 0), spine=(16, 0, 0), chest=(14, 0, 0), neck=(-4, 0, 0), head=(-30, 0, 0), jaw=(34, 0, 0), ham_L=F(1.30, 5.45, .9, (0, .02, -1), 0, 1), ham_R=F(1.45, 5.05, .9, (0, .02, -1), 0, 1), foot_L=(.12, .60, 0, 0, 10), foot_R=(.12, -.35, 0, -30, 16))
+    over = {**slam, 'hips_pos': (0, .40, -.44), 'hips': (27, 0, 0), 'spine': (18, 0, 0), 'chest': (17, 0, 0), 'head': (-32, 0, 0), 'jaw': (18, 0, 0)}
+    rest_ = {**slam, 'hips_pos': (0, .32, -.36), 'hips': (23, 0, 0), 'spine': (16, 0, 0), 'chest': (14, 0, 2), 'head': (-24, 0, 6), 'jaw': (8, 0, 0)}
     haul = dict(hips_pos=(0, .20, -.34), hips=(15, 4, 0), spine=(11, 4, 0), chest=(8, 5, 0), head=(-10, -4, 4), foot_L=(.1, .45, 0, 0, 8), ham_L=F(2.6, 3.0, 1.0, (0, .8, .6), .4, .8), ham_R=F(2.9, 2.2, 1.3, (0, .9, .4), .5, .3))
     haul2 = {**haul, 'ham_L': F(2.6, 3.4, 1.3, (0, .75, -.65), .3, .5), 'ham_R': F(2.9, 2.6, 1.6, (0, .9, -.4), .4, .2)}
-    clip('attack2', T, [(0, {}), (.11, dip, 'inout'), (.22, heave, 'in'), (.33, rear, 'out'), (.44, hold, 'inout'), (.478, fall, 'in'), (.511, slam, 'linear'), (.545, over, 'out'), (.62, rest_, 'inout'), (.74, {**rest_, 'hips_pos': (0, .34, -.66)}, 'inout'), (.88, haul2, 'inout'), (1, {}, 'inout')],
+    clip('attack2', T, [(0, {}), (.11, dip, 'inout'), (.22, heave, 'in'), (.33, rear, 'out'), (.44, hold, 'inout'), (.478, fall, 'in'), (.511, slam, 'linear'), (.545, over, 'out'), (.62, rest_, 'inout'), (.74, {**rest_, 'hips_pos': (0, .32, -.40)}, 'inout'), (.88, haul2, 'inout'), (1, {}, 'inout')],
          overlap=.015, events=attack(1.15, .10, 1.0, cue(.02, 'boss.windup'), cue(.505, 'boss.slam', GROUND), boom(.511, 'impactring', RIGHT), thud(.511, RIGHT), cancel=.8))
 
     # chains: sets both bells down behind him, leans into the chains until everything shakes, and rips them forward out of the floor
     T = .95 + .10 + .80
     low = dict(hips_pos=(0, .10, -.50), hips=(16, 0, 0), spine=(12, 0, 0), chest=(10, 0, 0), neck=(4, 0, 0), head=(-14, 0, 0), jaw=(8, 0, 0), ham_L=F(4.0, -.6, 1.3, (.1, .8, -.5), .5), ham_R=F(4.0, -1.0, 1.5, (.1, .8, -.5), .5))
-    bite = dict(hips_pos=(0, .45, -.80), hips=(27, 0, 0), spine=(18, 0, 0), chest=(14, 0, 0), neck=(0, 0, 0), head=(-34, 0, 0), jaw=(18, 0, 0), foot_L=(.18, .80, 0, 0, 12), foot_R=(.18, -.45, 0, -18, 20), ham_L=F(3.6, -2.4, .8, (.1, .35, -.93), 0, 1), ham_R=F(3.4, -2.7, .8, (.1, .35, -.93), 0, 1))
-    pull = {**bite, 'hips_pos': (0, .72, -.92), 'hips': (32, 0, 0), 'spine': (21, 0, 0), 'chest': (18, 0, 0), 'head': (-44, 0, 0), 'jaw': (30, 0, 0), 'shake': .035}
+    bite = dict(hips_pos=(0, .45, -.42), hips=(25, 0, 0), spine=(15, 0, 0), chest=(11, 0, 0), neck=(0, 0, 0), head=(-34, 0, 0), jaw=(18, 0, 0), foot_L=(.18, .80, 0, 0, 12), foot_R=(.18, -.45, 0, -18, 20), ham_L=F(3.45, -1.75, .8, (.1, .35, -.93), 0, 1), ham_R=F(3.3, -2.0, .8, (.1, .35, -.93), 0, 1))
+    pull = {**bite, 'hips_pos': (0, .74, -.46), 'hips': (30, 0, 0), 'spine': (17, 0, 0), 'chest': (13, 0, 0), 'head': (-44, 0, 0), 'jaw': (30, 0, 0), 'shake': .035}
     rip = dict(hips_pos=(0, .10, -.30), hips=(4, 0, 0), spine=(0, 0, 0), chest=(-6, 0, 0), head=(-20, 0, 0), jaw=(34, 0, 0), foot_L=(.18, .80, 0, 0, 12), foot_R=(.18, -.45, 0, 0, 20), ham_L=F(5.0, .6, 5.4, (.1, .9, .4)), ham_R=F(5.1, .4, 5.2, (.1, .9, .4)))
     cast = dict(hips_pos=(0, .35, -.36), hips=(14, 0, 0), spine=(9, 0, 0), chest=(8, 0, 0), head=(-26, 0, 0), jaw=(34, 0, 0), foot_L=(.18, .80, 0, 0, 12), foot_R=(.18, -.45, 0, -14, 20), ham_L=F(2.2, 5.2, 4.4, (0, .35, .94)), ham_R=F(1.5, 5.4, 3.6, (0, .35, .94)))
     down = {**cast, 'hips_pos': (0, .42, -.50), 'hips': (22, 0, 0), 'spine': (14, 0, 0), 'chest': (14, 4, 0), 'head': (-30, 0, 0), 'jaw': (18, 0, 0), 'ham_L': F(1.8, 5.0, 1.0, (0, .75, .6), 0, .9), 'ham_R': F(1.4, 5.0, 1.0, (0, .75, .6), 0, .9)}
@@ -434,18 +499,20 @@ def clips():
     rec = dict(hips_pos=(-.05, -.22, -.24), hips=(-2, -4, 2), spine=(-6, -5, 3), chest=(-13, -10, 7), neck=(-8, 0, 0), head=(2, -14, -14), jaw=(24, 0, 0), bell=(-6, 0, 6), shard=(-8, 0, 0))
     clip('hit', .366, [(0, mix(STANCE, rec, .3)), (.2, rec, 'out3'), (.5, {**mix(rec, STANCE, .35), 'bell': (5, 0, -5)}, 'inout'), (1, {}, 'inout')], overlap=.012, bell=.6)
 
-    # death: the bell bursts, he folds over the crutches, tries for one more breath, and goes over backwards onto the organ
+    # death: the bell bursts the ribs, drops out of him as he falls on his knees and rolls away; he tries for one more breath with an empty chest and goes over
+    # backwards. He may not hide the chest and the loot: the organ breaks flat, ribs and folded hands fall open, and nothing lies higher than 2.6 m.
     T = 3.6
-    burst = {**rec, 'hips_pos': (0, -.45, -.10), 'hips': (-10, 0, 2), 'spine': (-14, 0, 2), 'chest': (-20, -4, 4), 'neck': (-14, 0, 0), 'head': (-24, -4, -6), 'jaw': (44, 0, 0), 'shard': (-42, 0, -10), 'bell': (-8, 0, 5), 'ham_L': F(4.6, 1.6, 2.6, (.3, .9, .3), .3), 'ham_R': F(4.8, 1.0, 3.0, (.3, .9, .3), .3), 'foot_L': (.15, .45, 0, 0, 12), 'foot_R': (.15, -.50, 0, 0, 20), 'shake': .04}
-    fold = dict(look=0, hips_pos=(0, .15, -1.05), hips=(26, 0, 2), spine=(20, 0, 3), chest=(16, 0, 3), neck=(18, 0, 0), head=(26, 8, 10), jaw=(10, 0, 0), shard=(-26, 0, -6), ham_L=G(2.9, 2.6, 10), ham_R=G(3.1, 2.2, 10), foot_L=(.20, .15, 0, -26, 14), foot_R=(.20, -.50, 0, -42, 20))
-    gasp = dict(look=.3, hips_pos=(.02, -.10, -.98), hips=(6, 4, -2), spine=(-2, 2, -3), chest=(-8, 4, -4), neck=(-6, 0, 0), head=(-14, -6, -8), jaw=(34, 0, 0), shard=(-34, 0, -8), ham_L=G(2.9, 2.6, 10), ham_R=G(3.3, 2.0, 20), foot_L=(.20, .15, 0, -20, 14), foot_R=(.20, -.50, 0, -36, 20))
-    tip = dict(look=0, hips_pos=(.12, .35, -1.12), hips=(-26, 8, -10), spine=(-12, 4, -5), chest=(-10, 4, -5), neck=(6, 0, 0), head=(18, -8, -10), jaw=(22, 0, 0), shard=(-36, 0, -8), ham_L=F(3.6, 1.6, 2.4, (.2, .7, .7), 0, .2), ham_R=F(4.2, 1.2, 1.4, (.5, .8, 0), 0, .5), foot_L=(.25, 1.35, .1, 0, 16), foot_R=(.25, .80, .1, 0, 24), pipe=8)
-    DEAD = dict(look=0, hips_pos=(.10, 1.75, -1.02), hips=(-76, 12, -14), spine=(-8, 3, -6), chest=(-4, 4, -8), neck=(4, 0, 0), head=(6, -26, -16), jaw=(30, 0, 0), shard=(-62, 0, -14), bell=(8, 0, -5), ham_L=F(4.1, -.9, .5, (.75, .5, .1), 0, 1), ham_R=F(4.5, 1.0, .5, (.3, .9, .25), 0, 1),
-                elb_L=(.8, -.1, .6), elb_R=(.8, -.1, .6), foot_L=(.35, 2.75, 0, 0, 24), foot_R=(.45, 2.35, 0, 0, 44), pipe=34, pray_L=(-26, 0, 22), pray_R=(8, 0, 16), clavicle_L=(-8, 0, 0), clavicle_R=(-8, 0, 0))
-    bounce = {**DEAD, 'hips_pos': (.10, 1.72, -.90), 'hips': (-70, 12, -13), 'chest': (2, 4, -7), 'head': (22, -22, -12), 'ham_L': F(4.1, -.8, .9, (.75, .5, .1), 0, .6), 'ham_R': F(4.5, 1.1, .9, (.3, .9, .25), 0, .6)}
-    clip('death', T, [(0, mix(STANCE, rec, .5)), (.05, burst, 'out3'), (.17, {**burst, 'hips_pos': (0, -.50, -.14), 'head': (-30, 4, 6), 'shake': .06}, 'inout'), (.305, fold, 'in'), (.35, {**fold, 'hips_pos': (0, .18, -1.12), 'chest': (20, 0, 3)}, 'out'),
-                      (.48, gasp, 'inout'), (.545, {**gasp, 'hips': (0, 6, -4), 'chest': (-11, 5, -5), 'head': (-20, -6, -8)}, 'inout'), (.62, tip, 'in'), (.694, DEAD, 'in'), (.735, bounce, 'out'), (.79, DEAD, 'in'), (1, DEAD)],
-         overlap=.02, bell=.7, post=pinned(.56, .70), springs=cloth(skirt=dict(collide=.42, gravity=.5, floor=.16), cope=dict(gravity=.75, floor=.20)),
+    burst = {**rec, 'hips_pos': (0, -.45, -.10), 'hips': (-10, 0, 2), 'spine': (-14, 0, 2), 'chest': (-20, -4, 4), 'neck': (-14, 0, 0), 'head': (-24, -4, -6), 'jaw': (44, 0, 0), 'shard': (-42, 0, -10), 'bell': (-8, 0, 5), 'ham_L': F(4.6, 1.6, 2.6, (.3, .9, .3), .3), 'ham_R': F(4.8, 1.0, 3.0, (.3, .9, .3), .3), 'foot_L': (.15, .45, 0, 0, 12), 'foot_R': (.15, -.50, 0, 0, 20), 'shake': .04,
+             'rib_L': (0, 0, 26), 'rib_R': (0, 0, 20)}
+    fold = dict(look=0, hips_pos=(0, .10, -.72), hips=(22, 0, 2), spine=(16, 0, 3), chest=(12, 0, 3), neck=(18, 0, 0), head=(26, 8, 10), jaw=(10, 0, 0), shard=(-26, 0, -6), ham_L=G(3.75, .4, 10), ham_R=G(3.3, 2.2, 10), foot_L=(.20, .15, 0, -26, 14), foot_R=(.20, -.50, 0, -42, 20), rib_L=(0, 0, 62), rib_R=(0, 0, 56), pray_L=(-6, 0, 30), pray_R=(-6, 0, 24))
+    gasp = dict(look=.3, hips_pos=(.02, -.10, -.84), hips=(6, 4, -2), spine=(-2, 2, -3), chest=(-8, 4, -4), neck=(-6, 0, 0), head=(-14, -6, -8), jaw=(34, 0, 0), shard=(-30, 0, -8), ham_L=G(3.75, .3, 10), ham_R=G(3.3, 2.0, 20), foot_L=(.20, .15, 0, -20, 14), foot_R=(.20, -.50, 0, -36, 20), rib_L=(0, 0, 50), rib_R=(0, 0, 42), pray_L=(4, 0, 22), pray_R=(6, 0, 16))
+    tip = dict(look=0, hips_pos=(.12, .45, -1.05), hips=(-30, 8, -10), spine=(-12, 4, -5), chest=(-10, 4, -5), neck=(6, 0, 0), head=(18, -8, -10), jaw=(22, 0, 0), shard=(-24, 0, -8), ham_L=F(4.0, .9, 2.2, (.2, .7, .7), 0, .2), ham_R=F(4.4, 1.0, 1.4, (.5, .8, 0), 0, .5), foot_L=(.25, 1.35, .1, 0, 16), foot_R=(.25, .80, .1, 0, 24), pipe=16, rib_L=(0, 0, 58), rib_R=(0, 0, 46), pray_L=(-10, 0, 50), pray_R=(-8, 0, 40))
+    DEAD = dict(look=0, hips_pos=(.10, 1.75, -1.10), hips=(-87, 2, -6), spine=(-4, 1, -5), chest=(-3, 2, -6), neck=(-8, 0, -10), head=(24, -14, -16), jaw=(30, 0, 0), shard=(-24, 0, -8), ham_L=F(4.3, -1.9, .5, (.75, .5, .1), 0, 1), ham_R=F(4.5, -.9, .5, (.3, .9, .25), 0, 1),
+                elb_L=(.5, .30, .8), elb_R=(.5, .10, .9), foot_L=(.45, 3.35, 0, 0, 24), foot_R=(.55, 3.05, 0, 0, 44), pipe=40, rib_L=(0, 0, 112), rib_R=(0, 0, 104), pray_L=(-40, 0, 104), pray_R=(-46, 0, 98), clavicle_L=(-8, 0, 0), clavicle_R=(-8, 0, 0))
+    bounce = {**DEAD, 'hips_pos': (.10, 1.72, -.98), 'hips': (-82, 3, -5), 'chest': (2, 8, -6), 'head': (8, -10, -12), 'ham_L': F(4.3, -1.8, .9, (.75, .5, .1), 0, .6), 'ham_R': F(4.5, -.8, .9, (.3, .9, .25), 0, .6), 'rib_L': (0, 0, 98), 'rib_R': (0, 0, 88)}
+    clip('death', T, [(0, mix(STANCE, rec, .5)), (.05, burst, 'out3'), (.17, {**burst, 'hips_pos': (0, -.50, -.14), 'head': (-30, 4, 6), 'shake': .06, 'rib_L': (0, 0, 32), 'rib_R': (0, 0, 26)}, 'inout'), (.305, fold, 'in'), (.35, {**fold, 'hips_pos': (0, .13, -.78), 'chest': (14, 0, 3)}, 'out'),
+                      (.48, gasp, 'inout'), (.545, {**gasp, 'hips': (0, 6, -4), 'chest': (-11, 5, -5), 'head': (-20, -6, -8), 'rib_L': (0, 0, 40), 'rib_R': (0, 0, 32)}, 'inout'), (.62, tip, 'in'), (.694, DEAD, 'in'), (.735, bounce, 'out'), (.79, DEAD, 'in'), (1, DEAD)],
+         overlap=.02, bell=.7, post=both_of(pinned(.56, .70), fallen_bell(.25, .305)), springs=cloth(skirt=dict(collide=.42, gravity=.5, floor=.16), cope=dict(gravity=.75, floor=.20)),
          events=[cue(.01, 'boss.death'), boom(.05, 'bosstoll', CHEST), thud(1.1 / T), boom(.305, 'impactring'), cue(.60, 'boss.chains', LEFT_), thud(2.5 / T), boom(.694, 'impactring')])
 
     # out of the black water. The game lifts him by 7.3 (1 - t)^2 while this plays, so the hammers bite the rim and stay there.
@@ -522,6 +589,8 @@ def dress(lo, part, names, p):
         ch = sm(1.05, 1.55, q[:, 2])
         W['spine'] = W['spine'] + (1 - f) * (1 - ch)
         W['chest'] = (1 - f) * ch
+        rib = .9 * sm(1.02, 1.30, q[:, 2]) * sm(2.02, 1.84, q[:, 2])
+        W = {k: w * (1 - rib) for k, w in W.items()} | {'rib_' + s: rib}
         g.put(idx, W)
     idx = np.nonzero(part == names.index('head'))[0]                         # the jaw parts from the skull in the middle of the mouth
     M = Matrix.LocRotScale(Vector(C.HEAD_AT), Euler((math.radians(-C.HEAD_UP), 0, math.radians(C.HEAD_YAW))), Vector((C.HEAD_K,) * 3)).inverted()
@@ -544,6 +613,36 @@ def dress(lo, part, names, p):
     g.put(idx, W)
 
 
+def pieces(lo, on):
+    """Lowest vertex number of the connected piece of every vertex."""
+    e = edges(lo)
+    root = np.arange(len(on))
+    e = e[on[e[:, 0]]]
+    while True:
+        low = np.minimum(root[e[:, 0]], root[e[:, 1]])
+        new = root.copy()
+        np.minimum.at(new, e[:, 0], low)
+        np.minimum.at(new, e[:, 1], low)
+        new = new[new]
+        if (new == root).all():
+            return root
+        root = new
+
+
+def gates(lo, part, names, p):
+    """The ribs open on two hinges; the chains that lie over the bell go with them, link by link."""
+    g = Groups(lo)
+    i = names.index('ribs')
+    for s, m in SIDES:
+        g.put(np.nonzero((part == i) & (p[:, 0] * m > 0))[0], {'rib_' + s: 1.0})
+        on = part == names.index('yoke' + s)
+        root = pieces(lo, on)
+        for r in np.unique(root[on]):
+            idx = np.nonzero(on & (root == r))[0]
+            w = float(sm(2.10, 1.86, p[idx, 2].mean()))
+            g.put(idx, {'chest': 1 - w, 'rib_' + s: w})
+
+
 def ride(lo, part, names, p, what, src='trunk'):
     """Things fixed to the flesh move with the skin below them, every loose piece as one rigid body."""
     base = np.nonzero(part == names.index(src))[0]
@@ -551,19 +650,8 @@ def ride(lo, part, names, p, what, src='trunk'):
     for i in base:
         kd.insert(p[i], int(i))
     kd.balance()
-    e = edges(lo)
-    root = np.arange(len(p))
     on = np.isin(part, [names.index(n) for n in what])
-    e = e[on[e[:, 0]]]
-    while True:                                                           # connected pieces
-        low = np.minimum(root[e[:, 0]], root[e[:, 1]])
-        new = root.copy()
-        np.minimum.at(new, e[:, 0], low)
-        np.minimum.at(new, e[:, 1], low)
-        new = new[new]
-        if (new == root).all():
-            break
-        root = new
+    root = pieces(lo, on)
     vs, g = lo.data.vertices, Groups(lo)
     names_ = [v.name for v in lo.vertex_groups]
     for r in np.unique(root[on]):
@@ -591,6 +679,14 @@ class Skin:
                 self.w[g[e.group]][v.index] = e.weight
         self.rest = {b.name: np.linalg.inv(np.array(b.matrix_local)) for b in arm.data.bones}
 
+    def some(self, names):
+        """Only these parts."""
+        o = object.__new__(Skin)
+        on = np.isin(self.part, [i for i, n in enumerate(self.names) if n.startswith(names)])
+        o.p, o.part, o.names, o.rest = self.p[on], self.part[on], self.names, self.rest
+        o.w = {n: w[on] for n, w in self.w.items() if w[on].any()}
+        return o
+
     def verts(self, P):
         out = np.zeros((len(self.p), 3))
         for n, w in self.w.items():
@@ -601,13 +697,109 @@ class Skin:
         return out
 
 
-def report(sk, c, fr):
+HANGS = ('skirt', 'cope', 'sleeve', 'link', 'tongue')
+
+
+def pin(Rg, sk, c, fr, floor=-.045, rounds=7):
+    """No hem, chain or clapper under the floor: whatever would go through it is laid along the stones, by turning the bone that carries it.
+    The turns are smoothed over the frames, so nothing jumps."""
+    q = sk.some(('skirt', 'cope', 'sleeve', 'stole', 'clapper', 'tail'))
+    bones = [b for b in Rg.order if Rg.t[b]['chain'] and b.startswith(HANGS) and b in q.w]
+    W = np.stack([q.w[b] for b in bones], 1)
+    who, share = W.argmax(1), W.max(1)
+    held = share > .30
+    kids = {b: [x for x in bones if Rg.t[x]['chain'] == Rg.t[b]['chain'] and x > b] for b in bones}
+    last = {b: not any(Rg.t[x]['parent'] == b for x in Rg.order) for b in bones}
+    N = len(fr) - 1
+    for r in range(rounds):
+        TH, AX = np.zeros((N + 1, len(bones))), np.zeros((N + 1, len(bones), 3))
+        for f, P in enumerate(fr):
+            v = q.verts(P)
+            deep = held & (v[:, 2] < floor)
+            ask = {}
+            for k in np.unique(who[deep]):
+                i = np.nonzero(deep & (who == k))[0]
+                ask.setdefault(int(k), []).append((v[i], share[i]))
+            for k, b in enumerate(bones):                                # a joint under the floor is the business of the bone above it
+                for x in kids[b][:1]:
+                    h = np.array(P[x].translation)
+                    if h[2] < .04:
+                        ask.setdefault(k, []).append((h[None] - (0, 0, .04 - floor), np.ones(1)))
+            for k, got in ask.items():
+                b = bones[k]
+                pts, w = np.concatenate([g[0] for g in got]), np.concatenate([g[1] for g in got])
+                h = np.array(P[b].translation)
+                d = pts - h
+                out = np.array(Rg.tail[b] - Vector((0, .25, 0)))[:2]
+                u = d[:, :2].mean(0) + unit(out) * .30
+                u = unit(u)
+                a, z = d[:, :2] @ u, d[:, 2]
+                L = np.maximum(np.hypot(a, z), .05)
+                have = np.arctan2(z, a)
+                want = np.arcsin(np.clip((floor + .015 - h[2]) / L, -1, .20))
+                TH[f, k] = min(.5, float(np.max((want - have) / np.maximum(w, .55))))
+                AX[f, k] = (u[1], -u[0], 0)                              # u x up: turns u upwards
+        if TH.max() < .01:
+            break
+        TH = np.maximum(TH, 0)
+        for k in range(len(bones)):
+            on = np.nonzero(TH[:, k] > 0)[0]
+            if not len(on):
+                continue
+            x = np.arange(N + 1)
+            AX[:, k] = AX[on[np.abs(x[:, None] - on[None]).argmin(1)], k]
+            t = TH[:, k]
+            pad = 8
+            y = np.concatenate([t[-pad - 1:-1], t, t[1:pad + 1]]) if c.loop else np.pad(t, pad, 'edge')
+            y = np.max([np.roll(y, j) for j in (-2, -1, 0, 1, 2)], 0)
+            g = np.exp(-(np.arange(-4, 5) / 1.7) ** 2 / 2)
+            TH[:, k] = np.convolve(y, g / g.sum(), 'same')[pad:pad + N + 1]
+        for f, P in enumerate(fr):
+            for k, b in enumerate(bones):
+                if TH[f, k] > .002:
+                    o = Matrix.Translation(P[b].translation)
+                    D = o @ Quaternion(Vector(AX[f, k]), float(TH[f, k])).to_matrix().to_4x4() @ o.inverted()
+                    old = {x: P[x].copy() for x in [b, *kids[b]]}
+                    P[b] = D @ P[b]
+                    for x in kids[b]:                                   # what hangs below is carried along but keeps its own direction, so a hem bends and does not stand up
+                        up = Rg.t[x]['parent']
+                        T = (P[up] @ old[up].inverted() @ old[x]).translation
+                        P[x] = Matrix.Translation(T) @ old[x].to_3x3().to_4x4()
+    return r
+
+
+def stretch(sk, lo, fr):
+    """Longest pull of an edge of skin against the rest pose, in metres, and where it is (model units)."""
+    e = edges(lo)
+    e = e[np.isin(sk.part[e[:, 0]], [sk.names.index(n) for n in ('trunk', 'armL', 'armR')])]
+    L0 = np.linalg.norm(sk.p[e[:, 0], :3] - sk.p[e[:, 1], :3], axis=1)
+    best = (0, None)
+    for P in fr[::3]:
+        v = sk.verts(P)
+        d = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1) - L0
+        i = int(d.argmax())
+        if d[i] > best[0]:
+            best = (float(d[i]), np.round(sk.p[e[i, 0], :3] / C.UNIT, 2).tolist())
+    return best
+
+
+def report(sk, c, fr, lo=None):
     q = [sk.verts(P) for P in fr]
     z = np.array([v[:, 2].min() for v in q])
     k = int(z.argmin())
     line = f'{c.name}: lowest {z.min():.2f} ({sk.names[sk.part[int(q[k][:, 2].argmin())]]} at {k / (len(fr) - 1):.2f}), top {max(v[:, 2].max() for v in q):.1f}, arms short by {c.short:.2f}'
+    under = {n: round(float(d), 2) for i, n in enumerate(sk.names) for d in [min(v[sk.part == i, 2].min() for v in q)] if d < -.1}
+    line += f' | under -0.1: {under}'
+    if lo:
+        line += ' | skin pulled {:.2f} m at {}'.format(*stretch(sk, lo, fr))
+    if c.name == 'attack2':
+        v = q[round(.52 * (len(fr) - 1))]
+        line += ' | at .52 ahead: ' + ', '.join(f'{n} {-v[sk.part == sk.names.index(n), 1].max():.1f}..{-v[sk.part == sk.names.index(n), 1].min():.1f}' for n in ('hammerL', 'hammerR', 'head', 'skirt', 'trunk', 'bell'))
     if c.name == 'death':
         v = q[-1]
+        far = np.hypot(v[:, 0], v[:, 1]) * (np.abs(np.degrees(np.arctan2(v[:, 0], -v[:, 1]))) < 75)
+        line += ' | reach in front ' + str({n: round(float(far[sk.part == i].max()), 1) for i, n in enumerate(sk.names) if far[sk.part == i].max() > 3.6})
+        line += ' | tops ' + str(dict(sorted(((n, round(float(v[sk.part == i, 2].max()), 2)) for i, n in enumerate(sk.names)), key=lambda x: -x[1])[:16]))
         body = np.isin(sk.part, [sk.names.index(n) for n in ('trunk', 'bell', 'head', 'cope', 'skirt')])
         low = {n: round(float(v[sk.part == i, 2].min()), 2) for i, n in enumerate(sk.names)}
         line += f' | rests: top {v[:, 2].max():.2f}, middle of the body {np.round(v[body, :2].mean(0) * (1, -1), 2)}, lowest per part {low}'
@@ -636,9 +828,11 @@ def rig(mod):
     names, part = [m['name'] for m in json.loads(lo['mg_parts'])], get_attr(lo, 'mg_part')
     R.bind(lo, arm, rules=dict(skirt='hips', cope='chest', stoleL='chest', stoleR='chest'))
     dress(lo, part, names, u)
+    gates(lo, part, names, u)
     ride(lo, part, names, u, [n for n in names if n in ('nails', 'weeds', 'candles', 'comb', 'bind') or n.startswith('choir')])
     for s, m in SIDES:
         HP[s] = co(lo)[part == names.index('hammer' + s)]
+    HP['bell'] = co(lo)[part == names.index('bell')]
     ham = C.HAMMER * C.UNIT
     side = {s: dict(loc=ham * (m, 1, 1), along=(0, -1, 0), edge=(0, 0, -1)) for s, m in SIDES}
     R.sockets(arm, right=side['R'], left=side['L'], chest=C.on_bell(8, -.40, .03) * C.UNIT, head=(C.HEAD_AT + (0, .02, .16)) * C.UNIT)
@@ -646,22 +840,40 @@ def rig(mod):
     for s, m in SIDES:
         d = Rg.dir['pray_' + s]
         AXES['pray_' + s], AXES['phand_' + s] = (-LEFT, d * m, UP * m), (LEFT, Rg.dir['phand_' + s] * m, -FWD * m)
+        AXES['rib_' + s] = (-LEFT, Rg.dir['rib_' + s] * m, UP * m)
     Rg.axes.update(AXES)
     sk = Skin(arm, lo)
     want = [a for a in mg.util.args() if a.startswith('only=')]
     cl = [c for c in clips() if not want or c.name in want[0][5:].split(',')]
     for c in cl:
         fr = A.solve(Rg, c)
-        report(sk, c, fr)
+        if c.name != 'spawn':                                             # there he hangs in the water below the rim
+            pin(Rg, sk, c, fr)
+        report(sk, c, fr, lo)
         A.write(arm, c, fr)
+        place_bell(Rg, c, fr)
     A.rest(arm)
     C.OUT.mkdir(parents=True, exist_ok=True)
     glb, js = (C.OUT / f'{C.ID}.glb', C.OUT / 'anim-events.json') if not want else (C.WORK / 'some.glb', C.WORK / 'some.json')
     X.character(arm, lo, glb, cl)
     n = mg.util.tri_count(lo)
     X.events(cl, js, C.ID, float(co(lo)[:, 2].max()), n)
-    X.check(glb, cl, height=7.0, max_tris=45000, events_path=js)
+    X.check(glb, cl, height=7.0, max_tris=60000, events_path=js)
     mg.log('bones', len(arm.data.bones), 'triangles', n, 'file', round(glb.stat().st_size / 1e6, 2), 'MB')
+
+
+def place_bell(Rg, clip, fr):
+    """A.write moves only the hips. The bell can fall out of him, so it gets a place of its own in every clip."""
+    act = bpy.data.actions[clip.name]
+    bag = act.layers[0].strips[0].channelbags[0]
+    p = Rg.t['bell']['parent']
+    v = np.array([(Rg.rest['bell'].inverted() @ Rg.rest[p] @ P[p].inverted() @ P['bell']).translation for P in fr])
+    for i in range(3):
+        fc = bag.fcurves.new('pose.bones["bell"].location', index=i)
+        fc.keyframe_points.add(len(v))
+        fc.keyframe_points.foreach_set('co', np.column_stack([np.arange(len(v)), v[:, i]]).astype(np.float32).ravel())
+        fc.keyframe_points.foreach_set('interpolation', np.full(len(v), 1, np.int32))
+        fc.update()
 
 
 AXES = {}
