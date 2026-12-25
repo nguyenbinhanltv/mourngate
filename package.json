@@ -14,6 +14,7 @@
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run",
     "verify": "node scripts/verify.mjs",
+    "parity": "node scripts/parity/all.mjs",
     "assets:check": "tsx scripts/asset-manifest.ts --check",
     "assets:manifest": "tsx scripts/asset-manifest.ts",
     "assets:sync": "tsx scripts/sync-from-studio.ts",

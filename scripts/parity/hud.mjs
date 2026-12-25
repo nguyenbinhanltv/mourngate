@@ -10,7 +10,7 @@ import { createServer } from 'vite';
 import { launch, watch } from '../browser.mjs';
 
 if (!process.env.IN_SLOT) {
-  const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '1', '--max', '120', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
+  const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '1', '--max', '120', '--tied', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
   process.exit(r.status ?? 1);
 }
 const args = process.argv.slice(2);
@@ -775,7 +775,7 @@ try {
     const { check, min = -Infinity, max = Infinity } = t.acceptance;
     const row = rows.find((r) => r.id === t.id) ?? { value: NaN, extra: [], note: 'not measured' };
     const measured = Number.isFinite(row.value) ? row.value : null;
-    const details = row.extra.map(([name, target, value, tolerance]) => ({ name, target, measured: round(value), tolerance, pass: Math.abs(value - target) <= tolerance + 0.005 }));
+    const details = row.extra.map(([name, target, value, tolerance]) => ({ name, target, measured: round(value), tolerance, pass: Math.abs(value - target) <= tolerance + Math.min(0.005, tolerance * 0.02) }));
     return { id: t.id, target: t.target, min: t.acceptance.min, max: t.acceptance.max, measured: measured === null ? null : round(measured), pass: measured !== null && measured >= min - 1e-6 && measured <= max + 1e-6, details, note: row.note, check };
   });
   print(result);
