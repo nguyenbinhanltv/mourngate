@@ -1,14 +1,17 @@
 import type { VfxParams, VfxPreset } from '@/contracts/vfx-preset';
 import { Ev, HitFlag, type GameEvent } from '../core/events';
-import { BreakableKind, BuffId, ClassId, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import { BellEnd, BreakableKind, BuffId, ClassId, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import { BELL_LIGHT } from '../render/bell-look';
 import type { Stage, Vfx } from '../render/types';
 import { staysInWeb } from '../render/web';
 import { U } from '../render/uniforms';
 import { BossMode, SCRIPTS, Web } from '../sim/boss';
+import { Source } from '../sim/ledger';
 import { BOSS, ENEMIES, LEAP, SKILLS, WRIGHT_AI } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { E, Particles } from './particles';
 import { PRESETS } from './presets';
+import { ECHO } from './presets/belltoll';
 import { STORM_FADE } from './presets/starlesswinter';
 import footring, { RING_SIZE } from './presets/footring';
 import { createAfflictions } from './presets/live-afflictions';
@@ -34,6 +37,10 @@ const SHOT_HEIGHT = 1.05;
 const LIFTOFF = 2.1;
 /** Seconds after his death when Wystan closes the lid over himself. */
 const LID_SHUTS = WRIGHT_AI.deathShakes[1];
+/** Reach of the ring that runs out from a standing bell when it is struck, and from the hero when its rule is over, metres. */
+const CALL_REACH = { struck: 5.5, over: 2.4 } as const;
+/** Where the dead of a bell climb out: the ring closes to a bit less than half of this, metres. */
+const RISE_SIZE = 0.85;
 /** Bursts of sparks per second under his maul while he runs along the cords, and how far ahead of him, metres. */
 const GRIND = { rate: 45, ahead: 1.9 } as const;
 
@@ -468,6 +475,11 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         start('cindercleave', p, 0.2);
         break;
       case HazardKind.HeroPillar:
+        if (e.flags >= Source.Bell && e.flags <= Source.BellEcho) {
+          p.variant = e.flags === Source.BellEcho ? ECHO : e.flags - Source.Bell;
+          start('belltoll', p);
+          break;
+        }
         p.variant = e.w;
         start(e.w === DamageType.Frost ? 'frostnova' : e.w === DamageType.Shadow ? 'umbralburst' : 'impactring', p);
         break;
@@ -488,6 +500,15 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   };
 
   // ------------------------------------------------------------------------------------------------------- world
+
+  /** A ring of a standing bell in the light of its rule: one that runs outwards, or one that closes for `seconds`. */
+  const bellRing = (e: GameEvent, rule: number, radius: number, seconds: number): void => {
+    const p = fill(e.x, e.z, 0, 1, radius);
+    p.variant = rule;
+    p.power = seconds > 0 ? 0 : 1;
+    p.duration = seconds;
+    start('bellcall', p);
+  };
 
   const onHero = (id: string, radius: number, w: World): void => {
     const s = start(id, fill(w.hero.x, w.hero.z, 0, 1, radius));
@@ -563,6 +584,17 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         start('bosstoll', p);
         return;
       }
+      case Ev.BellRung:
+        bellRing(e, e.b, CALL_REACH.struck, 0);
+        stage.lights.flash(e.x, 2.2, e.z + 0.8, BELL_LIGHT[e.b]!, 42, 11, 1.1);
+        return;
+      case Ev.BellRise:
+        // Past the moment of the climb, which the thrown earth takes over.
+        bellRing(e, w.level.bells![e.a]!.rule, RISE_SIZE, e.v + 0.05);
+        return;
+      case Ev.BellOver:
+        if (e.v !== BellEnd.HeroFell) bellRing(e, e.b, CALL_REACH.over, 0);
+        return;
       case Ev.BossBound: {
         const p = fill(e.x, e.z, 0, 1, w.enemies.radius[e.a]!);
         p.variant = 1;

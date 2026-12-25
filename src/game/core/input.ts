@@ -1,6 +1,8 @@
+import { BELL_HANG } from '@/contracts/kit';
 import type { IsoCam } from '../render/types';
 import type { HeroInput, World } from '../sim/world';
-import { Life, Slot } from './ids';
+import { BellState, Life, Slot } from './ids';
+import { clamp01 } from './math';
 
 /** What the input layer needs from the outside: panels and labels sit in the DOM above the canvas. */
 export interface InputHost {
@@ -31,6 +33,9 @@ const DEAD_ZONE = 0.22;
 /** A click selects an enemy within this many pixels of its body, scaled by its size. */
 const PICK_PX = 30;
 
+/** Half the width of a standing bell on the screen, as a share of the height up to its axle. */
+const BELL_WIDTH = 0.45;
+
 const _ground = { x: 0, z: 0 };
 const _scr = { x: 0, y: 0, visible: false };
 
@@ -45,6 +50,30 @@ function padDown(pad: Gamepad | null): number {
   let buttons = 0;
   if (pad) for (let i = 0; i < pad.buttons.length && i < 20; i++) if (pad.buttons[i]!.pressed) buttons |= 1 << i;
   return buttons;
+}
+
+/**
+ * Standing bell under a point of the screen, or -1. The bronze hangs far above the foot, so its picture is what counts and
+ * not the ground behind it. Only bells that still wait: one that has rung is part of the furniture.
+ */
+export function bellAt(w: World, cam: IsoCam, px: number, py: number): number {
+  const { bells } = w.level;
+  if (!bells) return -1;
+  for (let i = 0; i < bells.length; i++) {
+    if (w.bells.state[i] !== BellState.Unrung) continue;
+    const { x, z } = bells[i]!;
+    cam.worldToScreen(x, 0, z, _scr);
+    if (!_scr.visible) continue;
+    const footX = _scr.x;
+    const footY = _scr.y;
+    cam.worldToScreen(x, BELL_HANG, z, _scr);
+    const upX = _scr.x - footX;
+    const upY = _scr.y - footY;
+    const tall = upX * upX + upY * upY;
+    const t = clamp01(((px - footX) * upX + (py - footY) * upY) / tall);
+    if ((px - footX - upX * t) ** 2 + (py - footY - upY * t) ** 2 < BELL_WIDTH * BELL_WIDTH * tall) return i;
+  }
+  return -1;
 }
 
 export class InputLayer {
@@ -157,7 +186,7 @@ export class InputLayer {
       out.pressed = 0;
       out.interact = false;
       out.clickMove = false;
-      out.hoverEnemy = out.hoverLoot = out.hoverStation = -1;
+      out.hoverEnemy = out.hoverLoot = out.hoverStation = out.hoverBell = -1;
       // What is still down when the panel closes was meant for the panel.
       this.padButtons = padDown(readPad());
       return;
@@ -190,6 +219,7 @@ export class InputLayer {
     out.hoverEnemy = w && this.mode === 'mouse' ? this.pickEnemy(w, mx, my) : out.hoverEnemy;
     out.hoverLoot = this.host.hoverLoot();
     out.hoverStation = w ? this.pickStation(w, out.aimX, out.aimZ) : -1;
+    out.hoverBell = w && this.mode === 'mouse' ? bellAt(w, this.host.cam, mx, my) : -1;
   }
 
   /** The sim has seen the edge flags: call after the first fixed step of a frame. */

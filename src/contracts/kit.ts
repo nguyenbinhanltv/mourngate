@@ -65,5 +65,13 @@ export const KIT = {
   // stations
   chest: P('props', 1.1, 0.7, 0.75, box(1.1, 0.7)), chest_lid: P('props', 1.1, 0.7, 0.3), anvil: P('props', 1.6, 1, 1.05, box(1.3, 0.7)), stash_reliquary: P('props', 1.4, 0.8, 1.7, box(1.4, 0.8)),
   waypoint: P('props', 3, 3, 0.2), shrine: P('props', 1.2, 1.2, 2.3, { r: 0.55 }), portal_frame: P('props', 2.6, 0.8, 3.6, 0, false),
+  /**
+   * Frame of a standing bell, its headstock along x; and the bell in it, which levels never place: the level view hangs
+   * it at BELL_HANG and swings it around its own x.
+   */
+  bell_standing: P('props', 2.1, 1.1, 3.3, { r: 0.8 }), bell_standing_bell: P('props', 1, 1, 1.1),
 } as const satisfies Record<string, KitPiece>;
 export type KitPieceId = keyof typeof KIT;
+
+/** Height of the axis the bell swings around, metres above the foot of the frame. */
+export const BELL_HANG = 2.75;

@@ -3,13 +3,15 @@ import type { ZoneMood } from '@/contracts/level';
 import type { GameSettings } from '../api';
 import { json, readAsset } from '../core/asset-file';
 import { Ev, type GameEvent, HitFlag } from '../core/events';
-import { BuffId, ClassId, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
+import { BellEnd, BellRule, BuffId, ClassId, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
 import { clamp, clamp01 } from '../core/math';
 import { Rng } from '../core/rng';
+import { Source } from '../sim/ledger';
 import type { World } from '../sim/world';
 import { staysInWeb } from '../render/web';
 import {
-  ATTACK, BREAK, CAST, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SWING, TAIL, TAIL_DELAY, VOICE, VOICES, WINDUP,
+  ATTACK, BREAK, CAST, type CueGroup, CUES, cueIndex, DEATH, DROP, ECHO_GAIN, ELEMENT, HAZARD, LAND, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
+  TOLL_RATE, VOICE, VOICES, WINDUP,
 } from './cues';
 import { closeLoop, type LoopSource, Music } from './music';
 import { synthesize, synthRate } from './synth';
@@ -41,7 +43,12 @@ export interface AudioEngine {
   /** Any cue id of cues.ts ('ui.' may be left out). With x and z it is placed in the world. */
   play(cue: string, x?: number, z?: number): void;
   setMix(settings: MixSettings): void;
-  /** Creates the audio context. Runs by itself on the first pointer or key press. */
+  /**
+   * Creates the audio context and leaves it silent. Takes up to 0.2 s, so a loading screen calls it. A machine that
+   * has no sound to give plays without: every gesture tries again.
+   */
+  prepare(): void;
+  /** Lets it be heard. Runs by itself on the first pointer or key press, before which no browser allows sound. */
   unlock(): void;
   /** Decodes the sounds of a class (and of the boss) ahead of time. onEvents does this too, a loading screen may await it. */
   warmup(classId: number, boss: boolean): Promise<void>;
@@ -391,6 +398,8 @@ class Engine implements AudioEngine {
   private bossFell = false;
   /** His own cord has held the Coffinwright before in this fight: he speaks about it once. */
   private wasBound = false;
+  /** The player has clicked or pressed a key. */
+  private touched = false;
   private threat = 0;
   private nextHeartbeat = 0;
   private nextVoice = 0;
@@ -431,28 +440,40 @@ class Engine implements AudioEngine {
   /** Runs the context only when somebody can hear it. */
   private readonly refresh = (): void => {
     const ctx = this.ctx;
-    if (!ctx || this.offline || this.closed) return;
+    if (!ctx || !this.touched || this.offline || this.closed) return;
     const on = !this.silent && document.visibilityState === 'visible';
     const real = ctx as AudioContext;
     if (on && real.state !== 'running') void real.resume();
     else if (!on && real.state === 'running') void real.suspend();
   };
 
+  prepare(): void {
+    if (this.closed || this.ctx) return;
+    let ctx: BaseAudioContext;
+    try {
+      ctx = this.options.context ? this.options.context() : new AudioContext({ latencyHint: 'interactive', sampleRate: RATE });
+    } catch (e) {
+      console.warn('No sound:', e);
+      return;
+    }
+    this.ctx = ctx;
+    this.mixer = new Mixer(ctx);
+    this.mixer.set(this.mix);
+    this.music = new Music(ctx, this.mixer.bus[CATEGORIES.indexOf('music')]!, this.mixer.bus[CATEGORIES.indexOf('ambience')]!, this.bank);
+    this.strips = Array.from({ length: VOICE_CAP + SPARE }, () => {
+      const gain = ctx.createGain();
+      const pan = ctx.createStereoPanner();
+      gain.connect(pan);
+      return { gain, pan, src: null, bus: -1, duckAt: -1, level: 1, volume: 0 };
+    });
+    // A browser that trusts the page would start at once.
+    if (!this.offline && !this.touched) void (ctx as AudioContext).suspend();
+  }
+
   unlock(): void {
     if (this.closed) return;
-    if (!this.ctx) {
-      const ctx = this.options.context ? this.options.context() : new AudioContext({ latencyHint: 'interactive', sampleRate: RATE });
-      this.ctx = ctx;
-      this.mixer = new Mixer(ctx);
-      this.mixer.set(this.mix);
-      this.music = new Music(ctx, this.mixer.bus[CATEGORIES.indexOf('music')]!, this.mixer.bus[CATEGORIES.indexOf('ambience')]!, this.bank);
-      this.strips = Array.from({ length: VOICE_CAP + SPARE }, () => {
-        const gain = ctx.createGain();
-        const pan = ctx.createStereoPanner();
-        gain.connect(pan);
-        return { gain, pan, src: null, bus: -1, duckAt: -1, level: 1, volume: 0 };
-      });
-    }
+    this.touched = true;
+    this.prepare();
     this.refresh();
   }
 
@@ -482,7 +503,7 @@ class Engine implements AudioEngine {
   }
 
   private get running(): boolean {
-    return this.ctx !== null && !this.closed && !this.silent && (this.offline || this.ctx.state === 'running');
+    return this.ctx !== null && this.touched && !this.closed && !this.silent && (this.offline || this.ctx.state === 'running');
   }
 
   /**
@@ -704,7 +725,21 @@ class Engine implements AudioEngine {
         break;
       }
       case Ev.HazardFire:
-        this.emit(this.blast(w, e), x, z);
+        if (e.flags >= Source.Bell && e.flags <= Source.BellEcho) this.toll(e);
+        else this.emit(this.blast(w, e), x, z);
+        break;
+      case Ev.BellRung:
+        this.emit(Q.bellWake, x, z);
+        break;
+      case Ev.BellFade:
+        this.emit(Q.bellLast, x, z, 1, LAST_RATE[Math.round(e.v) - 1] ?? 1);
+        break;
+      case Ev.BellOver:
+        // The hero has his own last sound.
+        if (e.v !== BellEnd.HeroFell) this.emit(Q.bellEnd, x, z);
+        break;
+      case Ev.BellPaid:
+        this.emit(Q.objective, x, z);
         break;
       case Ev.LootDrop:
         this.drop(w, e);
@@ -763,6 +798,15 @@ class Engine implements AudioEngine {
   private fromBoss(w: World, hazard: number): boolean {
     const owner = w.hazards.owner[hazard]!;
     return owner >= 0 && w.enemies.tier[owner] === Tier.Boss;
+  }
+  /** A standing bell strikes with one of the hero's areas. */
+  private toll(e: GameEvent): void {
+    if (e.flags === Source.BellEcho) {
+      this.emit(Q.bellToll, e.x, e.z, ECHO_GAIN, TOLL_RATE[BellRule.Dead]);
+      return;
+    }
+    const rule = e.flags - Source.Bell;
+    this.emit(Q.bellToll, e.x, e.z, TOLL_GAIN[rule], TOLL_RATE[rule]);
   }
   /** What is heard when an area goes off. */
   private blast(w: World, e: GameEvent): number {
@@ -877,7 +921,7 @@ class Engine implements AudioEngine {
 
   get info(): AudioInfo {
     return {
-      state: this.closed ? 'closed' : !this.ctx ? 'locked' : this.running ? 'running' : 'paused',
+      state: this.closed ? 'closed' : !this.ctx || !this.touched ? 'locked' : this.running ? 'running' : 'paused',
       voices: this.policy.playing, peakVoices: this.policy.peak, started: this.policy.started, dropped: this.policy.dropped, stolen: this.policy.stolen,
       loops: this.music?.playing ?? 0, decodedMb: this.bank.bytes / 1e6, synthesized: this.bank.synthesized, threat: this.threat, section: this.music?.director.section ?? 0,
     };

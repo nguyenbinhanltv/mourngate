@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T08:11:30.100Z",
+  "generatedAt": "2026-12-25T08:17:37.378Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -114,8 +114,53 @@
       "id": "audio-manifest",
       "kind": "audio",
       "path": "audio/audio-manifest.json",
-      "bytes": 58777,
-      "sha256": "94ba207d972abf3fe312e0f9bfdc3d12f66f79a6f3840b58bb885b37cefda68e",
+      "bytes": 60208,
+      "sha256": "0ede21b7bd668e3167fd511a4b5c978a83b417333c99b12ac321319046febda8",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "bell.end_1",
+      "kind": "audio",
+      "path": "audio/bell.end_1.ogg",
+      "bytes": 5409,
+      "sha256": "f46b59816fd7650e60853858b106dc7908dd2dcce4ba15bddeb336227d0dda99",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "bell.last_1",
+      "kind": "audio",
+      "path": "audio/bell.last_1.ogg",
+      "bytes": 2981,
+      "sha256": "5e78755fceb92c9e9b56edec400804bc75a1979386434d0f78aadcdc9fa76283",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "bell.toll_1",
+      "kind": "audio",
+      "path": "audio/bell.toll_1.ogg",
+      "bytes": 4803,
+      "sha256": "8648c95bc67c7bbaf8207f7b855ed58507eeb05d0900ebb1983af9bc8efb7e80",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "bell.toll_2",
+      "kind": "audio",
+      "path": "audio/bell.toll_2.ogg",
+      "bytes": 4942,
+      "sha256": "b8d9cdd5ded0d6e4e0e69579a9996716107d4255aa130ffcc21315821b9c942a",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "bell.wake_1",
+      "kind": "audio",
+      "path": "audio/bell.wake_1.ogg",
+      "bytes": 29188,
+      "sha256": "6b0ca65aec6c5e1b1203b7bd063b2f111760a234f602dbafaf150cfe9b2ef22a",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3246,8 +3291,8 @@
       "id": "props",
       "kind": "environment",
       "path": "env/props.glb",
-      "bytes": 14418468,
-      "sha256": "9561860836f75d0dee50ad411290f5bc6bee86c8a9b4c68aede920f28beb94bf",
+      "bytes": 14716384,
+      "sha256": "57aca260baffc6cf4f701982d00ff138b3b5e44ce4e0889d2cff54b8472e27bd",
       "source": "blender",
       "licence": "project-made"
     },

@@ -1,12 +1,12 @@
 {
   "updated": "2026-12-25",
-  "phase": "5: ready for strangers, first release being prepared; standing bells and gear on the body in work",
+  "phase": "5: live at mourngate.alandev.io.vn since 2026-12-25; standing bells are in; gear on the body in work",
   "parityScore": "236/236",
   "parityNote": "Whole score repeated on 2026-12-25 at 15:27 with the new asset names and the darker Wystan, WebGPU: 236 of 236, 2 of 209 details out (width of the floor border 0.50 instead of 0.45, height of the Votary with candles 2.30 instead of 1.70). WebGL 2: 33 of 33 targets of the picture of the zones. Seven passes still prove little: snow-/crypt-/boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "901 of 901",
+    "unitTests": "946 of 946",
     "openTests": [],
     "browser": {
       "pass": [
@@ -28,15 +28,15 @@
       ],
       "open": []
     },
-    "webgl2": "title, combat, boss and perf pass at 1080p (resolution 0.85)"
+    "webgl2": "title, combat and perf pass at 1080p (resolution 0.85), longest frame 16.8 ms"
   },
   "metrics": {
-    "scene": "45 enemies, 35 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
+    "scene": "46 enemies, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.8,
     "simMs": 0.2,
-    "drawCalls": 179,
-    "triangles": 1649440,
+    "drawCalls": 178,
+    "triangles": 1625956,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
@@ -62,7 +62,8 @@
       "loot filter",
       "tiers",
       "Wystan, the second great enemy",
-      "ready for strangers: names by contents, second tries, clear messages, own words"
+      "ready for strangers: names by contents, second tries, clear messages, own words",
+      "standing bells"
     ],
     "inGameNotYetGated": [
       "leaping ultimate",
@@ -73,13 +74,11 @@
       "reactions Thermal and Hemorrhage"
     ],
     "inProgress": [
-      "first release to mourngate.alandev.io.vn (docs/deployment.md)",
-      "standing bells (branch bells)",
       "gear on the body: hauberk, coif and mantle being modelled (branch gear)"
     ]
   },
   "standIns": [],
-  "next": "First release; then the standing bells; then gear on the body.",
+  "next": "Gear on the body when its first pieces are through; else the bells that ask for more.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",
@@ -95,19 +94,20 @@
     "person": "nobody has played or listened yet"
   },
   "loop": {
-    "iteration": 7,
-    "target": "Bell-shrines: standing bells in the undervaults that change one rule for twenty seconds",
-    "lens": "new feature expansion",
-    "why": "Gear on the body is first in the queue, and its first pieces are being modelled apart. The bells come next by value for the effort: a peak in the middle of a run and a reason to leave the shortest way.",
+    "iteration": 8,
+    "target": "A start without a hitch: the HUD is painted and the audio graph built behind the loading screen",
+    "lens": "performance",
+    "why": "The game is live, and the standstill met every player in the first second of play. Small, measurable, and next to nothing else touches these files.",
     "queue": [
       "Gear on the body",
+      "Bells that ask for more",
       "Contracts of the ringers",
       "Last rites",
       "Snow that looks trodden, not cut",
       "A second set of rooms"
     ],
-    "finding": "The combat check of verify.mjs counted enemies asleep in the next halls and then found nobody near the hero: 1 of 6 runs failed. It counts those within 7 m now.",
-    "nextTarget": "Standing bells when their check is through, then the rest of Gear on the body",
+    "finding": "Two of the four rules pay a player who ignores them just as well.",
+    "nextTarget": "Bells that ask for more (running), Gear on the body (first pieces in repair)",
     "done": [
       {
         "iteration": 1,
@@ -132,25 +132,20 @@
       {
         "iteration": 6,
         "target": "Haze by height, and Wystan in every undervault"
+      },
+      {
+        "iteration": 7,
+        "target": "Standing bells: one rule changes for twenty seconds, and a pack wakes"
+      },
+      {
+        "iteration": 8,
+        "target": "A start without a hitch"
       }
     ],
     "previousResult": {
-      "haze": "crypt 1.11 to 0.57, snow 0.64 to 0.47, arena 0.55 to 0.47; far candles are round again instead of blocks",
-      "wystan": "six moves, a web of up to five nails, binding, three phases; ends all undervaults, rounds two and four of the Trial",
-      "tests": "878 of 878",
-      "browser": "15 of 15 on WebGPU, combat, boss and perf on WebGL 2 before the last touch to the haze; idle, combat, boss, loot, perf, leak, sight and end again after it",
-      "frameMs": {
-        "median": 16.7,
-        "p95": 16.8,
-        "max": 16.8
-      },
-      "drawCalls": 181,
-      "triangles": 1673037,
-      "gpuMemoryMb": 1027,
-      "leakAfter10Resets": {
-        "geometries": 0,
-        "textures": 0
-      }
+      "start": "longest frame of a new visitor's first seconds: 217-417 ms before, 33-50 ms now (six cold browsers)",
+      "sound": "silent until the first gesture under a browser's normal rules; a machine without sound plays on",
+      "person": "nobody has played or listened to the standing bells yet"
     },
     "sideResult": {
       "nailMace": "the last weapon without a model has one: 2,914 triangles, 668 KB; no stand-in is left in the game; +16 MB of video memory",
@@ -186,6 +181,14 @@
       "starting dye",
       "carpet holes",
       "second heap of bones, pot, rubble and carpet"
+    ]
+  },
+  "release": {
+    "live": "https://mourngate.alandev.io.vn",
+    "commit": "see branch deploy",
+    "check": "407 of 407 files; WebGPU 14 of 15 (walk failed once, not in ten repeats); WebGL 2 title, combat, perf pass",
+    "open": [
+      "cache rule at Cloudflare (owner)"
     ]
   }
 }

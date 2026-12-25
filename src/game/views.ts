@@ -77,7 +77,7 @@ export class Views {
     this.hurt = this.death = this.phase = U.foe.value.w = 0;
   }
 
-  /** Compiles every shader and uploads every texture behind the loading screen. */
+  /** Compiles every shader, uploads every texture and paints the HUD behind the loading screen. */
   async warm(w: World): Promise<void> {
     this.actors.sync(w, 0, 0);
     this.level?.update(w, 0);
@@ -85,6 +85,8 @@ export class Views {
     this.stage.cam.update(w.hero.x, w.hero.z, 0, 0, 0);
     await this.stage.precompile();
     await this.vfx.warmup();
+    await this.hud.warm(w);
+    this.audio.prepare();
   }
 
   /** One displayed frame. `dt` real seconds, `speed` how fast the world runs (0 = paused). Leaves World.events alone. */

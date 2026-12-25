@@ -2,6 +2,7 @@ import type { LevelDef } from '@/contracts/level';
 import { EventQueue } from '../core/events';
 import { Rng } from '../core/rng';
 import type { HeroStats } from '../systems/stats';
+import { createBells } from './bells';
 import { createDirector } from './director';
 import { placeHero, resetHero } from './hero';
 import { Source, SOURCE_COUNT } from './ledger';
@@ -31,6 +32,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     lootItems: new Map(),
     nav: createNav(level),
     director: createDirector(level),
+    bells: createBells(level),
     zone: 0,
     boss: -1,
     tier: { index: 0, hp: 1, damage: 1, xp: 1, loot: 1, affixes: 0 },

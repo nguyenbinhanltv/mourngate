@@ -858,6 +858,44 @@ export const DIRECTOR = {
   objectiveXp: 12,
 } as const;
 
+/**
+ * Standing bells (sim/bells.ts, docs/standing-bells.md). `amount` of a toll counts in lives of a common husk of the
+ * running tier, so a rule is worth the same at every level and in any gear. Change amounts to balance, not the rules.
+ */
+export const BELL = {
+  /** Seconds a rule holds, and seconds from the stroke until it begins and the first rank climbs out. */
+  seconds: 20,
+  delay: 1.1,
+  /** Between two bodies of one rank. */
+  bodyGap: 0.06,
+  /** The second rank is marked when this few of the pack live, or this long after the first one climbed. */
+  thinned: 2,
+  secondAfter: 8,
+  ranks: [
+    [
+      { type: EnemyType.Husk, tier: Tier.Normal }, { type: EnemyType.Husk, tier: Tier.Normal }, { type: EnemyType.Husk, tier: Tier.Normal },
+      { type: EnemyType.Husk, tier: Tier.Normal }, { type: EnemyType.Oathbound, tier: Tier.Normal }, { type: EnemyType.Oathbound, tier: Tier.Normal },
+      { type: EnemyType.Husk, tier: Tier.Normal },
+    ],
+    [
+      { type: EnemyType.Husk, tier: Tier.Normal }, { type: EnemyType.Husk, tier: Tier.Normal }, { type: EnemyType.Husk, tier: Tier.Normal },
+      { type: EnemyType.Votary, tier: Tier.Normal }, { type: EnemyType.Oathbound, tier: Tier.Normal }, { type: EnemyType.Oathbound, tier: Tier.Champion },
+    ],
+  ],
+  /** One more husk in each rank for every so many tiers. */
+  tiersPerHusk: 3,
+  /** No place closer to the hero than this is marked, and nobody climbs out closer than that. */
+  markFrom: 3,
+  riseFrom: 1.5,
+  /** Share of the victim's life, held between two amounts; `echo`: share of a toll for whoever a toll has killed. */
+  dead: { radius: 3.2, share: 0.4, least: 0.3, most: 2.5, echo: 0.6, knock: 2, delay: 0.16, perSecond: 3, perRinging: 40 },
+  /** `cooldown`: the longest one of the swap here, of the evade below. */
+  vow: { radius: 3.6, amount: 0.75, knock: 1, delay: 0.06, cooldown: 0.7, freeCore: 2.5 },
+  step: { radius: 3.8, amount: 0.6, knock: 4, delay: 0.05, cooldown: 1.1 },
+  /** Falls on the farthest enemy between `from` and `to` metres, at most once every `every` seconds. */
+  far: { radius: 1.4, amount: 0.15, perMetre: 0.035, knock: 1, delay: 0.1, every: 0.25, from: 2, to: 11 },
+} as const;
+
 /** Wave survival. A wave is a purse of points; every enemy type has a price. */
 export const WAVES = {
   /** Points of the first wave, more per wave, and growth on top. */
@@ -965,6 +1003,12 @@ export const BOT = {
   potReach: 1.2,
   /** Goes to a shrine with this many potions left. */
   shrineAt: 1,
+  /**
+   * Rings a standing bell with this share of life, when no living pack has its middle closer than `clear` metres: one within
+   * `near` before the next pack, the others after all of them. `reach`: from here it rings. `into`: evades into enemies this
+   * close when every landing tolls.
+   */
+  bell: { life: 0.7, clear: 14, near: 22, reach: 1.9, into: 6 },
   /** Weight of toughness against attack when it compares items. */
   toughness: 0.7,
 } as const;

@@ -6,6 +6,8 @@ import {
   attribute, cameraPosition, cameraViewMatrix, cameraWorldMatrix, float, Fn, fract, mix, mrt, normalize, positionGeometry, positionWorld, select, smoothstep, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { Rng } from '../core/rng';
+import { bellGlow, bellLines, bellTone } from './bell-glyph';
+import { groundHolds, groundUnder } from './ground-field';
 import type { LevelFields } from './materials-env';
 import { U } from './uniforms';
 import { pooledLight } from './weather';
@@ -28,9 +30,13 @@ const FLAMES: Readonly<Record<FlameSize, { height: number; width: number; halo: 
 export interface FlameSpec { x: number; y: number; z: number; size: FlameSize; halo: number }
 export interface ShaftSpec { x: number; z: number; radius: number; color: number }
 export interface MistSpec { x: number; y: number; z: number; size: number }
-/** Chest = the shine that leaves the seam of a closed chest, Hoard = its light on the ground. */
-export const GlyphKind = { Waypoint: 0, Shrine: 1, Portal: 2, Chest: 3, Hoard: 4 } as const;
-export interface GlyphSpec { kind: number; x: number; y: number; z: number; yaw: number }
+/**
+ * Chest = the shine that leaves the seam of a closed chest, Hoard = its light on the ground. Bell = the glow behind a standing
+ * bell, BellFoot = the sign of its rule around it, BellMark = the same around the hero while the rule holds.
+ */
+export const GlyphKind = { Waypoint: 0, Shrine: 1, Portal: 2, Chest: 3, Hoard: 4, Bell: 5, BellFoot: 6, BellMark: 7 } as const;
+/** `rule` = BellRule, for the kinds of a bell. */
+export interface GlyphSpec { kind: number; x: number; y: number; z: number; yaw: number; rule?: number }
 
 export interface FixtureSpecs { flames: readonly FlameSpec[]; shafts: readonly ShaftSpec[]; mist: readonly MistSpec[]; glyphs: readonly GlyphSpec[] }
 export interface Fixtures {
@@ -42,6 +48,8 @@ export interface Fixtures {
   /** 0 off .. 1 on, takes effect at once; the shader breathes by itself. */
   setGlyph(i: number, level: number): void;
   placeGlyph(i: number, x: number, y: number, z: number): void;
+  /** Signs of a bell: the rule, where the sign points, and the share of its time that is left. */
+  signGlyph(i: number, rule: number, yaw: number, left: number): void;
   dispose(): void;
 }
 
@@ -98,8 +106,13 @@ export function createFixtures(specs: FixtureSpecs, fields: LevelFields): Fixtur
   if (specs.shafts.length > 0) add(...shafts(specs.shafts, fields, trash), 3);
   const glyphData = new Float32Array(Math.max(1, specs.glyphs.length) * 4);
   const glyphAttr = new InstancedBufferAttribute(glyphData, 4).setUsage(DynamicDrawUsage);
-  const glyphAt = new InstancedBufferAttribute(new Float32Array(Math.max(1, specs.glyphs.length) * 3), 3).setUsage(DynamicDrawUsage);
-  if (specs.glyphs.length > 0) add(...glyphs(plane, specs.glyphs, glyphAt, glyphAttr, fields), 4);
+  const glyphAt = new InstancedBufferAttribute(new Float32Array(Math.max(1, specs.glyphs.length) * 4), 4).setUsage(DynamicDrawUsage);
+  if (specs.glyphs.length > 0) {
+    // Cut into squares, because the sign around the hero rides over drifts.
+    const sheet = new PlaneGeometry(1, 1, GLYPH_CELLS, GLYPH_CELLS);
+    trash.push(sheet);
+    add(...glyphs(sheet, specs.glyphs, glyphAt, glyphAttr, fields), 4);
+  }
   let dim: Fixtures['setFlames'] = () => {};
   if (specs.flames.length > 0) {
     const fire = flames(plane, specs.flames, fields);
@@ -123,6 +136,12 @@ export function createFixtures(specs: FixtureSpecs, fields: LevelFields): Fixtur
     placeGlyph(i, x, y, z) {
       glyphAt.setXYZ(i, x, y, z);
       glyphAt.needsUpdate = true;
+    },
+    signGlyph(i, rule, yaw, left) {
+      glyphAt.setW(i, left);
+      glyphAttr.setZ(i, yaw);
+      glyphAttr.setW(i, rule);
+      glyphAt.needsUpdate = glyphAttr.needsUpdate = true;
     },
     dispose() {
       for (const t of trash) t.dispose();
@@ -376,14 +395,23 @@ function createPuffs(plane: BufferGeometry, fields: LevelFields): { geometry: Bu
 
 // ------------------------------------------------------------------------------------------------------ station glyphs
 
-/** Waypoint ring on the ground, shrine aura, portal veil, chest shine. gB = kind, level, yaw, seed. */
+const GLYPH_CELLS = 8;
+/** Half the depth of the frame of a bell at the most it is turned, metres. */
+const BEHIND_BELL = 1.1;
+/** Radius of the circle around the hero and around a bell, metres, and how far the sheet reaches past it. */
+const MARK_RADIUS = 1.3, FOOT_RADIUS = 1.95, SIGN_REACH = 1.26;
+
+/**
+ * Waypoint ring on the ground, shrine aura, portal veil, chest shine, signs of the bells. gA.w = share of the time that is left
+ * (signs), gB = kind, level, yaw, and a seed or the rule of a bell.
+ */
 function glyphs(plane: BufferGeometry, list: readonly GlyphSpec[], at: InstancedBufferAttribute, live: InstancedBufferAttribute, fields: LevelFields): Drawable {
   list.forEach((g, i) => {
-    at.setXYZ(i, g.x, g.y, g.z);
-    live.setXYZW(i, g.kind, 1, g.yaw, i * 0.61);
+    at.setXYZW(i, g.x, g.y, g.z, 1);
+    live.setXYZW(i, g.kind, 1, g.yaw, g.rule ?? i * 0.61);
   });
   const geometry = instanced(plane, list.length, { gA: at, gB: live });
-  const gA = attribute('gA', 'vec3') as V3, gB = attribute('gB', 'vec4') as V4;
+  const gA = attribute('gA', 'vec4') as V4, gB = attribute('gB', 'vec4') as V4;
   const m = glowMaterial('station-glyphs');
   const is = (kind: F, k: number): Node<'bool'> => kind.sub(k).abs().lessThan(0.5);
   const isRing = is(gB.x as F, GlyphKind.Waypoint), isPortal = is(gB.x as F, GlyphKind.Portal), isChest = is(gB.x as F, GlyphKind.Chest), isHoard = is(gB.x as F, GlyphKind.Hoard);
@@ -394,11 +422,23 @@ function glyphs(plane: BufferGeometry, list: readonly GlyphSpec[], at: Instanced
   // In front of the chest, which would hide most of it otherwise.
   const halo = axis(0).mul(px.mul(2.8)).add(axis(1).mul(py.mul(2.8))).add(axis(2).mul(0.8));
   const pool = vec3(px.mul(4.4), 0, py.mul(-4.4));
-  m.positionNode = gA.add(select(isRing, flat, select(isPortal, veil, select(isChest, halo, select(isHoard, pool, aura)))));
+  // Upright behind the whole frame, so that bronze and timber stand dark against it, and in line with the bell from every
+  // side of the picture. Taller than wide, because the camera looks down on it.
+  const past = cameraPosition.sub(gA.xyz);
+  const toll = vec3(px.mul(3.6), py.mul(5), 0).sub(past.mul(float(BEHIND_BELL).div(past.z)));
+  const isBell = is(gB.x as F, GlyphKind.Bell), isSign = gB.x.greaterThan(GlyphKind.Bell + 0.5);
+  const span = select(is(gB.x as F, GlyphKind.BellFoot), float(FOOT_RADIUS * SIGN_REACH * 2), float(MARK_RADIUS * SIGN_REACH * 2));
+  const sheet = gA.xyz.add(vec3(px.mul(span), 0, py.mul(span).negate())).toVar();
+  const ground = sheet.add(vec3(0, groundUnder(sheet.xz as V2), 0)).toVar();
+  const sign = ground.add(normalize(cameraPosition.sub(ground)).mul(0.1));
+  m.positionNode = select(isSign, sign, gA.xyz.add(select(isRing, flat, select(isPortal, veil, select(isChest, halo, select(isHoard, pool, select(isBell, toll, aura)))))));
 
-  const kind = varying(gB.x) as F, level = varying(gB.y) as F, seed = varying(gB.w) as F;
+  const kind = varying(gB.x) as F, level = varying(gB.y) as F, seed = varying(gB.w) as F, yaw = varying(gB.z) as F, left = varying(gA.w) as F;
   // Wakes up when the hero comes close.
   const near = varying(smoothstep(float(6), float(2), gA.xz.sub(U.hero.xz).length())) as F;
+  // The light of a bell thins out in front of a hero who stands behind it.
+  const beyond = gA.xz.sub(U.hero.xz);
+  const veiled = varying(smoothstep(float(0.7), float(1.6), beyond.y).mul(smoothstep(float(5), float(3.5), beyond.y)).mul(smoothstep(float(2.4), float(1.2), beyond.x.abs())).mul(0.75).oneMinus()) as F;
   const breath = U.time.mul(1.4).add(seed.mul(9)).sin().mul(0.12).add(0.88);
   const q = uv().sub(0.5).mul(2);
   const shade = Fn(() => {
@@ -437,10 +477,15 @@ function glyphs(plane: BufferGeometry, list: readonly GlyphSpec[], at: Instanced
     const shine = soft.pow(2.4).mul(0.2).add(soft.pow(1.6).mul(ray.pow(3)).mul(smoothstep(float(0.04), float(0.42), r)).mul(0.3));
     const spill = soft.pow(1.7).mul(worn).mul(0.32);
 
+    // Bell: a soft light that breathes with its swing and is gone where it meets the ground. Its sign lies on the ground.
+    const glowing = soft.pow(1.7).mul(smoothstep(float(0.05), float(0.8), positionWorld.y)).mul(U.time.mul(Math.PI / 1.6).sin().mul(0.16).add(0.5)).mul(veiled);
+    const lines = bellGlow(bellLines(q.mul(SIGN_REACH) as V2, seed, yaw, left), seed).mul(groundHolds(positionWorld.xz as V2));
+    const bell = select(is(kind, GlyphKind.Bell), bellTone(seed).mul(glowing), lines.mul(1.5));
+
     const cold = vec3(0.86, 0.95, 0.78), warm = vec3(1, 0.72, 0.38), pale = vec3(0.93, 0.94, 0.8), gold = vec3(1, 0.62, 0.2);
-    const glow = select(is(kind, GlyphKind.Waypoint), cold.mul(ring).mul(near.mul(1.3).add(0.45)), select(is(kind, GlyphKind.Portal), pale.mul(portal).mul(1.1),
+    const station = select(is(kind, GlyphKind.Waypoint), cold.mul(ring).mul(near.mul(1.3).add(0.45)), select(is(kind, GlyphKind.Portal), pale.mul(portal).mul(1.1),
       select(is(kind, GlyphKind.Chest), gold.mul(shine), select(is(kind, GlyphKind.Hoard), gold.mul(spill), warm.mul(shrine).mul(near.mul(0.6).add(0.6))))));
-    return glow.mul(level).mul(breath);
+    return select(kind.greaterThan(GlyphKind.Bell - 0.5), bell, station.mul(breath)).mul(level);
   });
   additive(m, shade() as V3, 0.8);
   return [geometry, m];

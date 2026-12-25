@@ -3,20 +3,22 @@ import { Color, Group, Mesh, Vector3 } from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUES } from '@/game/audio/cues';
 import { Ev } from '@/game/core/events';
-import { ClassId, DamageType, EnemyType, HazardKind, HazardShape, Slot, Tier } from '@/game/core/ids';
+import { BellEnd, BellRule, ClassId, DamageType, EnemyType, HazardKind, HazardShape, Slot, Tier } from '@/game/core/ids';
+import { BELL_LIGHT } from '@/game/render/bell-look';
 import { GroundBaker, setGround } from '@/game/render/ground-field';
 import { createTelegraphs, WARNING_COLOURS } from '@/game/render/telegraphs';
 import type { Stage } from '@/game/render/types';
 import { BossMode, Web } from '@/game/sim/boss';
 import { cordCount } from '@/game/sim/bosses/wright';
-import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
+import { hazardSpec, spawnBurst, spawnHazard } from '@/game/sim/hazards';
+import { Source } from '@/game/sim/ledger';
 import { BOSS_AI, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
 import { createInput, type World } from '@/game/sim/world';
 import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
 import { SKILL_TREES, allocateSkill } from '@/game/systems/skill-tree';
 import { ICON_IDS } from '@/game/ui/icons';
-import { contactOf, E, Particles, R, RingStyle } from '@/game/vfx/particles';
+import { contactOf, E, Particles, R, RingStyle, TOLLS } from '@/game/vfx/particles';
 import { PRESETS } from '@/game/vfx/presets';
 import { BELL_MOUTH } from '@/game/vfx/presets/bosstoll';
 import { RING_SIZE } from '@/game/vfx/presets/footring';
@@ -353,10 +355,87 @@ describe('colours of the warnings', () => {
     }
   });
 
+  it('of both sets and the four lights of the bells are never taken for each other, however somebody sees colours', () => {
+    const eyes = { ...EYES, full: [1, 0, 0, 0, 1, 0, 0, 0, 1], tritan: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039] };
+    const warnings = [0xcc5c58, 0xb8680f, 0x2450dc, 0xffd83c];
+    expect(BELL_LIGHT).toHaveLength(Object.keys(BellRule).length);
+    for (const [eye, m] of Object.entries(eyes)) {
+      const seen = (hex: number): Vector3 => lab(new Color(hex), m);
+      BELL_LIGHT.forEach((light, rule) => {
+        for (const other of BELL_LIGHT.slice(rule + 1)) expect(seen(light).distanceTo(seen(other)), `${eye}: bell ${rule} and ${other.toString(16)}`).toBeGreaterThan(24);
+        for (const warning of warnings) expect(seen(light).distanceTo(seen(warning)), `${eye}: bell ${rule} and warning ${warning.toString(16)}`).toBeGreaterThan(16);
+      });
+    }
+  });
+
   it('share the positions of their stops, or a change of the setting would need new shaders', () => {
     const at = (stops: readonly Stop[]): number[] => stops.map((s) => s[0]);
     expect(at(WARNING_COLOURS.clear.danger)).toEqual(at(WARNING_COLOURS.ember.danger));
     expect(at(WARNING_COLOURS.clear.amber)).toEqual(at(WARNING_COLOURS.ember.amber));
+  });
+});
+
+describe('standing bells', () => {
+  const bells = Object.values(BellRule).map((rule) => ({ x: 0, z: 0, rotY: 0, rule, places: [] }));
+  const ringing = (): World => {
+    const w = arena();
+    w.level.bells = bells;
+    return w;
+  };
+  type Kind = 'wave' | 'thin' | 'call';
+  /** Shows one event and returns the rings of bells it drew, as rule and kind. */
+  const tell = (type: number, b: number, v: number, flags = 0, a = 0): { rings: [number, Kind][]; vfx: VfxSystem } => {
+    const drawn = vi.spyOn(Particles.prototype, 'ring');
+    const { vfx } = bench();
+    const w = ringing();
+    w.events.push(type as typeof Ev.BellRung, a, b, 3, 3, 0, 0, v, DamageType.Holy, flags);
+    vfx.onEvents(w);
+    vfx.update(w, DT);
+    const rings = drawn.mock.calls.flatMap(([spec]) => TOLLS.flatMap((t, rule) => (['wave', 'thin', 'call'] as const).filter((k) => t[k] === spec).map((k): [number, Kind] => [rule, k])));
+    drawn.mockRestore();
+    return { rings, vfx };
+  };
+
+  it('toll in their own light, and other blasts of the hero stay what they are', () => {
+    for (const rule of Object.values(BellRule)) {
+      // One ring in the other, or two that cross.
+      const thin = Array.from({ length: rule === BellRule.Dead || rule === BellRule.Vow ? 2 : 1 }, (): [number, Kind] => [rule, 'thin']);
+      expect(tell(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Bell + rule).rings).toEqual([[rule, 'wave'], ...thin]);
+    }
+    expect(tell(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.BellEcho).rings, 'the echo').toEqual([[BellRule.Dead, 'wave'], [BellRule.Dead, 'thin'], [BellRule.Dead, 'thin']]);
+    expect(tell(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Burn).rings).toEqual([]);
+    // What the sim says about a real one.
+    const drawn = vi.spyOn(Particles.prototype, 'ring');
+    const w = ringing();
+    spawnBurst(w, 0, 0, 3, 10, DamageType.Holy, 0, 0, Source.Bell + BellRule.Vow);
+    play(w, bench().vfx, 30);
+    expect(drawn.mock.calls.map(([spec]) => spec)).toContain(TOLLS[BellRule.Vow]!.wave);
+    drawn.mockRestore();
+  });
+
+  it('mark the place of every body until it climbs, and end with a ring unless he fell', () => {
+    expect(tell(Ev.BellRung, BellRule.Far, 1.1).rings).toEqual([[BellRule.Far, 'thin']]);
+    const { rings, vfx } = tell(Ev.BellRise, EnemyType.Husk, 1.1, 0, BellRule.Step);
+    expect(rings).toEqual([[BellRule.Step, 'call']]);
+    const w = ringing();
+    for (let t = 0; t < 1.05; t += DT) vfx.update(w, DT);
+    expect(vfx.active).toBe(1);
+    for (let t = 0; t < 0.3; t += DT) vfx.update(w, DT);
+    expect(vfx.active).toBe(0);
+    expect(tell(Ev.BellOver, BellRule.Vow, BellEnd.RanOut).rings).toEqual([[BellRule.Vow, 'thin']]);
+    expect(tell(Ev.BellOver, BellRule.Vow, BellEnd.HeroFell).rings).toEqual([]);
+  });
+
+  it('leave the places of the heavy effects alone, however often they toll', () => {
+    const { vfx } = bench();
+    const w = ringing();
+    for (let k = 0; k < 60; k++) {
+      w.events.push(Ev.HazardFire, 0, HazardKind.HeroPillar, k % 7, 0, 0, 0, 3, DamageType.Holy, Source.Bell + (k % 4));
+      vfx.onEvents(w);
+      w.events.clear();
+      vfx.update(w, DT);
+      expect(vfx.heavy).toBe(0);
+    }
   });
 });
 

@@ -3,13 +3,15 @@
 // node --expose-gc --import tsx tests/sim-perf-run.ts
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { DamageType, EnemyType, HazardKind, HazardShape, LootKind, ProjectileKind, Tier } from '@/game/core/ids';
+import { BellRule, BellState, DamageType, EnemyType, HazardKind, HazardShape, LootKind, ProjectileKind, Tier } from '@/game/core/ids';
+import { ringBell } from '@/game/sim/bells';
 import { createBot } from '@/game/sim/bot';
 import { createWorld } from '@/game/sim/create';
 import { findSpot } from '@/game/sim/director';
 import { spawnEnemy } from '@/game/sim/enemies';
 import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
 import { resetHero } from '@/game/sim/hero';
+import { Source } from '@/game/sim/ledger';
 import { projectileSpec, spawnProjectile } from '@/game/sim/projectiles';
 import { stepWorld } from '@/game/sim/step';
 import { createInput } from '@/game/sim/world';
@@ -25,6 +27,8 @@ export interface PerfReport {
   /** Mean number of bodies, missiles and areas in a step. */
   load: { enemies: number; projectiles: number; hazards: number };
   kills: number;
+  /** Damage by the tolls of each BellRule. */
+  tolled: number[];
   dropped: number;
 }
 
@@ -36,7 +40,10 @@ const STEPS = 20000;
 const WINDOW = 500;
 
 const level = buildMourngate();
-const w = createWorld({ ...level, spawns: [], boss: null }, Object.assign(createStats(), { maxHp: 1e6, damageMin: 12, damageMax: 18, critChance: 0.2 }), 11);
+const { x, z } = level.spawns[0]!;
+/** One bell of each rule, all on one spot: they are rung in turn, so that a rule holds nearly all the time. */
+const bells = Object.values(BellRule).map((rule) => ({ x, z, rotY: 0, rule, places: [x + 3, z, x - 3, z, x, z + 3, x, z - 3] }));
+const w = createWorld({ ...level, spawns: [], boss: null, bells }, Object.assign(createStats(), { maxHp: 1e6, damageMin: 12, damageMax: 18, critChance: 0.2 }), 11);
 resetHero(w);
 w.debug.god = true;
 const bot = createBot();
@@ -65,10 +72,19 @@ function refill(): void {
   }
 }
 
+let rung = 0;
+function ringNext(): void {
+  if (w.bells.at >= 0) return;
+  const next = rung++ % bells.length;
+  w.bells.state[next] = BellState.Unrung;
+  ringBell(w, next);
+}
+
 function play(steps: number, windows: number[] | null, load: PerfReport['load']): void {
   let spent = 0;
   for (let k = 1; k <= steps; k++) {
     refill();
+    ringNext();
     load.enemies += enemies.alive / steps;
     load.projectiles += projectiles.used / steps;
     load.hazards += hazards.used / steps;
@@ -96,4 +112,5 @@ const load = { enemies: 0, projectiles: 0, hazards: 0 };
 const heapBefore = collect();
 play(STEPS, windows, load);
 const heapAfter = collect();
-console.log(JSON.stringify({ windows, heapBefore, heapAfter, load, kills: w.run.kills, dropped: events.dropped } satisfies PerfReport));
+const tolled = bells.map(({ rule }) => w.run.bySource[Source.Bell + rule]!);
+console.log(JSON.stringify({ windows, heapBefore, heapAfter, load, kills: w.run.kills, tolled, dropped: events.dropped } satisfies PerfReport));

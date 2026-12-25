@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Life, Slot } from '@/game/core/ids';
+import { BELL_HANG } from '@/contracts/kit';
+import { BellState, Life, Slot } from '@/game/core/ids';
 import { InputLayer, type InputHost } from '@/game/core/input';
+import { IsoCamera } from '@/game/render/camera';
 import { createWorld } from '@/game/sim/create';
 import { createInput, type World } from '@/game/sim/world';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
@@ -17,6 +19,7 @@ let hotkeys: string[];
 let blocked: boolean;
 let world: World;
 let input: InputLayer;
+let cam: InputHost['cam'];
 const intent = createInput();
 
 const poll = (): void => {
@@ -45,7 +48,7 @@ beforeEach(() => {
   vi.stubGlobal('navigator', { getGamepads: () => [pad] });
   world = createWorld(buildMourngate(), createStats(), 1);
   // One pixel is a centimetre, so the picking radius of 30 px is 0.3 m.
-  const cam = {
+  cam = {
     screenToGround: () => false,
     worldToScreen: (x: number, _y: number, z: number, out: { x: number; y: number; visible: boolean }) => Object.assign(out, { x: x * 100, y: z * 100, visible: true }),
     zoomBy: () => {},
@@ -138,6 +141,41 @@ describe('targets', () => {
     button(0, true);
     poll();
     expect([intent.hoverEnemy, intent.pressed]).toEqual([slot, bit(Slot.Basic)]);
+  });
+
+  /** A bell 3 m beside the hero, seen by the camera of the game. */
+  const withBell = (): ((height: number, aside?: number) => number) => {
+    const { x, z } = world.hero;
+    world = createWorld({ ...buildMourngate(), spawns: [], bells: [{ x: x + 3, z, rotY: 0, rule: 0, places: [x, z] }] }, createStats(), 1);
+    const eye = new IsoCamera();
+    eye.setSize(1280, 720);
+    eye.snap(x, z);
+    Object.assign(cam, { screenToGround: eye.screenToGround.bind(eye), worldToScreen: eye.worldToScreen.bind(eye) });
+    const at = { x: 0, y: 0, visible: false };
+    return (height, aside = 0) => {
+      eye.worldToScreen(x + 3 + aside, height, z, at);
+      win.dispatchEvent(pointer('pointermove', -1, 0, at.x, at.y));
+      poll();
+      return intent.hoverBell;
+    };
+  };
+
+  it('finds a standing bell under the pointer from its sill to its headstock, and nothing beside it', () => {
+    const over = withBell();
+    for (const height of [0, 1, BELL_HANG - 0.5, BELL_HANG, 3.3]) expect(over(height), `${height} m up`).toBe(0);
+    for (const aside of [-0.8, 0.8]) expect(over(1.5, aside), `${aside} m aside`).toBe(0);
+    for (const aside of [-1.8, 1.8]) expect(over(1.5, aside), `${aside} m aside`).toBe(-1);
+    expect(over(5)).toBe(-1);
+  });
+
+  it('forgets a bell that has rung, and all of them behind a panel', () => {
+    const over = withBell();
+    world.bells.state[0] = BellState.Called;
+    expect(over(1)).toBe(-1);
+    world.bells.state[0] = BellState.Unrung;
+    expect(over(1)).toBe(0);
+    blocked = true;
+    expect(over(1)).toBe(-1);
   });
 });
 

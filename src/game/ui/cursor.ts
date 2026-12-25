@@ -1,4 +1,5 @@
 import { Life } from '../core/ids';
+import { bellAt } from '../core/input';
 import type { IsoCam } from '../render/types';
 import type { World } from '../sim/world';
 import { css, makeCanvas, type Rgb } from './icons';
@@ -43,6 +44,8 @@ export class Cursor {
   hoverLoot = -1;
   hoverEnemy = -1;
   hoverStation = -1;
+  /** Unrung standing bell under the pointer, or whose label is. */
+  hoverBell = -1;
   /** Client pixels; `inside` is false when the pointer left the window or is over a panel. */
   x = -1e4;
   y = -1e4;
@@ -100,6 +103,11 @@ export class Cursor {
       }
     }
     return best;
+  }
+
+  /** Standing bell that a click would ring. */
+  pickBell(w: World, cam: IsoCam): number {
+    return this.inside ? bellAt(w, cam, this.x, this.y) : -1;
   }
 
   dispose(): void {

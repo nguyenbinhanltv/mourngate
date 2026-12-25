@@ -1,14 +1,15 @@
 import { CellType, type LevelDef, type StationKind } from '@/contracts/level';
 import type { GameApi } from '../api';
 import { CELL, TAU } from '../core/constants';
-import { EnemyType, Life, Tier } from '../core/ids';
+import { BellState, EnemyType, Life, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
 import { ChestState, Encounter, Objective } from '../sim/director';
 import { gateOpen } from '../sim/nav';
 import type { World } from '../sim/world';
 import { TIERS } from '../systems/tiers';
+import { BELL_RGB, STANDING_BELL } from './bell-words';
 import { BOSS_WORDS, type BossWords } from './boss-words';
-import { css, fbm, FONT, iconCanvas, makeCanvas, noise2, paintGlyph, type Ctx } from './icons';
+import { css, fbm, FONT, iconCanvas, makeCanvas, noise2, paintGlyph, paintLit, type Ctx, type Rgb } from './icons';
 import type { Look } from './look';
 import { STATION_NAMES } from './loot-labels';
 import type { Frame } from './nameplates';
@@ -30,7 +31,7 @@ const ICON_SIZE = 2.7;
 const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest' };
 /** Two lines under the large map: who may be there, and the places. */
 const LEGEND: readonly (readonly (readonly [icon: string, name: string])[])[] = [
-  [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate']],
+  [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate'], ['bell', STANDING_BELL]],
   (['smith', 'stash', 'waypoint', 'shrine', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
 ];
 
@@ -47,6 +48,8 @@ export class Minimap {
   private words: HTMLCanvasElement | null = null;
   /** Enemies worth a mark. */
   private marks: Readonly<Record<string, HTMLCanvasElement>> = {};
+  /** A standing bell in the light of its rule, by BellRule. */
+  private bells: readonly HTMLCanvasElement[] = [];
   private level: LevelDef | null = null;
   /** Whole level drawn once, `ink` pixels per cell, and the explored cells as alpha. */
   private drawn: HTMLCanvasElement | null = null;
@@ -90,6 +93,7 @@ export class Minimap {
     a.shadowBlur = 0.4 * u;
     paintGlyph(a, 'hero', 0.45 * u, 0.45 * u, 2.1 * u, [255, 255, 250], [206, 208, 200], null, 7);
     this.arrow = a.canvas;
+    if (this.bells.length === 0) this.bells = BELL_RGB.map(paintBell);
     this.recolor();
     this.wait = RATE;
     this.lastCell = -1;
@@ -219,7 +223,7 @@ export class Minimap {
     c.globalCompositeOperation = 'source-over';
     const u = this.u;
     const size = icon * u;
-    const put = (id: string, x: number, z: number, k: number, hug: boolean): void => {
+    const put = (mark: string | HTMLCanvasElement, x: number, z: number, k: number, hug: boolean): void => {
       let px = ox + (x - l.originX) * scale;
       let py = oz + (z - l.originZ) * scale;
       const edge = size * 0.55;
@@ -228,8 +232,16 @@ export class Minimap {
       px = Math.max(edge, Math.min(W - edge, px));
       py = Math.max(edge, Math.min(H - edge, py));
       const s = size * k;
-      c.drawImage(this.marks[id] ?? iconCanvas(id), px - s / 2, py - s / 2, s, s);
+      c.drawImage(typeof mark === 'string' ? this.marks[mark] ?? iconCanvas(mark) : mark, px - s / 2, py - s / 2, s, s);
     };
+    const { bells } = l;
+    if (bells) for (let i = 0; i < bells.length; i++) {
+      const b = bells[i]!;
+      if (!this.known(l, b.x, b.z)) continue;
+      c.globalAlpha = w.bells.state[i] === BellState.Spent ? 0.4 : 1;
+      put(this.bells[b.rule]!, b.x, b.z, 1, false);
+      c.globalAlpha = 1;
+    }
     for (let i = 0; i < l.stations.length; i++) {
       const s = l.stations[i]!;
       if (this.known(l, s.x, s.z)) put(STATION_ICON[s.kind], s.x, s.z, 0.92, false);
@@ -364,6 +376,12 @@ function drawLevel(l: LevelDef, ink: number): HTMLCanvasElement {
     }
   }
   c.putImageData(img, 0, 0);
+  return c.canvas;
+}
+
+function paintBell(light: Rgb): HTMLCanvasElement {
+  const c = makeCanvas(96, 96, true);
+  paintLit(c, 'bell', light);
   return c.canvas;
 }
 

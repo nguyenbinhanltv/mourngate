@@ -3,6 +3,7 @@ import { CellType, type LevelDef, type SpawnMember, type ZoneMood } from '@/cont
 import { BreakableKind, EnemyType, Tier } from '../core/ids';
 import { clamp, yawOf } from '../core/math';
 import { Rng } from '../core/rng';
+import { placeBells } from './levels/bells';
 import {
   DOOR_SPAN, DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pickWeighted, pillarBay, regularOutline, rubbleHeap, type Door, type DoorKind, type Side, type Weighted,
 } from './levels/builder';
@@ -18,7 +19,7 @@ type Role = 'start' | 'fight' | 'elite' | 'guard' | 'treasure' | 'shrine' | 'fin
 /** Side index: north, east, south, west. */
 type Dir = 0 | 1 | 2 | 3;
 
-interface Room {
+export interface Room {
   col: number;
   row: number;
   /** Position along the main path; side rooms have the depth of the room they hang on. */
@@ -57,7 +58,7 @@ interface Link {
   main: boolean;
 }
 
-interface Plan {
+export interface Plan {
   rooms: Room[];
   main: Room[];
   links: Link[];
@@ -139,7 +140,9 @@ export function generateDungeon(seed: number, tier: number): LevelDef {
   // Over the limit the flames that stand closest go out, wherever they are: no room pays for the others.
   b.thinFlames(MAX_LIGHTS, FLAME_GAP);
   for (const room of plan.rooms) fillRoom(b, room);
-  return b.build();
+  const level = b.build();
+  level.bells = placeBells(level, plan, seed);
+  return level;
 }
 
 // ---- room graph -------------------------------------------------------------------------------------------------------

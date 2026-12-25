@@ -1,6 +1,7 @@
 import { Ev } from '../core/events';
 import { ENEMIES } from '../sim/tuning';
 import type { World } from '../sim/world';
+import { BELL_CUT, BELL_PAID, BELL_WORDS, bellLine } from './bell-words';
 import { BOSS_WORDS, type BossWords } from './boss-words';
 import { formatNumber } from './combat-text';
 import { css, HUD_LIGHT, iconCanvas, makeCanvas, paintGlyph, Relief } from './icons';
@@ -37,7 +38,7 @@ interface ToastText {
   stale?: number;
 }
 const TEXT: Readonly<Record<Exclude<ToastId, typeof Toast.BossSlain>, ToastText>> = {
-  [Toast.ZoneCleared]: { form: 'side', icon: 'boss', kicker: 'The bells fall silent', title: 'Ground reclaimed' },
+  [Toast.ZoneCleared]: { form: 'side', icon: 'boss', kicker: 'The dead lie still', title: 'Ground reclaimed' },
   [Toast.GateOpened]: { form: 'side', icon: 'gate', kicker: 'A seal gives way', title: 'The gate stands open' },
   [Toast.EliteSlain]: { form: 'side', icon: 'elite', kicker: 'Oath broken', title: 'Champion laid to rest' },
   [Toast.ChestOpened]: { form: 'side', icon: 'chest', kicker: 'Grave goods', title: 'The seal is broken' },
@@ -192,7 +193,12 @@ export class Toasts {
     this.atTop(this.line, text, () => this.line.text('title', text));
   }
   banner(kicker: string, title: string, icon: string, sub = '', where = false, stale = Infinity): void {
-    this.atTop(this.big, kicker + title, () => this.big.text('kicker', kicker).text('title', title).text('xp', sub).art('medal', paintMedallion(this.unit, 5.4, icon, true)), where, stale);
+    this.atTop(this.big, kicker + title, () => this.fillBanner(kicker, title, icon, sub, false), where, stale);
+  }
+  /** `rule`: a whole sentence that has to be read at once, in the light of its bell. */
+  private fillBanner(kicker: string, title: string, icon: string, sub: string, rule: boolean): void {
+    this.big.text('kicker', kicker).text('title', title).text('xp', sub).art('medal', paintMedallion(this.unit, 5.4, icon, !rule));
+    this.big.el.classList.toggle('is-rule', rule);
   }
   /** Somebody speaks: a line above the buffs. */
   say(speaker: string, words: string): void {
@@ -206,13 +212,15 @@ export class Toasts {
   levelUp(level: number, sub: string): void {
     this.atTop(this.level, `level ${level}`, () => this.level.text('title', `Level ${level}`).text('sub', sub));
   }
+  /** The message at the top ends now; one that nobody could read yet comes back. */
+  private interrupt(): void {
+    if (this.top!.card.age < UNREAD) this.topQueue.unshift(this.top!);
+    this.top!.card.cut();
+  }
   /** The boss has the screen for himself: names of places go, and what nobody could read yet waits until he is done. */
   bossIntro(name: string, kicker: string, mark = 'boss'): void {
     this.leaveZone();
-    if (this.topBusy && !this.top!.where) {
-      if (this.top!.card.age < UNREAD) this.topQueue.unshift(this.top!);
-      this.top!.card.cut();
-    }
+    if (this.topBusy && !this.top!.where) this.interrupt();
     const cut = name.indexOf(',');
     this.boss
       .text('kicker', kicker)
@@ -236,7 +244,23 @@ export class Toasts {
       } else if (e.type === Ev.EnemyDeath && BOSS_WORDS[e.b]) this.speak(w, e.a, wordsOf(w, e.a).death);
       else if (e.type === Ev.HeroDeath && w.boss >= 0) this.speak(w, w.boss, wordsOf(w, w.boss).triumph);
       else if (e.type === Ev.ZoneEnter) this.enterZone(w, e.a);
+      else if (e.type === Ev.BellRung) this.bell(e.b, w.hero.classId);
+      else if (e.type === Ev.BellPaid) this.bellPaid(e.b);
+      else if (e.type === Ev.BellOver && BELL_CUT[e.v]) this.message(BELL_CUT[e.v]!);
     }
+  }
+
+  /** The rule holds a second after the stroke, so its line waits for no other message. */
+  private bell(rule: number, classId: number): void {
+    const { name, icon } = BELL_WORDS[rule]!;
+    const job: TopJob = { card: this.big, key: name, where: false, stale: 2, fill: () => this.fillBanner(name, bellLine(rule, classId), icon, '', true) };
+    if (!this.topBusy && !this.boss.busy) return this.showTop(job);
+    if (this.topBusy) this.interrupt();
+    this.topQueue.unshift(job);
+  }
+  private bellPaid(rule: number): void {
+    const { kicker, title } = BELL_PAID;
+    if (this.queue.length < QUEUE) this.queue.push({ text: { form: 'side', icon: BELL_WORDS[rule]!.icon, kicker, title }, title, xp: 0, gold: 0 });
   }
 
   private phase(w: World, boss: number, index: number): void {

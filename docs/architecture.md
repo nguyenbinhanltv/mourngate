@@ -40,6 +40,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `sim/bosses/*` | `cantor.ts` (Osmund) and `wright.ts` (Wystan): the moves of one great enemy each; `parts.ts`: what they share. `wright.ts` also exports `cordCount(f)`, the cords of the web, for the views (see below). These modules, `boss.ts` and `enemies.ts` import each other in a circle: while loading they may use constants of `tuning.ts` and `ids.ts` only |
 | `sim/director.ts` | `DirectorState`, `createDirector(level, mode?)`, `stepDirector(w, dt)`: packs, gates, the boss and his reward, waves, boss rush. Who waits in which round of the Trial is `BOSS_RUSH.order`; a level that names a great enemy (`LevelDef.boss.type`) keeps him in every round |
 | `sim/loot.ts` | `dropLoot(w, x, z, tier, luck)`, `stepLoot(w, dt)`, `pickup(w, i)`; the item goes to `w.lootItems` until `GameApi` moves it to the inventory. `dropItem(w, x, z, item)` and `layDown(w, item)` (the player's own drop, not picked up again until he has walked away) return the drop index or -1 when the ground is full. `World.bagRoom` counts the free slots of the bag: `pickup` lowers it, `RunRules` sets it |
+| `sim/bells.ts` | the standing bells (`docs/standing-bells.md`): `ringBell(w, i)`, `ringNearest(w)`, `stepBells(w, dt)`, `canRing(w, i)`; the `bellHears*` hooks that `combat.ts` and `hero.ts` call where the hero does what makes a bell toll. `World.bells` is the truth, the buffs `BellDead + rule` only show it. Its numbers are `BELL` in `sim/tuning.ts`, measured by `tests/bells-report.ts` |
 | `sim/bot.ts` | `createBot(kit?: BotKit): Bot`: plays a run like a careful player, through `HeroInput` alone; `bot(w, input)` before every `stepWorld`. `BotKit` lets it wear items, learn skills and salvage. Its habits (reaction time, spacing, patience) are the table `BOT` in `sim/tuning.ts`. In the game only the debug tools use it (autopilot); it is also the measure of balance in `tests/play-report.ts` (one round of the Trial: `--kind bossrush --first 2 --last 2`), `tests/sim-wright-bot.test.ts`, `tests/sim-run.test.ts` and `scripts/parity/rules.mjs` |
 | `systems/stats.ts` | `HeroStats`, `createStats()` (given) |
 | `systems/stats-compute.ts` | `computeStats(p: Profile, out: HeroStats): void`, `xpForLevel(l)`, `itemPower(it)` |
@@ -51,6 +52,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
+| `systems/levels/bells.ts` | `placeBells(level, plan, seed)`: one or two standing bells in a finished undervault, with dice of its own, so that no seed changes its halls |
 | `systems/dungeon-gen.ts` | `generateDungeon(seed, tier): LevelDef`. Every undervault ends in Wystan's yard, a sealed rotunda with a bare floor of 9 m. A seed names the same halls for good (the daily descent lives on it): whoever takes something out keeps its draws from `rng` |
 | `render/stage.ts` | `createStage(canvas, opts): Promise<Stage>` renderer, scene, camera, pipeline, light pool, quality |
 | `render/camera.ts` | `IsoCamera` follow, look-ahead, zoom, trauma shake, free orbit, `screenToGround(nx, ny, out)`, `worldToScreen(x, y, z, out)` |
@@ -62,6 +64,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/telegraphs.ts` | draws `HazardPool` wind-ups and active areas |
 | `render/loot-view.ts` | drops, beams, globes |
 | `render/weather.ts` | snow, ash, embers, rain around the camera |
+| `render/bells-view.ts` | swings the standing bells and leads the sign of the rule that holds under the hero; the signs are drawn by `bell-glyph.ts`, their four lights are `BELL_LIGHT` in `bell-look.ts` for every view |
 | `vfx/system.ts` | `createVfx(stage): Vfx` `play(id, params)`, `onEvents(w)`, `update(dt, w)`, `warmup()`, `dispose()` |
 | `vfx/presets/<id>.ts` | default `VfxPreset` (contracts/vfx-preset.ts) |
 | `audio/engine.ts` | `createAudio(): AudioEngine` `onEvents(w, listener)`, `play(cue, x?, z?)`, `setMix(settings)`, `unlock()`, `dispose()`. A cue with `warns` (dB) plays on a bus of its own, and hero, crowd and loot step back for it |

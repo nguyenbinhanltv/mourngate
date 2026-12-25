@@ -35,7 +35,10 @@ export const Ev = {
   ProjectileHit: 16,
   /** a = hazard index, b = HazardKind. */
   HazardSpawn: 17,
-  /** Hazard wind-up finished: it goes off now. v = radius. */
+  /**
+   * Hazard wind-up finished: it goes off now. v = radius, flags = Source of an area of the hero, else 0. The toll of a
+   * standing bell has Source.Bell <= flags <= Source.BellEcho: its rule is flags - Source.Bell, that of the echo Dead.
+   */
   HazardFire: 18,
   /** a = loot index, b = rarity, x/z = landing point, w = LootKind. */
   LootDrop: 19,
@@ -65,6 +68,16 @@ export const Ev = {
   Buff: 32,
   /** Wystan's own cord holds him. a = enemy index, x/z = where, v = seconds. */
   BossBound: 33,
+  /** The hero struck a bell. a = bell, b = BellRule, x/z = bell, v = seconds until its rule holds. */
+  BellRung: 34,
+  /** One of its dead is on the way. a = bell, b = EnemyType, x/z = where, v = seconds until it climbs, w = tier. */
+  BellRise: 35,
+  /** The rule is about to end. a = bell, b = BellRule, x/z = hero, v = 3, 2, 1 seconds left. */
+  BellFade: 36,
+  /** The rule ended. a = bell, b = BellRule, x/z = hero, v = BellEnd. */
+  BellOver: 37,
+  /** The whole pack fell in time; the rule holds on. a = bell, b = BellRule, x/z = where the last one fell. */
+  BellPaid: 38,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

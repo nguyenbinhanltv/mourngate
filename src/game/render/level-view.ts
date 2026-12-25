@@ -3,7 +3,7 @@ import {
   type Node,
 } from 'three/webgpu';
 import { cameraPosition, cameraViewMatrix, float, mix, mrt, normalize, output, positionWorld, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
-import { KIT, type KitPiece, type KitPieceId } from '@/contracts/kit';
+import { BELL_HANG, KIT, type KitPiece, type KitPieceId } from '@/contracts/kit';
 import { CellType, type LevelDef, type LightDef, type StationKind } from '@/contracts/level';
 import { CAP, CELL } from '../core/constants';
 import { BreakableKind } from '../core/ids';
@@ -12,6 +12,7 @@ import { Rng } from '../core/rng';
 import { ChestState } from '../sim/director';
 import { gateOpen } from '../sim/nav';
 import type { World } from '../sim/world';
+import { bellGlyphs, BellsView } from './bells-view';
 import { createFixtures, GlyphKind, type Fixtures, type FlameSize, type FlameSpec, type GlyphSpec, type MistSpec, type ShaftSpec } from './fixtures';
 import { GroundBaker, setGround } from './ground-field';
 import type { Kit, KitAsset } from './kit-loader';
@@ -229,9 +230,9 @@ const STEPS = /^(dais|waypoint|grave_mound|snow_drift)/;
 const CARRIES = /^(floor_|rug_|cliff_|dais|waypoint|grave_mound|snow_drift)/;
 const NEVER_FADES: ReadonlySet<string> = new Set<KitPieceId>(['facade', 'cliff_a', 'cliff_b', 'stair_2', 'stair_4', 'stair_side', 'portal_frame']);
 /** Fell after the last snow. */
-const FRESH = /^(corpse|bones|skull|bell)/;
+const FRESH = /^(corpse|bones|skull|bell_fallen)/;
 /** What lies flat on the ground or on a wall gains nothing from a shadow but costs a draw in the shadow pass. */
-const castsShadow = (id: KitPieceId): boolean => id !== 'torch_wall' && id !== 'banner_wall' && KIT[id].size[2] >= (KIT[id].solid === 0 ? 0.7 : 0.45) && !id.startsWith('cliff') && !id.startsWith('snow_drift');
+const castsShadow = (id: KitPieceId): boolean => id !== 'torch_wall' && id !== 'banner_wall' && id !== 'bell_standing_bell' && KIT[id].size[2] >= (KIT[id].solid === 0 ? 0.7 : 0.45) && !id.startsWith('cliff') && !id.startsWith('snow_drift');
 
 // ------------------------------------------------------------------------------------------------------------- floors
 
@@ -366,9 +367,13 @@ const PROBES = [
 ] as const;
 /** Bare branches hide less than their box. */
 const SPARSE = /^tree_/;
+/** Numbers of the probes on his own body, the first ones. */
+const ON_HIM = 9;
+/** Leaves for his body alone, not for the ground around him: whoever strikes a bell stands beside it and wants to see it swing. */
+const STAYS = /^bell_standing/;
 
 class Occluders {
-  private readonly list: { batch: PieceBatch; i: number; x: number; z: number; sin: number; cos: number; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; leader: number; flame0: number; flame1: number }[] = [];
+  private readonly list: { batch: PieceBatch; i: number; x: number; z: number; sin: number; cos: number; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; probes: number; leader: number; flame0: number; flame1: number }[] = [];
   private level = new Float32Array(0);
   private want = new Uint8Array(0);
 
@@ -378,7 +383,7 @@ class Occluders {
     const k = scale * (SPARSE.test(id) ? 0.55 : 1);
     this.list.push({
       batch, i, x, z, sin: Math.sin(yaw), cos: Math.cos(yaw), x0: min.x * k, x1: max.x * k, z0: min.z * k, z1: max.z * k,
-      y0: Math.max(OCCLUDER_KEEP, y), y1: y + max.y * scale, leader: -1, flame0, flame1,
+      y0: Math.max(OCCLUDER_KEEP, y), y1: y + max.y * scale, probes: STAYS.test(id) ? ON_HIM : PROBES.length, leader: -1, flame0, flame1,
     });
   }
   /** Torches and banners follow the wall they hang on. */
@@ -420,8 +425,8 @@ class Occluders {
   }
 }
 
-function hides(o: { x: number; z: number; sin: number; cos: number; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number }, hx: number, hz: number, cx: number, cy: number, cz: number): boolean {
-  for (let p = 0; p < PROBES.length; p += 3) {
+function hides(o: { x: number; z: number; sin: number; cos: number; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; probes: number }, hx: number, hz: number, cx: number, cy: number, cz: number): boolean {
+  for (let p = 0; p < o.probes; p += 3) {
     const px = hx + PROBES[p]!, py = PROBES[p + 1]!, pz = hz + PROBES[p + 2]!;
     const ax = px - o.x, az = pz - o.z, bx = cx - px, by = cy - py, bz = cz - pz;
     const lx = ax * o.cos - az * o.sin, lz = ax * o.sin + az * o.cos, dx = bx * o.cos - bz * o.sin, dz = bx * o.sin + bz * o.cos;
@@ -550,6 +555,11 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     batches.want(id, s.kind === 'chest' ? 'prop' : roleOf(id, 0, 1, undefined));
     if (s.kind === 'chest') batches.want('chest_lid', 'clip');
   }
+  const bells = level.bells ?? [];
+  for (let i = 0; i < bells.length; i++) {
+    batches.want('bell_standing', roleOf('bell_standing', 0, 1, undefined));
+    batches.want('bell_standing_bell', roleOf('bell_standing_bell', BELL_HANG, 1, undefined));
+  }
   batches.want('chest', 'prop');
   batches.want('chest_lid', 'clip');
   if (level.gates.length > 0) batches.want('gate_grille', 'clip', level.gates.length);
@@ -566,14 +576,14 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const clusterLights: LightDef[] = [];
   const rng = new Rng(level.seed);
 
-  const place = (id: KitPieceId, x: number, y: number, z: number, yaw: number, scale: number, occluder?: boolean): void => {
+  const place = (id: KitPieceId, x: number, y: number, z: number, yaw: number, scale: number, occluder?: boolean): number => {
     const role = roleOf(id, y, scale, occluder);
     const batch = batches.get(id, role);
     const i = batch.add(x, y, z, yaw, scale, rng.range(0.88, 1.12), rng.next(), FRESH.test(id) ? 0.3 : 1);
     const { flames: anchors, parts } = kit.get(id);
     if (CARRIES.test(id)) for (const { geometry } of parts) field.mesh(geometry, x, y, z, yaw, scale, STEPS.test(id));
     if (role === 'occluder') occluders.add(batch, i, x, y, z, yaw, scale, flames.length, flames.length + anchors.length / 3);
-    if (anchors.length === 0) return;
+    if (anchors.length === 0) return i;
     const size = FLAME_OF[id] ?? 'candle';
     const cos = Math.cos(yaw) * scale, sin = Math.sin(yaw) * scale;
     for (let k = 0; k < anchors.length; k += 3) {
@@ -582,6 +592,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
       flames.push({ x: x + ax * cos + az * sin, y: y + anchors[k + 1]! * scale, z: z - ax * sin + az * cos, size, halo });
     }
     if (size === 'candle' && !level.lights.some((l) => l.kind !== 'moonshaft' && (l.x - x) ** 2 + (l.z - z) ** 2 < 1)) clusterLights.push({ kind: 'candles', x, y: y + 0.55, z, intensity: 1.9, radius: 2.2 });
+    return i;
   };
 
   for (const f of floors) batches.get(f.id, 'floor').add(f.x, f.y, f.z, f.yaw, 1, f.tint, f.seed);
@@ -631,6 +642,14 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   lidBatch.hide(reward.lid, true);
   let rewardState: number = ChestState.None, rewardFall = 0, rewardHops = 2;
 
+  // Standing bells, after everything else: place() draws its tints from one stream.
+  const bellAt = glyphs.length;
+  const bellBodies = bells.map((b) => {
+    place('bell_standing', b.x, 0, b.z, b.rotY, 1);
+    return place('bell_standing_bell', b.x, BELL_HANG, b.z, b.rotY, 1);
+  });
+  if (bells.length > 0) glyphs.push(...bellGlyphs(bells));
+
   // Gates: y = height of the grille, v = its speed while falling.
   const grilles = level.gates.length > 0 ? batches.get('gate_grille', 'clip') : null;
   const gates = level.gates.map((g) => {
@@ -645,6 +664,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const shaftList: ShaftSpec[] = level.lights.filter((l) => l.kind === 'moonshaft').map((l) => ({ x: l.x, z: l.z, radius: SHAFT_RADIUS, color: l.color ?? 0xc9d2a0 }));
   const fixtures = createFixtures({ flames, shafts: shaftList, mist: mistOver(level), glyphs }, kit.fields);
   const water = createWater(level, kit.fields);
+  const ringing = bells.length > 0 ? new BellsView(bells, batches.get('bell_standing_bell', 'occluder'), bellBodies, fixtures, bellAt) : null;
 
   const mask = bakeMask(level), glow = bakeGlow(level, clusterLights);
   kit.fields.setLevel(mask, glow, level.originX, level.originZ, level.w * CELL, level.h * CELL);
@@ -803,6 +823,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
       syncGates(w, dt);
       syncReward(w, dt);
       syncLids(dt);
+      ringing?.update(w, dt);
       if (shards.update(dt)) stale = true;
       cull();
       occluders.update(hero.x, hero.z, eye.x, eye.y, eye.z, first ? 1 : dt, fixtures);

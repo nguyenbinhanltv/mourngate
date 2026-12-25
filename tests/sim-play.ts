@@ -27,6 +27,8 @@ export interface PlayOptions {
   seed?: number;
   /** A hero with history; a fresh one at level 1 by default. */
   profile?: Profile;
+  /** Changes the level before the world is made from it. */
+  prepare?: (level: LevelDef) => void;
 }
 
 /** The game without a screen: builds a run like Game.build, lets the bot play it and applies the rules between the steps. */
@@ -40,11 +42,12 @@ export class Play {
   private readonly bot: Bot;
   private readonly tier: number;
 
-  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile() }: PlayOptions = {}) {
+  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), prepare }: PlayOptions = {}) {
     this.profile = profile;
     this.tier = tier;
     profile.classId = classId;
     this.level = levelOf(kind, seed, tier);
+    prepare?.(this.level);
     computeStats(profile, this.stats);
     const w = (this.w = createWorld(this.level, this.stats, seed));
     if (kind !== 'campaign') w.director = createDirector(this.level, kind);

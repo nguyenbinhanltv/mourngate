@@ -5,6 +5,7 @@ import { clamp, clamp01 } from '../core/math';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { DungeonAffix } from '../systems/tiers';
+import { bellHearsDeath } from './bells';
 import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropLoot } from './loot';
@@ -139,6 +140,8 @@ export function strikeEnemy(w: World, i: number, b: Blow, dx: number, dz: number
   react(w, i, amount, b.dtype, flags);
   const source = b.source < 0 ? skillSource(w.hero.classId, b.slot) : b.source;
   damageEnemy(w, i, amount, b.dtype, flags, dx, dz, b.knock, source);
+  // The Bell Across the Water answers it in stepBells.
+  w.bells.struck = 1;
   if (s.lifeOnHit > 0) giveLife(w, s.lifeOnHit);
   if (crit && b.slot === Slot.Core && w.hero.classId === ClassId.Penitent && hasMod(w, Slot.Core, SkillMod.critDetonate)) {
     spawnBurst(w, x, z, MODS.critDetonate.radius, typedRoll(w, DamageType.Fire) * MODS.critDetonate.coef, DamageType.Fire, REACTION.delay, REACTION.knock, source);
@@ -229,7 +232,7 @@ export function damageEnemy(w: World, i: number, amount: number, dtype: number, 
   if (knock !== 0) push(w, i, dx, dz, killed ? knock * KILL_KNOCK : knock);
   if (source !== Source.None) credit(w, source, taken, dot);
   w.events.push(Ev.EnemyHit, i, dtype, e.x[i]!, e.z[i]!, dx, dz, amount, 0, flags);
-  if (killed) kill(w, i, dx, dz, clamp01(over / e.maxHp[i]!), flags);
+  if (killed) kill(w, i, dx, dz, clamp01(over / e.maxHp[i]!), flags, source);
   return taken;
 }
 function credit(w: World, source: number, taken: number, dot: boolean): void {
@@ -286,7 +289,7 @@ function interrupt(w: World, i: number): void {
   if (kind >= 0) cancelHazards(w, i, kind);
 }
 
-function kill(w: World, i: number, dx: number, dz: number, overkill: number, flags: number): void {
+function kill(w: World, i: number, dx: number, dz: number, overkill: number, flags: number, source: number): void {
   const e = w.enemies;
   const x = e.x[i]!;
   const z = e.z[i]!;
@@ -311,6 +314,7 @@ function kill(w: World, i: number, dx: number, dz: number, overkill: number, fla
   run.xp += ENEMIES[type]!.xp * TIER_SCALE[tier]!.xp * w.tier.xp;
   dropLoot(w, x, z, tier, w.stats.magicFind);
   rewardKill(w, i, x, z, wasFrozen);
+  bellHearsDeath(w, i, source);
 }
 
 function rewardKill(w: World, i: number, x: number, z: number, wasFrozen: boolean): void {
@@ -700,7 +704,7 @@ function die(w: World): void {
   h.vx = h.vz = h.kx = h.kz = 0;
   h.pathLen = h.walkDue = 0;
   h.bufferSlot = 0;
-  h.targetEnemy = h.targetLoot = h.targetStation = -1;
+  h.targetEnemy = h.targetLoot = h.targetStation = h.targetBell = -1;
   h.burnDps = h.poisonDps = h.potionT = 0;
   h.killStreak = 0;
   for (let id = 0; id < h.buffs.length; id++) endBuff(w, id);

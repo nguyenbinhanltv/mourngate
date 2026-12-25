@@ -1,4 +1,5 @@
 import { clamp01, lerp } from '../core/math';
+import { BELL_RGB, BELL_WORDS } from './bell-words';
 
 /**
  * Painted UI art, all generated at run time: a small relief sculptor for stone and iron ornaments, and the icon set.
@@ -726,6 +727,31 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
   vulnerable: (c) => { shield(c, 1.16); cut(c, () => line(c, 'M56 8 44 34 58 50 42 68 52 92', 7)); },
   stun: (c) => { for (let i = 0; i < 3; i++) spin(c, 50 + Math.sin(i * 2.1) * 28, 50 - Math.cos(i * 2.1) * 26, i, () => fill(c, 'M0-20 5-6 20-5 8 4 13 19 0 10-13 19-8 4-20-5-5-6Z')); },
   pulled: (c) => { hoop(c, 50, 24, 13, 7); line(c, 'M50 38V66C50 88 18 88 18 64', 9); fill(c, 'M8 66 18 46 30 66Z'); },
+  // --- standing bells: the one in its frame, and what each of the four rules does
+  bell: (c) => {
+    line(c, 'M14 95 24 12M86 95 76 12', 8, 'butt');
+    fill(c, 'M8 8H92V19H8Z M6 90H28V97H6Z M72 90H94V97H72Z');
+    bell(c, 50, 55, 0.78);
+  },
+  belldead: (c) => {
+    bell(c, 50, 53, 0.62);
+    for (let i = 0; i < 12; i++) spin(c, 50, 50, (i * TAU) / 12, () => disc(c, 0, -43, i % 2 ? 3.4 : 5));
+  },
+  bellvow: (c) => {
+    spin(c, 50, 30, 0.24, () => bell(c, 0, 26, 0.7));
+    brush(c, 10, 22, 0, 62, 30, 92, 11, 0.6);
+    brush(c, 90, 22, 100, 62, 70, 92, 11, 0.6);
+  },
+  bellstep: (c) => {
+    bell(c, 64, 42, 0.72);
+    for (let i = 0; i < 3; i++) brush(c, 34 - i * 8, 34 + i * 10, 28 - i * 6, 72 + i * 6, 66 - i * 4, 82 + i * 7, 8 - i * 1.4);
+  },
+  bellfar: (c) => {
+    bell(c, 30, 66, 0.62);
+    fill(c, 'M44 50 74 32 68 26 96 6 88 40 81 37 52 58Z');
+    hoop(c, 30, 66, 45, 4.4, -0.35, 0.75);
+    hoop(c, 30, 66, 45, 4.4, 3.5, 4.75);
+  },
   // --- equipment and goods
   weapon: sword,
   helm: (c) => {
@@ -793,10 +819,13 @@ const DISC_TINT: Readonly<Record<string, Rgb>> = {
   blighted: [98, 138, 42], stormcalled: [92, 118, 214], chilled: [84, 156, 184], burning: [206, 92, 24], bleed: [168, 24, 34], vulnerable: [168, 82, 164],
   stun: [196, 164, 70], pulled: [110, 86, 160], poisoned: [98, 138, 42], staggered: [70, 140, 146],
 };
+/** The rules of the standing bells stand in their own light on black, as they do in the world. */
+const BELL_TINT: Readonly<Record<string, Rgb>> = Object.fromEntries(BELL_WORDS.map((w, rule) => [w.icon, BELL_RGB[rule]!]));
 /** Names used by the sim and by other modules. */
 const ALIAS: Readonly<Record<string, string>> = {
   frozen: 'frostbound', explosive: 'volatile', vampiric: 'bloodfed', hasted: 'frenzied', shielded: 'warded', plagued: 'blighted', stormcaller: 'stormcalled',
   chill: 'chilled', burn: 'burning', poison: 'poisoned', staggered: 'stun', bag: 'satchel', health: 'globe', material: 'ash', item: 'sigil', objective: 'quest', armour: 'armor',
+  bellecho: 'belldead',
   // Reactions and legendary powers borrow the glyph of what they do.
   shatter: 'frostbound', thermal: 'burning', hemorrhage: 'bleed', detonate: 'volatile',
   cinderwake: 'burning', bloodcandle: 'bloodfed', hollowcrown: 'boss', lastrites: 'aegis', brokenvow: 'vulnerable', pilgrimstride: 'haste', thorns: 'armor', tollingblow: 'boss', shackledsaint: 'pulled', graveecho: 'volatile', winterheart: 'frostbound',
@@ -930,6 +959,20 @@ function paintGlass(ctx: Ctx, s: number, look: FamilyLook, seed: number): void {
   ctx.putImageData(img, 0, 0);
 }
 
+/** A glyph in its own light on a black disc. */
+export function paintLit(ctx: Ctx, id: string, light: Rgb): void {
+  const s = ctx.canvas.width, c = s / 2;
+  const g = ctx.createRadialGradient(c, c, s * 0.05, c, c, c * 0.96);
+  g.addColorStop(0, css([light[0] * 0.3, light[1] * 0.3, light[2] * 0.3]));
+  g.addColorStop(1, '#08090b');
+  ctx.fillStyle = '#08090b';
+  disc(ctx, c, c, c * 0.98);
+  ctx.fillStyle = g;
+  disc(ctx, c, c, c * 0.9);
+  paintGlyph(ctx, id, s * 0.13, s * 0.13, s * 0.74, [mixed(light[0]), mixed(light[1]), mixed(light[2])], light, null, 3);
+}
+const mixed = (v: number): number => lerp(v, 255, 0.45);
+
 const canvases = new Map<string, HTMLCanvasElement>();
 const urls = new Map<string, string>();
 
@@ -941,6 +984,7 @@ export function iconCanvas(id: string): HTMLCanvasElement {
   const ctx = makeCanvas(ICON, ICON, true);
   const family = SKILL_FAMILY[name];
   const tint = DISC_TINT[name];
+  const light = BELL_TINT[name];
   if (family) {
     const look = FAMILIES[family];
     paintGlass(ctx, ICON, look, name.length * 7.3 + name.charCodeAt(0));
@@ -950,6 +994,8 @@ export function iconCanvas(id: string): HTMLCanvasElement {
     ctx.fillStyle = halo;
     ctx.fillRect(0, 0, ICON, ICON);
     paintGlyph(ctx, name, ICON * 0.06, ICON * 0.06, ICON * 0.88, look.top, look.bottom, look.glow, 2);
+  } else if (light) {
+    paintLit(ctx, name, light);
   } else if (tint) {
     const c = ICON / 2;
     const g = ctx.createRadialGradient(c * 1.15, c * 0.75, 4, c, c, c * 0.96);

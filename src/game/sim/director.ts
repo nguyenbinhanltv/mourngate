@@ -337,7 +337,7 @@ function stepGates(w: World): void {
   }
 }
 
-const bossUp = (d: DirectorState): boolean => d.encounter === Encounter.Silence || d.encounter === Encounter.Fight;
+export const bossUp = (d: DirectorState): boolean => d.encounter === Encounter.Silence || d.encounter === Encounter.Fight;
 const sealed = (d: DirectorState): boolean => bossUp(d) || (d.encounter === Encounter.Fallen && d.encounterT < DIRECTOR.sealsOpenAfter);
 
 function needsMet(w: World, g: number): boolean {

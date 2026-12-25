@@ -1,4 +1,5 @@
 import { Life } from '../core/ids';
+import { stepBells } from './bells';
 import { stepBreakables } from './breakables';
 import { stepStatuses } from './combat';
 import { stepDirector } from './director';
@@ -24,6 +25,7 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   stepLoot(w, dt);
   stepBreakables(w, dt);
   stepDirector(w, dt);
+  stepBells(w, dt);
   stepStatuses(w, dt);
 }
 

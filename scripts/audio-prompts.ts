@@ -139,6 +139,11 @@ export const SFX_PROMPTS: Readonly<Record<string, SfxPrompt>> = {
   'gate.open': { text: `Heavy iron gate grinds upward on chains and locks, ${DARK}`, sec: 2.6 },
   'gate.close': { text: `Heavy iron gate falls and slams shut, ${DARK}`, sec: 1.6 },
 
+  'bell.wake': { text: `One deep strike on a tall bronze bell in a timber frame, wood creaks under the weight, long warm tail, ${DARK}`, sec: 2.2 },
+  'bell.toll': { text: `Short clear strike on a bronze bell, damped quickly, ${DRY}`, sec: 0.7 },
+  'bell.last': { text: `Single muffled tap on a bell with a hand resting on it, ${DRY}`, sec: 0.5 },
+  'bell.end': { text: `Ringing bronze bell is caught and silenced by a gloved hand, short scrape, ${DRY}`, sec: 0.9 },
+
   'ui.open': { text: `Old leather book opens, parchment, ${DRY}`, sec: 0.5 },
   'ui.close': { text: `Old leather book closes softly, ${DRY}`, sec: 0.5 },
   'ui.click': { text: `Tiny iron latch click, ${DRY}`, sec: 0.5, influence: 0.8 },

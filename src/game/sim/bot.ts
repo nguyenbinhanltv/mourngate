@@ -1,11 +1,12 @@
 import type { GameApi } from '../api';
 import { CAP } from '../core/constants';
-import { ClassId, EnemyState, HazardKind, HazardShape, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
+import { BellRule, ClassId, EnemyState, HazardKind, HazardShape, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
 import { angleDelta, dist2, yawOf } from '../core/math';
 import type { Item, Profile } from '../systems/items';
 import { canEquip } from '../systems/profile';
 import { SKILL_TREES, freeSkillPoints } from '../systems/skill-tree';
 import { attackScore, compareItem, toughnessScore } from '../systems/stats-compute';
+import { canRing, packOnItsWay } from './bells';
 import { skillCost } from './combat';
 import { ChestState, Encounter, GroupState, groupAwake } from './director';
 import { pointInHazard } from './hazards';
@@ -25,7 +26,7 @@ export function createBot(kit: BotKit | null = null): Bot {
   return (w, out) => mind.drive(w, out);
 }
 
-const Goal = { None: 0, Loot: 1, Station: 2, Group: 3, Beacon: 4, Point: 5 } as const;
+const Goal = { None: 0, Loot: 1, Station: 2, Group: 3, Beacon: 4, Point: 5, Bell: 6 } as const;
 /** Paths may end this far from their goal and still count as leading there. */
 const ARRIVES = 2.5;
 /** Points for the core skill, the ultimate and the basic skill first, then down the tree. */
@@ -62,6 +63,7 @@ class Mind {
   private readonly usedStations = new Uint8Array(64);
   private readonly farStations = new Uint8Array(64);
   private readonly farGroups = new Uint8Array(256);
+  private readonly badBells = new Uint8Array(8);
   private openGates = -1;
 
   private kiteUntil = 0;
@@ -82,7 +84,7 @@ class Mind {
     if (w !== this.world) this.enter(w);
     out.pressed = 0;
     out.interact = out.clickMove = out.stand = false;
-    out.hoverEnemy = out.hoverLoot = out.hoverStation = -1;
+    out.hoverEnemy = out.hoverLoot = out.hoverStation = out.hoverBell = -1;
     const h = w.hero;
     if (h.dead) {
       this.rest();
@@ -110,6 +112,7 @@ class Mind {
     this.planAt = this.repathAt = this.kiteUntil = this.kiteAgainAt = this.tidyAt = this.stuck = 0;
     this.badLoot.fill(0);
     this.usedStations.fill(0);
+    this.badBells.fill(0);
     this.openGates = this.pot = -1;
     this.pathLen = 0;
   }
@@ -162,6 +165,11 @@ class Mind {
       this.leave(w, out, 0);
       return;
     }
+    if (blow === Infinity && gap < BOT.bell.into && w.bells.rule === BellRule.Step && ready(w, Slot.Evade)) {
+      this.evadeInto(w, foe, out);
+      return;
+    }
+    if (w.bells.rule === BellRule.Vow && h.freeCoreT <= 0 && ready(w, Slot.Swap)) out.pressed |= bit(Slot.Swap);
     if (this.fetchGlobe(w, out)) return;
     if (this.backOff(w, gap)) return;
     if (gap > SKILLS[h.classId]![Slot.Basic]!.range * BOT.engage) {
@@ -174,6 +182,17 @@ class Mind {
     this.held = this.arsenal(w, foe, gap, blow);
     if (h.lmb !== LmbMode.Attack) out.pressed |= bit(Slot.Basic);
     if (blow === Infinity && ready(w, Slot.Swap) && gap < SKILLS[h.classId]![Slot.Swap]!.radius && (isBig(w, foe) || crowd >= BOT.tacticalCrowd)) out.pressed |= bit(Slot.Swap);
+  }
+
+  /** Wayfarer's Bell: every landing tolls, so the best place for one is beside the enemy. */
+  private evadeInto(w: World, foe: number, out: HeroInput): void {
+    const h = w.hero;
+    const dx = w.enemies.x[foe]! - h.x;
+    const dz = w.enemies.z[foe]! - h.z;
+    const d = Math.max(0.01, Math.hypot(dx, dz));
+    this.held = 0;
+    this.go(dx / d, dz / d);
+    out.pressed |= bit(Slot.Evade);
   }
 
   /** Everything worth casting now, as held slots: the sim starts the strongest one that is ready. */
@@ -235,13 +254,19 @@ class Mind {
       this.tidyAt = w.tick + 60;
       if (this.kit) this.tidy(w, this.kit);
     }
+    if (packOnItsWay(w)) return;
     if (w.tick >= this.planAt || !this.goalHolds(w)) this.plan(w);
     if (this.goal === Goal.None) return;
     if (--this.tries < 0 || this.stuck * BOT.thinkEvery > 180) {
       this.giveUp();
       return;
     }
-    const arrived = dist2(w.hero.x, w.hero.z, this.goalX, this.goalZ) < 1.2 * 1.2;
+    const reach = this.goal === Goal.Bell ? BOT.bell.reach : 1.2;
+    const arrived = dist2(w.hero.x, w.hero.z, this.goalX, this.goalZ) < reach * reach;
+    if (this.goal === Goal.Bell && arrived) {
+      out.interact = true;
+      return;
+    }
     if (this.goal === Goal.Station && arrived) {
       out.interact = true;
       this.usedStations[this.goalAt] = 1;
@@ -266,6 +291,7 @@ class Mind {
     if (this.goal === Goal.Loot) return w.loot.active[this.goalAt] === 1;
     if (this.goal === Goal.Group) return w.director.groupState[this.goalAt] !== GroupState.Dead;
     if (this.goal === Goal.Beacon) return w.director.beacons.lit[this.goalAt] === 0;
+    if (this.goal === Goal.Bell) return canRing(w, this.goalAt);
     return this.goal !== Goal.None;
   }
 
@@ -273,11 +299,12 @@ class Mind {
     if (this.goal === Goal.Loot) this.badLoot[this.goalAt] = 1;
     else if (this.goal === Goal.Station) this.usedStations[this.goalAt] = 1;
     else if (this.goal === Goal.Group) this.farGroups[this.goalAt] = 1;
+    else if (this.goal === Goal.Bell) this.badBells[this.goalAt] = 1;
     this.goal = Goal.None;
     this.stuck = 0;
   }
 
-  /** Next thing to do: drops, a shrine in need, packs, chests, braziers, the boss, the reward and the way out. */
+  /** Next thing to do: drops, a shrine in need, a bell close by, packs, other bells, chests, braziers, the boss, the reward and the way out. */
   private plan(w: World): void {
     const d = w.director;
     this.planAt = w.tick + BOT.planEvery * 60;
@@ -290,8 +317,9 @@ class Mind {
     }
     if (this.toDrop(w)) return;
     if (w.hero.charges[Slot.Potion]! <= BOT.shrineAt && this.toStation(w, 'shrine')) return;
+    if (this.toBell(w, BOT.bell.near)) return;
     if (this.goal === Goal.Group && this.goalHolds(w)) return this.aimForGroup(w, this.goalAt);
-    if (this.toGroup(w) || this.toStation(w, 'chest')) return;
+    if (this.toGroup(w) || this.toBell(w, Infinity) || this.toStation(w, 'chest')) return;
     for (let k = 0; k < d.beacons.count; k++) if (!d.beacons.lit[k]) return this.aimFor(w, Goal.Beacon, k, d.beacons.x[k]!, d.beacons.z[k]!);
     const { boss } = w.level;
     if (d.victory) {
@@ -363,6 +391,22 @@ class Mind {
       this.farGroups[best] = 1;
       this.goal = Goal.None;
     }
+  }
+
+  /** A bell that still waits, rung in good health and only when its pack comes alone. */
+  private toBell(w: World, within: number): boolean {
+    const { bells } = w.level;
+    const h = w.hero;
+    if (!bells || w.bells.at >= 0 || h.hp < w.stats.maxHp * BOT.bell.life) return false;
+    for (let i = 0; i < bells.length; i++) {
+      const { x, z } = bells[i]!;
+      if (this.badBells[i] || !canRing(w, i) || dist2(h.x, h.z, x, z) > within * within || packNear(w, x, z)) continue;
+      if ((this.goal === Goal.Bell && this.goalAt === i) || this.reaches(w, x, z)) {
+        this.aimFor(w, Goal.Bell, i, x, z);
+        return true;
+      }
+    }
+    return false;
   }
 
   private toStation(w: World, kind: string): boolean {
@@ -490,6 +534,13 @@ function learn(p: Profile, kit: BotKit): boolean {
 function isBetter(p: Profile, it: Item, attack: number, toughness: number): boolean {
   const c = compareItem(p, it);
   return c.attack / attack + (BOT.toughness * c.toughness) / toughness > 0.005;
+}
+
+/** True while a spawn group that is not dead has its middle close to (x, z). */
+function packNear(w: World, x: number, z: number): boolean {
+  const { spawns } = w.level;
+  for (let g = 0; g < spawns.length; g++) if (w.director.groupState[g] !== GroupState.Dead && dist2(x, z, spawns[g]!.x, spawns[g]!.z) < BOT.bell.clear * BOT.bell.clear) return true;
+  return false;
 }
 
 const inEncounter = (w: World): boolean => w.director.encounter === Encounter.Silence || w.director.encounter === Encounter.Fight;

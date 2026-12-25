@@ -4,6 +4,7 @@ import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, 
 import { clamp, clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
+import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, ringBell, ringNearest } from './bells';
 import { breakAlong, breakInWedge } from './breakables';
 import {
   applyStatus, areaScale, attackSpeed, damageHero, endBuff, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
@@ -60,7 +61,8 @@ function maxCharges(w: World, slot: number): number {
 }
 
 function startCooldown(w: World, slot: number): void {
-  const seconds = slot === Slot.Evade ? w.stats.evadeCooldown : skillOf(w.hero, slot).cooldown * (1 - w.stats.cooldownReduction);
+  const usual = slot === Slot.Evade ? w.stats.evadeCooldown : skillOf(w.hero, slot).cooldown * (1 - w.stats.cooldownReduction);
+  const seconds = Math.min(usual, bellCooldown(w, slot));
   w.hero.cooldown[slot] = seconds;
   w.hero.cooldownMax[slot] = seconds;
 }
@@ -187,7 +189,7 @@ export function readInput(w: World, input: HeroInput): void {
 
 function pressLeft(w: World, input: HeroInput): void {
   const h = w.hero;
-  h.targetEnemy = h.targetLoot = h.targetStation = -1;
+  h.targetEnemy = h.targetLoot = h.targetStation = h.targetBell = -1;
   h.walkDue = 0;
   h.lmb = LmbMode.Attack;
   if (input.stand || !input.clickMove) requestSkill(w, Slot.Basic);
@@ -198,11 +200,14 @@ function pressLeft(w: World, input: HeroInput): void {
   } else if (input.hoverStation >= 0 && input.hoverStation < w.level.stations.length) {
     h.targetStation = input.hoverStation;
     h.lmb = LmbMode.Fetch;
+  } else if (canRing(w, input.hoverBell)) {
+    h.targetBell = input.hoverBell;
+    h.lmb = LmbMode.Fetch;
   } else h.lmb = LmbMode.Walk;
   h.repathT = 0;
 }
 
-/** Interact key: the closest station in reach, else the closest item, else a globe or a flask that is needed. */
+/** Interact key: the closest station in reach, else the closest item, else a globe or a flask that is needed, else a standing bell. */
 function interact(w: World): void {
   const h = w.hero;
   const l = w.loot;
@@ -227,7 +232,8 @@ function interact(w: World): void {
     isItem = item;
     drop = i;
   }
-  pickup(w, drop);
+  if (drop >= 0) pickup(w, drop);
+  else ringNearest(w);
 }
 
 // ------------------------------------------------------------------------------------------------------------- timers
@@ -501,6 +507,7 @@ function release(w: World, input: HeroInput, def: SkillDef, step: SkillStep): vo
   const h = w.hero;
   const slot = h.slot;
   if (!w.debug.noCooldown) h.resource = Math.max(0, h.resource - skillCost(w, slot));
+  if (slot === Slot.Core) bellHearsCore(w);
   useCharge(w, slot);
   if (def.steer) {
     h.dirX = Math.sin(h.yaw);
@@ -1032,6 +1039,7 @@ function swapStance(w: World, def: SkillDef, step: SkillStep): void {
   grantBuff(w, BuffId.Fervour, def.p.empower!);
   if (hasPower(w, LegendaryPower.brokenVow)) h.freeCoreT = LEGENDARY.brokenVow.seconds;
   impactEvent(w, h.stance, h.x, h.z, r, hits);
+  bellHearsVow(w);
 }
 
 // -------------------------------------------------------------------------------------------------------------- evade
@@ -1065,7 +1073,7 @@ function startEvade(w: World, input: HeroInput): void {
   h.iframes = Math.max(h.iframes, HERO.evadeIframes);
   h.kx = h.kz = 0;
   h.pathLen = 0;
-  h.targetEnemy = h.targetLoot = h.targetStation = -1;
+  h.targetEnemy = h.targetLoot = h.targetStation = h.targetBell = -1;
   h.evadeHits.fill(0);
   h.trailLead = 0;
   useCharge(w, Slot.Evade);
@@ -1110,6 +1118,7 @@ function advanceEvade(w: World, dt: number): void {
   const cap = v > HERO.moveSpeed ? HERO.moveSpeed / v : 1;
   h.vx *= cap;
   h.vz *= cap;
+  bellHearsStep(w);
 }
 
 function phaseStrike(w: World): void {
@@ -1210,7 +1219,7 @@ function chooseWay(w: World, input: HeroInput): void {
     want.x = m > 1 ? input.moveX / m : input.moveX;
     want.z = m > 1 ? input.moveZ / m : input.moveZ;
     h.pathLen = h.walkDue = 0;
-    h.targetLoot = h.targetStation = -1;
+    h.targetLoot = h.targetStation = h.targetBell = -1;
     if (h.lmb !== LmbMode.Attack) h.lmb = LmbMode.None;
     return;
   }
@@ -1244,7 +1253,7 @@ function goTo(w: World, x: number, z: number): boolean {
   return true;
 }
 
-/** Walks to clicked loot or a clicked station and takes or opens it. */
+/** Walks to clicked loot, a clicked station or a clicked bell and takes, opens or rings it. */
 function fetch(w: World): void {
   const h = w.hero;
   const l = w.loot;
@@ -1265,6 +1274,14 @@ function fetch(w: World): void {
     }
     h.atStation = h.targetStation;
     h.targetStation = -1;
+  } else if (h.targetBell >= 0) {
+    const s = w.level.bells![h.targetBell]!;
+    if (dist2(h.x, h.z, s.x, s.z) > HERO.stationReach * HERO.stationReach) {
+      goTo(w, s.x, s.z);
+      return;
+    }
+    ringBell(w, h.targetBell);
+    h.targetBell = -1;
   }
   h.lmb = LmbMode.None;
   h.pathLen = 0;
@@ -1325,7 +1342,7 @@ function giveUpWhenStuck(h: HeroSim, x: number, z: number, pace: number, dt: num
   h.stuckT = 0;
   h.pathLen = 0;
   if (h.lmb === LmbMode.Fetch) {
-    h.targetLoot = h.targetStation = -1;
+    h.targetLoot = h.targetStation = h.targetBell = -1;
     h.lmb = LmbMode.None;
   }
 }

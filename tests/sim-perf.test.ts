@@ -13,11 +13,12 @@ describe('the sim under full load', () => {
     report = JSON.parse(run.stdout) as PerfReport;
   }, 60_000);
 
-  it('carries 40 enemies, 20 missiles and 20 areas, and they fight and die', () => {
+  it('carries 40 enemies, 20 missiles and 20 areas, and they fight and die under every rule of the bells', () => {
     expect(report.load.enemies).toBeGreaterThan(39);
     expect(report.load.projectiles).toBeGreaterThanOrEqual(19);
     expect(report.load.hazards).toBeGreaterThanOrEqual(19);
     expect(report.kills).toBeGreaterThan(100);
+    for (const damage of report.tolled) expect(damage).toBeGreaterThan(0);
     expect(report.dropped).toBe(0);
   });
 
