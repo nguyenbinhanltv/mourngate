@@ -6,7 +6,7 @@ import { PointsCard, TreeScreen, count, statGlyph } from './skills';
 import { Btn, CLASSES, Confirm, cx, keyFocus } from './ui';
 
 const KIND_NAME: Readonly<Record<number, string>> = {
-  [ParagonKind.Start]: 'Threshold', [ParagonKind.Normal]: 'Plain Verse', [ParagonKind.Magic]: 'Etched Verse', [ParagonKind.Rare]: 'Gilded Verse', [ParagonKind.Socket]: 'Heartstone', [ParagonKind.Gate]: 'Gate',
+  [ParagonKind.Start]: 'Threshold', [ParagonKind.Normal]: 'Plain Verse', [ParagonKind.Magic]: 'Etched Verse', [ParagonKind.Rare]: 'Gilded Verse', [ParagonKind.Socket]: 'Refrain', [ParagonKind.Gate]: 'Gate',
 };
 const REFUSED = { ok: '', unknown: '', owned: '', path: 'Not connected to your path', points: 'No verses left' } as const;
 

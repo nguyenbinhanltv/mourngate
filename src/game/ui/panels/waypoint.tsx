@@ -32,7 +32,7 @@ export function WaypointPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Rail className="dialog-rail" />
         <Strip id="roads-title">{STATION_NAMES.waypoint}</Strip>
         <CloseBtn onClose={onClose} />
-        <Tabs label="Waypoint" active={view} onSelect={setView} tabs={VIEWS} />
+        <Tabs label="Crossroads" active={view} onSelect={setView} tabs={VIEWS} />
         {view === 'roads' ? <Roads /> : <History />}
       </section>
     </div>

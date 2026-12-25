@@ -1,0 +1,16 @@
+/* The message of notice.ts. In rem and not in --u, the hundredth of a wide screen: a phone held upright has to show it too. */
+.notice {
+  box-sizing: border-box; width: min(34rem, 100vw - 2rem); max-width: none; max-height: calc(100dvh - 2rem); margin: auto; padding: 2rem 1.5rem 2.2rem; overflow: auto; cursor: default;
+  color: #cfcbc3; background: linear-gradient(rgb(56 72 79 / 0.16), transparent 45%) #0b0d0e; border: 1px solid #000; outline: 1px solid #2f393b;
+  box-shadow: inset 0 0 0 4px #0f1314, inset 0 0 0 5px #262e30, 0 0 4rem #000; font: 400 1.125rem/1.55 var(--font-body); text-align: center;
+}
+.notice::backdrop { background: rgb(4 6 7 / 0.84); }
+.notice h2 { margin: 0 0 0.9rem; color: #f7dcd5; font: 600 1.6rem/1.2 var(--font-title); letter-spacing: 0.04em; }
+.notice p { margin: 0 0 1.7rem; text-wrap: pretty; }
+.notice button {
+  min-height: 3.1rem; max-width: 100%; padding: 0.5rem 2rem; cursor: pointer; color: #ffe9e0; background: radial-gradient(130% 160% at 50% 0%, #a51714, #6c0e0d 55%, #450807);
+  border: 1px solid #060708; box-shadow: inset 0 0 0 1px #d2473a, 0 0 0 2px #0a0c0d, 0 0 0 3px #343c3d; font: 600 1.2rem/1.2 var(--font-title); letter-spacing: 0.03em;
+}
+.notice button:hover { filter: brightness(1.28); }
+.notice button:active { filter: brightness(0.9); }
+.notice button:focus { outline: 2px solid #f3dfb4; outline-offset: 4px; }

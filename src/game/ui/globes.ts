@@ -24,11 +24,11 @@ const LIQUIDS = {
   /** Penitent: molten votive wax. */
   zeal: { ramp: [[22, 11, 4], [52, 29, 11], [98, 63, 29], [140, 99, 55], [180, 138, 92], [222, 186, 136]], line: [255, 232, 176], grain: 0.26, swirl: 0.34 },
   /** Rimebinder: meltwater full of frost needles. */
-  hoarfrost: { ramp: [[4, 13, 15], [12, 35, 39], [34, 72, 77], [72, 118, 122], [122, 166, 166], [198, 226, 222]], line: [232, 255, 250], grain: 0.28, swirl: 0.4 },
+  sleet: { ramp: [[4, 13, 15], [12, 35, 39], [34, 72, 77], [72, 118, 122], [122, 166, 166], [198, 226, 222]], line: [232, 255, 250], grain: 0.28, swirl: 0.4 },
 } satisfies Record<string, Liquid>;
 type LiquidId = keyof typeof LIQUIDS;
-export const RESOURCE_NAMES = { [ClassId.Penitent]: 'Zeal', [ClassId.Rimebinder]: 'Hoarfrost' } as const;
-const RESOURCE_LIQUID: readonly LiquidId[] = ['zeal', 'hoarfrost'];
+export const RESOURCE_NAMES = { [ClassId.Penitent]: 'Zeal', [ClassId.Rimebinder]: 'Sleet' } as const;
+const RESOURCE_LIQUID: readonly LiquidId[] = ['zeal', 'sleet'];
 
 /** Side of the software-shaded fluid picture; it is scaled up to the glass. */
 const N = 112;

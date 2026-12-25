@@ -9,7 +9,8 @@ import { Btn, CLASSES, CUE, cx, Strip } from './ui';
 
 const HINTS = [
   'An evade passes through any blow, if it starts in time.',
-  'Vulnerable enemies take more from every wound. Chains and ice open them up.',
+  'Exposed enemies take more from every wound. Chains and ice open them up.',
+  'Now and then a blow lands with full force. A barrier makes it heavier.',
   'A stagger bar that breaks buys you seconds. Spend them.',
   'The smith can change one affix on an item, again and again.',
   'Break a legendary item and its power stays with the smith. Set it into another.',

@@ -22,7 +22,7 @@ export interface TierDef {
 /** Killing a boss on a tier unlocks the next one. Only `name` and `text` are ever shown. */
 export const TIERS: readonly TierDef[] = [
   { id: 'pilgrim', name: 'Pilgrim', text: 'The road as the old maps describe it.', hp: 1, damage: 1, xp: 1, loot: 1, levels: 0, affixes: 1 },
-  { id: 'penance', name: 'Penance', text: 'The dead remember your name.', hp: 1.8, damage: 1.35, xp: 1.4, loot: 1.3, levels: 4, affixes: 2 },
+  { id: 'penance', name: 'Confession', text: 'The dead remember your name.', hp: 1.8, damage: 1.35, xp: 1.4, loot: 1.3, levels: 4, affixes: 2 },
   { id: 'torment1', name: 'Contrition', text: 'The bells no longer stop.', hp: 2.75, damage: 1.9, xp: 1.9, loot: 1.7, levels: 9, affixes: 2 },
   { id: 'torment2', name: 'Mortification', text: 'No candle stays lit for long.', hp: 4.8, damage: 2.6, xp: 2.5, loot: 2.2, levels: 14, affixes: 3 },
   { id: 'torment3', name: 'Martyrdom', text: 'What drowned has learned to walk.', hp: 8.4, damage: 3.6, xp: 3.2, loot: 2.8, levels: 19, affixes: 3 },
@@ -82,7 +82,7 @@ const dungeonAffix = (id: DungeonAffixId, name: string, reward: number, text: st
 /** DUNGEON_AFFIXES[i] belongs to bit i. */
 export const DUNGEON_AFFIXES: readonly DungeonAffixDef[] = [
   dungeonAffix('coldFloors', 'Cold Floors', 0.1, `Every ${D.coldFloors.every} seconds frost gathers under your feet, then bursts and chills you for ${D.coldFloors.chill} seconds.`),
-  dungeonAffix('volatileDead', 'Volatile Dead', 0.12, `Slain enemies have a ${pct(D.volatileDead.chance)} chance to burst after ${D.volatileDead.windup} seconds.`),
+  dungeonAffix('volatileDead', 'Bursting Dead', 0.12, `Slain enemies have a ${pct(D.volatileDead.chance)} chance to burst after ${D.volatileDead.windup} seconds.`),
   dungeonAffix('huntingStorm', 'Hunting Storm', 0.14, `Lightning strikes where you are heading every ${D.huntingStorm.every} seconds.`),
   dungeonAffix('thinVeil', 'Thin Veil', 0.12, `${pct(D.thinVeil.chance)} of the slain climb out again as Husks.`),
   dungeonAffix('famine', 'Famine', 0.1, `All healing is reduced by ${pct(1 - D.famine.healing)}.`),

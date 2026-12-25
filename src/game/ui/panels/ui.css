@@ -135,7 +135,7 @@
 .card-kind { color: color-mix(in srgb, var(--rc) 72%, #1a1412); padding: calc(0.3 * var(--u)) 0 calc(0.5 * var(--u)) !important; }
 .card em { font-style: normal; white-space: nowrap; }
 .card .rule { clear: right; margin: calc(0.9 * var(--u)) 0; }
-.tempered { display: flex; align-items: center; gap: calc(0.9 * var(--u)); color: #d9b98c; }
+.quenched { display: flex; align-items: center; gap: calc(0.9 * var(--u)); color: #d9b98c; }
 .pips { display: inline-flex; gap: calc(0.35 * var(--u)); }
 .pips i { width: calc(0.9 * var(--u)); height: calc(0.9 * var(--u)); transform: rotate(45deg); background: #0d0d0d; border: 1px solid #6a5a44; }
 .pips .on { background: linear-gradient(135deg, #ffe2b0, #d17c35); border-color: #3b1c0a; }

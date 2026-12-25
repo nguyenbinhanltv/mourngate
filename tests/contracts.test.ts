@@ -462,7 +462,7 @@ describe('plain export folder', () => {
     const r = await syncFromStudio({ from: exportFolder(), assets, only: 'husk' });
     expect(r.report).toContain('J_1 is now hips');
     vi.stubGlobal('fetch', (url: string) => Promise.resolve(new Response(readFileSync(join(assets, url)))));
-    const husk = await loadCharacter('husk', 'characters');
+    const husk = await loadCharacter('husk', '/characters');
     vi.unstubAllGlobals();
     expect(husk.standIn).toBe(false);
     expect(husk.height).toBe(1.6);

@@ -43,8 +43,10 @@ export class Views {
     readonly telegraphs: Telegraphs, readonly vfx: VfxSystem, readonly weather: Weather, readonly hud: Hud, readonly audio: AudioEngine,
   ) {}
 
-  static async create(canvas: HTMLCanvasElement, hudRoot: HTMLElement, api: GameApi, forceWebGL: boolean, progress: (v: number) => void): Promise<Views> {
+  /** `lost` is called when the graphics device is gone, which can happen while the models are still on their way. */
+  static async create(canvas: HTMLCanvasElement, hudRoot: HTMLElement, api: GameApi, forceWebGL: boolean, progress: (v: number) => void, lost: () => void): Promise<Views> {
     const stage = await createStage(canvas, { forceWebGL });
+    stage.onLost = lost;
     progress(0.12);
     let kitDone = 0;
     let bodies = 0;

@@ -6,7 +6,7 @@
 .anvil-slot.r1 { --rc: var(--r1); } .anvil-slot.r2 { --rc: var(--r2); } .anvil-slot.r3 { --rc: var(--r3); } .anvil-slot.r4 { --rc: var(--r4); }
 .anvil-slot[data-over] { box-shadow: 0 0 0 2px #1a2022, 0 0 0 4px var(--c-ok); }
 .anvil-slot .item-pic { width: 86%; height: 92%; object-fit: contain; }
-.anvil h3 { color: #ddd8cf; font: 500 calc(2.1 * var(--u)) / calc(2.5 * var(--u)) var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; }
+.anvil h3 { max-width: 100%; color: #ddd8cf; font: 500 calc(1.8 * var(--u)) / calc(2.3 * var(--u)) var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; overflow-wrap: break-word; }
 .anvil h3.r1 { color: var(--r1); } .anvil h3.r2 { color: var(--r2); } .anvil h3.r3 { color: var(--r3); } .anvil h3.r4 { color: var(--r4); }
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: calc(1.6 * var(--u)) calc(1.4 * var(--u)) calc(1.4 * var(--u)); background: linear-gradient(rgb(8 10 11 / 0.72), rgb(8 10 11 / 0.72)), var(--iron-tile); }
 .work > h3 { text-align: center; color: var(--c-title); font: 600 calc(2.5 * var(--u)) / calc(3 * var(--u)) var(--f-title); letter-spacing: 0.06em; text-transform: uppercase; }
@@ -135,6 +135,8 @@
 .form-in { height: calc(66 * var(--u)); padding: 0 calc(2 * var(--u)) calc(1 * var(--u)); }
 .form-in h3 { margin: calc(1.1 * var(--u)) 0 calc(0.2 * var(--u)); color: var(--c-title); font: 600 calc(2.2 * var(--u)) / calc(2.9 * var(--u)) var(--f-title); letter-spacing: 0.06em; text-transform: uppercase; }
 .row.last { grid-template-columns: 1fr auto; margin-top: calc(1.2 * var(--u)); border: 0 !important; box-shadow: none; }
+.row.last a { color: inherit; text-underline-offset: 0.2em; }
+.row.last a:hover { color: var(--c-cream); }
 .controls { columns: 2; column-gap: calc(3 * var(--u)); height: 100%; padding-top: calc(0.8 * var(--u)); }
 .controls table { width: 100%; table-layout: fixed; margin-bottom: calc(1.4 * var(--u)); border-collapse: collapse; break-inside: avoid; }
 .controls th { text-align: left; font-weight: 400; color: #bdb7ac; }

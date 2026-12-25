@@ -22,6 +22,8 @@ interface Inside {
   hotkey(k: Hotkey): void;
   rules: RunRules | null;
   input: unknown;
+  tick(): void;
+  halt(): void;
   build(opts: RunOptions, from: number): Promise<void>;
 }
 /** Lets runs be built: remembers the level that the views were given. */
@@ -88,6 +90,29 @@ describe('title', () => {
     game.openPanel(null);
     seconds(1);
     expect(w.run.time).toBeGreaterThan(time + 0.9);
+  });
+});
+
+describe('a lost graphics device', () => {
+  it('keeps what the player has, falls silent and stands still for good', () => {
+    const silence = vi.fn();
+    const told = vi.fn();
+    Object.assign(game.views.audio, { dispose: silence });
+    game.onLost = told;
+    seconds(1);
+    w.run.kills = 1;
+    inside.tick();
+    const { tick } = w;
+    inside.halt();
+    expect([saves, silence.mock.calls.length, told.mock.calls.length]).toEqual([1, 1, 1]);
+    expect(game.profile.history).toHaveLength(1);
+    const advance = vi.spyOn(game, 'advance');
+    inside.tick();
+    game.openPanel('pause');
+    game.openPanel(null);
+    inside.tick();
+    expect(advance).not.toHaveBeenCalled();
+    expect(w.tick).toBe(tick);
   });
 });
 

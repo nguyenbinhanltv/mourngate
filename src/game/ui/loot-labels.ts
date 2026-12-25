@@ -3,6 +3,7 @@ import { LootKind, Rarity } from '../core/ids';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import type { World } from '../sim/world';
+import { shownName } from '../systems/item-gen';
 import { formatNumber } from './combat-text';
 import type { Cursor } from './cursor';
 import { FONT, getIcon, makeCanvas, type Ctx } from './icons';
@@ -12,7 +13,7 @@ import type { Overlay } from './nameplates';
 /** Label colours per Rarity, the same as --rarity-* in theme.css. */
 export const RARITY_COLORS = ['#e9e1de', '#88aebe', '#dfda80', '#d08a4a', '#7fccb8'] as const;
 export const STATION_NAMES: Readonly<Record<StationKind, string>> = {
-  smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Waystone', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest',
+  smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Crossroads', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest',
 };
 /** Key cap shown beside a station within reach. */
 const USE_KEY = 'G';
@@ -22,6 +23,8 @@ const ROWS = 48;
 const PLATE = 2.4;
 const PITCH = 2.7;
 const MAX_WIDTH = 44;
+/** What the bar at the bottom covers with globes, round buttons and buffs: from the centre line to a side, and its upper edge on a screen 100 units high. */
+export const BAR_ROOM = { half: 41, top: 81 } as const;
 /** Seconds after touchdown until the label starts, and its fade. ref: combat.md loot_timing. */
 const DELAY = 0.11;
 const FADE = 0.034;
@@ -31,8 +34,9 @@ const STATION_REACH = 2.6;
 const _p = { x: 0, y: 0, visible: false };
 
 /**
- * Names of things on the ground. They stack upwards without overlapping; the pointer test runs on the drawn plates, and
- * the hovered drop goes to Cursor.hoverLoot. Clicks stay with the input layer.
+ * Names of things on the ground. They stack upwards without overlapping, and over the bar at the bottom instead of behind
+ * it; the pointer test runs on the drawn plates, and the hovered drop goes to Cursor.hoverLoot. Clicks stay with the input
+ * layer.
  */
 export class LootLabels {
   /** Alt: gold and filtered items too. */
@@ -48,6 +52,8 @@ export class LootLabels {
   private readonly want = new Float32Array(ROWS);
   private readonly cx = new Float32Array(ROWS);
   private readonly cy = new Float32Array(ROWS);
+  /** Lowest centre a plate may have. */
+  private readonly low = new Float32Array(ROWS);
   private readonly depth = new Float32Array(ROWS);
   private readonly order = new Uint8Array(ROWS);
   private sheet: Ctx = makeCanvas(1, 1);
@@ -94,6 +100,7 @@ export class LootLabels {
       }
       this.order[at] = r;
     }
+    this.keepOffBar(o, n);
     this.stack(n, PITCH * o.u);
     this.paint(o, n, cursor, dt);
   }
@@ -151,7 +158,7 @@ export class LootLabels {
       color = RARITY_COLORS[rarity] ?? RARITY_COLORS[0];
       if (kind === LootKind.Item) {
         const item = w.lootItems.get(l.item[id]!);
-        text = item ? item.name : 'Relic';
+        text = item ? shownName(item) : 'Relic';
         star = rarity >= Rarity.Legendary;
       } else if (kind === LootKind.Gold) {
         text = `${formatNumber(l.amount[id]!)} Gold`;
@@ -178,11 +185,19 @@ export class LootLabels {
     this.width[row] = Math.ceil(pen + 0.55 * u);
   }
 
+  private keepOffBar(o: Overlay, n: number): void {
+    const edge = o.height - (100 - BAR_ROOM.top) * o.u - this.rowH / 2;
+    for (let a = 0; a < n; a++) {
+      const r = this.order[a]!;
+      this.low[r] = Math.abs(this.cx[r]! - o.width / 2) < BAR_ROOM.half * o.u + this.width[r]! / 2 ? edge : Infinity;
+    }
+  }
+
   /** Places every plate at its spot or, where another one is, on top of that one. */
   private stack(n: number, pitch: number): void {
     for (let a = 0; a < n; a++) {
       const r = this.order[a]!;
-      let y = this.cy[r]!;
+      let y = Math.min(this.cy[r]!, this.low[r]!);
       for (let guard = 0; guard < n; guard++) {
         let moved = false;
         for (let b = 0; b < a; b++) {
@@ -208,7 +223,9 @@ export class LootLabels {
     let hover = -1;
     for (let a = n - 1; a >= 0; a--) {
       const r = this.order[a]!;
-      this.lift[r] = Number.isNaN(this.lift[r]!) ? this.want[r]! : damp(this.lift[r]!, this.want[r]!, 22, dt);
+      const lift = Number.isNaN(this.lift[r]!) ? this.want[r]! : damp(this.lift[r]!, this.want[r]!, 22, dt);
+      // The glide lags behind a walking hero; the bar does not wait for it.
+      this.lift[r] = Math.min(lift, this.low[r]! - this.cy[r]!);
       this.alpha[r] = clamp01(this.alpha[r]! + dt / FADE);
       const w = this.width[r]!;
       const x = this.cx[r]! - w / 2;

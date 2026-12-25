@@ -1,6 +1,7 @@
 import { type AudioCategory, type AudioManifest, validateAudioManifest } from '@/contracts/audio-manifest';
 import type { ZoneMood } from '@/contracts/level';
 import type { GameSettings } from '../api';
+import { json, readAsset } from '../core/asset-file';
 import { Ev, type GameEvent, HitFlag } from '../core/events';
 import { BuffId, ClassId, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
 import { clamp, clamp01 } from '../core/math';
@@ -50,6 +51,7 @@ export interface AudioEngine {
 /** For tests and the offline renderer of dev/audio.ts. */
 export interface AudioOptions {
   context?: () => BaseAudioContext;
+  /** Folder of the sounds and their manifest, below assets/ or as a whole address. */
   base?: string;
   manifest?: AudioManifest;
 }
@@ -151,6 +153,8 @@ export const levelAt = (dx: number, dz: number): number => {
   return 1 / (1 + d * d);
 };
 
+/** A sound has a synthesised one to stand in for it, so it is not asked for as often as a model. */
+const TRIES = 2;
 /** Fetches and decodes files on demand. A cue without a usable file gets a synthesised one. */
 class Bank implements LoopSource {
   private readonly buffers: (AudioBuffer[] | null)[] = CUES.map(() => null);
@@ -168,7 +172,7 @@ class Bank implements LoopSource {
   }
   private async open(given: AudioManifest | undefined): Promise<void> {
     try {
-      const m = given ?? ((await (await fetch(`${this.base}audio-manifest.json`)).json()) as AudioManifest);
+      const m = given ?? ((await readAsset(`${this.base}audio-manifest.json`, json, TRIES)) as AudioManifest);
       const problems = validateAudioManifest(m);
       if (problems.length) throw new Error(problems[0]);
       this.files = CUES.map(() => []);
@@ -218,9 +222,9 @@ class Bank implements LoopSource {
     if (files.length && this.decoder) {
       try {
         return await Promise.all(files.map(async (f) => {
-          const res = await fetch(this.base + f);
-          if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`);
-          const b = await this.decoder!.decodeAudioData(await res.arrayBuffer());
+          const file = await readAsset(this.base + f, (r) => r.arrayBuffer(), TRIES);
+          if (!file) throw new Error(`${f} is missing`);
+          const b = await this.decoder!.decodeAudioData(file);
           if (def.loop) closeLoop(b, def.durationSec!);
           return b;
         }));
@@ -400,7 +404,7 @@ class Engine implements AudioEngine {
   constructor(private readonly options: AudioOptions) {
     this.offline = !!options.context;
     this.forcedMute = typeof location !== 'undefined' && new URLSearchParams(location.search).get('mute') === '1';
-    this.bank = new Bank(options.base ?? `${import.meta.env?.BASE_URL ?? '/'}assets/audio/`, options.manifest, (m) => {
+    this.bank = new Bank(options.base ?? 'audio/', options.manifest, (m) => {
       for (const c of m.cues) {
         const i = cueIndex(c.id);
         if (i >= 0) this.volume[i] = gainOf(c.volumeDb);

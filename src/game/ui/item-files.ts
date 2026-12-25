@@ -1,7 +1,7 @@
+import { picture, readAsset } from '../core/asset-file';
 import { makeCanvas, type Ctx } from './icons';
 
 /* Pictures of items that the artists baked, shared by the panels and the pickup tray. */
-const ICON_URL = `${import.meta.env.BASE_URL}assets/ui/items/`;
 /** Empty rim of the artist's pictures, as a part of the side. */
 const RIM = 0.04;
 /** Steps of light above the wall at which a pixel of the item covers the cell completely. */
@@ -32,12 +32,12 @@ function liftOffWall(c: Ctx): void {
   c.putImageData(image, 0, 0);
 }
 
-/** The artist's picture of an item, at most `maxHeight` pixels high, or null. A missing file may answer with the app's HTML, so the type decides. */
+/** The artist's picture of an item, at most `maxHeight` pixels high, or null. */
 export async function loadItemFile(base: string, maxHeight: number): Promise<HTMLCanvasElement | null> {
   try {
-    const res = await fetch(`${ICON_URL}${base}.webp`);
-    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) return null;
-    const image = await createImageBitmap(await res.blob());
+    const file = await readAsset(`ui/items/${base}.webp`, picture, 2);
+    if (!file) return null;
+    const image = await createImageBitmap(file);
     const k = Math.min(1, maxHeight / image.height);
     const { width, height } = image;
     const c = makeCanvas(Math.round(width * k), Math.round(height * k));

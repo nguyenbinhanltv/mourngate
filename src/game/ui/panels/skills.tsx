@@ -300,7 +300,7 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
           <Btn glyph="plus" aria-label="Zoom in" title="Zoom in" onClick={() => zoom(ZOOM.step)} /><Btn glyph="minus" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(1 / ZOOM.step)} />
         </div>
         <div className="assign">
-          <h3>Skill Assignment</h3>
+          <h3>Skill Keys</h3>
           <ul>{[Slot.Basic, Slot.Core, Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Swap, Slot.Evade].map((slot) => {
             const key = SLOT_KEYS[slot]!;
             const name = skillOf(classId, slot)?.name ?? skillNode(classId, 'evade')!.name;

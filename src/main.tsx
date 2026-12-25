@@ -1,7 +1,32 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { LostFile } from './game/core/asset-file';
+import { DOWNLOAD } from './game/core/asset-url';
+import { showNotice, type NoticeText } from './game/core/notice';
+import type { Tools } from './game/debug-install';
 import { Game } from './game/game';
 import { startCalm } from './game/ui/look';
+
+const NO_CONTROLS: NoticeText = {
+  title: 'Before you go in',
+  text: `Mourngate needs mouse and keyboard, or a gamepad, and this device shows neither. The game is a download of ${DOWNLOAD}.`,
+  button: 'Load it anyway',
+};
+const NO_PICTURE: NoticeText = {
+  title: 'The gate does not open',
+  text: 'This browser could not start the 3D picture. Mourngate needs WebGPU or WebGL 2, for example in a current Chrome or Edge.',
+  button: 'Try again',
+};
+const NO_FILE: NoticeText = {
+  title: 'The road is cut off',
+  text: 'A part of the game did not arrive. Look to your connection, then try again.',
+  button: 'Try again',
+};
+const NO_DEVICE: NoticeText = {
+  title: 'The light has gone out',
+  text: 'The graphics of this device stopped, and the picture with them. Your heroes and all they own are saved.',
+  button: 'Return to the gate',
+};
 
 const byId = (id: string): HTMLElement => document.getElementById(id)!;
 const query = new URLSearchParams(location.search);
@@ -10,32 +35,44 @@ startCalm(game.profile.settings);
 const stage = byId('stage') as HTMLCanvasElement;
 stage.setAttribute('role', 'img');
 stage.setAttribute('aria-label', 'The world of Mourngate, seen from above');
-createRoot(byId('app')).render(<App api={game} />);
 
+// The scripts have arrived, so the text of index.html for the time without them has no use any more.
+byId('app').replaceChildren();
+const again = (): void => location.reload();
+game.onLost = () => {
+  // A canvas without its context can turn white.
+  stage.style.visibility = 'hidden';
+  showNotice(NO_DEVICE, again);
+};
 const fail = (e: unknown): void => {
   console.error(e);
-  const box = document.createElement('p');
-  box.setAttribute('role', 'alert');
-  box.style.cssText = 'position:fixed;inset:auto 0 12%;margin:auto;max-width:34em;text-align:center;font:18px/1.5 Georgia,serif;color:#cdbf9c;z-index:99;pointer-events:none';
-  box.textContent = 'The gate does not open: this browser could not start the 3D picture. Mourngate needs WebGPU or WebGL 2, for example in a current Chrome or Edge.';
-  document.body.append(box);
+  showNotice(e instanceof LostFile ? NO_FILE : NO_PICTURE, again);
 };
 
 /** Tools for developers in a file of their own. Players do not load it, and the game runs without it. */
 const loadTools = async (): Promise<void> => {
+  const tools: Tools = { debug: query.get('debug') === '1', test: query.get('test') === '1', vfx: query.get('vfx'), foe: query.get('foe') };
+  if (!tools.debug && !tools.test && !tools.vfx) return;
   const { installDebug } = await import('./game/debug-install');
-  installDebug(game, query);
-};
-/** The first F3 fetches the tools and opens them; from then on they listen to the key themselves. */
-const firstF3 = (): void => {
-  game.debugKeys.delete(firstF3);
-  loadTools().then(() => game.debugKeys.forEach((open) => open()), (e: unknown) => {
-    console.error(e);
-    game.debugKeys.add(firstF3);
-  });
+  installDebug(game, tools);
 };
 
-game.start(stage, byId('hud'), query.get('gl') === '1').then(() => {
-  if (['debug', 'test', 'vfx'].some((k) => query.has(k))) void loadTools().catch(console.error);
-  else game.debugKeys.add(firstF3);
-}, fail);
+/** The game is up. A page whose style sheet did not arrive has no menu that anybody could see. */
+const ready = (): Promise<void> | void => {
+  // Browsers differ in what a link without a style sheet looks like, so a value out of theme.css decides.
+  if (!getComputedStyle(document.documentElement).getPropertyValue('--font-body')) return fail(new LostFile('the style sheet', 'it has no rules'));
+  return loadTools().catch(console.error);
+};
+
+const begin = (): void => {
+  createRoot(byId('app')).render(<App api={game} />);
+  game.start(stage, byId('hud'), query.get('gl') === '1').then(ready, fail);
+};
+
+/** A browser keeps a gamepad to itself until one of its buttons is pressed on the page; then that press is the answer. */
+const canPlay = matchMedia('(any-pointer: fine)').matches || navigator.getGamepads?.().some((p) => p?.connected);
+if (canPlay) begin();
+else showNotice(NO_CONTROLS, (box) => {
+  box.remove();
+  begin();
+});

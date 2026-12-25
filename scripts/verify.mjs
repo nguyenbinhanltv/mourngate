@@ -1,14 +1,16 @@
 // Plays the game in headless Chromium and checks it. Every check gets its own page with an empty save.
-// node scripts/verify.mjs [--dev] [--only title,combat,...] [--out artifacts/verify] [--gl] [--size 1920x1080]
+// node scripts/verify.mjs [--dev | --url https://...] [--only title,combat,...] [--out artifacts/verify] [--gl] [--size 1920x1080]
 // Default server: `vite preview` of dist/ (run `pnpm build` first). --dev uses the source through a throwaway dev server.
 // Refuses a dist/ that differs from what src/ and public/ would give now: it would test yesterday's game.
+// --url plays the build that a container or the live site already serves there. Every check is a first visit, so over a
+// slow line give it more time by checking less: --only.
 // A long run goes through the queue in several jobs, so that others get their turn; the report is one.
 // Writes screenshots and report.json to --out. Exits 1 when a check fails, the page logs an error or an asset file is refused.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { build, createServer, preview } from 'vite';
-import { launch, watch } from './browser.mjs';
+import { launch, until, watch } from './browser.mjs';
 
 const args = process.argv.slice(2);
 const has = (k) => args.includes(`--${k}`);
@@ -18,21 +20,25 @@ const only = opt('only', '').split(',').filter(Boolean);
 const [width, height] = opt('size', '1920x1080').split('x').map(Number);
 mkdirSync(out, { recursive: true });
 
-/** Seconds: the queue ends a job after MAX, and a job begins no further check after BUDGET. */
-const MAX = 170;
-const BUDGET = 95;
+/** Set with --url: nothing is served from here. */
+const site = has('url') ? URL.parse(opt('url')) : null;
+if (has('url') && !site?.protocol.startsWith('http')) { console.error('--url needs a whole address, such as http://localhost:8080'); process.exit(64); }
+if (site && has('dev')) { console.error('--url and --dev exclude each other'); process.exit(64); }
+
+/** Seconds: the queue ends a job after MAX, a job begins no further check after BUDGET, and the title has to stand after LOAD. */
+const [MAX, BUDGET, LOAD] = site ? [290, 60, 180] : [170, 95, 60];
 
 let base = '';
 const ensure = (ok, text) => { if (!ok) throw new Error(text); };
 /** A page in the running game, past the title. */
 async function open(page, query = '') {
   await page.goto(`${base}?test=1${has('gl') ? '&gl=1' : ''}${query}`, { waitUntil: 'load' });
-  await page.waitForFunction('window.__game && window.__game.loading >= 1 && window.__game.panel === "title"', null, { timeout: 60000 });
+  await until(page, 'window.__game && window.__game.loading >= 1 && window.__game.panel === "title"', LOAD * 1000);
 }
 async function enter(page, query) {
   await open(page, query);
   await page.getByRole('button', { name: /Enter Mourngate|Return to Mourngate/ }).click();
-  await page.waitForFunction('window.__game.panel === null');
+  await until(page, 'window.__game.panel === null');
   await page.waitForTimeout(300);
 }
 const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png` });
@@ -42,7 +48,7 @@ const near = (page, dx, dz) => page.evaluate(([dx, dz]) => { const o = {}; const
 /** Points the mouse at the thick of the pack: the enemy near the hero with the most others around it. */
 async function aim(page) {
   // Those who are left of a pack may stand far off: they get 4 s to come.
-  const found = await page.waitForFunction(() => {
+  const at = await until(page, () => {
     const { hero: h, enemies: e } = __game.world;
     const near = [];
     for (let i = 0; i < e.cap; i++) if (e.life[i] === 1 && Math.hypot(e.x[i] - h.x, e.z[i] - h.z) < 7) near.push(i); // Life.Alive
@@ -52,9 +58,8 @@ async function aim(page) {
     const o = {};
     __game.views.stage.cam.worldToScreen(e.x[best], 0.6, e.z[best], o);
     return [o.x, o.y];
-  }, null, { timeout: 4000 }).catch(() => null);
-  ensure(found, 'no enemy near the hero');
-  const at = await found.jsonValue();
+  }, 4000).catch(() => null);
+  ensure(at, 'no enemy near the hero');
   await page.mouse.move(...at);
   return at;
 }
@@ -162,11 +167,11 @@ const CHECKS = {
   async boss(page, note) {
     await enter(page);
     await page.evaluate(() => { __game.world.debug.god = true; __cmd.spawnBoss(); });
-    await page.waitForFunction('__game.world.boss >= 0', null, { timeout: 15000 });
+    await until(page, '__game.world.boss >= 0', 15000);
     await page.waitForTimeout(1200);
     await shot(page, '03a-boss-intro');
     const tele = 'Array.from(__game.world.hazards.active).some((a, i) => a && __game.world.hazards.team[i] === 1)';
-    await page.waitForFunction(tele, null, { timeout: 25000 });
+    await until(page, tele, 25000);
     await page.waitForTimeout(450);
     await shot(page, '03-telegraph-boss');
     await page.waitForTimeout(2500);
@@ -219,8 +224,8 @@ const CHECKS = {
   async death(page, note) {
     await enter(page);
     await page.evaluate(() => { const w = __game.world; for (let i = 0; i < 3; i++) __cmd.spawnPack(); w.hero.hp = 1; });
-    await page.waitForFunction('__game.world.hero.dead', null, { timeout: 20000 });
-    await page.waitForFunction('__game.panel === "death"', null, { timeout: 10000 });
+    await until(page, '__game.world.hero.dead', 20000);
+    await until(page, '__game.panel === "death"', 10000);
     // The buttons take no answer in their first moments (STARTLE in ui.tsx).
     await page.waitForTimeout(1100);
     await shot(page, '06-death');
@@ -237,7 +242,7 @@ const CHECKS = {
     await page.evaluate(() => { __game.allocateSkill('basic'); __game.save(); });
     const before = await page.evaluate(() => ({ level: __game.profile.level, skills: __game.profile.skills }));
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction('window.__game && window.__game.loading >= 1', null, { timeout: 60000 });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
     const after = await page.evaluate(() => ({ level: __game.profile.level, skills: __game.profile.skills }));
     note('level', after.level);
     ensure(before.level > 1 && JSON.stringify(before) === JSON.stringify(after), `save does not survive a reload: ${JSON.stringify([before, after])}`);
@@ -268,7 +273,7 @@ const CHECKS = {
       await page.mouse.up();
     }
     await page.evaluate(() => { const w = __game.world; w.debug.god = false; for (let i = 0; i < 3; i++) __cmd.spawnPack(); w.hero.hp = 1; });
-    await page.waitForFunction('__game.summary', null, { timeout: 30000 });
+    await until(page, '__game.summary', 30000);
     await page.waitForTimeout(1200);
     const { summary: s, run } = await page.evaluate(() => ({ summary: __game.summary, run: { ...__game.world.run } }));
     const { damage, bestHit, killer } = s.detail;
@@ -294,9 +299,9 @@ const CHECKS = {
     // The way on, without a mouse.
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
-    await page.waitForFunction('!__game.summary && __game.loading >= 1 && __game.run.kind === "waves"', null, { timeout: 30000 });
+    await until(page, '!__game.summary && __game.loading >= 1 && __game.run.kind === "waves"', 30000);
     await page.evaluate(async () => { __game.leaveRun(); });
-    await page.waitForFunction('__game.loading >= 1 && __game.run.kind === "campaign"', null, { timeout: 30000 });
+    await until(page, '__game.loading >= 1 && __game.run.kind === "campaign"', 30000);
     await page.evaluate(() => __game.openPanel('waypoint'));
     await page.getByRole('tab', { name: 'Last runs' }).click();
     await page.waitForTimeout(300);
@@ -318,16 +323,16 @@ const CHECKS = {
     await shot(page, '10-daily-open');
     const named = await page.locator('.afflictions b').allInnerTexts();
     await page.getByRole('button', { name: 'Set out' }).click();
-    await page.waitForFunction('__game.loading >= 1 && __game.run.daily', null, { timeout: 30000 });
+    await until(page, '__game.loading >= 1 && __game.run.daily', 30000);
     const got = await page.evaluate('__game.world.tier.affixes');
     note('afflictions', named);
     ensure(got === promise.afflictions && named.length === got.toString(2).replaceAll('0', '').length, 'the afflictions are not the promised ones');
     // The boss falls, and the hero leaves by the gate.
     await page.evaluate(() => { __game.world.debug.god = true; __cmd.spawnBoss(); });
     // Nothing hurts him before he has risen.
-    await page.waitForFunction('__cmd.killAll(), __game.world.director.victory', null, { timeout: 25000 });
+    await until(page, '__cmd.killAll(), __game.world.director.victory', 25000);
     await page.evaluate(() => { const w = __game.world; w.hero.atStation = w.level.stations.findIndex((s) => s.kind === 'exit'); });
-    await page.waitForFunction('__game.summary', null, { timeout: 15000 });
+    await until(page, '__game.summary', 15000);
     await page.waitForTimeout(1200);
     await shot(page, '10-daily-end');
     const end = await page.evaluate('__game.summary');
@@ -339,7 +344,7 @@ const CHECKS = {
     ensure(after.reward === null && Math.abs(after.best - end.time) < 0.01, 'the day does not remember its best time');
     ensure(after.ash >= promise.ash + promise.reward.ash && after.sigils >= promise.sigils + promise.reward.sigils, 'the reward of the day was not paid');
     await page.evaluate(() => { __game.leaveRun(); });
-    await page.waitForFunction('__game.loading >= 1 && __game.run.kind === "campaign"', null, { timeout: 30000 });
+    await until(page, '__game.loading >= 1 && __game.run.kind === "campaign"', 30000);
     await page.evaluate(() => __game.openPanel('waypoint'));
     await page.getByRole('radio', { name: /Day's Descent/ }).click();
     await page.waitForTimeout(300);
@@ -368,14 +373,14 @@ const CHECKS = {
     await shot(page, '11-clear-fight');
     ensure((await page.evaluate(() => getComputedStyle(document.querySelector('.hud')).getPropertyValue('--flash'))) === '0.15', 'the interface still flashes');
     await page.evaluate(() => { __cmd.spawnBoss(); });
-    await page.waitForFunction('__game.world.boss >= 0', null, { timeout: 15000 });
-    await page.waitForFunction('Array.from(__game.world.hazards.active).some((a, i) => a && __game.world.hazards.team[i] === 1)', null, { timeout: 25000 });
+    await until(page, '__game.world.boss >= 0', 15000);
+    await until(page, 'Array.from(__game.world.hazards.active).some((a, i) => a && __game.world.hazards.team[i] === 1)', 25000);
     await page.evaluate(() => { __game.world.debug.god = false; __game.world.hero.hp = __game.world.stats.maxHp * 0.25; __game.world.debug.god = true; });
     await page.waitForTimeout(450);
     await shot(page, '11-clear-boss');
     await page.evaluate(() => __game.save());
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction('window.__game && window.__game.loading >= 1', null, { timeout: 60000 });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
     ensure(JSON.stringify(await settings()) === JSON.stringify(want), 'the settings do not survive a reload');
     // Somebody whose system asks for less motion starts calm.
     const calm = await page.context().browser().newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -447,11 +452,17 @@ async function stale() {
   const { output } = await build({ logLevel: 'silent', build: { write: false } });
   const code = output.find((o) => !same(join('dist', o.fileName), Buffer.from(o.type === 'chunk' ? o.code : o.source)));
   if (code) return code.fileName;
-  return readdirSync('public', { recursive: true }).find((f) => statSync(join('public', f)).isFile() && !same(join('dist', f), readFileSync(join('public', f))));
+  // The page knows under which names the files of public/assets lie in dist/assets.
+  const names = JSON.parse(/id="asset-table"[^>]*>([^<]*)</.exec(output.find((o) => o.fileName === 'index.html').source)[1]);
+  return readdirSync('public', { recursive: true }).find((f) => {
+    if (!statSync(join('public', f)).isFile()) return false;
+    const name = names[relative('assets', f)];
+    return !same(join('dist', name ? join('assets', name) : f), readFileSync(join('public', f)));
+  });
 }
 
 if (!process.env.IN_SLOT) {
-  const old = has('dev') ? undefined : await stale();
+  const old = has('dev') || site ? undefined : await stale();
   if (old) { console.error(`dist/ is not built from these files (${old} differs): run pnpm build first, or use --dev`); process.exit(65); }
   rmSync(reportFile, { force: true });
   for (let left = names; left.length;) {
@@ -473,10 +484,10 @@ if (!process.env.IN_SLOT) {
 }
 
 const started = Date.now();
-const server = has('dev')
+const server = site ? null : has('dev')
   ? await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: 'error' }).then((s) => s.listen())
   : await preview({ preview: { port: 0 }, logLevel: 'error' });
-base = `http://localhost:${server.httpServer.address().port}/`;
+base = site ? site.origin + site.pathname : `http://localhost:${server.httpServer.address().port}/`;
 const report = read();
 const browser = await launch({ vsync: !has('uncapped') });
 try {
@@ -507,6 +518,6 @@ try {
   }
 } finally {
   await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 3000))]);
-  await Promise.race([server.close(), new Promise((r) => setTimeout(r, 2000))]);
+  await Promise.race([server?.close(), new Promise((r) => setTimeout(r, 2000))]);
 }
 process.exit(0);

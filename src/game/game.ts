@@ -59,6 +59,8 @@ export class Game implements GameApi {
   simMs = 0;
   /** Runs after every frame: debug overlay, browser checks. */
   onFrame: ((dt: number) => void) | null = null;
+  /** The graphics device is gone, and the game stands still for good: only a new page brings the picture back. */
+  onLost: (() => void) | null = null;
 
   private rules: RunRules | null = null;
   private readonly subs = new Set<() => void>();
@@ -70,6 +72,7 @@ export class Game implements GameApi {
   private dirty = false;
   private saveT = 0;
   private busy = false;
+  private halted = false;
   /** The menu that the open sheet belongs to. */
   private back: PanelId | null = null;
   private leaving = false;
@@ -82,7 +85,7 @@ export class Game implements GameApi {
   }
 
   async start(canvas: HTMLCanvasElement, hudRoot: HTMLElement, forceWebGL: boolean): Promise<void> {
-    this.views = await Views.create(canvas, hudRoot, this, forceWebGL, (v) => this.progress(v));
+    this.views = await Views.create(canvas, hudRoot, this, forceWebGL, (v) => this.progress(v), () => this.halt());
     const { stage, hud } = this.views;
     this.backend = stage.backend;
     this.input = new InputLayer({
@@ -97,10 +100,7 @@ export class Game implements GameApi {
     const fit = (): void => stage.resize(innerWidth, innerHeight);
     addEventListener('resize', fit, o);
     fit();
-    addEventListener('pagehide', () => {
-      this.rules?.leave();
-      this.save();
-    }, o);
+    addEventListener('pagehide', () => this.keep(), o);
     document.addEventListener('visibilitychange', () => document.hidden && this.save(), o);
     this.views.settings(this.profile.settings);
     await this.build({ kind: 'campaign', tier: Math.min(this.profile.tier, this.profile.tierUnlocked) }, 0.62);
@@ -132,7 +132,14 @@ export class Game implements GameApi {
     const now = performance.now();
     const dt = (now - this.last) / 1000;
     this.last = now;
-    if (!this.busy && this.world) this.advance(dt);
+    if (!this.busy && !this.halted && this.world) this.advance(dt);
+  }
+
+  private halt(): void {
+    this.halted = true;
+    this.keep();
+    this.views?.audio.dispose();
+    this.onLost?.();
   }
 
   /** One displayed frame of `dt` seconds; browser checks call it with their own clock. */
@@ -344,6 +351,11 @@ export class Game implements GameApi {
   save(): void {
     this.dirty = false;
     saveProfile(this.profile);
+  }
+  /** Before the page goes: the run so far belongs to the history. */
+  private keep(): void {
+    this.rules?.leave();
+    this.save();
   }
 
   /** Runs an item or build command: sound, stats and save on success, a refusal otherwise. */

@@ -7,13 +7,15 @@ import { SCRIPTS } from '@/game/sim/boss';
 import { Notice } from '@/game/sim/director';
 import { BOSS_WORDS } from '@/game/ui/boss-words';
 import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-text';
+import type { IsoCam } from '@/game/render/types';
+import type { Cursor } from '@/game/ui/cursor';
 import { isSafeCamp, Meter } from '@/game/ui/hud';
 import { runDetail } from '@/game/run-detail';
 import { frameTint, ICON_IDS, iconName } from '@/game/ui/icons';
 import { MessageLog } from '@/game/ui/log';
-import { trayCount } from '@/game/ui/loot-labels';
+import { BAR_ROOM, LootLabels, trayCount } from '@/game/ui/loot-labels';
 import { DANGER, Look, startCalm } from '@/game/ui/look';
-import { affixList, eliteName } from '@/game/ui/nameplates';
+import { affixList, eliteName, type Overlay } from '@/game/ui/nameplates';
 import { BACKUP_KEY, SAVE_KEY } from '@/game/systems/save';
 import { createProfile } from '@/game/systems/profile';
 import { Toast, Toasts } from '@/game/ui/toasts';
@@ -25,7 +27,7 @@ const onScreen = new Set<HTMLElement>();
 /** Drawing is judged in dev/hud.html; here a canvas that swallows every call is enough. */
 beforeAll(() => {
   const ctx: unknown = new Proxy({ canvas: {} }, {
-    get: (t, k) => (k === 'canvas' ? t.canvas : k === 'measureText' ? () => ({ width: 1 }) : () => ctx),
+    get: (t, k) => (k === 'canvas' ? t.canvas : k === 'measureText' ? (text: string) => ({ width: text.length * 9 }) : () => ctx),
     set: () => true,
   });
   const element = (): object => ({
@@ -50,6 +52,70 @@ describe('number format', () => {
       expect(Math.abs(shown - v) / v).toBeLessThan(0.51);
       last = shown;
     }
+  });
+});
+
+describe('names on the ground', () => {
+  type Box = readonly [x: number, y: number, w: number, h: number];
+  const U = 10.8;
+  const METRE = 40;
+  /** Drops heaps of ash; `z` is how far below the middle of a screen of 1920 x 1080 they lie, in metres of 40 pixels. */
+  function stage(spots: readonly (readonly [x: number, z: number])[]): { w: World; cursor: Cursor; frame: (scroll?: number) => Box[] } {
+    const w = arena();
+    const l = w.loot;
+    spots.forEach(([x, z], i) => {
+      l.active[i] = 1;
+      l.kind[i] = LootKind.Material;
+      l.amount[i] = 100 + i;
+      l.t[i] = 5;
+      l.x[i] = x;
+      l.z[i] = z;
+    });
+    l.used = spots.length;
+    const labels = new LootLabels();
+    labels.resize(U);
+    const cursor = { x: 0, y: 0, inside: true, hoverLoot: -1, hoverStation: -1 } as Cursor;
+    let plates: Box[] = [];
+    let scroll = 0;
+    const ctx = document.createElement('canvas').getContext('2d');
+    const o = { ctx, dpr: 1, u: U, width: 1920, height: 1080, touch: (...box: Box) => plates.push(box) } as unknown as Overlay;
+    const cam = {
+      worldToScreen(x: number, _y: number, z: number, out: { x: number; y: number; visible: boolean }) {
+        Object.assign(out, { x: 960 + x * METRE, y: 540 + z * METRE + scroll, visible: true });
+      },
+    } as unknown as IsoCam;
+    return { w, cursor, frame: (by = 0) => { plates = []; scroll += by; labels.draw(o, w, cam, cursor, 1 / 60); return plates; } };
+  }
+  const meets = (a: Box, b: Box): boolean => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] - 0.5 && b[1] < a[1] + a[3] - 0.5;
+  const bar: Box = [960 - BAR_ROOM.half * U, BAR_ROOM.top * U, BAR_ROOM.half * 2 * U, (100 - BAR_ROOM.top) * U];
+
+  it('stand over the skill bar and the globes, never behind them', () => {
+    const { frame } = stage(Array.from({ length: 24 }, (_, i) => [-11.5 + i, 9 + (i % 4)] as const));
+    const plates = frame();
+    expect(plates).toHaveLength(24);
+    for (const [i, a] of plates.entries()) {
+      expect(meets(a, bar), `${a}`).toBe(false);
+      for (const b of plates.slice(i + 1)) expect(meets(a, b), `${a} on ${b}`).toBe(false);
+    }
+  });
+  it('stay off the bar in every frame while the hero walks away', () => {
+    const { frame } = stage([[0, 2], [0.2, 2.4], [-10, 3], [10, 3], [12, 1]]);
+    for (let k = 0; k < 90; k++) for (const a of frame(9)) expect(meets(a, bar), `frame ${k}: ${a}`).toBe(false);
+  });
+  it('stay where the thing lies beside the bar and above it', () => {
+    const { frame } = stage([[16, 11], [0, 3]]);
+    const height = Math.ceil(2.4 * U);
+    expect(frame().map(([, y]) => y).sort((a, b) => a - b)).toEqual([3, 11].map((z) => Math.round(540 + z * METRE - 1.2 * U - height / 2)));
+  });
+  it('are picked where they are drawn', () => {
+    const { frame, cursor } = stage([[0, 12]]);
+    const [x, y, w, h] = frame()[0]!;
+    Object.assign(cursor, { x: x + w / 2, y: y + h / 2 });
+    frame();
+    expect(cursor.hoverLoot).toBe(0);
+    Object.assign(cursor, { y: 540 + 12 * METRE });
+    frame();
+    expect(cursor.hoverLoot).toBe(-1);
   });
 });
 
