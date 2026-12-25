@@ -189,6 +189,19 @@ describe('messages', () => {
     wait(3.2);
     expect(cards()).toEqual(['line', 'side']);
   });
+
+  it('do not call to a round that has begun long ago', () => {
+    const { t, cards, wait } = setup();
+    t.toast(Toast.WaveStart, 1);
+    t.bossAppears(event(Ev.ZoneEnter));
+    wait(4);
+    expect(cards()).toEqual([]);
+    t.message('The ground stirs.');
+    t.toast(Toast.WaveStart, 2);
+    t.toast(Toast.WaveCleared, 2);
+    wait(3.2);
+    expect(cards()).toEqual(['big']);
+  });
 });
 
 describe('the words of a great enemy', () => {
@@ -229,7 +242,7 @@ describe('the words of a great enemy', () => {
     const { t, said, seen, card, appear, tell } = meet(EnemyType.Wright);
     const banner = vi.spyOn(t, 'banner');
     appear();
-    expect(card()).toEqual([['Wystan, the Blind Coffinwright', 'He has your measure']]);
+    expect(card()).toEqual([['Wystan, the Blind Coffinwright', 'He has your measure', 'coffin']]);
     tell(Ev.BossPhase, 0, 1);
     tell(Ev.BossPhase, 0, 2);
     tell(Ev.BossPhase, 0, 2, 1);

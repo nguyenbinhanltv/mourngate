@@ -33,6 +33,8 @@ interface ToastText {
   title: string;
   /** The event brings the number of the round: it goes behind the title. */
   counted?: true;
+  /** Seconds after which it is no longer news and does not come at all. */
+  stale?: number;
 }
 const TEXT: Readonly<Record<Exclude<ToastId, typeof Toast.BossSlain>, ToastText>> = {
   [Toast.ZoneCleared]: { form: 'side', icon: 'boss', kicker: 'The bells fall silent', title: 'Ground reclaimed' },
@@ -44,7 +46,7 @@ const TEXT: Readonly<Record<Exclude<ToastId, typeof Toast.BossSlain>, ToastText>
   [Toast.Ambush]: { form: 'line', icon: '', kicker: '', title: 'The ground stirs. Something heard you.' },
   [Toast.GateSealed]: { form: 'line', icon: '', kicker: '', title: 'The gate falls shut behind you.' },
   [Toast.BagFull]: { form: 'line', icon: '', kicker: '', title: 'Your satchel can hold no more.' },
-  [Toast.WaveStart]: { form: 'big', icon: 'requiem', kicker: 'The bell calls', title: 'Vigil', counted: true },
+  [Toast.WaveStart]: { form: 'big', icon: 'requiem', kicker: 'The bell calls', title: 'Vigil', counted: true, stale: 2 },
 };
 /** Seconds on screen. ref: hud.md toast-timing, zone-reveal, top-banner, big-banner, levelup-text, subtitle. */
 const LIFE = { side: 5.75, big: 5.6, line: 2.8, zone: 3.75, level: 3.5, boss: 3.6, speech: 4.6 } as const;
@@ -112,7 +114,7 @@ class Card {
 
 interface SideJob { text: ToastText; title: string; xp: number; gold: number }
 /** A message for the spot at the top; `key` keeps the same one from standing in line twice. `where`: it names a zone. */
-interface TopJob { card: Card; key: string; where: boolean; fill: () => void }
+interface TopJob { card: Card; key: string; where: boolean; stale: number; fill: () => void }
 const QUEUE = 4;
 
 /** Every short message: completion toast, banners, zone name, level up, boss intro. */
@@ -160,20 +162,20 @@ export class Toasts {
 
   toast(id: ToastId, b = 0, xp = 0, gold = 0): void {
     if (id === Toast.BossSlain) {
-      const { kicker, title } = BOSS_WORDS[b]!.fallen;
-      this.banner(kicker, title, 'boss', rewardLine(xp, gold));
+      const { mark, fallen } = BOSS_WORDS[b]!;
+      this.banner(fallen.kicker, fallen.title, mark, rewardLine(xp, gold));
       return;
     }
     const t = TEXT[id];
     if (!t) return;
     if (t.form === 'line') this.message(t.title);
-    else if (t.form === 'big') this.banner(t.kicker, t.counted && b > 0 ? `${t.title} ${roman(b)}` : t.title, t.icon, rewardLine(xp, gold));
+    else if (t.form === 'big') this.banner(t.kicker, t.counted && b > 0 ? `${t.title} ${roman(b)}` : t.title, t.icon, rewardLine(xp, gold), false, t.stale);
     else if (this.queue.length < QUEUE) this.queue.push({ text: t, title: t.title, xp, gold });
   }
 
   /** Banner, level up and event line share one spot, one after the other, and none of them talks over the boss card. */
-  private atTop(card: Card, key: string, fill: () => void, where = false): void {
-    const job: TopJob = { card, key, where, fill };
+  private atTop(card: Card, key: string, fill: () => void, where = false, stale = Infinity): void {
+    const job: TopJob = { card, key, where, stale, fill };
     if (!this.topBusy && !this.boss.busy) this.showTop(job);
     else if ((!this.topBusy || key !== this.top!.key) && this.topQueue.length < QUEUE && !this.topQueue.some((j) => j.key === key)) this.topQueue.push(job);
   }
@@ -189,8 +191,8 @@ export class Toasts {
   message(text: string): void {
     this.atTop(this.line, text, () => this.line.text('title', text));
   }
-  banner(kicker: string, title: string, icon: string, sub = '', where = false): void {
-    this.atTop(this.big, kicker + title, () => this.big.text('kicker', kicker).text('title', title).text('xp', sub).art('medal', paintMedallion(this.unit, 5.4, icon, true)), where);
+  banner(kicker: string, title: string, icon: string, sub = '', where = false, stale = Infinity): void {
+    this.atTop(this.big, kicker + title, () => this.big.text('kicker', kicker).text('title', title).text('xp', sub).art('medal', paintMedallion(this.unit, 5.4, icon, true)), where, stale);
   }
   /** Somebody speaks: a line above the buffs. */
   say(speaker: string, words: string): void {
@@ -205,7 +207,7 @@ export class Toasts {
     this.atTop(this.level, `level ${level}`, () => this.level.text('title', `Level ${level}`).text('sub', sub));
   }
   /** The boss has the screen for himself: names of places go, and what nobody could read yet waits until he is done. */
-  bossIntro(name: string, kicker: string): void {
+  bossIntro(name: string, kicker: string, mark = 'boss'): void {
     this.leaveZone();
     if (this.topBusy && !this.top!.where) {
       if (this.top!.card.age < UNREAD) this.topQueue.unshift(this.top!);
@@ -216,7 +218,7 @@ export class Toasts {
       .text('kicker', kicker)
       .text('title', cut < 0 ? name : name.slice(0, cut))
       .text('sub', cut < 0 ? '' : name.slice(cut + 1).trim())
-      .art('medal', paintMedallion(this.unit, 3.9, 'boss', true))
+      .art('medal', paintMedallion(this.unit, 3.9, mark, true))
       .show();
   }
 
@@ -279,13 +281,15 @@ export class Toasts {
   }
 
   bossAppears(w: World): void {
-    const { kicker, intro } = wordsOf(w, w.boss);
-    this.bossIntro(nameOf(w, w.boss), kicker);
+    const { kicker, intro, mark } = wordsOf(w, w.boss);
+    this.bossIntro(nameOf(w, w.boss), kicker, mark);
     this.opening = intro ? { speaker: shortName(w, w.boss), words: intro } : null;
   }
 
   update(dt: number): void {
     for (const c of this.cards) c.update(dt);
+    // The call to a round that is under way would only cover the fight.
+    for (let i = this.topQueue.length - 1; i >= 0; i--) if ((this.topQueue[i]!.stale -= dt) <= 0) this.topQueue.splice(i, 1);
     if (this.boss.busy) return;
     if (this.opening) this.say(this.opening.speaker, this.opening.words);
     if (this.topQueue.length > 0 && !this.topBusy) this.showTop(this.topQueue.shift()!);

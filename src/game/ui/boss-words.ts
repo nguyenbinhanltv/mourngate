@@ -3,6 +3,8 @@ import { EnemyType } from '../core/ids';
 /** What happens on the screen, and what he says to it. */
 export interface BossLine { seen: string; said: string }
 export interface BossWords {
+  /** Glyph on his card and on the banner of his fall. */
+  mark: string;
   /** Over his name when he rises. */
   kicker: string;
   /** By phase; the last one is for his rage at the end. The first phase has none. */
@@ -20,6 +22,7 @@ export interface BossWords {
 /** Everything the interface says about a great enemy, by EnemyType. */
 export const BOSS_WORDS: Readonly<Record<number, BossWords>> = {
   [EnemyType.Boss]: {
+    mark: 'boss',
     kicker: 'The water remembers its choir',
     phases: [
       null,
@@ -31,6 +34,7 @@ export const BOSS_WORDS: Readonly<Record<number, BossWords>> = {
     goal: { title: 'End the Hymn', way: 'Descend to the drowned singer', fight: 'Break the bell in his chest' },
   },
   [EnemyType.Wright]: {
+    mark: 'coffin',
     kicker: 'He has your measure',
     phases: [
       null,
