@@ -55,7 +55,6 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 |---|---|---|
 | Reward chest after a won run | tested, played | Falls into the arena, glows while closed, and throws the loot out as the lid opens. A win needs a moment of its own. |
 | Autoplayer | tested, start played | `src/game/sim/bot.ts`, "Bot" in the debug panel. Plays whole runs without a person; the balance numbers come from it, and it finds stuck enemies and soft locks. |
-
 | Run history | tested, played | Damage by source, best hit, what struck you down, the distance to your record, the last twenty runs. Without it a player cannot tell which change of build helped. |
 | Daily descent | tested, played | One undervault per day with fixed afflictions, the same for everyone. No server needed: the date is the seed. |
 | Reading aids | tested, played | Size of the damage numbers, a second colour set for warnings, less flashing, with a preview in the settings. |
@@ -64,6 +63,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Looks | tested, played | Bones, rubble and carpets come in two looks that take turns, and one pot of a group is already smashed. The same heap no longer lies six times on one screen. No level moved. |
 | The hero behind things | played | Dim, in his own colours, where a body or a wall covers him. Drawn before himself, so he never shows through his own body. |
 | Wystan, the Blind Coffinwright | tested, played | The second great enemy (`great-enemy-2.md`). He nails the floor where you stood and pulls the cords between the nails; walk round him and he binds himself. He ends every undervault and takes every other bell of the Trial. The first great enemy was the only one, whatever a player chose. |
+| Ready for strangers | tested, played | A failed file is asked for three times, then the game says so and offers to try again; a lost graphics device saves and explains itself; a phone is told before 45 MB. Every asset is named after its contents and can be cached for good. What a player reads has words of our own. |
 
 ## Queue
 
@@ -72,7 +72,6 @@ Best value for the effort first. One entry per milestone.
 | Feature | What the player gets | What it needs |
 |---|---|---|
 | Gear on the body | The helm and chest that drop are the ones the hero wears, not only a change of colour. A drop is seen, not read. | Blender: four helms and three chests per class on the existing skeleton. `hero-view.ts` swaps meshes instead of dyes. |
-| Ready for strangers | A first visit that does not look broken: a failed model is asked for again, a lost graphics device is explained, a phone is told before 51 MB. Words that belong to the reference game are gone. | `deployment.md`, sections 2 to 4. Needed before the first release. |
 | Bell-shrines | One or two standing bells per undervault. Rung, they give 20 s of one strong rule (every kill rings again, the vow swap has no cooldown, blows chain) and wake a pack. A reason to leave the shortest way, and a peak in the middle of a run. | Three to five rules in `sim/affixes.ts`, one prop variant, one effect, one cue. |
 | Contracts of the ringers | One optional task per undervault: a named elite with a trait of its own, an urn carried to the altar, a pack killed within a time. Told by the tracker, paid in materials. | Rules in the director, texts, a line in the tracker. |
 | Last rites | A staggered elite or one below a tenth of its life can be finished with the basic attack in one heavy blow of its own: 0.6 s, not hittable, heals a little. Weight without hitstop, and a goal in a crowded fight. | One clip per class, one rule, one effect. The reference shows no finisher, so it must stay short. |

@@ -1,12 +1,12 @@
 {
   "updated": "2026-12-25",
-  "phase": "5: the second great enemy is in; preparing the release; planning gear on the body",
+  "phase": "5: ready for strangers, first release being prepared; standing bells and gear on the body in work",
   "parityScore": "236/236",
-  "parityNote": "Whole score repeated on 2026-12-25 at 13:50 on the merged code with the new models, WebGPU: 236 of 236, 2 of 209 details out (width of the floor border 0.50 instead of 0.45, height of the Votary with candles 2.30 instead of 1.70). WebGL 2: 33 of 33 targets of the picture of the zones. Seven passes still prove little: snow-/crypt-/boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual.",
+  "parityNote": "Whole score repeated on 2026-12-25 at 15:27 with the new asset names and the darker Wystan, WebGPU: 236 of 236, 2 of 209 details out (width of the floor border 0.50 instead of 0.45, height of the Votary with candles 2.30 instead of 1.70). WebGL 2: 33 of 33 targets of the picture of the zones. Seven passes still prove little: snow-/crypt-/boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "878 of 878",
+    "unitTests": "901 of 901",
     "openTests": [],
     "browser": {
       "pass": [
@@ -28,15 +28,15 @@
       ],
       "open": []
     },
-    "webgl2": "combat, boss and perf pass at 1080p (resolution 0.85)"
+    "webgl2": "title, combat, boss and perf pass at 1080p (resolution 0.85)"
   },
   "metrics": {
-    "scene": "46 enemies, 27 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
+    "scene": "45 enemies, 35 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.8,
     "simMs": 0.2,
-    "drawCalls": 178,
-    "triangles": 1567720,
+    "drawCalls": 179,
+    "triangles": 1649440,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
@@ -61,7 +61,8 @@
       "smith",
       "loot filter",
       "tiers",
-      "Wystan, the second great enemy"
+      "Wystan, the second great enemy",
+      "ready for strangers: names by contents, second tries, clear messages, own words"
     ],
     "inGameNotYetGated": [
       "leaping ultimate",
@@ -72,16 +73,13 @@
       "reactions Thermal and Hemorrhage"
     ],
     "inProgress": [
-      "ready for strangers (branch loop)",
-      "gear on the body: plan done, hauberk, coif and mantle being modelled (branch gear)",
-      "darker body for Wystan (branch wright-body)",
-      "standing bells (branch bells)"
+      "first release to mourngate.alandev.io.vn (docs/deployment.md)",
+      "standing bells (branch bells)",
+      "gear on the body: hauberk, coif and mantle being modelled (branch gear)"
     ]
   },
-  "standIns": [
-    "weapon mace_nail"
-  ],
-  "next": "Merge ready for strangers when its check is through; darker Wystan; then gear on the body.",
+  "standIns": [],
+  "next": "First release; then the standing bells; then gear on the body.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",
@@ -100,7 +98,7 @@
     "iteration": 7,
     "target": "Bell-shrines: standing bells in the undervaults that change one rule for twenty seconds",
     "lens": "new feature expansion",
-    "why": "Gear on the body is first in the queue but its plan is still being reviewed, and ready for strangers is with its checker. The bells come next by value for the effort: a peak in the middle of a run and a reason to leave the shortest way. They touch simulation, effects and one prop, which the running groups hardly edit.",
+    "why": "Gear on the body is first in the queue, and its first pieces are being modelled apart. The bells come next by value for the effort: a peak in the middle of a run and a reason to leave the shortest way.",
     "queue": [
       "Gear on the body",
       "Contracts of the ringers",
@@ -109,32 +107,31 @@
       "A second set of rooms"
     ],
     "finding": "The combat check of verify.mjs counted enemies asleep in the next halls and then found nobody near the hero: 1 of 6 runs failed. It counts those within 7 m now.",
-    "nextTarget": "Merge ready for strangers when its check is through, then Gear on the body",
+    "nextTarget": "Standing bells when their check is through, then the rest of Gear on the body",
     "done": [
       {
         "iteration": 1,
-        "target": "The hero never shows through his own body",
-        "commit": "dad541a"
+        "target": "The hero never shows through his own body"
       },
       {
         "iteration": 2,
-        "target": "Relics: the power of a salvaged legendary stays with the smith and can be set into another item",
-        "commit": "1e3fea7"
+        "target": "Relics: the power of a salvaged legendary stays with the smith and can be set into another item"
       },
       {
         "iteration": 3,
-        "target": "Requiem: the hero stays visible at the first toll",
-        "commit": "f9520b8"
+        "target": "Requiem: the hero stays visible at the first toll"
       },
       {
         "iteration": 4,
-        "target": "Second round of models in the game, and no piece twice in a row",
-        "commit": "1180227"
+        "target": "Second round of models in the game, and no piece twice in a row"
+      },
+      {
+        "iteration": 5,
+        "target": "Ready for strangers, and Wystan the darkest thing in the room"
       },
       {
         "iteration": 6,
-        "target": "Haze by height, and Wystan in every undervault",
-        "commit": "204ba18"
+        "target": "Haze by height, and Wystan in every undervault"
       }
     ],
     "previousResult": {
@@ -189,29 +186,6 @@
       "starting dye",
       "carpet holes",
       "second heap of bones, pot, rubble and carpet"
-    ]
-  },
-  "resumeHere": {
-    "at": "2026-12-25 15:32",
-    "why": "usage limit reached",
-    "merged": [
-      "iteration 5: ready for strangers",
-      "darker Wystan"
-    ],
-    "gates": {
-      "tests": "901 of 901",
-      "verifyWebgpu": "15 of 15",
-      "verifyWebgl2": "4 of 4",
-      "parity": "236 of 236, 2 of 209 details out",
-      "maxFrameMs": 16.8,
-      "drawCalls": 179,
-      "memoryGrowth": 0
-    },
-    "next": [
-      "release files in the worktree release: finish, two reviews, tests on Linux, then onto main; LICENSE becomes MIT for code only",
-      "rewrite history to the GitHub account (scratchpad/rewrite.sh, tried on a copy)",
-      "create the public repo; the user pushes main; apply deploy/argocd-application.yaml",
-      "standing bells (branch bells) and gear (branch gear): resume their workflows"
     ]
   }
 }
