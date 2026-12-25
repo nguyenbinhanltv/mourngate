@@ -226,7 +226,7 @@ export function stepHazards(w: World, dt: number): void {
     if (!h.fired[i]) {
       if (h.t[i]! < h.windup[i]! - 1e-6) continue;
       h.fired[i] = 1;
-      w.events.push(Ev.HazardFire, i, h.kind[i]!, h.x[i]!, h.z[i]!, Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), h.r[i]!, h.dtype[i]!);
+      w.events.push(Ev.HazardFire, i, h.kind[i]!, h.x[i]!, h.z[i]!, Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), h.r[i]!, h.dtype[i]!, h.team[i] === 0 ? h.by[i]! : 0);
       strike(w, i);
       breakInHazard(w, i);
       if (h.dur[i]! <= 0) freeHazard(w, i);

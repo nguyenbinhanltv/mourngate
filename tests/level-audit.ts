@@ -238,6 +238,11 @@ export function audit(level: LevelDef): string[] {
     need(typeAt(level, s.x, s.z) === CellType.Floor, `station ${s.kind} is not on floor`);
     need(hero.near(s.x + Math.sin(s.rotY ?? 0) * 1.2, s.z + Math.cos(s.rotY ?? 0) * 1.2, 0.8), `station ${s.kind} at ${s.x}, ${s.z} cannot be used`);
   }
+  for (const b of level.bells ?? []) {
+    need(typeAt(level, b.x, b.z) === CellType.Floor, `bell at ${b.x}, ${b.z} is not on floor`);
+    need(hero.near(b.x + Math.sin(b.rotY) * 1.6, b.z + Math.cos(b.rotY) * 1.6, 0.6), `bell at ${b.x}, ${b.z} cannot be rung`);
+    for (let k = 0; k < b.places.length; k += 2) need(hero.near(b.places[k]!, b.places[k + 1]!, 0.5), `bell at ${b.x}, ${b.z}: no way from place ${k / 2}`);
+  }
   for (const g of level.gates) {
     const [nx, nz] = [Math.sin(g.rotY), Math.cos(g.rotY)];
     for (const side of [-1.5, 1.5]) need(wide.near(g.x + nx * side, g.z + nz * side, 0.6), `gate ${g.id}: the way is narrower than 2.4 m`);

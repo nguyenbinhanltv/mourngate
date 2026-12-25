@@ -5,7 +5,8 @@ import { CellType, type LevelDef } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
 import { BreakableKind, EnemyType } from '@/game/core/ids';
 import { bodyHp } from '@/game/sim/enemies';
-import { createNav, isOpen, lineOfSight, nearestOpen, setGate, type Nav } from '@/game/sim/nav';
+import { createNav, isOpen, lineOfSight, nearestOpen, setGate, walkLine, type Nav } from '@/game/sim/nav';
+import { dailySeed } from '@/game/systems/daily';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { LevelBuilder, LOOKS } from '@/game/systems/levels/builder';
@@ -370,6 +371,65 @@ describe('dungeon generator', () => {
     expect(spacings[0]!).toBeGreaterThan(4.5);
     expect(spacings[12]!).toBeLessThan(5.8);
     expect(spacings[23]!).toBeLessThan(8);
+  });
+
+  it('stands one or two bells in each of 400 seeds, apart, off the ground of others, with room for their dead', () => {
+    let pairs = 0;
+    let places = 0;
+    const rules = [0, 0, 0, 0];
+    for (let seed = 1; seed <= 400; seed++) {
+      const name = `seed ${seed}`;
+      const level = generateDungeon(seed, seed % 6);
+      const bells = level.bells!;
+      // As the hero finds it: gates shut and every pot whole.
+      const nav = createNav(level);
+      const from = (p: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(p.x - b.x, p.z - b.z);
+      expect(bells.length === 1 || bells.length === 2, name).toBe(true);
+      if (seed > SEEDS) expect(audit(level), name).toEqual([]);
+      if (seed % 4 === 0) expect(findConflicts(level), name).toEqual([]);
+      for (const b of bells) {
+        rules[b.rule]!++;
+        places += b.places.length / 2;
+        expect(b.places.length / 2, name).toBeGreaterThanOrEqual(8);
+        expect(b.places.length / 2, name).toBeLessThanOrEqual(16);
+        for (let k = 0; k < b.places.length; k += 2) {
+          const d = Math.hypot(b.places[k]! - b.x, b.places[k + 1]! - b.z);
+          expect(d >= 3.2 - 1e-9 && d <= 5.8 + 1e-9, name).toBe(true);
+          // Room for the largest body of the pack, and a straight way to the bell: none is caught in a nook.
+          const rim = 1.5 / d;
+          expect(walkLine(nav, b.places[k]!, b.places[k + 1]!, b.x + (b.places[k]! - b.x) * rim, b.z + (b.places[k + 1]! - b.z) * rim, 0.45), `${name}: place ${k / 2}`).toBe(true);
+        }
+        expect(from(level.heroSpawn, b), name).toBeGreaterThan(8);
+        expect(from(level.boss!, b), name).toBeGreaterThan(level.boss!.arenaRadius);
+        for (const s of level.stations) expect(from(s, b), `${name}: ${s.kind}`).toBeGreaterThanOrEqual(4.5);
+        for (const s of level.spawns) expect(from(s, b), `${name}: ${s.id}`).toBeGreaterThanOrEqual(5);
+      }
+      const [one, two] = bells;
+      if (!two) continue;
+      pairs++;
+      expect(two.rule, name).not.toBe(one!.rule);
+      expect(from(one!, two), name).toBeGreaterThanOrEqual(24);
+    }
+    expect(pairs).toBeGreaterThan(160);
+    expect(places / (400 + pairs)).toBeGreaterThan(10);
+    for (const n of rules) expect(n).toBeGreaterThan(100);
+  }, 30000);
+
+  it('stands a bell in the fullest undervaults as well, a little closer to a pack', () => {
+    // One seed in two hundred, and the daily descent of 2027-01-04 on the first tier: no hall leaves 5 m to every spawn group.
+    for (const [seed, tier] of [[429, 3], [614, 2], [708, 0], [1102, 4], [1199, 5], [2269, 1], [dailySeed('2027-01-04', 0), 0]] as const) {
+      const name = `seed ${seed}`;
+      const level = generateDungeon(seed, tier);
+      expect(level.bells!.length, name).toBeGreaterThan(0);
+      expect([...audit(level), ...findConflicts(level)], name).toEqual([]);
+      const closest = Math.min(...level.bells!.flatMap((b) => level.spawns.map((s) => Math.hypot(s.x - b.x, s.z - b.z))));
+      expect(closest, name).toBeGreaterThanOrEqual(4.25);
+      expect(closest, name).toBeLessThan(5);
+    }
+  });
+
+  it('stands no bell anywhere else', () => {
+    for (const level of [buildMourngate(), buildArena('snow'), buildArena('crypt'), buildArena('boss', { boss: true })]) expect(level.bells ?? []).toEqual([]);
   });
 
   it('gives every fight, treasure rooms included, a space 9 m wide', () => {

@@ -1,12 +1,12 @@
 {
   "updated": "2026-12-25",
-  "phase": "5: live at mourngate.alandev.io.vn since 2026-12-25; standing bells and gear on the body in work",
+  "phase": "5: live at mourngate.alandev.io.vn since 2026-12-25; standing bells are in; gear on the body in work",
   "parityScore": "236/236",
   "parityNote": "Whole score repeated on 2026-12-25 at 15:27 with the new asset names and the darker Wystan, WebGPU: 236 of 236, 2 of 209 details out (width of the floor border 0.50 instead of 0.45, height of the Votary with candles 2.30 instead of 1.70). WebGL 2: 33 of 33 targets of the picture of the zones. Seven passes still prove little: snow-/crypt-/boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "901 of 901",
+    "unitTests": "944 of 944",
     "openTests": [],
     "browser": {
       "pass": [
@@ -28,15 +28,15 @@
       ],
       "open": []
     },
-    "webgl2": "title, combat, boss and perf pass at 1080p (resolution 0.85)"
+    "webgl2": "combat, runs and perf pass at 1080p (resolution 0.85), one frame of 33 ms"
   },
   "metrics": {
-    "scene": "45 enemies, 35 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
+    "scene": "46 enemies, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.8,
     "simMs": 0.2,
-    "drawCalls": 179,
-    "triangles": 1649440,
+    "drawCalls": 178,
+    "triangles": 1704020,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
@@ -62,7 +62,8 @@
       "loot filter",
       "tiers",
       "Wystan, the second great enemy",
-      "ready for strangers: names by contents, second tries, clear messages, own words"
+      "ready for strangers: names by contents, second tries, clear messages, own words",
+      "standing bells"
     ],
     "inGameNotYetGated": [
       "leaping ultimate",
@@ -73,7 +74,6 @@
       "reactions Thermal and Hemorrhage"
     ],
     "inProgress": [
-      "standing bells (branch bells)",
       "gear on the body: hauberk, coif and mantle being modelled (branch gear)"
     ]
   },
@@ -101,12 +101,13 @@
     "queue": [
       "Gear on the body",
       "A start without a hitch",
+      "Bells that ask for more",
       "Contracts of the ringers",
       "Last rites",
       "Snow that looks trodden, not cut",
       "A second set of rooms"
     ],
-    "finding": "The combat check of verify.mjs counted enemies asleep in the next halls and then found nobody near the hero: 1 of 6 runs failed. It counts those within 7 m now.",
+    "finding": "Two of the four rules pay a player who ignores them just as well.",
     "nextTarget": "Standing bells when their check is through, then the rest of Gear on the body",
     "done": [
       {
@@ -132,25 +133,16 @@
       {
         "iteration": 6,
         "target": "Haze by height, and Wystan in every undervault"
+      },
+      {
+        "iteration": 7,
+        "target": "Standing bells: one rule changes for twenty seconds, and a pack wakes"
       }
     ],
     "previousResult": {
-      "haze": "crypt 1.11 to 0.57, snow 0.64 to 0.47, arena 0.55 to 0.47; far candles are round again instead of blocks",
-      "wystan": "six moves, a web of up to five nails, binding, three phases; ends all undervaults, rounds two and four of the Trial",
-      "tests": "878 of 878",
-      "browser": "15 of 15 on WebGPU, combat, boss and perf on WebGL 2 before the last touch to the haze; idle, combat, boss, loot, perf, leak, sight and end again after it",
-      "frameMs": {
-        "median": 16.7,
-        "p95": 16.8,
-        "max": 16.8
-      },
-      "drawCalls": 181,
-      "triangles": 1673037,
-      "gpuMemoryMb": 1027,
-      "leakAfter10Resets": {
-        "geometries": 0,
-        "textures": 0
-      }
+      "balance": "damage in 20 s against no rule: Dead +45 %, Far +44 %, Step +39 %, Vow +33 %; whole runs +2 to +8 % time, deaths -0.10 a run",
+      "placement": "3,720 undervaults counted, none without a bell",
+      "person": "nobody has played or listened to them yet"
     },
     "sideResult": {
       "nailMace": "the last weapon without a model has one: 2,914 triangles, 668 KB; no stand-in is left in the game; +16 MB of video memory",

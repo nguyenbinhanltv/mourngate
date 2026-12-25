@@ -6,6 +6,7 @@ import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, normalize, positionGeometry, select, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { DamageType } from '../core/ids';
+import { BELL_LIGHT } from '../render/bell-look';
 import { groundAt, groundUnder } from '../render/ground-field';
 import { acquire, blended, line, litAt, noise, Order, release, rng, rotY, sq, ss, TAU, type F, type V2, type V3, type V4 } from './shared';
 
@@ -95,7 +96,8 @@ export const E = {
   ash: matter(Matter.Chip, { c0: 0x3c3632, c1: 0x1a1716, life: [1.2, 2.6], speed: [0.3, 1.4], spread: 0.9, area: 0.5, rise: 0.8, size: [0.014, 0.034], grow: 0.8, drag: 1.6, gravity: -0.35, curl: 0.4, spin: 0.7, glow: 0.2, alpha: 0.9 }),
 } as const;
 
-export const RingStyle = { Impact: 0, Shock: 1, Flash: 2 } as const;
+/** Close: a thin ring that runs inwards and is brightest at its end, so it tells when something comes and not only where. */
+export const RingStyle = { Impact: 0, Shock: 1, Flash: 2, Close: 3 } as const;
 export interface RingSpec { style: number; mid: Rgb; edge: Rgb; gain: number; from: number }
 const ringSpec = (style: number, mid: number, edge: number, gain: number, from: number): RingSpec => ({ style, mid: linear(mid), edge: linear(edge), gain, from });
 export const R = {
@@ -112,6 +114,19 @@ export const R = {
   umbraFlash: ringSpec(RingStyle.Flash, 0xb4a6e4, 0x3c345c, 0.36, 1),
   dangerFlash: ringSpec(RingStyle.Flash, 0xff6a24, 0x861404, 0.5, 1),
 } as const;
+
+/** What the toll of a standing bell looks like in the light of its rule: the wave, the thin ring before it, the ring that closes on its dead, beads and streaks. */
+export interface Toll { wave: RingSpec; thin: RingSpec; call: RingSpec; mote: EmitSpec; streak: EmitSpec; light: number }
+const tollOf = (light: number, dark: number): Toll => ({
+  wave: ringSpec(RingStyle.Impact, light, dark, 0.62, 0.12),
+  thin: ringSpec(RingStyle.Shock, light, dark, 1.5, 0.1),
+  call: ringSpec(RingStyle.Close, light, dark, 1, 1.5),
+  mote: glowing(Light.Mote, { c0: light, c1: dark, life: [0.4, 0.65], speed: [3.4, 4], spread: 0.05, area: 0.05, size: [0.1, 0.13], grow: 0.7, drag: 2.4, gravity: -0.3, glow: 6, alpha: 1.2 }),
+  streak: glowing(Light.Spark, { c0: light, c1: dark, life: [0.24, 0.36], speed: [8, 10], spread: 0.04, area: 0.04, size: [0.04, 0.06], grow: 0.3, drag: 3, stretch: 1, glow: 8, alpha: 1.2 }),
+  light,
+});
+/** By BellRule. */
+export const TOLLS: readonly Toll[] = [0x9a8f7a, 0x5a2ca0, 0x14704c, 0x3f86a4].map((dark, rule) => tollOf(BELL_LIGHT[rule]!, dark));
 
 /** What a blow of the hero throws off where it lands, by DamageType. Red-orange never appears here: it means danger. */
 export interface Contact { star: EmitSpec; spark: EmitSpec; ring: RingSpec; light: number }
@@ -466,8 +481,9 @@ function ringMaterial(clock: F): MeshBasicNodeMaterial {
   const heat = impact.mul(mix(float(1.25), float(0.42), ss(0.04, 0.6, life))) as F;
 
   const thin = line(r.add(rough.mul(0.5)), mix(from, float(1), life.oneMinus().pow(3).oneMinus()) as F, mix(float(0.07), float(0.02), life) as F).mul(n.b.mul(0.8).add(0.4)).mul(cool.pow(1.5)) as F;
+  const close = line(r, mix(from, float(0.45), life) as F, mix(float(0.035), float(0.06), life) as F).mul(ss(0, 0.12, life)).mul(ss(1, 0.93, life)).mul(life.mul(0.55).add(0.3)) as F;
   const flash = r.mul(r).mul(-3.2).exp().mul(cool.pow(2)).mul(ss(1.65, 1.1, r)) as F;
-  const h = select(style.lessThan(0.5), heat, select(style.lessThan(1.5), thin, flash.mul(0.55))) as F;
+  const h = select(style.lessThan(0.5), heat, select(style.lessThan(1.5), thin, select(style.lessThan(2.5), flash.mul(0.55), close))) as F;
   const halo = select(style.lessThan(0.5), outer, float(0)) as F;
   const colour = mix(edge, mid, ss(0.12, 0.5, h)).mul(h.mul(2.4)).add(mid.mul(ss(0.35, 0.8, h)).mul(2)).add(vec3(1, 0.93, 0.78).mul(ss(0.62, 1.05, h)).mul(9)).add(edge.mul(halo).mul(1.6));
   return blended({ glow: colour.mul(gain).mul(ss(1.68, 1.4, r)) as V3 }, null, clip, varying(flat.xz) as unknown as V2);

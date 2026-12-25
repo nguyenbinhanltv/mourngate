@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Ev, HitFlag } from '@/game/core/events';
-import { Affix, EnemyType, LootKind, Rarity } from '@/game/core/ids';
+import { Affix, BellEnd, BellRule, BuffId, ClassId, EnemyType, LootKind, Rarity } from '@/game/core/ids';
 import { freeEnemy } from '@/game/sim/enemies';
 import { ENEMIES, SKILLS } from '@/game/sim/tuning';
 import { SCRIPTS } from '@/game/sim/boss';
 import { Notice } from '@/game/sim/director';
+import { Source } from '@/game/sim/ledger';
+import { BELL_CUT, BELL_WORDS, bellLine } from '@/game/ui/bell-words';
 import { BOSS_WORDS } from '@/game/ui/boss-words';
 import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-text';
 import type { IsoCam } from '@/game/render/types';
@@ -267,6 +269,55 @@ describe('messages', () => {
     t.toast(Toast.WaveCleared, 2);
     wait(3.2);
     expect(cards()).toEqual(['big']);
+  });
+});
+
+describe('the words of a standing bell', () => {
+  const event = (type: number, b: number, v = 0): World => ({
+    events: { count: 1, items: [{ type, a: 0, b, v, w: 0 }] }, boss: -1, hero: { classId: ClassId.Penitent }, level: { name: 'Mourngate', zones: [{ name: 'Cloister' }] },
+  }) as unknown as World;
+  const setup = (): { t: Toasts; cards: () => string[]; wait: (seconds: number) => void } => {
+    onScreen.clear();
+    const t = new Toasts({ append: (el: HTMLElement) => onScreen.add(el) } as unknown as HTMLElement);
+    return { t, cards: () => [...onScreen].map((el) => el.className.replace('hud-card hud-card-', '')).sort(), wait: (seconds) => { for (let i = 0; i < seconds * 60; i++) t.update(1 / 60); } };
+  };
+
+  it('stand on the screen before the rule holds, whatever else is being said', () => {
+    const { t, cards, wait } = setup();
+    t.message('Something else first.');
+    t.levelUp(4, '');
+    t.onEvents(event(Ev.BellRung, BellRule.Step), 1);
+    wait(0.3);
+    expect(cards()).toEqual(['big']);
+    // What nobody could read yet comes back.
+    wait(5.6);
+    expect(cards()).toEqual(['line']);
+  });
+
+  it('answer a pack that fell in time, and say why a rule was cut short', () => {
+    const { t, cards, wait } = setup();
+    const message = vi.spyOn(t, 'message');
+    t.onEvents(event(Ev.BellPaid, BellRule.Dead), 1);
+    wait(0.1);
+    expect(cards()).toEqual(['side']);
+    for (const why of Object.values(BellEnd)) t.onEvents(event(Ev.BellOver, BellRule.Dead, why), 1);
+    expect(message.mock.calls).toEqual([[BELL_CUT[BellEnd.Silenced]]]);
+  });
+
+  it('fit the banner, have a picture each and a line on the last page', () => {
+    const icons = BELL_WORDS.map((b) => b.icon);
+    // The tile of the buff looks its picture up by the same name.
+    expect(icons).toEqual(Object.values(BellRule).map((rule) => Object.entries(BuffId).find(([, id]) => id === BuffId.BellDead + rule)![0].toLowerCase()));
+    BELL_WORDS.forEach(({ icon }, rule) => {
+      expect(ICON_IDS).toContain(icon);
+      for (const classId of [ClassId.Penitent, ClassId.Rimebinder]) expect(bellLine(rule, classId).length, bellLine(rule, classId)).toBeLessThanOrEqual(56);
+    });
+    // The Rimebinder has no change of vow: the line names the skill he finds in his bar.
+    expect(bellLine(BellRule.Vow, ClassId.Penitent)).toBe('Each Change of Vow tolls. Your next core skill is free.');
+    expect(bellLine(BellRule.Vow, ClassId.Rimebinder)).toBe('Each Umbral Veil tolls. Your next core skill is free.');
+    const w = arena();
+    for (let by: number = Source.Bell; by <= Source.BellEcho; by++) w.run.bySource[by] = 100 - by;
+    expect(runDetail(w).damage.map((d) => d.name)).toEqual([...BELL_WORDS.map((b) => b.name), 'Echo of the Dead']);
   });
 });
 

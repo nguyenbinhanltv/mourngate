@@ -128,7 +128,18 @@ export const RARITY_NAMES = ['Common', 'Magic', 'Rare', 'Legendary', 'Unique'] a
 
 export const BreakableKind = { Urn: 0, Crate: 1, Barrel: 2 } as const;
 
-export const BuffId = { Aegis: 0, Requiem: 1, Fervour: 2, Haste: 3, Fortified: 4, Chilled: 5, Burning: 6, Poisoned: 7, Shrine: 8 } as const;
+export const BuffId = {
+  Aegis: 0, Requiem: 1, Fervour: 2, Haste: 3, Fortified: 4, Chilled: 5, Burning: 6, Poisoned: 7, Shrine: 8,
+  /** The rule a standing bell lends: BellDead + BellRule. */
+  BellDead: 9, BellVow: 10, BellStep: 11, BellFar: 12,
+} as const;
+
+/** What makes a standing bell toll while it is lent to the hero (docs/standing-bells.md). */
+export const BellRule = { Dead: 0, Vow: 1, Step: 2, Far: 3 } as const;
+/** Called: struck, its dead are on their way. Held: its rule holds. Spent: silent for the rest of the run. */
+export const BellState = { Unrung: 0, Called: 1, Held: 2, Spent: 3 } as const;
+/** Why a rule ended. */
+export const BellEnd = { RanOut: 0, HeroFell: 1, OtherBell: 2, Silenced: 3 } as const;
 
 /** Elemental combo reactions (Wave C). */
 export const Reaction = { Shatter: 0, Thermal: 1, Hemorrhage: 2, Detonate: 3 } as const;

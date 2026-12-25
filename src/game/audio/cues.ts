@@ -184,6 +184,12 @@ export const CUES: readonly CueDef[] = [
   cue('gate.open', 'impact', -7, { variations: 1, cooldownMs: 400, maxConcurrent: 2, pitchJitter: 0.02, priority: 75 }),
   cue('gate.close', 'impact', -5, { variations: 1, cooldownMs: 400, maxConcurrent: 2, pitchJitter: 0.02, priority: 75, duck: [-4, 0.4, 0.8] }),
 
+  // Standing bells. A rule may toll three times a second, so its toll is short; its own pitch tells which bell it is.
+  cue('bell.wake', 'impact', -7, { variations: 1, channels: 2, spatial: false, cooldownMs: 600, maxConcurrent: 1, pitchJitter: 0, priority: 93, duck: [-5, 1, 1.4] }),
+  cue('bell.toll', 'impact', -10, { variations: 2, cooldownMs: 70, maxConcurrent: 3, pitchJitter: 0.012, priority: 60 }),
+  cue('bell.last', 'ui', -15, { cooldownMs: 400, maxConcurrent: 1, pitchJitter: 0, priority: 86 }),
+  cue('bell.end', 'ui', -11, { cooldownMs: 600, maxConcurrent: 1, pitchJitter: 0, priority: 88 }),
+
   // Interface
   cue('ui.open', 'ui', -15),
   cue('ui.close', 'ui', -17),
@@ -260,8 +266,17 @@ export const Q = {
   nailDeeper: need('wright.deep'), bound: need('wright.bound'), run: need('wright.run'),
   goldDrop: need('loot.gold.drop'), pickup: need('loot.pickup'), gold: need('loot.gold'), globe: need('loot.globe'),
   gateOpen: need('gate.open'), gateClose: need('gate.close'), denied: need('ui.denied'), zone: need('ui.zone'), objective: need('ui.objective'), shrine: need('ui.shrine'),
+  bellWake: need('bell.wake'), bellToll: need('bell.toll'), bellLast: need('bell.last'), bellEnd: need('bell.end'),
   wardEnds: need('skill.reliquaryward.aftermath'), victory: need('music.victory'), defeat: need('music.defeat'),
 } as const;
+
+/** Speed and loudness of a toll by BellRule: each bell has its own note. The one that answers every blow is soft. */
+export const TOLL_RATE = [1, 1.12, 0.84, 1.33] as const;
+export const TOLL_GAIN = [1, 1, 1, 0.7] as const;
+/** The echo of a toll is heard behind it. */
+export const ECHO_GAIN = 0.55;
+/** Speed of the tap with 3, 2 and 1 seconds left: it sinks. */
+export const LAST_RATE = [0.88, 0.94, 1] as const;
 
 /** The lines of a great enemy. -1: nobody has recorded it, and the words only stand on the screen (ui/boss-words.ts). */
 export interface BossVoice {

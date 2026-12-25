@@ -3,13 +3,15 @@ import type { ZoneMood } from '@/contracts/level';
 import type { GameSettings } from '../api';
 import { json, readAsset } from '../core/asset-file';
 import { Ev, type GameEvent, HitFlag } from '../core/events';
-import { BuffId, ClassId, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
+import { BellEnd, BellRule, BuffId, ClassId, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
 import { clamp, clamp01 } from '../core/math';
 import { Rng } from '../core/rng';
+import { Source } from '../sim/ledger';
 import type { World } from '../sim/world';
 import { staysInWeb } from '../render/web';
 import {
-  ATTACK, BREAK, CAST, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SWING, TAIL, TAIL_DELAY, VOICE, VOICES, WINDUP,
+  ATTACK, BREAK, CAST, type CueGroup, CUES, cueIndex, DEATH, DROP, ECHO_GAIN, ELEMENT, HAZARD, LAND, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
+  TOLL_RATE, VOICE, VOICES, WINDUP,
 } from './cues';
 import { closeLoop, type LoopSource, Music } from './music';
 import { synthesize, synthRate } from './synth';
@@ -704,7 +706,21 @@ class Engine implements AudioEngine {
         break;
       }
       case Ev.HazardFire:
-        this.emit(this.blast(w, e), x, z);
+        if (e.flags >= Source.Bell && e.flags <= Source.BellEcho) this.toll(e);
+        else this.emit(this.blast(w, e), x, z);
+        break;
+      case Ev.BellRung:
+        this.emit(Q.bellWake, x, z);
+        break;
+      case Ev.BellFade:
+        this.emit(Q.bellLast, x, z, 1, LAST_RATE[Math.round(e.v) - 1] ?? 1);
+        break;
+      case Ev.BellOver:
+        // The hero has his own last sound.
+        if (e.v !== BellEnd.HeroFell) this.emit(Q.bellEnd, x, z);
+        break;
+      case Ev.BellPaid:
+        this.emit(Q.objective, x, z);
         break;
       case Ev.LootDrop:
         this.drop(w, e);
@@ -763,6 +779,15 @@ class Engine implements AudioEngine {
   private fromBoss(w: World, hazard: number): boolean {
     const owner = w.hazards.owner[hazard]!;
     return owner >= 0 && w.enemies.tier[owner] === Tier.Boss;
+  }
+  /** A standing bell strikes with one of the hero's areas. */
+  private toll(e: GameEvent): void {
+    if (e.flags === Source.BellEcho) {
+      this.emit(Q.bellToll, e.x, e.z, ECHO_GAIN, TOLL_RATE[BellRule.Dead]);
+      return;
+    }
+    const rule = e.flags - Source.Bell;
+    this.emit(Q.bellToll, e.x, e.z, TOLL_GAIN[rule], TOLL_RATE[rule]);
   }
   /** What is heard when an area goes off. */
   private blast(w: World, e: GameEvent): number {

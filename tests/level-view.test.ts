@@ -10,9 +10,13 @@ import { cellAt, createLevelFields, distanceField } from '@/game/render/material
 import { createTerrain } from '@/game/render/terrain';
 import type { Stage } from '@/game/render/types';
 import { HERO_SHADOW_LAYER, U } from '@/game/render/uniforms';
+import { BellState } from '@/game/core/ids';
+import { createBells } from '@/game/sim/bells';
 import { ChestState } from '@/game/sim/director';
 import { createNav, setGate } from '@/game/sim/nav';
+import { BELL } from '@/game/sim/tuning';
 import type { World } from '@/game/sim/world';
+import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { LIFT } from '@/game/vfx/shared';
@@ -205,6 +209,35 @@ describe('level view', () => {
       expect(groundAt(p.x, p.z), piece).toBeGreaterThan(least);
     }
     terrain.dispose();
+  });
+
+  it('swings the bells of an undervault, and lets the hero carry the sign of the rule that holds', () => {
+    const dungeon = generateDungeon(1, 0);
+    const f = fakeStage();
+    const v = createLevelView(f.stage, dungeon, kit);
+    const w = { ...fakeWorld(dungeon), time: 0, hero: { vx: 0, vz: 0 }, enemies: {}, bells: createBells(dungeon) } as unknown as World;
+    const [bell] = dungeon.bells!;
+    f.at(bell!.x, bell!.z);
+    const glyphs = Object.values(f.layers).flatMap(meshes).find((o) => o.name === 'station-glyphs')!;
+    const signs = dungeon.bells!.length * 2 + 1;
+    const live = glyphs.geometry.getAttribute('gB').array;
+    /** Light of the k-th sign of the bells. */
+    const level = (k: number): number => live[(live.length / 4 - signs + k) * 4 + 1]!;
+    const go = (seconds: number): void => { for (let t = 0; t < seconds; t += 1 / 60) { w.time += 1 / 60; v.update(w, 1 / 60); } };
+    go(0.1);
+    expect([level(0), level(1), level(signs - 1)], 'a bell that waits').toEqual([1, 1, 0]);
+    Object.assign(w.bells, { at: 0, rule: bell!.rule, left: BELL.seconds });
+    w.bells.state[0] = BellState.Held;
+    go(1);
+    expect([level(0), level(1), level(signs - 1)], 'while the rule holds').toEqual([1, 0, 1]);
+    w.bells.left = 1.5;
+    go(0.1);
+    expect(level(signs - 1), 'the last seconds').not.toBe(1);
+    Object.assign(w.bells, { at: -1, rule: -1, left: 0 });
+    w.bells.state[0] = BellState.Spent;
+    go(2);
+    expect([level(0), level(1), level(signs - 1)], 'a spent bell').toEqual([0, 0, 0]);
+    v.dispose();
   });
 
   it('leaves nothing behind', () => {

@@ -330,7 +330,7 @@ Two GLBs. Every id below is one node at the top of the scene with that exact nam
 * **Collision** comes from the table, not from the mesh. What sticks out of the solid footprint can be walked through.
 * **Fades**: such a piece dissolves above 1.2 m when it hides the hero. Close the mesh on all sides: the cut shows its inside, which the game paints dark.
 * **Fire.** An empty named `flame_1`, `flame_2`, ... below the node marks the root of each flame. Do not model the flame itself: the game adds fire, glow and light.
-* `chest_lid` turns around its pivot; `gate_grille` slides up; both are nodes of their own.
+* `chest_lid` turns around its pivot; `gate_grille` slides up; `bell_standing_bell` hangs below its pivot, the axis it swings around. All three are nodes of their own.
 
 Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth), with colour, ORM and normal textures up to 2048 px, density near 256 px per metre. The names of the materials are free. Snow, moss, damp, grime and the tint of each copy are added by the game: paint neutral, dry surfaces and no large stains. Vertex colour multiplies the base colour and is a good place for the tone of single stones.
 
@@ -467,6 +467,8 @@ Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth
 | `waypoint` | 3 x 3 x 0.2 | base centre |  |  |  | 6,000 |
 | `shrine` | 1.2 x 1.2 x 2.3 | base centre | radius 0.55 | yes |  | 4,000 |
 | `portal_frame` | 2.6 x 0.8 x 3.6 | base centre |  |  |  | 8,000 |
+| `bell_standing` | 2.1 x 1.1 x 3.3 | base centre | radius 0.8 | yes |  | 8,000 |
+| `bell_standing_bell` | 1 x 1 x 1.1 | middle, turns there |  |  |  | 2,500 |
 <!-- /table:kit-props -->
 
 ## 7. Before you hand a file over
@@ -500,5 +502,5 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `weapon-scythe_choir` | 0.83 x 0.09 x 1.86 | 2,807 |  |  |
 | `weapon-mace_nail` | 0.54 x 0.48 x 1.34 | 2,914 |  |  |
 | `env/arch` | 57 of 57 pieces | 101,620 |  |  |
-| `env/props` | 62 of 62 pieces | 158,542 |  |  |
+| `env/props` | 64 of 64 pieces | 160,738 |  |  |
 <!-- /table:state -->

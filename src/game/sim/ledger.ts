@@ -6,8 +6,8 @@ import { ATTACK_SLOTS, type World } from './world';
  * blame code for everything that strikes the hero. run-detail.ts turns both into names.
  */
 
-/** 0..15 are the skills: class * SLOT_COUNT + slot. Reaction and Power are followed by a Reaction id and the index of a legendary power. */
-export const Source = { Burn: 16, Bleed: 17, Reaction: 18, Thorns: 22, Power: 23, None: 255 } as const;
+/** 0..15 are the skills: class * SLOT_COUNT + slot. Reaction, Power and Bell are followed by a Reaction id, the index of a legendary power and a BellRule. */
+export const Source = { Burn: 16, Bleed: 17, Reaction: 18, Thorns: 22, Power: 23, Bell: 33, BellEcho: 37, None: 255 } as const;
 export const SOURCE_COUNT = 40;
 export const skillSource = (classId: number, slot: number): number => classId * SLOT_COUNT + slot;
 /** `bit` = one LegendaryPower. */

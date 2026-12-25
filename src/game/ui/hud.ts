@@ -10,6 +10,7 @@ import { skillCost } from '../sim/combat';
 import { SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { xpForLevel } from '../systems/stats-compute';
+import { BELL_RGB, BELL_WORDS } from './bell-words';
 import { CombatText } from './combat-text';
 import { Cursor } from './cursor';
 import { Globe, GLOBE, paintGlobeRing, paintHound, paintRinger, RESOURCE_NAMES } from './globes';
@@ -56,7 +57,9 @@ const ROUNDS: readonly RoundDef[] = [
   { x: 25.4, y: 96.4, icon: 'map', key: 'M', keyX: 21.5, keyW: 1.95, slot: -1 },
 ];
 
-const BUFF_LOOK: readonly { id: number; icon: string; harm: boolean }[] = [
+/** `light`: a rule of a standing bell. Its tile has the colour of its sign on the ground and beats with it. */
+interface BuffLook { id: number; icon: string; harm: boolean; light?: string }
+const BUFF_LOOK: readonly BuffLook[] = [
   { id: BuffId.Requiem, icon: 'requiem', harm: false },
   { id: BuffId.Aegis, icon: 'aegis', harm: false },
   { id: BuffId.Fervour, icon: 'fervour', harm: false },
@@ -66,6 +69,7 @@ const BUFF_LOOK: readonly { id: number; icon: string; harm: boolean }[] = [
   { id: BuffId.Chilled, icon: 'chilled', harm: true },
   { id: BuffId.Burning, icon: 'burning', harm: true },
   { id: BuffId.Poisoned, icon: 'poisoned', harm: true },
+  ...BELL_WORDS.map((b, rule) => ({ id: BuffId.BellDead + rule, icon: b.icon, harm: false, light: css(BELL_RGB[rule]!) })),
 ];
 
 /** Seconds a pressed icon stays dark, and the length of the ready ripple. ref: hud-slot-press, hud-ready-flash. */
@@ -202,7 +206,8 @@ class HudView implements Hud {
     this.text.draw(o, cam, dt);
 
     c.hoverEnemy = c.hoverLoot >= 0 ? -1 : c.pickEnemy(w, cam);
-    c.set(c.hoverLoot >= 0 ? 'loot' : c.hoverStation >= 0 ? 'use' : c.hoverEnemy >= 0 ? 'attack' : 'point');
+    if (c.hoverBell < 0) c.hoverBell = c.pickBell(w, cam);
+    c.set(c.hoverLoot >= 0 ? 'loot' : c.hoverStation >= 0 ? 'use' : c.hoverEnemy >= 0 ? 'attack' : c.hoverBell >= 0 ? 'use' : 'point');
 
     if (w.boss !== this.boss) {
       this.boss = w.boss;
@@ -573,13 +578,15 @@ class ActionBar {
       const gone = max > 0 ? Math.round(clamp01(1 - left / max) * size) : 0;
       const stacks = look.id === BuffId.Fervour ? Math.min(99, h.killStreak) : 0;
       // Seconds before it ends the tile blinks, or only grows dim for a player who asked for less flashing.
-      const blink = left < 1.5 && (this.look.flashes < CALM || Math.floor(left * 6) % 2) ? 1 : 0;
+      const calm = this.look.flashes < CALM;
+      // That of a bell counts the last three seconds, dark for the second half of each.
+      const blink = look.light ? (left < 3 && (calm || left % 1 < 0.5) ? 1 : 0) : left < 1.5 && (calm || Math.floor(left * 6) % 2) ? 1 : 0;
       const key = (((k * 512 + gone) * 128 + stacks) * 2 + blink) * 2;
       const at = from + n;
       if (key !== this.keys[at]) {
         this.keys[at] = key;
         const x = Math.round(this.x(BUFF.x + n * BUFF.pitch));
-        paintBuff(c, x, y, size, look.icon, look.harm, gone, blink === 1, d);
+        paintBuff(c, x, y, size, look, gone, blink === 1, d);
         if (stacks > 1) count(c, SMALL[stacks]!, x + size - 0.4 * d, y + size - 0.45 * d, d);
       }
       n++;
@@ -953,7 +960,7 @@ function paintDisc(d: number): HTMLCanvasElement {
   return c.canvas;
 }
 
-function paintBuff(c: Ctx, x: number, y: number, s: number, icon: string, harm: boolean, gone: number, blink: boolean, d: number): void {
+function paintBuff(c: Ctx, x: number, y: number, s: number, { icon, harm, light }: BuffLook, gone: number, blink: boolean, d: number): void {
   c.clearRect(x, y, s, s);
   c.fillStyle = '#050606';
   c.fillRect(x, y, s, s);
@@ -968,7 +975,7 @@ function paintBuff(c: Ctx, x: number, y: number, s: number, icon: string, harm: 
     c.fillRect(x, y + gone - Math.max(1, 0.1 * d), s, Math.max(1, 0.1 * d));
   }
   const line = Math.max(1.5, 0.22 * d);
-  const edge = harm ? '#a02ab0' : '#3f9a2c';
+  const edge = light ?? (harm ? '#a02ab0' : '#3f9a2c');
   c.strokeStyle = 'rgba(0,0,0,0.8)';
   c.lineWidth = line * 1.6;
   c.strokeRect(x + line, y + line, s - line * 2, s - line * 2);

@@ -117,8 +117,8 @@ const HASH_PAD = 2.4;
 const BREAKABLE_PIECE: readonly KitPieceId[] = ['urn', 'crate', 'barrel'];
 const STATION_PIECE: Readonly<Partial<Record<StationKind, KitPieceId>>> = { smith: 'anvil', stash: 'stash_reliquary', shrine: 'shrine', chest: 'chest' };
 /** Pieces one can walk through between two legs. */
-const LEGGED: ReadonlySet<string> = new Set<KitPieceId>(['arch_4', 'arch_broken_4', 'gate_frame']);
-const LEG = { x: 1.7, hx: 0.3, hz: 0.4 } as const;
+export const LEGGED: ReadonlySet<string> = new Set<KitPieceId>(['arch_4', 'arch_broken_4', 'gate_frame']);
+export const LEG = { x: 1.7, hx: 0.3, hz: 0.4 } as const;
 
 const hitN: Vec2 = { x: 0, z: 0 };
 const spot: Vec2 = { x: 0, z: 0 };
@@ -154,6 +154,7 @@ export function createNav(level: LevelDef): Nav {
     const piece = STATION_PIECE[s.kind];
     if (piece) draftPiece(drafts, piece, s.x, s.z, s.rotY ?? 0, 1);
   }
+  if (level.bells) for (const b of level.bells) draftPiece(drafts, 'bell_standing', b.x, b.z, b.rotY, 1);
   const gateFrom = drafts.length;
   for (const g of level.gates) drafts.push({ x: g.x, z: g.z, hx: g.width / 2, hz: NAV.gateThickness / 2, yaw: g.rotY, sight: true });
   const breakFrom = drafts.length;

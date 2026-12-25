@@ -75,6 +75,7 @@ function bodiesOf(level: LevelDef): Body[] {
   for (const p of level.props) add(p.piece, p.x, p.z, p.rotY ?? 0, p.scale ?? 1, p.y ?? 0);
   for (const b of level.breakables) add(BREAKABLE_PIECE[b.kind]!, b.x, b.z, b.rotY, 1, 0);
   for (const s of level.stations) add(STATION_PIECE[s.kind], s.x, s.z, s.rotY ?? 0, 1, 0);
+  for (const b of level.bells ?? []) add('bell_standing', b.x, b.z, b.rotY, 1, 0);
   return out;
 }
 

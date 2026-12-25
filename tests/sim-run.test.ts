@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RunKind } from '@/game/api';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { ClassId, EnemyState, HazardShape, Life, Rarity, Slot } from '@/game/core/ids';
+import { BellState, ClassId, EnemyState, HazardShape, Life, Rarity, Slot } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import { createBot, type BotKit } from '@/game/sim/bot';
 import { Encounter } from '@/game/sim/director';
@@ -151,6 +151,8 @@ describe('other runs', () => {
     const play = (seed: number): Inspected => inspect('dungeon', ClassId.Penitent, seed, (w) => w.director.victory > 0, 400);
     const first = play(3);
     expect(first.won).toBe(true);
+    // A bell has rung on the way, so its pack and its rule are part of what is compared.
+    expect(first.w.bells.state).toContain(BellState.Spent);
     expectClean(first);
     expect(hashOf(play(3).w)).toBe(hashOf(first.w));
   });

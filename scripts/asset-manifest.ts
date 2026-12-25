@@ -454,7 +454,7 @@ export const printJson = (v: unknown): string => `${JSON.stringify(v, null, 2)}\
 export function kitPivot(id: string): 'top' | 'apex' | 'centre' | 'base' {
   if (id.startsWith('floor_') || id === 'arena_center') return 'top';
   if (id.startsWith('arena_wedge')) return 'apex';
-  return id === 'chest_lid' ? 'centre' : 'base';
+  return id === 'chest_lid' || id === 'bell_standing_bell' ? 'centre' : 'base';
 }
 /** Pieces that burn: the view puts fire on their `flame_*` empties. */
 export const KIT_FLAMES = ['wall_niche_4', 'altar', 'brazier', 'lantern_floor', 'torch_wall', 'candelabra', 'candles_a', 'candles_b', 'chandelier_fallen', 'table'] as const satisfies readonly KitPieceId[];

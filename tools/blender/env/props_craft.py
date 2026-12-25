@@ -999,6 +999,114 @@ def bell_fallen(k):
     k.add('shard', S.place(S.plate('sh', [(-.16, -.09), (.10, -.12), (.17, .02), (.06, .12), (-.12, .10)], .055, .012, curl=(1.4, 0), seed=3, mat=m.bronze), (.72, -.62, .05), (74, 0, 40)), 120)
 
 
+def hewn(a, b, w, seed, n=4, up=(0, -1, 0), dark=False, ends=(0, 0), sag=0.0):
+    """A squared timber and a clean low mesh for it: n cuts through the finished high one. Decimated, long timbers buckle."""
+    o = beam(a, b, w, seed, dark, ends, up, wear=0, warp=1.5)
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    L = np.linalg.norm(b - a)
+    d = unit(b - a)
+    u = unit(np.asarray(up, float) - d * np.dot(up, d))
+    s = np.cross(u, d)
+    K.chip(o, int(26 * L), (.02, .075), .45, seed + 1)
+    if sag:
+        S.deform(o, lambda p, nn: p - np.outer(sag * (1 - (2 * ((p - a) @ d) / L - 1) ** 2), (0, 0, 1)))
+    p = co(o) - a
+    h, x, y = p @ d, p @ s, p @ u
+    rings = []
+    for t in np.linspace(h.min(), h.max(), n):
+        near = np.abs(h - t) < .07
+        (x0, x1), (y0, y1) = (np.percentile(q[near], (4, 96)) for q in (x, y))
+        rings.append(a + np.outer((t,) * 4, d) + np.outer((x0, x1, x1, x0), s) + np.outer((y0, y0, y1, y1), u))
+    return o, S._fix(mg.util.new_obj('hewn', *S._skin(rings, False, True)))
+
+
+def crisp(lows):
+    """Joins low meshes, leaves out what lies on the floor and keeps the square edges hard."""
+    o = join(lows, 'low')
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -.5 and all(v.co.z < .02 for v in f.verts)], context='FACES')
+    for e in bm.edges:
+        if len(e.link_faces) == 2 and e.calc_face_angle(0) > .8:
+            e.smooth = False
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
+@piece('bell_standing', 'organic', 6, keep=(True, True))
+def bell_standing(k):
+    """Gallows for one bell: leaning posts, a sagging headstock, wax down one side. Whoever asked the bell for something left a nail.
+
+    One side is modelled, the other is the same timber turned around: the front of the left post is the back of the right one."""
+    foot, head = np.array([.91, 0, .14]), np.array([.66, 0, 3.0])
+    post = lambda z: foot + (head - foot) * (z - foot[2]) / (head[2] - foot[2])
+    lean = math.degrees(math.atan2(head[0] - foot[0], head[2] - foot[2]))
+
+    def timber(name, sticks, **kw):
+        k.add(name, [o for o, _ in sticks], 0, low=crisp([lo for _, lo in sticks]), **kw)
+    timber('sill', [hewn((.91, -.54, .10), (.91, .54, .10), (.28, .20), 4, 4, (0, 0, 1), dark=True)], twin=True, texel=.9)
+    timber('post', [hewn(post(.12), post(3.0), (.26, .25), 7, 5)], twin=True)
+    st = [hewn((.91, q * .45, .15), post(1.24) + (0, q * .08, 0), (.13, .12), 9 + q, 3, (1, 0, 0), dark=True) for q in (-1, 1)]
+    timber('struts', st + [hewn(post(2.20), (.34, 0, 2.98), (.13, .12), 16, 3, dark=True)], twin=True, texel=.85)
+    timber('tie', [hewn((-.84, .03, .08), (.84, -.02, .085), (.17, .13), 19, 4, (0, 0, 1))], texel=.8)
+    timber('headstock', [hewn((-1.045, 0, 3.05), (1.045, 0, 3.05), (.33, .32), 21, 7, dark=True, ends=(.17, 0), sag=.02)], texel=1.1)
+    eye = [S.box('hang', (.205, 0, 2.81), (.026, .10, .15), mat=m.iron), S.tube('eye', [(.189, 0, 2.75), (.221, 0, 2.75)], .064, seg=14, sub=4, mat=m.iron)]
+    hoops = [S.place(hoop(.245, 0, .080, .018, seg=4, start=45, wob=.002, seed=4, mat=m.iron), (.205, 0, 3.031), (0, 90, 0))]     # its strap ends in the eye that carries the axle
+    hoops += [S.place(hoop(.200, 0, .075, .016, seg=4, start=45, wob=.002, seed=9, mat=m.iron), post(z), (0, lean, 0)) for z in (.44, 2.06)]
+    k.add('iron', eye + hoops, 165, sharp=42, twin=True, texel=.8)
+    k.add('axle', bar([(-.28, 0, 2.75), (.28, 0, 2.75)], .024, 1, mat=m.iron_dk), 30, sharp=None, texel=.6)
+    r = S.rng(12)
+    nl = [S.nail('n', post(z) * (-1, 1, 1) + (dx, -.155, 0), (-.1, 1, -.15), .16, .032, bend=.3, seed=i, mat=m.iron) for i, (z, dx) in enumerate(((.98, .05), (1.13, -.05), (1.36, .04), (1.50, -.06), (1.74, .01)))]
+    nl += [S.nail('u', (-.91 + r.uniform(-.09, .09), -.50 + .085 * i, .295 + r.uniform(0, .04)), (r.uniform(-.2, .2), r.uniform(-.2, .2), -1), .16, .032, bend=.4, seed=20 + i, mat=m.iron) for i in range(5)]
+    k.add('nails', nl, 220, sharp=None, texel=.7)
+    c = Candles(k)
+    c.add((.70, .03, 3.19), .040, .065, 3, lit=False)
+    c.add((.80, -.06, 3.19), .032, .040, 5, lit=False)
+    c.add((.58, -.05, 3.185), .029, .030, 8, lit=False)
+    c.pool((.69, -.02, 3.195), .17, 4, squash=(1.15, .85), h=.028)
+    for dx, z1, w in ((-.085, 2.15, .022), (-.03, 1.45, .030), (.03, 1.86, .024), (.08, 2.52, .019)):
+        q = [(dx, -.12, .185), (dx, -.176, .16), (dx, -.176, -.10), (dx, -.145, -.18)]     # over the edge of the headstock, then down the post
+        q = [post(3.02) + p for p in q] + [post(z) + (dx, -.142, 0) for z in np.linspace(2.74, z1, 4)]
+        c.wax.append(S.tube('run', q, [w * 1.5, w * 1.3, w, w * 1.1, w, w * .85, w * .9, w * 1.4], seg=8, sub=40))
+    c.pool((.91, -.28, .205), .13, 6, h=.024)
+    c.wax.append(S.wax_drips('d', [(.86, -.38, .21), (.765, -.24, .20), (.95, -.38, .21)], (.05, .14), (.013, .019), 7))
+    wx = K.fuse(c.wax, .0065, 'wax', 3)                                   # by hand: the lumps that finish() gives to candles look like ribs on runs this long
+    K.displace(wx, .004, 5, 2, 3)
+    set_mat(wx, m.wax_dk)
+    k.add('wax', wx, 330, sharp=None)
+
+
+@piece('bell_standing_bell', 'craft', 5, hang=1.03)
+def bell_standing_bell(k):
+    """The bell in the gallows: whole, a crown of cast nails around its shoulder, old wax poured over the top."""
+    prof = [(.05, .885), (.14, .875), (.215, .825), (.252, .74), (.270, .61), (.300, .42), (.348, .25), (.425, .11), (.476, .040), (.498, .0)]
+    b = S.lathe('bell', prof, 96, .005, 3, thick=.042, mat=m.bronze_bell)
+    K.remesh(b, .0072)
+    for z, w, h in ((.045, .010, .009), (.105, .007, .006), (.300, .007, .007), (.325, .005, .004), (.455, .007, .007), (.755, .008, .007)):
+        S.deform(b, lambda p, n, z=z, w=w, h=h: p + n * (np.exp(-((p[:, 2] - z) / w) ** 2) * h * (np.einsum('ij,ij->i', p[:, :2], n[:, :2]) > 0))[:, None])
+
+    def cast(p, n):                                                      # ten nails, points down, and a worn band of marks under them
+        a, d = np.arctan2(p[:, 1], p[:, 0]), np.linalg.norm(p[:, :2], axis=1)
+        u = np.abs((a + .2) % (math.pi / 5) - math.pi / 10) * d
+        t = (p[:, 2] - .485) / .22
+        nail = (t > 0) & (t < 1) & (u < np.where(t > .88, .026, .015 * np.clip(t, 0, 1) + .002))
+        mark = (np.abs(p[:, 2] - .388) < .034) & (np.sin(a * 23) * .6 + np.sin(a * 61 + 1) * .5 + np.sin(p[:, 2] * 140 + np.floor(a * 12) * 2.1) * .6 > .3)
+        return p + n * ((np.einsum('ij,ij->i', p[:, :2], n[:, :2]) > 0) * (nail * .0085 + mark * .005))[:, None]
+    S.deform(b, cast)
+    K.smooth(b, 1, .4)
+    K.dent(b, 14, (.04, .11), .08, 4)
+    wax = [S.tube('w', [(math.cos(a) * r, math.sin(a) * r, z) for r, z in ((.10, .892), (.19, .858), (.246, .775), (.262, .775 - L * .5), (.264 + L * .06, .775 - L))], [w * 2.2, w * 1.5, w, w * .8, w * 1.25], seg=8, sub=20) for a, L, w in ((-1.75, .30, .017), (-1.45, .13, .014), (-.9, .20, .015), (-2.3, .10, .013), (.4, .16, .015), (1.9, .24, .016), (2.9, .09, .014))]
+    wax += [S.ball('cap', (0, 0, .878), (.165, .155, .022), seg=20)]
+    wx = K.fuse(wax, .0062, 'wax', 1, m.wax_dk)
+    lo = S.lathe('low', [(.05, .892), (.155, .874), (.226, .815), (.258, .735), (.276, .61), (.306, .42), (.354, .25), (.431, .11), (.482, .040), (.5, .0), (.452, .0), (.365, .17), (.265, .42), (.214, .74), (.05, .842)], 24, smooth_profile=False)
+    k.add('bell', [b, wx], 780, texel=1.15, cage=.032, bottom=False, low=lo)
+    crown = [S.tube('ca', [(x, -.080, .865), (x, -.058, .96), (x, -.047, 1.035), (x, 0, 1.077), (x, .047, 1.035), (x, .058, .96), (x, .080, .865)], .023, seg=9, sub=24, mat=m.bronze_bell) for x in (-.085, .0, .085)]
+    k.add('crown', crown, 170, sharp=None)
+    clap = [bar([(0, 0, .82), (.004, 0, .45), (0, 0, .15)], [.013, .018, .030], 2, sub=10, mat=m.iron_dk), S.ball('ball', (0, 0, .115), (.066, .066, .078), seg=14, mat=m.iron), S.tube('fl', [(0, 0, .06), (0, 0, .018)], [.030, .018], seg=8, mat=m.iron_dk)]
+    k.add('clapper', clap, 90, texel=.7, sharp=None, bottom=False)
+
+
 @piece('organ_pipes', 'craft', 12, stretch=.25)
 def organ_pipes(k):
     """A choir that rusted open-mouthed: ranks of pipes, some torn out, on a case nailed shut."""

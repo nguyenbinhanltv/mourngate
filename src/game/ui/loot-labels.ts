@@ -1,9 +1,11 @@
 import type { StationKind } from '@/contracts/level';
-import { LootKind, Rarity } from '../core/ids';
+import { BellState, LootKind, Rarity } from '../core/ids';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
+import { HERO } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { shownName } from '../systems/item-gen';
+import { STANDING_BELL } from './bell-words';
 import { formatNumber } from './combat-text';
 import type { Cursor } from './cursor';
 import { FONT, getIcon, makeCanvas, type Ctx } from './icons';
@@ -41,7 +43,7 @@ const _p = { x: 0, y: 0, visible: false };
 export class LootLabels {
   /** Alt: gold and filtered items too. */
   showAll = false;
-  /** Row -> thing: loot index, or -2 - station index, or -1 free. */
+  /** Row -> thing: loot index, or -2 - station index (the standing bells follow the stations), or -1 free. */
   private readonly owner = new Int16Array(ROWS).fill(-1);
   /** What the row shows: kind and uid or amount of a drop, 1 for a station within reach. */
   private readonly key = new Float64Array(ROWS);
@@ -58,6 +60,7 @@ export class LootLabels {
   private readonly order = new Uint8Array(ROWS);
   private sheet: Ctx = makeCanvas(1, 1);
   private rowH = 1;
+  private stations = 0;
 
   resize(u: number): void {
     this.rowH = Math.ceil(PLATE * u);
@@ -79,12 +82,14 @@ export class LootLabels {
       this.claim(o, w, cam, i, l.x[i]!, 0.25, l.z[i]!, kind * 1e10 + (kind === LootKind.Item ? l.item[i]! : l.amount[i]!), 1.2);
     }
     const s = w.level.stations;
+    this.stations = s.length;
     const h = w.hero;
     for (let k = 0; k < s.length; k++) {
       const d2 = (s[k]!.x - h.x) ** 2 + (s[k]!.z - h.z) ** 2;
       const near = d2 < STATION_NEAR * STATION_NEAR;
       if (near || cursor.hoverStation === k) this.claim(o, w, cam, -2 - k, s[k]!.x, 1.6, s[k]!.z, d2 < STATION_REACH * STATION_REACH ? 1 : 0, 2);
     }
+    this.bells(o, w, cam, cursor);
     let n = 0;
     for (let r = 0; r < ROWS; r++) {
       if (this.owner[r] === -1) continue;
@@ -103,6 +108,18 @@ export class LootLabels {
     this.keepOffBar(o, n);
     this.stack(n, PITCH * o.u);
     this.paint(o, n, cursor, dt);
+  }
+
+  /** Only those that still wait to be rung. */
+  private bells(o: Overlay, w: World, cam: IsoCam, cursor: Cursor): void {
+    const { bells, stations } = w.level;
+    if (!bells) return;
+    for (let k = 0; k < bells.length; k++) {
+      if (w.bells.state[k] !== BellState.Unrung) continue;
+      const b = bells[k]!;
+      const d2 = (b.x - w.hero.x) ** 2 + (b.z - w.hero.z) ** 2;
+      if (d2 < STATION_NEAR * STATION_NEAR || cursor.hoverBell === k) this.claim(o, w, cam, -2 - stations.length - k, b.x, 1, b.z, d2 < HERO.stationReach * HERO.stationReach ? 1 : 0, 1.2);
+    }
   }
 
   /** Finds or makes the row of a thing and projects it. */
@@ -145,7 +162,8 @@ export class LootLabels {
     c.textBaseline = 'alphabetic';
     c.textAlign = 'left';
     if (id <= -2) {
-      text = STATION_NAMES[w.level.stations[-2 - id]!.kind];
+      const station = w.level.stations[-2 - id];
+      text = station ? STATION_NAMES[station.kind] : STANDING_BELL;
       color = '#f0ebdc';
       if (key > 0) {
         drawKeycap(c, USE_KEY, pen + 0.95 * u, top + h / 2, 1.9 * u, 1.95 * u, u);
@@ -258,7 +276,9 @@ export class LootLabels {
     ctx.globalAlpha = 1;
     const id = hover < 0 ? -1 : this.owner[hover]!;
     cursor.hoverLoot = id >= 0 ? id : -1;
-    cursor.hoverStation = id <= -2 ? -2 - id : -1;
+    const place = -2 - id;
+    cursor.hoverStation = place >= 0 && place < this.stations ? place : -1;
+    cursor.hoverBell = place >= this.stations ? place - this.stations : -1;
   }
 
   /** Plates on screen in the last frame, for tests. */

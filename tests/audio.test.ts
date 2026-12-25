@@ -4,14 +4,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AudioManifest, validateAudioManifest } from '@/contracts/audio-manifest';
-import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SCENES, SWING, VOICE, VOICES, WINDUP } from '@/game/audio/cues';
+import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SCENES, SWING, TOLL_RATE, VOICE, VOICES, WINDUP } from '@/game/audio/cues';
 import { createAudio, levelAt, panAt, VOICE_CAP, VoicePolicy } from '@/game/audio/engine';
 import { MusicDirector, nextOnGrid, SCORE, Section, stemLevel } from '@/game/audio/music';
 import { synthesize, synthRate } from '@/game/audio/synth';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { ClassId, DamageType, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
+import { BellEnd, BellRule, ClassId, DamageType, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
 import { BossMode, SCRIPTS, Web } from '@/game/sim/boss';
+import { Source } from '@/game/sim/ledger';
 import { stepWorld } from '@/game/sim/step';
 import { createInput, type World } from '@/game/sim/world';
 import { ENEMIES, WRIGHT_AI } from '@/game/sim/tuning';
@@ -355,6 +356,36 @@ describe('warnings', () => {
       expect(Math.min(...path.filter((k) => !warning.path.includes(k)).map((k) => k.lowest)), 'the crowd').toBeLessThan(0.7);
       expect(warning.path.slice(1).every((k) => k.lowest >= 1), 'the warning itself').toBe(true);
     }
+    audio.dispose();
+  }, 30_000);
+});
+
+describe('a standing bell', () => {
+  it('has its own note for every rule, taps out the last seconds and is caught at the end', async () => {
+    const { audio, notes, forget, play } = await recorder();
+    const w = arena();
+    const say = async (type: number, b: number, v: number, flags = 0): Promise<void> => {
+      w.events.push(type as typeof Ev.BellRung, 0, b, 0, 0, 0, 0, v, DamageType.Holy, flags);
+      await play(w, 1);
+    };
+    await say(Ev.BellRung, BellRule.Far, 1.1);
+    expect(notes(Q.bellWake)).toHaveLength(1);
+    for (let rule = 0; rule < TOLL_RATE.length; rule++) await say(Ev.HazardFire, HazardKind.HeroPillar, 3, Source.Bell + rule);
+    const tolls = notes(Q.bellToll);
+    expect(tolls).toHaveLength(TOLL_RATE.length);
+    tolls.forEach((n, rule) => expect(Math.abs(n.rate / TOLL_RATE[rule]! - 1), `rule ${rule}`).toBeLessThan(0.013));
+    expect(notes(HAZARD[HazardKind.HeroPillar]!), 'the common blast').toHaveLength(0);
+    for (const left of [3, 2, 1]) await say(Ev.BellFade, 0, left);
+    const taps = notes(Q.bellLast).map((n) => n.rate);
+    expect(taps).toEqual([...taps].sort((a, b) => b - a));
+    expect(new Set(taps).size).toBe(3);
+    await say(Ev.BellOver, 0, BellEnd.HeroFell);
+    expect(notes(Q.bellEnd)).toHaveLength(0);
+    await say(Ev.BellOver, 0, BellEnd.RanOut);
+    expect(notes(Q.bellEnd)).toHaveLength(1);
+    forget();
+    await say(Ev.BellPaid, 0, 0);
+    expect(notes(Q.objective)).toHaveLength(1);
     audio.dispose();
   }, 30_000);
 });

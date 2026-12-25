@@ -1691,6 +1691,32 @@ const RECIPES: Record<string, Recipe> = {
     return t.add(unit(chain(r, 0.8, 26, pluck(0.01, 0.2), 1.5)), 0.3, 0.45).each((c) => drive(unit(c), 1.7)).reverb('crypt', 0.25);
   },
 
+  // --- Standing bells --------------------------------------------------------------------------------------------------
+  // The whole weight of a bell in its frame: hum, strike note, and the timber that takes the swing.
+  'bell.wake': (r) => {
+    const t = new Take(2.6, 2);
+    t.add(bell(r, 2.5, 146.8, { t60: 4.6, bright: 0.95 }), 1, 0, -0.1).add(bell(r, 2.5, 73.4, { t60: 5.5, bright: 0.6, soft: 0.003 }), 0.7, 0, 0.1);
+    t.add(thump(0.7, 118, 44, 0.03, 0.12, 2.2), 0.75).add(creak(r, 0.9, line([0, 16], [0.9, 38]), 1.5, swell(0.35, 0.2, 0.3)), 0.16, 0.25, 0.3);
+    return t.reverb('cathedral', 0.24);
+  },
+  // Two takes from two places of the same rim.
+  'bell.toll': (r, v) => {
+    const t = new Take(0.8);
+    t.add(shape(bell(r, 0.75, 293.7, { t60: 1.5, bright: [1.1, 0.9][v % 2]! }), (x) => min(1, (0.75 - x) / 0.3))).add(thump(0.2, 210, 96, 0.012, 0.03), 0.5);
+    return t.reverb('cell', 0.12);
+  },
+  'bell.last': (r) => {
+    const t = new Take(0.3);
+    return t.add(bell(r, 0.26, 392, { t60: 0.22, bright: 0.7 }), 0.9).add(thump(0.1, 240, 150, 0.01, 0.018), 0.5).add(unit(shape(filt(noise(r, 0.06, 'pink'), 'lp', 1400), pluck(0.001, 0.012))), 0.25);
+  },
+  // Still ringing, then a palm closes on the bronze: the tone chokes, the glove rubs once.
+  'bell.end': (r) => {
+    const t = new Take(1);
+    t.add(shape(bell(r, 0.9, 220, { t60: 3, bright: 0.8, soft: 0.02 }), line([0, 0.35], [0.12, 1], [0.3, 0.9], [0.42, 0.12], [0.8, 0])), 1);
+    t.add(thump(0.2, 150, 82, 0.015, 0.035), 0.7, 0.3).add(unit(shape(filt(noise(r, 0.3, 'pink'), 'bp', drop(1500, 500, 0.08), 0.9), swell(0.06, 0.03, 0.08))), 0.3, 0.29);
+    return t.reverb('cell', 0.18);
+  },
+
   // --- Interface: parchment, iron, wax ---------------------------------------------------------------------------------
   'ui.open': (r) => {
     const t = new Take(0.5);

@@ -50,7 +50,9 @@ SINK = dict(tree_dead_a=.35, tree_dead_b=.30, stump=.14, roots=.14, grave_mound=
 
 
 def piece(name, atlas, tile, **opt):
-    """Register a builder. tile = edge of its atlas square in units of 64 px. The function gets a Kitbash and fills it."""
+    """Register a builder. tile = edge of its atlas square in units of 64 px. The function gets a Kitbash and fills it.
+
+    hang = height of the axis a piece swings around: it is modelled standing on the floor and gets its pivot there in the file."""
     def reg(fn):
         assert name in KIT, name
         PIECES[name] = dict(fn=fn, atlas=atlas, tile=tile, **opt)
@@ -109,6 +111,8 @@ class Mats:
         stone=('stone_crypt', STONE),
         stone_dk=('stone_crypt', {**STONE, 'base': '#55544b', 'dark': '#393932', 'light': '#716f64', 'edge': '#918e80'}),
         stone_lt=('stone_crypt', {**STONE, 'base': '#7d7a6e', 'dark': '#58564c', 'light': '#9c998b', 'edge': '#b8b5a5', 'edge_amount': .4}),
+        # grime is mud from below, and a bell that hangs has none
+        bronze_bell=('bronze', dict(base='#7d673d', dark='#4a3d25', light='#9a7b47', metal=.5, patina='#4a7363', patina_amount=.42, patina_scale=5, edge='#cfb277', grime_amount=0)),
         slate=('stone_crypt', {**STONE, 'base': '#5a5e5d', 'dark': '#3c4140', 'light': '#7a7e7a', 'edge': '#989c96', 'tint': '#4c4a3e'}),
         ice=('stone_wet', dict(base='#54666b', dark='#33454b', light='#8fa3a6', rough=.22, rough_var=.2, edge='#c5d2d2', edge_amount=.6, tint='#26363c', tint_amount=.5, grime_amount=0, pattern=None, streaks=0, bump=.2)),
         earth=('stone_crypt', dict(base='#4a3d31', dark='#2e261f', light='#63533f', edge='#6f5e4a', edge_amount=.25, tint='#3a3a2a', tint_amount=.3, rough=.96, streaks=0, grime_amount=0, bump=.8, micro=70)),
@@ -378,6 +382,9 @@ class Candles:
             self.k.add(name + '_wick', self.wick, len(self.wick) * 12, texel=.5, sharp=None)
 
 
+TURN = (-1, -1, 1)                                                       # half a turn around the pivot
+
+
 class Kitbash:
     """What a builder fills: parts and flames."""
 
@@ -386,8 +393,10 @@ class Kitbash:
         self.size = KIT[name]
         self.parts, self.flames = [], []
 
-    def add(self, name, high, tris, texel=1.0, voxel=None, sharp=48, bottom=True, cage=None, low=None):
-        """sharp: angle of hard edges in the low mesh (None = all smooth). bottom=True drops faces that lie on the ground."""
+    def add(self, name, high, tris, texel=1.0, voxel=None, sharp=48, bottom=True, cage=None, low=None, twin=False):
+        """sharp: angle of hard edges in the low mesh (None = all smooth). bottom=True drops faces that lie on the ground.
+
+        twin=True: the piece has this part twice, the second time turned half around the pivot. Both share one bake, and nobody sees the same side of both."""
         if isinstance(high, (list, tuple)):
             high = join([apply_mods(h) for h in high], name)
         apply_mods(high)
@@ -399,8 +408,12 @@ class Kitbash:
             bmesh.ops.triangulate(bm, faces=bm.faces[:])
             bm.to_mesh(low.data)
             bm.free()
-        self.parts.append(dict(name=name, high=high, tris=tris, texel=texel, voxel=voxel, sharp=sharp, bottom=bottom, cage=cage, low=low))
+        self.parts.append(dict(name=name, high=high, tris=tris, texel=texel, voxel=voxel, sharp=sharp, bottom=bottom, cage=cage, low=low, twin=twin))
         return high
+
+    def tris(self, lows=None):
+        """Triangles of the finished piece."""
+        return sum(tri_count(p['low'] or lows[id(p)]) * (1 + p['twin']) for p in self.parts)
 
     def flame(self, p):
         self.flames.append(np.asarray(p, float))
@@ -410,6 +423,8 @@ class Kitbash:
         lo, hi = np.full(3, 1e9), np.full(3, -1e9)
         for p in self.parts:
             v = co(p['low'] if p['low'] and PIECES[self.name].get('tall') == 0 else p['high'])   # rugs: the low mesh cuts the cloth to size
+            if p['twin']:
+                v = np.concatenate([v, v * TURN])
             lo, hi = np.minimum(lo, v.min(0)), np.maximum(hi, v.max(0))
         want = np.array(self.size)
         want[2] = PIECES[self.name].get('tall', want[2]) or hi[2]        # the height it really gets, within the allowance of the spec; 0 = as modelled
@@ -473,7 +488,7 @@ def build(names):
         kits.append(k)
         made = {id(p): make_low(p) for p in k.parts if not p['low']}
         for _ in range(4):                                                # over the budget: every part gives its share
-            have = sum(tri_count(p['low'] or made[id(p)]) for p in k.parts)
+            have = k.tris(made)
             if have <= BUDGET.get(n, 8000):
                 break
             for p in k.parts:
@@ -493,8 +508,8 @@ def build(names):
                 o.data.attributes.new('mg_part', 'INT', 'POINT').data.foreach_set('value', np.full(len(o.data.vertices), len(parts), np.int32))
             p['piece'], p['local'] = len(kits) - 1, j
             parts.append(p)
-        log(f"{n}: high {sum(tri_count(p['high']) for p in k.parts)} low {sum(tri_count(p['low']) for p in k.parts)}")
-        if sum(tri_count(p['low']) for p in k.parts) > BUDGET.get(n, 8000):
+        log(f"{n}: high {sum(tri_count(p['high']) for p in k.parts)} low {k.tris()}")
+        if k.tris() > BUDGET.get(n, 8000):
             raise ValueError(f'{n}: over its budget of {BUDGET[n]} triangles')
     if not kits:
         raise SystemExit('nothing built')
@@ -509,7 +524,8 @@ def build(names):
     pid = np.array([p['piece'] for p in parts])
     HI = join([p['high'] for p in parts], 'HI')
     hp, hpart = co(HI), get_attr(HI, 'mg_part')
-    set_co(HI, hp + np.outer(np.array(slot)[pid[hpart]], (1, 0, 0)))
+    lift = np.array([PIECES[k.name].get('hang', 0) for k in kits])       # no shade from the floor on what hangs high above it
+    set_co(HI, hp + np.outer(np.array(slot)[pid[hpart]], (1, 0, 0)) + np.outer(lift[pid[hpart]], (0, 0, 1)))
     for p in parts:
         p['low'].hide_render = True
     B.vertex_ao(HI, 32, .5, True)
@@ -563,6 +579,7 @@ def build(names):
         for w, a in imgs.items():
             _save_tile(a[s], BAKE / f'{k.name}_{w}.png', w)
         e = 'emissive' in imgs and imgs['emissive'][s].max() > .02
+        add_twins(lo, [g for g, p in enumerate(parts) if p['twin'] and kits[p['piece']] is k])
         v = co(lo)
         lo.data.name = k.name
         lo.data.materials.clear()
@@ -580,6 +597,22 @@ def build(names):
         log(f"=== {k.name} done: {tri_count(lo)} tris, {t * UNIT}px, {len(k.flames)} flames")
     if len(ok) < len(names):
         raise SystemExit(f'failed: {sorted(set(names) - set(ok))}')
+
+
+def add_twins(lo, ids):
+    """Second copy of these parts, turned half around the pivot, on the same texels."""
+    if not ids:
+        return
+    bm = bmesh.new()
+    bm.from_mesh(lo.data)
+    part = bm.verts.layers.int['mg_part']
+    geom = [f for f in bm.faces if f.verts[0][part] in ids]
+    new = bmesh.ops.duplicate(bm, geom=geom + list({x for f in geom for x in (*f.edges, *f.verts)}))['geom']
+    for v in new:
+        if isinstance(v, bmesh.types.BMVert):
+            v.co = v.co * Vector(TURN)
+    bm.to_mesh(lo.data)
+    bm.free()
 
 
 def set_int(o, name, a):
@@ -661,8 +694,8 @@ def _save_tile(a, path, what):
 
 
 # --- atlas -----------------------------------------------------------------------------------------------------------
-def _pack_squares(sz, N, tries=20000):
-    """Squares into an N x N grid: first fit in falling size, then seeded shuffles of that order until all fit."""
+def _pack_squares(sz, N, tries=2000):
+    """Squares into an N x N grid: first fit in falling size, then seeded shuffles of that order until all fit, then the search for nearly full atlases."""
     r = np.random.default_rng(1)
     for k in range(tries):
         key = {n: -sz[n] + (r.normal(0, .4 * (k % 7)) if k else 0) for n in sorted(sz)}
@@ -677,6 +710,45 @@ def _pack_squares(sz, N, tries=20000):
             occ[y:y + t, x:x + t] = True
             out[n] = (int(x), int(y), t)
         else:
+            return out
+    return _pack_tight(sz, N)
+
+
+def _pack_tight(sz, N, seeds=20000, limit=1000):
+    """The lowest gap of the skyline takes a square, or is given up while there are units to lose. Many short searches: a bad start is never repaired."""
+    spare = N * N - sum(t * t for t in sz.values())
+    for seed in range(seeds if spare >= 0 else 0):
+        r = np.random.default_rng(seed)
+        flush = 4 * (seed % 2)                                            # every other search likes squares that close a gap exactly
+        sky, out, steps = [0] * N, {}, 0
+
+        def go(spare):
+            nonlocal steps
+            steps += 1
+            if len(out) == len(sz) or steps > limit:
+                return len(out) == len(sz)
+            y = min(sky)
+            x = e = sky.index(y)
+            while e < N and sky[e] == y:
+                e += 1
+            left, right = sky[x - 1] if x else N, sky[e] if e < N else N
+            sizes = {sz[n]: n for n in sorted(sz) if n not in out and sz[n] <= min(e - x, N - y)}
+            order = {t: t + 6 * r.random() + flush * ((t == e - x) + (y + t == left)) for t in sorted(sizes)}
+            for t in sorted(order, key=order.get, reverse=True):
+                sky[x:x + t], out[sizes[t]] = [y + t] * t, (x, y, t)
+                if go(spare):
+                    return True
+                del out[sizes[t]]
+                sky[x:x + t] = [y] * t
+            up = min(left, right)
+            if (up - y) * (e - x) > spare:
+                return False
+            sky[x:e] = [up] * (e - x)
+            if go(spare - (up - y) * (e - x)):
+                return True
+            sky[x:e] = [y] * (e - x)
+            return False
+        if go(spare):
             return out
     raise ValueError(f'does not fit: {sum(v * v for v in sz.values())} of {N * N} units')
 
@@ -780,6 +852,7 @@ def assemble(names=None, path=OUT, only=None):
         o, info = load_low(n)
         o.data.validate()                                                 # decimation can leave the same face twice
         info['tris'] = tri_count(o)
+        set_co(o, co(o) - (0, 0, PIECES[n].get('hang', 0)))
         px = t * UNIT
         im = {w: pixels(BAKE / f'{n}_{w}.png') for w in ('color', 'orm', 'normal')}
         mask = im['orm'][..., 1] > .01
@@ -845,7 +918,7 @@ def assemble(names=None, path=OUT, only=None):
     return rep
 
 
-HANGS = ('torch_wall', 'banner_wall', 'cage_hanging', 'chandelier_fallen', 'chest_lid', 'banner_field', 'candelabra', 'fence_iron', 'fence_bent')
+HANGS = ('torch_wall', 'banner_wall', 'cage_hanging', 'chandelier_fallen', 'chest_lid', 'banner_field', 'candelabra', 'fence_iron', 'fence_bent', 'bell_standing_bell')
 
 
 def shade_feet(path):
@@ -892,6 +965,7 @@ def check(path, rep):
     for n, r in rep.items():
         i = g.names.index(n)
         v = np.concatenate([g.acc(p['attributes']['POSITION']) for p in g.j['meshes'][g.nodes[i]['mesh']]['primitives']])
+        v[:, 1] += PIECES[n].get('hang', 0)
         have = np.array([np.ptp(v[:, 0]), np.ptp(v[:, 2]), v[:, 1].max()])
         off = abs(have / np.array(KIT[n]) - 1)
         if n in LOOSE:

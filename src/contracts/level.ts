@@ -78,6 +78,16 @@ export interface StationDef {
   rotY?: number;
 }
 
+/** A bell the hero may ring once: it wakes a pack and lends him one rule for a while (docs/standing-bells.md). `rule` = BellRule. */
+export interface BellDef {
+  x: number;
+  z: number;
+  rotY: number;
+  rule: number;
+  /** Where its dead climb out: x, z pairs, 8 to 16 of them, free ground of the same room 3.2 to 5.8 m away. */
+  places: readonly number[];
+}
+
 export interface LevelDef {
   id: string;
   name: string;
@@ -98,6 +108,8 @@ export interface LevelDef {
   spawns: SpawnGroup[];
   gates: GateDef[];
   stations: StationDef[];
+  /** Standing bells. Left out: none. */
+  bells?: readonly BellDef[];
   heroSpawn: { x: number; z: number; yaw: number };
   /** `type`: EnemyType of the great enemy. Left out: the round decides in the Trial, everywhere else it is Osmund. */
   boss: { x: number; z: number; arenaRadius: number; type?: number } | null;
