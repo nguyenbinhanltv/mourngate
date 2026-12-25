@@ -1,7 +1,7 @@
 """Wystan, the Blind Coffinwright: a long thin joiner bent double under his own coffin, which lies on his back like the shell of a beetle.
 
 BL="node scripts/slot.mjs blender 1 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python tools/blender/characters/wright.py --"
-$BL high; $BL low; $BL maps; $BL rig            rebuild the asset, one job per stage
+$BL high; $BL low; $BL maps; $BL rig            rebuild the asset, one job per stage; for a change of colours (mats) the last two
 $BL peek | look | sil | poses attack1 yaw=-35   reviews on the CPU: high mesh, finished file, black figures with numbers, strips of clips
 
 Stages, bakes and reviews are those of Osmund (cantor.py), told to work on another figure. Modelled at 1 : 2.5 like him; clips: wright_anim.py.
@@ -211,28 +211,28 @@ def sooted(m):
 
 
 def mats():
-    # Three steps: box and iron dark, man in the middle, wax pale. Only wax may be brighter than the floor.
-    flesh = dict(base='#3a3730', dark='#25221d', light='#4d483e', tint='#372521', tint_amount=.5, edge='#665f51', edge_amount=.5, dirt='#0e0b09', rough=.6, macro=4.5, detail=1.3, pattern_dark=.30, streaks=.35, streak_scale=9,
+    # Three steps: box and iron dark, man in the middle, wax pale. Only the mask may be brighter than the floor.
+    flesh = dict(base='#706a5f', dark='#4a453b', light='#8c8474', tint='#644940', tint_amount=.45, edge='#9c927e', edge_amount=.5, dirt='#0e0b09', rough=.6, macro=4.5, detail=1.3, pattern_dark=.30, streaks=.35, streak_scale=9,
                  grime='#1b1611', grime_amount=.75, grime_z=(.0, .55))
-    sack = dict(base='#493d2d', dark='#2c241a', light='#5f523e', tint='#2f261e', tint_amount=.45, edge='#796b55', edge_amount=.35, dirt='#0f0b08', macro=2.2, streaks=.55, streak_scale=8, grime='#18130e', grime_z=(.30, .75), grime_amount=.7, detail=1.4)
+    sack = dict(base='#836e52', dark='#574934', light='#9d8968', tint='#5a4a3a', tint_amount=.45, edge='#a89778', edge_amount=.35, dirt='#0f0b08', macro=2.2, streaks=.55, streak_scale=8, grime='#18130e', grime_z=(.30, .75), grime_amount=.7, detail=1.4)
     wax = dict(base='#c9ba92', dark='#93815b', light='#dccfaa', tint='#80633b', tint_amount=.3, edge='#efe5c8', edge_amount=.5, dirt='#3a2916', dirt_amount=.8, grime_amount=0, streaks=.35, detail=1.4)
-    iron = dict(base='#252728', dark='#161719', light='#363634', tint='#40281c', tint_amount=.45, edge='#99968b', edge_amount=.95, metal=.55, rough=.55, patina='#4b2d1d', patina_amount=.28, patina_scale=9, grime_amount=0, detail=1.5)
+    iron = dict(base='#252728', dark='#161719', light='#363634', tint='#40281c', tint_amount=.45, edge='#726f67', edge_amount=.95, metal=.55, rough=.62, patina='#4b2d1d', patina_amount=.28, patina_scale=9, grime_amount=0, detail=1.5)
     return dict(
         flesh=MT.dead_skin('flesh', **flesh),
-        face=sooted(MT.dead_skin('face', **{**flesh, 'base': '#6d6555', 'light': '#8f866f', 'grime_amount': 0})),
-        mask=glow(sooted(MT.wax('mask', **{**wax, 'base': '#d3c59e', 'light': '#e6dab8'}))),
-        seal=glow(sooted(MT.wax('seal', **{**wax, 'base': '#9d8e69', 'dark': '#74633f', 'light': '#b5a780', 'edge': '#c6ba98'}))),
+        face=sooted(MT.dead_skin('face', **{**flesh, 'base': '#857b68', 'light': '#a39980', 'grime_amount': 0})),
+        mask=glow(sooted(MT.wax('mask', **{**wax, 'base': '#efe3c4', 'dark': '#b9a67c', 'light': '#f8f0dc', 'edge': '#fbf5e6', 'dirt_amount': .6, 'streaks': .2}))),
+        seal=glow(sooted(MT.wax('seal', **{**wax, 'base': '#7f7253', 'dark': '#5b4e33', 'light': '#968a68', 'edge': '#a59a7c'}))),
         candle=glow(MT.wax('candle', **{**wax, 'base': '#bda673', 'dark': '#8b6e3f'})),
         lid=glow(oak('lid')),
         box=glow(oak('box', base='#2b231c', light='#40352a', edge='#7b6a56')),
         iron=sooted(MT.rusted_iron('iron', **iron)),
-        nails=MT.rusted_iron('nails', **{**iron, 'base': '#303336', 'light': '#4c4c49', 'edge': '#c3bfb2', 'tint': '#5c3826', 'detail': 2.2}),
+        nails=MT.rusted_iron('nails', **{**iron, 'base': '#303336', 'light': '#474744', 'edge': '#99958a', 'tint': '#5c3826', 'detail': 2.2}),
         verd=MT.bronze('verd', base='#5d5232', dark='#35301f', light='#7a6a40', edge='#b9a878', edge_amount=.8, metal=.5, patina='#3f6a5c', patina_amount=.85, patina_scale=6, grime_amount=0, streaks=.6, detail=1.6),
         sack=MT.linen('sack', **sack),
-        shroud=MT.linen('shroud', **{**sack, 'base': '#50493b', 'dark': '#322c23', 'light': '#635c4b', 'grime_amount': 0, 'edge': '#766e5b'}),
+        shroud=MT.linen('shroud', **{**sack, 'base': '#5b5343', 'dark': '#3a3329', 'light': '#6e6653', 'grime_amount': 0, 'edge': '#766e5b'}),
         rope=MT.linen('rope', base='#433726', dark='#261f16', light='#5e4f36', tint='#231d15', edge='#7c6e51', edge_amount=.6, dirt='#0c0906', grime_amount=0, detail=2.2, streaks=.2),
         cord=MT.linen('cord', base='#8d7d5a', dark='#5d5039', light='#a99a75', tint='#4e3d28', edge='#c4b68e', edge_amount=.5, dirt='#1a130c', grime_amount=0, detail=2.2, streaks=.2),
-        haft=MT.wood('haft', base='#40352a', dark='#231c16', light='#5d5041', edge='#93826a', edge_amount=.6, grime_amount=0, detail=1.5),
+        haft=MT.wood('haft', base='#352b22', dark='#1e1812', light='#4b4034', edge='#6f6250', edge_amount=.6, grime_amount=0, detail=1.5),
         flame=glow(MT.smart('flame', None, base='#5a3a20', dark='#2a1a10', light='#8a5a30', rough=.8, dirt_amount=0, edge_amount=0, grime_amount=0, streaks=0, bump=0)),
     )
 
@@ -1071,8 +1071,21 @@ def low():
     B.vertex_ao = ao
 
 
+def recolour():
+    """mats() as it is written now on the high mesh of the blend file: new colours need `maps` and `rig` only, and no vertex moves."""
+    HI = bpy.data.objects[ID + '_high'].data
+    old = [m.name.split('.')[0] for m in HI.materials]
+    for m in HI.materials:
+        m.name = 'old'
+    M = mats()
+    for i, n in enumerate(old):
+        HI.materials[i] = M[n]
+    mg.log('recoloured', sorted(old))
+
+
 def maps():
-    """C0.maps with a smaller emissive map."""
+    """C0.maps with the colours of today and a smaller emissive map."""
+    recolour()
     gltf = B.gltf_material
 
     def small(mat, imgs, emit):

@@ -3,7 +3,7 @@ import type { GameApi, GameSettings } from './api';
 import { createAudio, type AudioEngine } from './audio/engine';
 import { Ev } from './core/events';
 import { EnemyType, Life, Tier } from './core/ids';
-import { clamp01, damp } from './core/math';
+import { clamp01, damp, lerp } from './core/math';
 import { createActors, type ActorsView } from './render/actors';
 import { CAMERA } from './render/camera';
 import { loadActorAssets, type ActorAssets } from './render/character-loader';
@@ -15,6 +15,7 @@ import { createTelegraphs, type Telegraphs } from './render/telegraphs';
 import type { LevelView } from './render/types';
 import { U } from './render/uniforms';
 import { createWeather, type Weather } from './render/weather';
+import { ENEMIES } from './sim/tuning';
 import type { World } from './sim/world';
 import { EquipSlot, type Item } from './systems/items';
 import { createHud, type Hud } from './ui/hud';
@@ -71,7 +72,7 @@ export class Views {
     U.hero.value.set(h.x, 0, h.z);
     stage.cam.setFraming(CAMERA.framing.normal);
     stage.cam.snap(h.x, h.z);
-    this.hurt = this.death = this.phase = 0;
+    this.hurt = this.death = this.phase = U.foe.value.w = 0;
   }
 
   /** Compiles every shader and uploads every texture behind the loading screen. */
@@ -92,6 +93,7 @@ export class Views {
     actors.setHover(menu ? -1 : this.hud.cursor.hoverEnemy);
     actors.sync(w, alpha, dt);
     U.hero.value.set(hero.x, 0, hero.z);
+    this.showFoe(w, alpha, dt);
     this.frameShot(w, dt, menu);
     stage.cam.update(hero.x, hero.z, w.hero.vx, w.hero.vz, dt);
     this.level?.update(w, dt);
@@ -105,6 +107,14 @@ export class Views {
     this.hud.sync(w, stage.cam, dt);
     this.screen(w, dt);
     stage.render(dt);
+  }
+
+  /** Where the great enemy stands, for the light in the air in front of him. */
+  private showFoe(w: World, alpha: number, dt: number): void {
+    const { boss: i, enemies: e } = w;
+    const at = U.foe.value;
+    if (i >= 0) at.set(lerp(e.px[i]!, e.x[i]!, alpha), e.y[i]! + ENEMIES[e.type[i]!]!.height * 0.5, lerp(e.pz[i]!, e.z[i]!, alpha), at.w);
+    at.w = damp(at.w, i >= 0 ? 1 : 0, 3, dt);
   }
 
   private readEvents(w: World): void {

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T06:21:35.295Z",
+  "generatedAt": "2026-12-25T07:22:51.294Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3102,8 +3102,8 @@
       "id": "wright",
       "kind": "character",
       "path": "characters/wright/wright.glb",
-      "bytes": 5104824,
-      "sha256": "dbd2e611a74d94f5da8ab5f867b13a479272ef968c8790e7fe0a0140e82018d1",
+      "bytes": 5129260,
+      "sha256": "09d30200c5de6708a4e8a1b9c5f602d8d52b4651efc5e54b46cecdbd9ef93426",
       "source": "blender",
       "licence": "project-made"
     },

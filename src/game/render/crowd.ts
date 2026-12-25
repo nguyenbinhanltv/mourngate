@@ -4,7 +4,7 @@ import {
   type BufferGeometry, type MeshStandardMaterial, type Node, type Object3D, type SkinnedMesh, type Texture,
 } from 'three/webgpu';
 import {
-  Fn, If, attribute, diffuseColor, emissive, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalWorld, normalize, output, positionGeometry, positionLocal, positionViewDirection, positionWorld, smoothstep,
+  Fn, If, attribute, cameraViewMatrix, diffuseColor, emissive, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalWorld, normalize, output, positionGeometry, positionLocal, positionViewDirection, positionWorld, smoothstep,
   texture, textureLoad, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { CAP } from '../core/constants';
@@ -15,6 +15,7 @@ import type { World } from '../sim/world';
 import type { CharacterAsset, ClipInfo } from './character-loader';
 import { groundHolds, groundUnder } from './ground-field';
 import { NOISE, U } from './uniforms';
+import { atmosphere } from './weather';
 
 type F = Node<'float'>;
 type V2 = Node<'vec2'>;
@@ -25,6 +26,17 @@ const SAMPLE_FPS = 30;
 /** Light that a body gives back is linear up to KNEE and never exceeds KNEE + SHOULDER, about 194 of 255 on the screen. */
 const KNEE = 0.15;
 const SHOULDER = 0.32;
+
+/**
+ * A type that would sink into the floor behind it.
+ * `low`, `high`: share of the fog in front of the body that stays, at his feet and from 3.4 m up. `knee`, `shoulder`: limit of
+ * the light that falls on him, not of the light that he gives back, so that dark stays dark right under a moon shaft.
+ * `front`: share of the light that the hero gets from the side of the camera, times his own brightness: a mask shines, coal
+ * and skin hardly change. `outline`: strength of his edge in the colour of the air.
+ */
+interface Look { low: number; high: number; knee: number; shoulder: number; front: number; outline: number }
+/** Wystan is black, thin and high above the floor, and far from every lamp: fog was half of what one saw of him. */
+const LOOKS: Readonly<Record<number, Look>> = { [EnemyType.Wright]: { low: 0.5, high: 0.15, knee: 0.06, shoulder: 0.16, front: 0.14, outline: 0.5 } };
 
 const brightness = (c: V3): F => c.dot(vec3(0.2126, 0.7152, 0.0722)) as F;
 /**
@@ -209,7 +221,7 @@ export const bodyNoise = (metres: number): V4 => {
   return texture(NOISE, vec2(p.x.add(p.z.mul(0.73)), p.y.add(p.z.mul(0.41))).div(metres)) as unknown as V4;
 };
 
-function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: number, dissolving: boolean): MeshStandardNodeMaterial {
+function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: number, dissolving: boolean, look?: Look): MeshStandardNodeMaterial {
   const [pose, anim, fx, status, rim, more] = INST.map((n) => attribute(n, 'vec4') as unknown as V4) as [V4, V4, V4, V4, V4, V4];
   const m = new MeshStandardNodeMaterial();
   m.name = `crowd ${src.name}${dissolving ? ' dissolving' : ''}`;
@@ -288,7 +300,7 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     const e = surface.glow.mul(windup.mul(4).add(more.x).mul(frozen.mul(0.85).oneMinus())).toVar() as V3;
     e.addAssign(vec3(1, 0.24, 0.06).mul(edge.mul(windup).mul(pulse).mul(0.34)));
     // Dark bodies on a dark floor keep an outline in the colour of the air.
-    e.addAssign(U.ambient.rgb.mul(edge).mul(0.14));
+    e.addAssign(U.ambient.rgb.mul(edge).mul(0.14 * (look?.outline ?? 1)));
     // Elite and champion rim from above and behind; polished trim picks the colour up too.
     const lit = normalWorld.y.mul(0.5).add(0.62).saturate();
     e.addAssign(rim.rgb.mul(edge.mul(lit).mul(0.8).add(surface.metal.mul(0.07))));
@@ -306,7 +318,13 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     return e;
   })();
   // Moon shafts and the hero light hang at the height of a giant's back, where the inverse square burns him white.
-  m.outputNode = limited(KNEE, SHOULDER);
+  if (look) {
+    m.fog = false;
+    const lit = limited(look.knee, look.shoulder, surfaceBrightness()).toVar() as V4;
+    const own = lit.rgb.add(diffuseColor.rgb.mul(U.heroFront.rgb).mul(brightness(diffuseColor.rgb as V3).mul(facing.oneMinus()).mul(look.front)));
+    const air = atmosphere(positionWorld, cameraViewMatrix.mul(vec4(positionWorld, 1)).z.negate() as F).toVar();
+    m.outputNode = vec4(mix(own, air.rgb, air.a.mul(mix(float(look.low), float(look.high), smoothF(0.8, 3.4, positionWorld.y.sub(pose.y) as F)))), lit.a);
+  } else m.outputNode = limited(KNEE, SHOULDER);
   copyNormalMap(src, m);
   return m;
 }
@@ -326,14 +344,14 @@ class CrowdMesh {
   private readonly geometry: InstancedBufferGeometry;
   private readonly material: MeshStandardNodeMaterial;
 
-  constructor(baked: BakedClips, src: SkinnedMesh, height: number, dissolving: boolean) {
+  constructor(baked: BakedClips, src: SkinnedMesh, height: number, dissolving: boolean, look?: Look) {
     this.data = new Float32Array((CAP.enemies + CORPSE_SLOTS) * STRIDE);
     this.geometry = instancedFrom(src.geometry);
     this.buffer = new InstancedInterleavedBuffer(this.data, STRIDE);
     this.buffer.setUsage(DynamicDrawUsage);
     INST.forEach((n, i) => this.geometry.setAttribute(n, new InterleavedBufferAttribute(this.buffer, 4, i * 4)));
     this.geometry.instanceCount = 0;
-    this.material = crowdMaterial(src.material as MeshStandardMaterial, baked, height, dissolving);
+    this.material = crowdMaterial(src.material as MeshStandardMaterial, baked, height, dissolving, look);
     this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.name = this.material.name;
     this.mesh.frustumCulled = false;
@@ -506,7 +524,7 @@ export class Crowd {
   constructor(parent: Object3D, fx: Object3D, assets: readonly CharacterAsset[]) {
     this.clips = assets.map((a) => a.clips);
     this.baked = assets.map((a) => bakeClips(a, a.meshes[0]!));
-    const make = (dissolves: boolean): CrowdMesh[][] => assets.map((a, t) => a.meshes.map((mesh) => new CrowdMesh(this.baked[t]!, mesh, a.height, dissolves)));
+    const make = (dissolves: boolean): CrowdMesh[][] => assets.map((a, t) => a.meshes.map((mesh) => new CrowdMesh(this.baked[t]!, mesh, a.height, dissolves, LOOKS[t])));
     this.solid = make(false);
     this.dissolving = make(true);
     this.all = [...this.solid, ...this.dissolving].flat();

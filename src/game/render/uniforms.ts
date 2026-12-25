@@ -11,6 +11,8 @@ export const U = {
   time: uniform(0),
   /** Interpolated hero position on the ground. */
   hero: uniform(new Vector3()),
+  /** The great enemy: xyz = the middle of his body, w = 0..1 while there is one. Light in the air thins out in front of him. */
+  foe: uniform(new Vector4(0, 0, 0, 0)),
   /** Camera world position is available as cameraPosition in TSL. */
   /** 0..1 amounts of the current zone mood, cross-faded on zone change. */
   snow: uniform(1),

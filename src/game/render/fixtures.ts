@@ -278,11 +278,16 @@ function shafts(list: readonly ShaftSpec[], fields: LevelFields, trash: { dispos
   const dust = fields.noiseAt(vec2(turn.mul(0.7).sub(U.time.mul(0.012)), high.mul(0.55).add(U.time.mul(0.016)).add(seed)) as V2).r;
   const body = facing.pow(1.8).mul(smoothstep(float(0), float(0.12), high)).mul(smoothstep(float(1), float(0.3), high));
   const nearFade = smoothstep(float(3), float(8), toEye.length());
-  // Metres on the screen between this light and the chest of the hero. In front of him it thins out, or it would veil him.
-  const chest = cameraViewMatrix.mul(vec4(U.hero.x, 1, U.hero.z, 1)).xyz.toVar();
+  // In front of a body the light thins out, or it would veil him: no limit in his own material can take that away.
   const here = cameraViewMatrix.mul(vec4(positionWorld, 1)).xyz.toVar();
-  const beside = here.xy.div(here.z).sub(chest.xy.div(chest.z)).mul(chest.z).mul(vec2(1, 0.7)).length();
-  const veil = mix(float(0.3), float(1), smoothstep(float(0.4), float(1.3), beside).max(smoothstep(float(0.5), float(-0.5), here.z.sub(chest.z))));
+  /** `least` of it is left in front of `middle`. From `near` to `far` metres beside him on the screen it comes back, and so it does `deep` metres behind him. */
+  const veiled = (middle: V3, tall: number, near: number, far: number, deep: number, least: F): F => {
+    const c = cameraViewMatrix.mul(vec4(middle, 1)).xyz.toVar();
+    const beside = here.xy.div(here.z).sub(c.xy.div(c.z)).mul(c.z).mul(vec2(1, tall)).length();
+    return mix(least, float(1), smoothstep(float(near), float(far), beside).max(smoothstep(float(deep), float(-deep), here.z.sub(c.z)))) as F;
+  };
+  const veil = veiled(vec3(U.hero.x, 1, U.hero.z) as V3, 0.7, 0.4, 1.3, 0.5, float(0.3) as F)
+    .min(veiled(U.foe.xyz as V3, 0.85, 2, 4, 1.8, U.foe.w.mul(-0.8).add(1) as F));
   additive(m, tone.mul(veil).mul(body).mul(rays.pow(2).mul(1.9).add(0.15)).mul(dust.mul(0.6).add(0.62)).mul(nearFade).mul(0.34) as V3, 0.12);
   return [geometry, m];
 }
