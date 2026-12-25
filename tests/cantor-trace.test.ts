@@ -112,7 +112,8 @@ const RUNS: readonly (readonly [string, () => Row[]])[] = [
   ['all rounds of the Trial', () => rounds(5)],
 ];
 
-describe('Osmund does what he always did', () => {
+// The hashes hold the last bit of every number, and Math.pow, atan2 and others differ there from system to system.
+describe.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')('Osmund does what he always did', () => {
   const recorded = RECORD ? {} : (JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, Row[]>);
 
   it.each(RUNS)('%s', (name, play) => {

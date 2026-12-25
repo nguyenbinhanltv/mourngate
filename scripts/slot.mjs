@@ -37,6 +37,8 @@ const processes = () => execFileSync('ps', ['-axo', 'pid=,ppid=,pgid=,command=']
 const killTree = (pid, all = processes()) => { for (const p of all) if (p.ppid === pid) killTree(p.pid, all); kill(pid); };
 /** When a process started, to the second. Its pid alone may belong to somebody else by now. */
 const born = (pid) => { try { return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } }).trim(); } catch { return ''; } };
+/** Linux works the start of a process out anew every time, and may end up a second beside the last answer. */
+const sameStart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= 2000;
 const read = (dir, file) => { try { return readFileSync(join(dir, file), 'utf8'); } catch { return ''; } };
 
 /**
@@ -52,7 +54,7 @@ function abandoned(dir) {
   const all = processes();
   const group = all.filter((p) => p.group === Number(job));
   const leader = group.find((p) => p.pid === Number(job));
-  if (!group.length || (leader && born(leader.pid) !== since)) return true;
+  if (!group.length || (leader && !sameStart(born(leader.pid), since))) return true;
   console.error(`[slot] ${name}: ending job ${job}, its queue entry was killed`);
   for (const p of group) killTree(p.pid, all);
   return false;
@@ -103,4 +105,5 @@ const timer = setTimeout(() => { console.error(`[slot] killed after ${max} s`); 
 child.on('exit', (code, sig) => { clearTimeout(timer); process.exit(code ?? (sig ? 137 : 1)); });
 child.on('error', (e) => { console.error(e.message); clearTimeout(timer); process.exit(127); });
 // Whoever finds this lock after our death can end the job.
-if (child.pid) try { writeFileSync(join(mine, 'job'), `${child.pid}\n${born(child.pid)}`); } catch (e) { console.error(`[slot] ${e.message}`); }
+// Renamed into place: killed half way through writing, this script would leave an empty name, and the job would go on for ever.
+if (child.pid) try { writeFileSync(join(mine, 'job.new'), `${child.pid}\n${born(child.pid)}`); renameSync(join(mine, 'job.new'), join(mine, 'job')); } catch (e) { console.error(`[slot] ${e.message}`); }
