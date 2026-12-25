@@ -1,3 +1,4 @@
+import { HISTORY_SIZE, type RunKind, type RunRecord } from '../api';
 import { clamp, clamp01 } from '../core/math';
 import { Rarity, type RarityT } from '../core/ids';
 import { CRAFT } from './crafting';
@@ -97,6 +98,23 @@ function readRanks(v: unknown): Record<string, number> {
   return out;
 }
 
+const RUN_KINDS: readonly RunKind[] = ['campaign', 'dungeon', 'bossrush', 'waves'];
+
+function readHistory(v: unknown): RunRecord[] {
+  const out: RunRecord[] = [];
+  for (const r of list(v)) {
+    if (out.length === HISTORY_SIZE) break;
+    const kind = isRaw(r) ? RUN_KINDS.find((k) => k === r.kind) : undefined;
+    if (!isRaw(r) || !kind || typeof r.day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(r.day)) continue;
+    out.push({
+      day: r.day, kind, tier: int(r.tier, 0, 0, TIER_COUNT - 1), classId: int(r.classId, 0, 0, CLASS_COUNT - 1), victory: bool(r.victory, false),
+      time: num(r.time, 0, 0, MAX_AMOUNT), kills: int(r.kills, 0, 0, MAX_AMOUNT), wave: int(r.wave, 0, 0, MAX_AMOUNT), bestHit: num(r.bestHit, 0, 0, MAX_AMOUNT),
+      daily: bool(r.daily, false),
+    });
+  }
+  return out;
+}
+
 /** Builds a legal profile from untrusted data. Every field falls back to the fresh profile on its own. */
 function readProfile(raw: Raw): Profile {
   const p = createProfile();
@@ -137,7 +155,9 @@ function readProfile(raw: Raw): Profile {
     muted: bool(s.muted, d.muted), shake: num(s.shake, d.shake, 0, 1),
     quality: s.quality === 'low' || s.quality === 'medium' || s.quality === 'high' ? s.quality : 'auto',
     wasd: bool(s.wasd, d.wasd), damageNumbers: bool(s.damageNumbers, d.damageNumbers),
+    numberScale: num(s.numberScale, d.numberScale, 0.7, 1.6), warnings: s.warnings === 'clear' ? 'clear' : 'ember', flashes: num(s.flashes, d.flashes, 0.15, 1),
   };
+  p.history = readHistory(raw.history);
   renumber(p, int(raw.nextUid, 1, 1, Number.MAX_SAFE_INTEGER));
   return p;
 }

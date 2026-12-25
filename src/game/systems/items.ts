@@ -1,3 +1,4 @@
+import type { GameSettings, RunRecord } from '../api';
 import type { RarityT } from '../core/ids';
 
 /** Item data shapes. Generation lives in item-gen.ts, stat maths in stats-compute.ts. */
@@ -66,10 +67,9 @@ export interface Profile {
   bestWave: number;
   bestBossRush: number;
   lootFilter: number;
-  settings: {
-    master: number; sfx: number; music: number; ambience: number; muted: boolean;
-    shake: number; quality: 'auto' | 'low' | 'medium' | 'high'; wasd: boolean; damageNumbers: boolean;
-  };
+  settings: GameSettings;
+  /** Finished runs, newest first, at most HISTORY_SIZE. */
+  history: RunRecord[];
 }
 export const INVENTORY_SIZE = 33;
 export const STASH_SIZE = 50;

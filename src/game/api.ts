@@ -11,7 +11,39 @@ export interface RunOptions {
   /** Difficulty tier index into systems/tiers.ts. */
   tier: number;
   seed?: number;
+  /** Day of a daily descent, YYYY-MM-DD in local time. It decides seed, afflictions and records; `seed` is ignored. */
+  daily?: string;
 }
+
+/** Where a run stands in the end: what did the work, and what ended it. Amounts are life actually taken. */
+export interface RunDetail {
+  /** Largest first, at most eight. `source` = id of a skill, legendary power, reaction or ailment; `name` is ready to show. */
+  damage: { source: string; name: string; amount: number }[];
+  /** `source` and `name` are empty when nothing was hit. */
+  bestHit: { source: string; name: string; amount: number };
+  taken: number;
+  eliteKills: number;
+  potions: number;
+  deaths: number;
+  /** What struck the hero down last, ready to show; null when nothing did. */
+  killer: { name: string; attack: string } | null;
+}
+
+/** One finished run in the history of the profile. */
+export interface RunRecord {
+  /** YYYY-MM-DD in local time. */
+  day: string;
+  kind: RunKind;
+  tier: number;
+  classId: number;
+  victory: boolean;
+  time: number;
+  kills: number;
+  wave: number;
+  bestHit: number;
+  daily: boolean;
+}
+export const HISTORY_SIZE = 20;
 export interface RunSummary {
   kind: RunKind;
   victory: boolean;
@@ -21,6 +53,12 @@ export interface RunSummary {
   items: number;
   wave: number;
   unlockedTier: number;
+  tier: number;
+  detail: RunDetail;
+  /** The same kind of run on the same tier before this one: best time of a win (0 = none) and best wave. `record` = this run beat it. */
+  before: { time: number; wave: number };
+  record: boolean;
+  daily: string | null;
 }
 
 /** Where an item lives. */
@@ -29,6 +67,12 @@ export type ItemRef = { where: 'inventory' | 'stash'; index: number } | { where:
 export interface GameSettings {
   master: number; sfx: number; music: number; ambience: number; muted: boolean;
   shake: number; quality: 'auto' | 'low' | 'medium' | 'high'; wasd: boolean; damageNumbers: boolean;
+  /** Size of the damage numbers, 0.7 to 1.6. */
+  numberScale: number;
+  /** Colours of ground warnings: the red of the game, or a blue and yellow set that reads without telling red from green. */
+  warnings: 'ember' | 'clear';
+  /** Strength of white flashes, bursts of bloom and lightning, 0.15 to 1. */
+  flashes: number;
 }
 
 /**

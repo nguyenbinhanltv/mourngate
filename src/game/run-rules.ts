@@ -145,7 +145,10 @@ export class RunRules {
     const { w } = this;
     return {
       kind: this.opts.kind, victory, time: w.run.time, kills: w.run.kills, gold: Math.round(w.run.gold), items: this.items, wave: w.director.wave,
-      unlockedTier: this.unlockedTier,
+      unlockedTier: this.unlockedTier, tier: this.opts.tier, daily: this.opts.daily ?? null, before: { time: 0, wave: 0 }, record: false,
+      detail: {
+        damage: [], bestHit: { source: '', name: '', amount: w.run.maxHit }, taken: 0, eliteKills: w.run.eliteKills, potions: 0, deaths: w.run.deaths, killer: null,
+      },
     };
   }
 }
