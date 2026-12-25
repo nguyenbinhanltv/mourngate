@@ -190,5 +190,28 @@
       "carpet holes",
       "second heap of bones, pot, rubble and carpet"
     ]
+  },
+  "resumeHere": {
+    "at": "2026-12-25 15:32",
+    "why": "usage limit reached",
+    "merged": [
+      "iteration 5: ready for strangers",
+      "darker Wystan"
+    ],
+    "gates": {
+      "tests": "901 of 901",
+      "verifyWebgpu": "15 of 15",
+      "verifyWebgl2": "4 of 4",
+      "parity": "236 of 236, 2 of 209 details out",
+      "maxFrameMs": 16.8,
+      "drawCalls": 179,
+      "memoryGrowth": 0
+    },
+    "next": [
+      "release files in the worktree release: finish, two reviews, tests on Linux, then onto main; LICENSE becomes MIT for code only",
+      "rewrite history to the GitHub account (scratchpad/rewrite.sh, tried on a copy)",
+      "create the public repo; the user pushes main; apply deploy/argocd-application.yaml",
+      "standing bells (branch bells) and gear (branch gear): resume their workflows"
+    ]
   }
 }

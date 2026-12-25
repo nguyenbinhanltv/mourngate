@@ -2195,7 +2195,7 @@ const line = (id, want, got, pass, note) => console.log(`${id.padEnd(24)} ${want
 async function openGame() {
   const vite = await createServer({ configFile: 'vite.config.ts', logLevel: 'error', cacheDir: `${CACHE}/node`, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom' });
   // The combat text measures its words on a canvas.
-  globalThis.document ??= { createElement: () => fakeCanvas() };
+  globalThis.document ??= { createElement: () => fakeCanvas(), getElementById: () => null };
   await loadGame(vite);
   m.three = await import('three/webgpu');
   return vite;
