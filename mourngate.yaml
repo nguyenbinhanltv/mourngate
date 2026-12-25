@@ -1,0 +1,119 @@
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: mourngate
+  name: mourngate
+  namespace: indie-game-libraries
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+  selector:
+    app: mourngate
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: mourngate
+  name: mourngate
+  namespace: indie-game-libraries
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: mourngate
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: mourngate
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: ghcr.io/nguyenbinhanltv/mourngate:384a743f37d270a8b19a1178a17157110c9d9bbc
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - sleep
+              - "5"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 15
+        name: web
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 5
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsGroup: 101
+        runAsNonRoot: true
+        runAsUser: 101
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 120
+      volumes:
+      - emptyDir:
+          sizeLimit: 16Mi
+        name: tmp
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-next-upstream: error timeout http_404
+  labels:
+    app: mourngate
+  name: mourngate
+  namespace: indie-game-libraries
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: mourngate.alandev.io.vn
+    http:
+      paths:
+      - backend:
+          service:
+            name: mourngate
+            port:
+              name: http
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - mourngate.alandev.io.vn
+    secretName: mourngate-tls
