@@ -16,7 +16,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Feature | State | Why, and what it is |
 |---|---|---|
 | Skill tree | tested, panel played | Each of the six skills has five ranks and three modifiers that change what the skill does, not only its number: a second wave, a fire trail, a wider chain, a decoy. Passives sit on the path between the hubs. Free refund, because trying out is the fun part. |
-| Paragon board | tested, panel played | Gives levels a purpose after the tree is full. |
+| Litany (stat board) | tested, panel played | Gives levels a purpose after the tree is full. The code still calls it paragon, the generic term of the prompt. |
 | Legendary powers | tested | Ten powers that change play, for instance "swapping your vow makes the core skill free". Added because random numbers alone do not make a drop exciting. |
 
 ## Wave B: progression and endgame

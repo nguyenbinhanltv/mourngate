@@ -26,8 +26,9 @@ Signatures are fixed; add helpers freely inside your own files.
 | `sim/create.ts` | `createWorld(level: LevelDef, stats: HeroStats, seed: number): World` |
 | `sim/step.ts` | `stepWorld(w: World, input: HeroInput, dt: number): void` calls hero, enemies, director, projectiles, hazards, loot, breakables |
 | `sim/tuning.ts` | `SKILLS`, `HERO`, `ENEMIES`, `COMBAT` tables (given) |
-| `sim/hero.ts` | `stepHero(w, input, dt)`, `requestSkill(w, slot)` |
-| `sim/combat.ts` | `damageEnemy(w, i, amount, dtype, flags, dx, dz, knock)`, `damageHero(w, amount, attacker, flags)`, `applyStatus(w, i, status, seconds, power)`, `rollHit(w, coef, slot)` returning into scratch, `typedWeapon(w, dtype)` the weapon damage that burns, bleeds and other effects without a roll of their own start from |
+| `sim/hero.ts` | `stepHero(w, input, dt)`, `requestSkill(w, slot)`, `leapHeight(seconds)`: height of the hero over the ground during Requiem, pure; `h.x` and `h.z` stay the anchor on the ground |
+| `sim/combat.ts` | `damageEnemy(w, i, amount, dtype, flags, dx, dz, knock, source)`, `damageHero(w, amount, attacker, flags, dtype, by)`, `debuffHero(w, id, seconds, dps, by)`, `applyStatus(w, i, status, seconds, power)`, `rollHit(w, coef, slot)` returning into scratch, `typedWeapon(w, dtype)` the weapon damage that burns, bleeds and other effects without a roll of their own start from |
+| `sim/ledger.ts` | who did it, as numbers: `skillSource(classId, slot)`, `powerSource(bit)`, `Source.*` for damage to enemies, `blame(w, enemy, cause)` for blows on the hero. Damage without a source counts for nobody |
 | `sim/projectiles.ts` | `spawnProjectile(w, spec)`, `stepProjectiles(w, dt)` |
 | `sim/hazards.ts` | `spawnHazard(w, spec)`, `stepHazards(w, dt)`, `pointInHazard(w, i, x, z, pad)`, `inStorm(w, x, z, pad)`. Areas with the same `HazardPool.lead` are one trail: a victim takes one tick, however many of them it stands in |
 | `sim/nav.ts` | `Nav`, `createNav(level)`, `updateFlow(nav, x, z)`, `sampleFlow(nav, x, z, out)`, `moveCircle(nav, x, z, dx, dz, r, out)`, `lineOfSight(nav, ax, az, bx, bz)`, `findPath(nav, ax, az, bx, bz, out: Float32Array): number`, `setGate(nav, gateIndex, open)`, `queryEnemies(w, x, z, r, out: Int16Array): number` (spatial hash), `nearestOpen(nav, x, z, r, out, reach?, sameSide?)`, `addWall` / `removeWall` / `wallStands` for the walls elites raise. Such a wall gives way before it pushes a body through a gate or a level wall |
@@ -43,6 +44,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/tiers.ts` | `TIERS`, `applyDifficulty(out, tier, heroLevel, affixes)`, `unlockNextTier(p, tier)`. Life and damage are set so that a hero of the level and gear a tier is meant for needs 90 to 160 s for the boss |
 | `systems/profile.ts` | `createProfile()`, inventory operations (pure functions on Profile returning success) |
 | `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws |
+| `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
+| `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
 | `systems/dungeon-gen.ts` | `generateDungeon(seed, tier): LevelDef` |
 | `render/stage.ts` | `createStage(canvas, opts): Promise<Stage>` renderer, scene, camera, pipeline, light pool, quality |
@@ -57,7 +60,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/weather.ts` | snow, ash, embers, rain around the camera |
 | `vfx/system.ts` | `createVfx(stage): Vfx` `play(id, params)`, `onEvents(w)`, `update(dt, w)`, `warmup()`, `dispose()` |
 | `vfx/presets/<id>.ts` | default `VfxPreset` (contracts/vfx-preset.ts) |
-| `audio/engine.ts` | `createAudio(): AudioEngine` `onEvents(w, listener)`, `play(cue, x?, z?)`, `setMix(settings)`, `unlock()`, `dispose()` |
+| `audio/engine.ts` | `createAudio(): AudioEngine` `onEvents(w, listener)`, `play(cue, x?, z?)`, `setMix(settings)`, `unlock()`, `dispose()`. A cue with `warns` (dB) plays on a bus of its own, and hero, crowd and loot step back for it |
+| `ui/look.ts` | `Look`: colours of danger, strength of flashes and size of numbers for the interface, from the settings; `startCalm` for a new profile |
 | `ui/hud.ts` | imperative HUD: `createHud(root, api): Hud` `sync(w, cam, dt)` |
 | `ui/panels/*.tsx` | React drawers, `useGame()` |
 | `game.ts` | `Game` wires everything and implements `GameApi` |

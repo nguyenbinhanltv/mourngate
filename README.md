@@ -19,7 +19,7 @@ pnpm build && pnpm preview
 | Tactical, defensive, ultimate | Q, E, R | LB, B, Y |
 | Change stance, evade, potion | X, Space, F | LT, RB, D-pad up |
 | Talk, open, pick up | G or click | D-pad down |
-| Character, skills, paragon, map | C, K, P, M | D-pad right, left, -, Back |
+| Character, skills, Litany, map | C, K, P, M | D-pad right, left, -, Back |
 
 ## Where things are
 
@@ -27,7 +27,7 @@ pnpm build && pnpm preview
 |---|---|
 | `src/contracts` | formats of assets, levels and effects; the only thing the art pipeline and the game share |
 | `src/game/sim` | the whole fight as plain arrays, 60 steps per second, no three.js and no DOM; runs in Node |
-| `src/game/systems` | items, skill trees, paragon, crafting, tiers, saves, level builders |
+| `src/game/systems` | items, skill trees, the Litany board, crafting, tiers, saves, level builders |
 | `src/game/render`, `vfx`, `audio`, `ui` | read the simulation and its events, never write to it |
 | `src/game/game.ts` | wires all of it together and implements the commands of the panels |
 | `tools/blender` | scripts that build every model; `docs/blender-export-spec.md` lists sizes, sockets and budgets |
