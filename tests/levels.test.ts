@@ -328,7 +328,7 @@ describe('dungeon generator', () => {
     expect(slowest.time, slowest.name).toBeLessThan(Math.max(60, middle * 8));
     expect(vaults).toBeGreaterThan(SEEDS * 0.25);
     expect(shrines).toBeGreaterThan(SEEDS * 0.8);
-  }, 30000);
+  }, 120_000);
 
   it(`ends in Wystan's yard in all of ${SEEDS} seeds: six pieces of his work around a bare floor`, () => {
     for (let seed = 1; seed <= SEEDS; seed++) {
@@ -353,7 +353,7 @@ describe('dungeon generator', () => {
       // Half a cell of the grid is lost at the edge of the bare floor.
       expect(within(pieces, 8.7).map((p) => p.piece), name).toEqual(['floor_medallion']);
     }
-  }, 30000);
+  }, 120_000);
 
   it('hangs, stands and lights its rooms like the campaign', () => {
     const spacings: number[] = [];

@@ -35,8 +35,8 @@
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.8,
     "simMs": 0.2,
-    "drawCalls": 179,
-    "triangles": 1664659,
+    "drawCalls": 178,
+    "triangles": 1567720,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
@@ -44,8 +44,7 @@
     "p99FrameMs": 16.8,
     "note": "Frame times are capped by the display.",
     "gpuMemoryMb": 1043,
-    "maxFrameMs": 33.3,
-    "maxFrameNote": "one late frame in the 14:32 run while other jobs were running; 16.8 in the run before"
+    "maxFrameMs": 16.8
   },
   "expansion": {
     "shipped": [
@@ -157,7 +156,8 @@
       }
     },
     "sideResult": {
-      "nailMace": "the last weapon without a model has one: 2,914 triangles, 668 KB; no stand-in is left in the game; +16 MB of video memory"
+      "nailMace": "the last weapon without a model has one: 2,914 triangles, 668 KB; no stand-in is left in the game; +16 MB of video memory",
+      "hiddenChest": "the hidden reward chest fell to the middle of every map at the start: flash, jolt, golden shine; it rests now, with a test"
     }
   },
   "checkNextBest": [
