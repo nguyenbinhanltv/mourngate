@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-25T03:12:00+07:00",
-  "phase": "4: core parity, review and scoring",
-  "parityScore": null,
-  "parityNote": "Interface: 49 of 49 targets pass (scripts/parity/hud.mjs). Light: every luminance range of all three zones is met on WebGPU and WebGL2. The 96 rule targets, 86 picture targets and 5 manual ones are being measured now.",
+  "updated": "2026-12-25T08:50:00+07:00",
+  "phase": "4 and 5: closing the last reference targets while the next features are built",
+  "parityScore": 0.924,
+  "parityNote": "218 of 236 targets, counted independently. pnpm parity measures 222; four of those passes prove nothing about their target (cam-jump-y, telegraph-elite-ring, impact-ring-life, leap-timeline).",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "580 of 580",
+    "unitTests": "656 of 656",
     "openTests": [],
     "browser": {
       "pass": [
@@ -19,53 +19,59 @@
         "panels",
         "death",
         "save",
-        "runs"
-      ],
-      "open": [],
-      "notRepeatedSinceLastChange": [
+        "runs",
         "perf",
         "leak"
-      ]
+      ],
+      "open": []
     },
-    "webgl2": "combat, boss and panels pass; perf fails at 1080p (p95 33.3 ms at resolution 0.77)"
+    "webgl2": "combat, boss and perf pass at 1080p (resolution 0.85)"
   },
   "metrics": {
-    "scene": "42 enemies, 34 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4",
+    "scene": "42 enemies, 40 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models except the Rimebinder",
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.8,
-    "simMs": 0.2,
-    "drawCalls": 184,
-    "triangles": 968608,
+    "simMs": 0.1,
+    "drawCalls": 176,
+    "triangles": 1406020,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
     },
     "p99FrameMs": 16.8,
-    "note": "measured with the husk as the only real model; repeat with all models. Frame times are capped by the display."
+    "note": "Frame times are capped by the display.",
+    "gpuMemoryMb": 933
   },
   "expansion": {
-    "shipped": [],
-    "inGameNotYetGated": [
-      "skill tree",
-      "paragon",
+    "shipped": [
       "undervaults",
-      "tiers",
+      "fog of war and maps",
       "vigils",
       "boss rush",
       "save",
+      "weather",
+      "reward chest",
+      "skill tree",
+      "verse board",
       "second vow",
       "smith",
       "loot filter",
-      "weather",
-      "reward chest",
-      "autoplayer"
+      "tiers"
+    ],
+    "inGameNotYetGated": [
+      "autoplayer",
+      "reactions (Thermal and Hemorrhage not reachable yet)"
+    ],
+    "inProgress": [
+      "run history",
+      "daily descent",
+      "accessibility"
     ]
   },
   "standIns": [
-    "votary and penitent in progress, hauler, oathbound and boss to come",
-    "arches, walls and floors"
+    "the Rimebinder and the four weapons staff_rime, orb_umbral, scythe_choir, mace_nail"
   ],
-  "next": "two workflows are running: review, parity checks and fixes; Blender models. Then score, all gates, commit, run history and gear on the body.",
+  "next": "Two workflows run: second art round with the Rimebinder, and missed targets with run history, daily descent and accessibility. Then gear on the body.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",

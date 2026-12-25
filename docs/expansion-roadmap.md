@@ -54,11 +54,16 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Reward chest after a won run | tested, played | Falls into the arena, glows while closed, and throws the loot out as the lid opens. A win needs a moment of its own. |
 | Autoplayer | tested, start played | `src/game/sim/bot.ts`, "Bot" in the debug panel. Plays whole runs without a person; the balance numbers come from it, and it finds stuck enemies and soft locks. |
 
-Still to come, in order of value for the effort. Each one is a milestone of its own.
+Being built now:
 
-1. **Run history** on the end screen: best hit, damage per skill, what killed you.
-2. **Accessibility**: scale of the damage numbers, a second colour set for telegraphs, less flashing. Shake can be turned down already.
-3. **Daily seed**: one undervault per date with fixed affixes. No server needed, since the date is the seed.
+| Feature | State | Why, and what it is |
+|---|---|---|
+| Run history | planned, types in `api.ts` | Damage by source, best hit, what struck you down, and the distance to your record. Without it a player cannot tell which change of build helped. |
+| Daily descent | planned, types in `api.ts` | One undervault per day with fixed afflictions, the same for everyone. No server needed: the date is the seed. |
+| Accessibility | planned, settings in `api.ts` | Size of the damage numbers, a second colour set for warnings, less flashing. |
+| Requiem as a leap | planned | The reference ultimate leaves the ground; ours was cast on the spot. |
+
+After that, in order of value for the effort: gear on the body (Wave C), a second great enemy for the Trial of Bells, a second set of rooms for the undervaults.
 
 ## Decisions
 
