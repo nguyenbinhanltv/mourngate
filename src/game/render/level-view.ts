@@ -629,7 +629,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const reward = addChest(0, -60, 0, CHEST_YAW, -1);
   chestBatch.hide(reward.box, true);
   lidBatch.hide(reward.lid, true);
-  let rewardState: number = ChestState.None, rewardFall = 0, rewardHops = 0;
+  let rewardState: number = ChestState.None, rewardFall = 0, rewardHops = 2;
 
   // Gates: y = height of the grille, v = its speed while falling.
   const grilles = level.gates.length > 0 ? batches.get('gate_grille', 'clip') : null;
