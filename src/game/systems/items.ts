@@ -1,5 +1,6 @@
-import type { GameSettings, RunRecord } from '../api';
+import type { GameSettings, RunKind, RunRecord } from '../api';
 import type { RarityT } from '../core/ids';
+import type { DailyBest } from './daily';
 
 /** Item data shapes. Generation lives in item-gen.ts, stat maths in stats-compute.ts. */
 export const EquipSlot = { Weapon: 0, Helm: 1, Armor: 2, Ring: 3, Amulet: 4 } as const;
@@ -42,6 +43,11 @@ export interface Item {
   isNew?: boolean;
 }
 
+export interface RunBest {
+  time: number;
+  wave: number;
+}
+
 export interface Profile {
   version: number;
   name: string;
@@ -64,12 +70,17 @@ export interface Profile {
   paragonPoints: number;
   tier: number;
   tierUnlocked: number;
+  /** Longest vigil and fastest trial on any tier. */
   bestWave: number;
   bestBossRush: number;
+  /** Per RunKind and tier: the fastest win in seconds (0 = none) and the highest wave. */
+  bests: Record<RunKind, RunBest[]>;
   lootFilter: number;
   settings: GameSettings;
   /** Finished runs, newest first, at most HISTORY_SIZE. */
   history: RunRecord[];
+  /** Daily descents that were cleared, newest first. */
+  daily: DailyBest[];
 }
 export const INVENTORY_SIZE = 33;
 export const STASH_SIZE = 50;

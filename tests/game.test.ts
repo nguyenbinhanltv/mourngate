@@ -1,15 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LevelDef } from '@/contracts/level';
 import type { PanelId, RunOptions } from '@/game/api';
 import { ClassId, Rarity, Slot } from '@/game/core/ids';
 import type { Hotkey } from '@/game/core/input';
 import { Rng } from '@/game/core/rng';
 import { Game } from '@/game/game';
-import { RunRules } from '@/game/run-rules';
+import { localDay, RunRules } from '@/game/run-rules';
 import { createWorld } from '@/game/sim/create';
 import { createDirector } from '@/game/sim/director';
 import { resetHero } from '@/game/sim/hero';
 import { dropItem } from '@/game/sim/loot';
 import type { World } from '@/game/sim/world';
+import { afflictionsOf, clearDaily, dailyReward, dailySeed } from '@/game/systems/daily';
 import { generateItem } from '@/game/systems/item-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { createProfile } from '@/game/systems/profile';
@@ -21,6 +23,13 @@ interface Inside {
   rules: RunRules | null;
   input: unknown;
   build(opts: RunOptions, from: number): Promise<void>;
+}
+/** Lets runs be built: remembers the level that the views were given. */
+function allowBuilding(): { entered: LevelDef | null } {
+  const seen: { entered: LevelDef | null } = { entered: null };
+  Object.assign(game.views, { enter: (level: LevelDef) => { seen.entered = level; }, warm: async () => {} });
+  vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
+  return seen;
 }
 
 let game: Game;
@@ -50,6 +59,7 @@ beforeEach(() => {
   saves = 0;
   vi.spyOn(game, 'save').mockImplementation(() => { saves++; });
 });
+afterEach(() => void vi.unstubAllGlobals());
 const seconds = (n: number): void => { for (let i = 0; i < n * 60; i++) game.advance(1 / 60); };
 
 describe('title', () => {
@@ -173,4 +183,44 @@ it('keeps the settings when the save is erased', () => {
   expect(game.profile.gold).toBe(0);
   expect(game.profile.settings).toMatchObject({ muted: true, wasd: false, shake: 0 });
   expect(saves).toBe(1);
+});
+
+describe('the descent of the day', () => {
+  it('is told without changing anything, and says what is left to earn', () => {
+    const day = localDay();
+    const before = JSON.stringify(game.profile);
+    const offer = game.daily(2);
+    expect(offer).toEqual({ day, seed: dailySeed(day, 2), afflictions: afflictionsOf(dailySeed(day, 2), 2), best: 0, reward: dailyReward(2) });
+    expect(game.daily(2)).toEqual(offer);
+    expect(JSON.stringify(game.profile)).toBe(before);
+    clearDaily(game.profile, day, 2, 412);
+    expect(game.daily(2)).toMatchObject({ best: 412, reward: null });
+    expect(game.daily(1)).toMatchObject({ best: 0, reward: dailyReward(1) });
+  });
+
+  it('turns over at the midnight of the player', () => {
+    expect(localDay(new Date(2027, 0, 9, 23, 59, 59))).toBe('2027-01-09');
+    expect(localDay(new Date(2027, 0, 10, 0, 0, 0))).toBe('2027-01-10');
+  });
+
+  it('starts as the dungeon it promised', async () => {
+    const seen = allowBuilding();
+    const { day, seed, afflictions } = game.daily(3);
+    await game.startRun({ kind: 'dungeon', tier: 3, daily: day });
+    expect([seen.entered?.seed, game.world!.tier.affixes, game.run?.daily]).toEqual([seed, afflictions, day]);
+  });
+});
+
+describe('leaving a run', () => {
+  it('writes it into the history, but not the road that was never walked', async () => {
+    allowBuilding();
+    await game.startRun({ kind: 'dungeon', tier: 0, seed: 5 });
+    expect(game.profile.history).toEqual([]);
+    game.world!.run.kills = 3;
+    game.leaveRun();
+    expect(game.profile.history).toMatchObject([{ kind: 'dungeon', kills: 3, victory: false }]);
+    // The way back to the campaign is built behind the loading screen.
+    await vi.waitFor(() => expect([game.loading, game.run?.kind]).toEqual([1, 'campaign']));
+    expect(game.profile.history).toHaveLength(1);
+  });
 });

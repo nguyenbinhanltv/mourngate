@@ -1,5 +1,5 @@
 import type { LevelDef } from '@/contracts/level';
-import type { GameApi, GameSettings, ItemRef, PanelId, RunOptions, RunSummary } from './api';
+import type { DailyDescent, GameApi, GameSettings, ItemRef, PanelId, RunOptions, RunSummary } from './api';
 import { InputLayer, type Hotkey } from './core/input';
 import { Loop } from './core/loop';
 import { Rng } from './core/rng';
@@ -11,6 +11,7 @@ import { idleWorld, stepWorld } from './sim/step';
 import { HERO } from './sim/tuning';
 import { createInput, type HeroInput, type World } from './sim/world';
 import * as craft from './systems/crafting';
+import { afflictionsOf, dailyBest, dailyReward, dailySeed } from './systems/daily';
 import { generateDungeon } from './systems/dungeon-gen';
 import type { EquipSlotT, Item, Profile } from './systems/items';
 import { buildArena } from './systems/levels/arena';
@@ -21,8 +22,8 @@ import { clearSave, loadProfile, saveProfile } from './systems/save';
 import * as tree from './systems/skill-tree';
 import { createStats, type HeroStats } from './systems/stats';
 import { computeStats } from './systems/stats-compute';
-import { applyDifficulty, rollDungeonAffixes } from './systems/tiers';
-import { Changed, RunRules } from './run-rules';
+import { applyDifficulty } from './systems/tiers';
+import { Changed, localDay, RunRules } from './run-rules';
 import { Views } from './views';
 
 /** Seconds between two saves while something keeps changing. */
@@ -96,7 +97,10 @@ export class Game implements GameApi {
     const fit = (): void => stage.resize(innerWidth, innerHeight);
     addEventListener('resize', fit, o);
     fit();
-    addEventListener('pagehide', () => this.save(), o);
+    addEventListener('pagehide', () => {
+      this.rules?.leave();
+      this.save();
+    }, o);
     document.addEventListener('visibilitychange', () => document.hidden && this.save(), o);
     this.views.settings(this.profile.settings);
     await this.build({ kind: 'campaign', tier: Math.min(this.profile.tier, this.profile.tierUnlocked) }, 0.62);
@@ -207,6 +211,7 @@ export class Game implements GameApi {
       this.openPanel(null);
       return;
     }
+    this.rules?.leave();
     p.tier = opts.tier;
     this.summary = null;
     this.panel = null;
@@ -219,8 +224,8 @@ export class Game implements GameApi {
     this.busy = true;
     this.progress(Math.min(0.99, from));
     await nextFrame();
-    const seed = opts.seed ?? newSeed();
-    const affixes = opts.kind === 'dungeon' ? rollDungeonAffixes(new Rng(seed), opts.tier) : 0;
+    const seed = opts.daily ? dailySeed(opts.daily, opts.tier) : opts.seed ?? newSeed();
+    const affixes = opts.kind === 'dungeon' ? afflictionsOf(seed, opts.tier) : 0;
     const level = this.level(opts, seed);
     this.progress(from + (1 - from) * 0.25);
     await nextFrame();
@@ -253,6 +258,13 @@ export class Game implements GameApi {
       case 'bossrush': return buildArena('boss', { boss: true, seed });
       case 'waves': return buildArena(seed % 2 ? 'snow' : 'crypt', { seed });
     }
+  }
+
+  daily(tier: number): DailyDescent {
+    const day = localDay();
+    const seed = dailySeed(day, tier);
+    const best = dailyBest(this.profile, day, tier);
+    return { day, seed, afflictions: afflictionsOf(seed, tier), best, reward: best > 0 ? null : dailyReward(tier) };
   }
 
   respawn(): void {

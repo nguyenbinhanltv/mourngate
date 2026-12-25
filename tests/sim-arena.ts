@@ -18,6 +18,8 @@ export interface ArenaOptions {
   classId?: number;
   /** Solid blocks in metres: x0, z0, x1, z1. */
   walls?: [number, number, number, number][];
+  /** The same, but low enough to see and leap over. */
+  low?: [number, number, number, number][];
   breakables?: LevelDef['breakables'];
   stations?: LevelDef['stations'];
   stats?: Partial<HeroStats>;
@@ -29,12 +31,15 @@ export interface ArenaOptions {
 
 export function arena(o: ArenaOptions = {}): World {
   const cells = new Uint8Array(SIZE * SIZE).fill(CellType.Floor);
-  const solid = (x: number, z: number): boolean =>
-    (o.walls ?? []).some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
+  const inside = (blocks: ArenaOptions['walls'], x: number, z: number): boolean =>
+    (blocks ?? []).some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
   for (let cz = 0; cz < SIZE; cz++) {
     for (let cx = 0; cx < SIZE; cx++) {
       const edge = cx === 0 || cz === 0 || cx === SIZE - 1 || cz === SIZE - 1;
-      if (edge || solid(ORIGIN + (cx + 0.5) * CELL, ORIGIN + (cz + 0.5) * CELL)) cells[cz * SIZE + cx] = CellType.Wall;
+      const x = ORIGIN + (cx + 0.5) * CELL;
+      const z = ORIGIN + (cz + 0.5) * CELL;
+      if (edge || inside(o.walls, x, z)) cells[cz * SIZE + cx] = CellType.Wall;
+      else if (inside(o.low, x, z)) cells[cz * SIZE + cx] = CellType.Low;
     }
   }
   const level: LevelDef = {

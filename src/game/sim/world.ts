@@ -54,6 +54,8 @@ export function createEnemyPool(n: number = CAP.enemies) {
     /** Attack id inside the type's attack table while in Windup / Active / Recover. */
     attack: u8(n),
     attackCd: f32(n),
+    /** Seconds the hero has been within reach of the ring of an elite. */
+    pressed: f32(n),
     /** Anim id and progress: 0..1 for one-shot clips, seconds * rate for looping clips. */
     anim: u8(n), animT: f32(n),
     /** 1 right after a hit, falls to 0. */
@@ -98,6 +100,8 @@ export function createProjectilePool(n: number = CAP.projectiles) {
     life: f32(n), maxLife: f32(n), pierce: u8(n), slot: u8(n),
     /** Last enemy hit, so a piercing projectile hits each only once in a row. */
     last: new Int16Array(n),
+    /** As HazardPool.by. */
+    by: new Int32Array(n),
     homing: f32(n),
     /** One bit per enemy already hit: index = projectile * HIT_WORDS + (enemy >> 5). */
     hits: new Uint32Array(n * HIT_WORDS),
@@ -149,6 +153,8 @@ export function createHazardPool(n: number = CAP.hazards) {
     weight: u8(n),
     /** 1 + the area whose hit mask this one shares, itself included, or 0: overlapping patches of one evade strike an enemy once per tick. */
     lead: new Int16Array(n),
+    /** Hero's: the Source of its damage. Enemy's: blame code (sim/ledger.ts). */
+    by: new Int32Array(n),
   };
 }
 export type HazardPool = ReturnType<typeof createHazardPool>;
@@ -184,6 +190,8 @@ export interface HeroSim {
   classId: number;
   x: number; z: number; yaw: number;
   px: number; pz: number; pyaw: number;
+  /** Height of the body over its ground anchor (x, z), above 0 only during a leap, and the same one step ago. */
+  y: number; py: number;
   vx: number; vz: number;
   kx: number; kz: number;
   radius: number;
@@ -224,6 +232,8 @@ export interface HeroSim {
   poise: number;
   /** Damage per second of Burning and Poisoned, and seconds to the next tick. */
   burnDps: number; poisonDps: number; dotT: number;
+  /** Who set the hero on fire and who poisoned him: blame codes. */
+  burnBy: number; poisonBy: number;
   /** What the held left button does (LmbMode in hero.ts) and seconds until the path may be searched again. */
   lmb: number; repathT: number;
   /** Seconds without progress on the path. */
@@ -242,6 +252,10 @@ export interface HeroSim {
   walkX: number; walkZ: number; walkDue: number;
   /** 1 + the first fire patch of the running evade (HazardPool.lead), or 0. */
   trailLead: number;
+  /** Where the running leap took off. It comes down at (aimX, aimZ). */
+  leapX: number; leapZ: number;
+  /** Tolls of Requiem that rang (0 = none is due any more), seconds since the first one, and the place they ring at. */
+  tolls: number; tollT: number; tollX: number; tollZ: number;
 }
 
 /** One frame of player intent. The input layer fills it, the sim only reads. */
@@ -259,7 +273,11 @@ export interface HeroInput {
 }
 
 export interface RunStats {
-  time: number; kills: number; eliteKills: number; gold: number; damage: number; maxHit: number; deaths: number; xp: number;
+  time: number; kills: number; eliteKills: number; gold: number; deaths: number; xp: number;
+  /** Life taken from enemies, all of it and per Source of sim/ledger.ts; the largest single hit and its source. */
+  damage: number; readonly bySource: Float64Array; maxHit: number; maxHitBy: number;
+  /** Life the hero lost, potions drunk, and the blame code of what struck him down last (0 = nothing did). */
+  taken: number; potions: number; killer: number;
 }
 
 export interface World {
@@ -305,17 +323,17 @@ export interface World {
 export function createHeroSim(): HeroSim {
   return {
     classId: 0,
-    x: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, vx: 0, vz: 0, kx: 0, kz: 0,
+    x: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, y: 0, py: 0, vx: 0, vz: 0, kx: 0, kz: 0,
     radius: 0.42, hp: 1, barrier: 0, resource: 0,
     state: 0, stateT: 0, stateDur: 0, slot: -1, combo: 0, comboT: 0, fired: 0, anim: 0, animT: 0, aimX: 0, aimZ: 1,
     cooldown: f32(SLOT_COUNT), cooldownMax: f32(SLOT_COUNT), charges: u8(SLOT_COUNT), chargesMax: u8(SLOT_COUNT),
     iframes: 0, flash: 0, buffs: f32(16), buffsMax: f32(16), bufferSlot: 0, bufferT: 0,
     path: f32(256), pathLen: 0, pathAt: 0, moveX: 0, moveZ: 0, moving: 0,
     targetEnemy: -1, targetLoot: -1, targetStation: -1, killStreak: 0, killStreakT: 0, dead: 0, stance: 0,
-    dirX: 0, dirZ: 1, barrierT: 0, potionT: 0, poise: 0, burnDps: 0, poisonDps: 0, dotT: 0, lmb: 0, repathT: 0, stuckT: 0,
+    dirX: 0, dirZ: 1, barrierT: 0, potionT: 0, poise: 0, burnDps: 0, poisonDps: 0, dotT: 0, burnBy: 0, poisonBy: 0, lmb: 0, repathT: 0, stuckT: 0,
     bellCount: 0, stride: 0, freeCoreT: 0, lastRitesCd: 0, verseCut: 0, crowd: 0,
     evadeHits: new Uint32Array(HIT_WORDS), decoyX: 0, decoyZ: 0, decoyT: 0, atStation: -1, footDist: 0, foot: 0,
-    walkX: 0, walkZ: 0, walkDue: 0, trailLead: 0,
+    walkX: 0, walkZ: 0, walkDue: 0, trailLead: 0, leapX: 0, leapZ: 0, tolls: 0, tollT: 0, tollX: 0, tollZ: 0,
   };
 }
 

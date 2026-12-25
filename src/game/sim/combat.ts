@@ -6,6 +6,7 @@ import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { DungeonAffix } from '../systems/tiers';
 import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
+import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
 import { AFFIX, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, RANK, REACTION, SKILLS, STATUS, TIER_SCALE } from './tuning';
@@ -46,8 +47,8 @@ export const weaponDamage = (w: World): number => ((w.stats.damageMin + w.stats.
 /** The same with the hero's bonus to `dtype`: for damage that is not rolled as a hit. */
 export const typedWeapon = (w: World, dtype: number): number => weaponDamage(w) * (1 + w.stats.typeDamage[dtype]!);
 
-/** Rolls one hit of `coef` weapon damage into `rolled`. The damage type defaults to the skill's own. */
-export function rollHit(w: World, coef: number, slot: number, dtype?: number): typeof rolled {
+/** Rolls one hit of `coef` weapon damage into `rolled`. The damage type defaults to the skill's own; `overpowers` = no luck needed. */
+export function rollHit(w: World, coef: number, slot: number, dtype?: number, overpowers = false): typeof rolled {
   const s = w.stats;
   const h = w.hero;
   const type = dtype ?? SKILLS[h.classId]![slot]?.dtype ?? DamageType.Physical;
@@ -56,7 +57,7 @@ export function rollHit(w: World, coef: number, slot: number, dtype?: number): t
   let flags = 0;
   // Both dice are always thrown, so a changed chance never shifts the rest of the random sequence.
   const crit = w.rng.next() < s.critChance + h.crowd * LEGENDARY.hollowCrown.crit;
-  const overpower = w.rng.next() < s.overpowerChance;
+  const overpower = w.rng.next() < s.overpowerChance || overpowers;
   if (crit) {
     amount *= 1 + s.critDamage;
     flags |= HitFlag.Crit;
@@ -90,8 +91,12 @@ export interface Blow {
   /** Extra damage share against chilled or frozen targets, and against targets below MODS.finalVerse.below life. */
   versusCold: number;
   versusWeak: number;
+  /** Always overpowers a bleeding enemy. */
+  tears: boolean;
+  /** Source of the damage, or -1 = the skill in `slot`. */
+  source: number;
 }
-const blow: Blow = { slot: 0, coef: 0, dtype: 0, weight: 0, knock: 0, stagger: 1, status: 0, time: 0, power: 0, versusCold: 0, versusWeak: 0 };
+const blow: Blow = { slot: 0, coef: 0, dtype: 0, weight: 0, knock: 0, stagger: 1, status: 0, time: 0, power: 0, versusCold: 0, versusWeak: 0, tears: false, source: -1 };
 
 export function setBlow(slot: number, coef: number, dtype: number, weight: number, knock: number): Blow {
   blow.slot = slot;
@@ -105,6 +110,8 @@ export function setBlow(slot: number, coef: number, dtype: number, weight: numbe
   blow.power = 0;
   blow.versusCold = 0;
   blow.versusWeak = 0;
+  blow.tears = false;
+  blow.source = -1;
   return blow;
 }
 
@@ -113,7 +120,7 @@ export function strikeEnemy(w: World, i: number, b: Blow, dx: number, dz: number
   const e = w.enemies;
   if (e.life[i] !== Life.Alive) return;
   const s = w.stats;
-  const roll = rollHit(w, b.coef, b.slot, b.dtype);
+  const roll = rollHit(w, b.coef, b.slot, b.dtype, b.tears && e.bleed[i]! > 0);
   let amount = roll.amount;
   let flags = roll.flags | (b.weight >= HEAVY ? HitFlag.Heavy : 0);
   const crit = (flags & HitFlag.Crit) !== 0;
@@ -130,10 +137,11 @@ export function strikeEnemy(w: World, i: number, b: Blow, dx: number, dz: number
   const x = e.x[i]!;
   const z = e.z[i]!;
   react(w, i, amount, b.dtype, flags);
-  damageEnemy(w, i, amount, b.dtype, flags, dx, dz, b.knock);
+  const source = b.source < 0 ? skillSource(w.hero.classId, b.slot) : b.source;
+  damageEnemy(w, i, amount, b.dtype, flags, dx, dz, b.knock, source);
   if (s.lifeOnHit > 0) giveLife(w, s.lifeOnHit);
   if (crit && b.slot === Slot.Core && w.hero.classId === ClassId.Penitent && hasMod(w, Slot.Core, SkillMod.critDetonate)) {
-    spawnBurst(w, x, z, MODS.critDetonate.radius, typedRoll(w, DamageType.Fire) * MODS.critDetonate.coef, DamageType.Fire, REACTION.delay, REACTION.knock);
+    spawnBurst(w, x, z, MODS.critDetonate.radius, typedRoll(w, DamageType.Fire) * MODS.critDetonate.coef, DamageType.Fire, REACTION.delay, REACTION.knock, source);
   }
   if (e.life[i] !== Life.Alive) return;
   e.pause[i] = Math.max(e.pause[i]!, stopOf(b.weight));
@@ -188,16 +196,17 @@ export function swingConnects(w: World, slot: number, x: number, z: number): voi
   const toll = LEGENDARY.tollingBlow;
   if (++h.bellCount < toll.every) return;
   h.bellCount = 0;
-  spawnBurst(w, x, z, toll.radius, typedRoll(w, DamageType.Holy) * toll.coef, DamageType.Holy, REACTION.delay, REACTION.knock);
+  spawnBurst(w, x, z, toll.radius, typedRoll(w, DamageType.Holy) * toll.coef, DamageType.Holy, REACTION.delay, REACTION.knock, powerSource(LegendaryPower.tollingBlow));
 }
 
 // ------------------------------------------------------------------------------------------------- damage to enemies
 
 /**
  * Takes `amount` from enemy i: vulnerability, boss stagger, shield, knockback, death. (dx, dz) is a unit direction, knock
- * m/s before mass. Returns the life lost.
+ * m/s before mass. `source` = who gets the credit (sim/ledger.ts); a death that nobody earned has none and is not counted.
+ * Returns the life lost.
  */
-export function damageEnemy(w: World, i: number, amount: number, dtype: number, flags: number, dx: number, dz: number, knock: number): number {
+export function damageEnemy(w: World, i: number, amount: number, dtype: number, flags: number, dx: number, dz: number, knock: number, source: number = Source.None): number {
   const e = w.enemies;
   if (e.life[i] !== Life.Alive || e.state[i] === EnemyState.Cutscene || !(amount > 0)) return 0;
   const dot = (flags & HitFlag.Dot) !== 0;
@@ -218,11 +227,19 @@ export function damageEnemy(w: World, i: number, amount: number, dtype: number, 
   if (killed) flags |= HitFlag.Kill;
   if (!dot) e.flash[i] = 1;
   if (knock !== 0) push(w, i, dx, dz, killed ? knock * KILL_KNOCK : knock);
-  w.run.damage += taken;
-  if (amount > w.run.maxHit) w.run.maxHit = amount;
+  if (source !== Source.None) credit(w, source, taken, dot);
   w.events.push(Ev.EnemyHit, i, dtype, e.x[i]!, e.z[i]!, dx, dz, amount, 0, flags);
   if (killed) kill(w, i, dx, dz, clamp01(over / e.maxHp[i]!), flags);
   return taken;
+}
+function credit(w: World, source: number, taken: number, dot: boolean): void {
+  const { run } = w;
+  run.damage += taken;
+  run.bySource[source] = run.bySource[source]! + taken;
+  // A tick of fire is not a hit.
+  if (dot || taken <= run.maxHit) return;
+  run.maxHit = taken;
+  run.maxHitBy = source;
 }
 /** Bodies fly a little farther than the living stagger. */
 const KILL_KNOCK = 1.6;
@@ -305,11 +322,11 @@ function rewardKill(w: World, i: number, x: number, z: number, wasFrozen: boolea
   if (hasPower(w, LegendaryPower.bloodCandle)) giveLife(w, s.maxHp * LEGENDARY.bloodCandle.heal);
   if (hasPower(w, LegendaryPower.graveEcho)) {
     const echo = LEGENDARY.graveEcho;
-    spawnBurst(w, x, z, echo.radius, w.enemies.maxHp[i]! * echo.life, DamageType.Shadow, REACTION.delay * 2, REACTION.knock);
+    spawnBurst(w, x, z, echo.radius, w.enemies.maxHp[i]! * echo.life, DamageType.Shadow, REACTION.delay * 2, REACTION.knock, powerSource(LegendaryPower.graveEcho));
   }
   if (wasFrozen && hasPower(w, LegendaryPower.winterHeart)) {
     const heart = LEGENDARY.winterHeart;
-    spawnBurst(w, x, z, heart.radius, Math.min(w.enemies.maxHp[i]! * heart.life, weaponDamage(w) * heart.cap), DamageType.Frost, REACTION.delay, REACTION.knock);
+    spawnBurst(w, x, z, heart.radius, Math.min(w.enemies.maxHp[i]! * heart.life, weaponDamage(w) * heart.cap), DamageType.Frost, REACTION.delay, REACTION.knock, powerSource(LegendaryPower.winterHeart));
   }
   if (h.classId === ClassId.Penitent) {
     if (hasMod(w, Slot.Basic, SkillMod.swiftRite)) grantBuff(w, BuffId.Haste, MODS.swiftRite.seconds);
@@ -445,7 +462,7 @@ function trigger(w: World, i: number, id: number, radius: number, amount: number
   const e = w.enemies;
   e.reactCd[i * REACTION_COUNT + id] = REACTION.cooldown;
   w.events.push(Ev.Reaction, i, id, e.x[i]!, e.z[i]!, 0, 0, radius, amount);
-  spawnBurst(w, e.x[i]!, e.z[i]!, radius, amount, dtype, REACTION.delay, REACTION.knock);
+  spawnBurst(w, e.x[i]!, e.z[i]!, radius, amount, dtype, REACTION.delay, REACTION.knock, Source.Reaction + id);
 }
 
 /** EnemyPool.status is what the views see; the timers are the truth. */
@@ -496,7 +513,7 @@ export function stepStatuses(w: World, dt: number): void {
       e.burnT[i] = e.burnT[i]! - dt;
       if (e.burnT[i]! <= 1e-6) {
         e.burnT[i] = e.burnT[i]! + STATUS.burnTick;
-        damageEnemy(w, i, e.burnDps[i]! * STATUS.burnTick, DamageType.Fire, HitFlag.Dot, 0, 0, 0);
+        damageEnemy(w, i, e.burnDps[i]! * STATUS.burnTick, DamageType.Fire, HitFlag.Dot, 0, 0, 0, Source.Burn);
       }
       if (e.burn[i] === 0) e.burnDps[i] = 0;
     }
@@ -505,7 +522,7 @@ export function stepStatuses(w: World, dt: number): void {
       e.bleedT[i] = e.bleedT[i]! - dt;
       if (e.bleedT[i]! <= 1e-6) {
         e.bleedT[i] = e.bleedT[i]! + STATUS.bleedTick;
-        damageEnemy(w, i, e.bleedDps[i]! * STATUS.bleedTick, DamageType.Bleed, HitFlag.Dot, 0, 0, 0);
+        damageEnemy(w, i, e.bleedDps[i]! * STATUS.bleedTick, DamageType.Bleed, HitFlag.Dot, 0, 0, 0, Source.Bleed);
       }
       if (e.bleed[i] === 0) e.bleedDps[i] = 0;
     }
@@ -531,13 +548,18 @@ export function endBuff(w: World, id: number): void {
   w.events.push(Ev.Buff, id, 0, h.x, h.z);
 }
 
-/** Chilled, Burning or Poisoned. `dps` is final damage per second before armour. */
-export function debuffHero(w: World, id: number, seconds: number, dps: number): void {
+/** Chilled, Burning or Poisoned. `dps` is final damage per second before armour, `by` its blame code. */
+export function debuffHero(w: World, id: number, seconds: number, dps: number, by = 0): void {
   const h = w.hero;
   if (h.dead || h.iframes > 0) return;
   if (h.burnDps === 0 && h.poisonDps === 0) h.dotT = HERO.dotTick;
-  if (id === BuffId.Burning) h.burnDps = Math.max(h.burnDps, dps);
-  else if (id === BuffId.Poisoned) h.poisonDps = Math.max(h.poisonDps, dps);
+  if (id === BuffId.Burning && dps > h.burnDps) {
+    h.burnDps = dps;
+    h.burnBy = by;
+  } else if (id === BuffId.Poisoned && dps > h.poisonDps) {
+    h.poisonDps = dps;
+    h.poisonBy = by;
+  }
   grantBuff(w, id, seconds);
 }
 
@@ -599,9 +621,10 @@ function guarded(w: World): number {
 
 /**
  * An enemy hit of `amount` (tier and difficulty included, armour not). HitFlag.Heavy staggers, HitFlag.Dot marks damage
- * over time. `attacker` is an enemy index or -1. Returns the damage dealt to barrier and life, or -1 when evaded.
+ * over time. `attacker` is an enemy index or -1, `by` the blame code of the blow. Returns the damage dealt to barrier and
+ * life, or -1 when evaded.
  */
-export function damageHero(w: World, amount: number, attacker: number, flags: number, dtype: number = DamageType.Physical): number {
+export function damageHero(w: World, amount: number, attacker: number, flags: number, dtype: number = DamageType.Physical, by = 0): number {
   const h = w.hero;
   if (h.dead || h.iframes > 0) return -1;
   if (w.debug.god || !(amount > 0)) return 0;
@@ -613,6 +636,7 @@ export function damageHero(w: World, amount: number, attacker: number, flags: nu
 
   const absorbed = Math.min(h.barrier, taken);
   h.barrier -= absorbed;
+  w.run.taken += Math.min(h.hp, taken - absorbed);
   h.hp -= taken - absorbed;
   if (absorbed >= taken) flags |= HitFlag.Blocked;
   const known = attacker >= 0 && e.life[attacker] === Life.Alive;
@@ -629,6 +653,7 @@ export function damageHero(w: World, amount: number, attacker: number, flags: nu
   w.events.push(Ev.HeroHit, attacker, dtype, h.x, h.z, dx, dz, taken, absorbed, flags);
 
   if (h.hp <= 0) {
+    w.run.killer = by;
     die(w);
     return taken;
   }
@@ -638,7 +663,7 @@ export function damageHero(w: World, amount: number, attacker: number, flags: nu
     giveBarrier(w, s.maxHp * rites.barrier * s.barrierPower, BUFF.wardBarrierSeconds);
   }
   if (dot) return taken;
-  if (hasDungeonAffix(w, DungeonAffix.bloodPrice)) debuffHero(w, BuffId.Burning, DUNGEON.bloodPrice.seconds, (amount * DUNGEON.bloodPrice.share) / DUNGEON.bloodPrice.seconds);
+  if (hasDungeonAffix(w, DungeonAffix.bloodPrice)) debuffHero(w, BuffId.Burning, DUNGEON.bloodPrice.seconds, (amount * DUNGEON.bloodPrice.share) / DUNGEON.bloodPrice.seconds, blameAlso(by, BLOOD_PRICE));
   if (flags & HitFlag.Heavy) {
     pushHero(w, dx, dz, HERO.knock);
     holdHero(w, HERO.staggerTime);
@@ -647,14 +672,18 @@ export function damageHero(w: World, amount: number, attacker: number, flags: nu
   return taken;
 }
 
+const BLOOD_PRICE = Cause.Dungeon + Math.log2(DungeonAffix.bloodPrice);
+
 /** What a landed blow does to the enemy that struck it: vampirism, thorns, the thorned ward. */
 function answer(w: World, attacker: number, taken: number, dx: number, dz: number): void {
   const e = w.enemies;
   const h = w.hero;
   if (e.affix[attacker]! & Affix.Vampiric) e.hp[attacker] = Math.min(e.maxHp[attacker]!, e.hp[attacker]! + taken * AFFIX[Affix.Vampiric]!.heal!);
-  let back = w.stats.thorns;
-  if (h.classId === ClassId.Penitent && h.buffs[BuffId.Aegis]! > 0 && hasMod(w, Slot.Guard, SkillMod.thornedWard)) back += typedWeapon(w, DamageType.Holy) * MODS.thornedWard.coef;
-  if (back > 0) damageEnemy(w, attacker, back, DamageType.Holy, 0, -dx, -dz, 0);
+  const { thorns } = w.stats;
+  const warded = h.classId === ClassId.Penitent && h.buffs[BuffId.Aegis]! > 0 && hasMod(w, Slot.Guard, SkillMod.thornedWard);
+  const ward = warded ? typedWeapon(w, DamageType.Holy) * MODS.thornedWard.coef : 0;
+  // One blow, so the larger half takes the credit.
+  if (thorns + ward > 0) damageEnemy(w, attacker, thorns + ward, DamageType.Holy, 0, -dx, -dz, 0, ward > thorns ? skillSource(h.classId, Slot.Guard) : Source.Thorns);
 }
 
 function die(w: World): void {

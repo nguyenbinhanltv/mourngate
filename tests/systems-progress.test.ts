@@ -316,8 +316,15 @@ describe('computeStats', () => {
 describe('difficulty', () => {
   const fresh = () => ({ index: 0, hp: 1, damage: 1, xp: 1, loot: 1, affixes: 0 });
 
-  it('lists Pilgrim, Penance and Torment I-IV in rising order', () => {
-    expect(TIERS.map((t) => t.name)).toEqual(['Pilgrim', 'Penance', 'Torment I', 'Torment II', 'Torment III', 'Torment IV']);
+  it('names no tier and no verse in the words of another game', () => {
+    const shown = [...TIERS.flatMap((t) => [t.name, t.text]), ...CLASSES.flatMap((c) => PARAGON_BOARDS[c]!.flatMap((cell) => [cell.name, ...paragonText(cell, 30)]))];
+    expect(shown.length).toBeGreaterThan(200);
+    for (const text of shown) expect(text).not.toMatch(/torment|paragon/i);
+  });
+
+  it('lists the tiers in rising order and keeps their ids for the saves', () => {
+    expect(TIERS.map((t) => t.name)).toEqual(['Pilgrim', 'Penance', 'Contrition', 'Mortification', 'Martyrdom', 'Perdition']);
+    expect(TIERS.map((t) => t.id)).toEqual(['pilgrim', 'penance', 'torment1', 'torment2', 'torment3', 'torment4']);
     for (let i = 1; i < TIERS.length; i++) for (const key of ['hp', 'damage', 'xp', 'loot', 'levels'] as const) expect(TIERS[i]![key]).toBeGreaterThan(TIERS[i - 1]![key]);
   });
 

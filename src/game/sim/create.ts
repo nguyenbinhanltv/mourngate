@@ -4,6 +4,7 @@ import { Rng } from '../core/rng';
 import type { HeroStats } from '../systems/stats';
 import { createDirector } from './director';
 import { placeHero, resetHero } from './hero';
+import { Source, SOURCE_COUNT } from './ledger';
 import { createNav } from './nav';
 import {
   createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World,
@@ -33,7 +34,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     zone: 0,
     boss: -1,
     tier: { index: 0, hp: 1, damage: 1, xp: 1, loot: 1, affixes: 0 },
-    run: { time: 0, kills: 0, eliteKills: 0, gold: 0, damage: 0, maxHit: 0, deaths: 0, xp: 0 },
+    run: { time: 0, kills: 0, eliteKills: 0, gold: 0, deaths: 0, xp: 0, damage: 0, bySource: new Float64Array(SOURCE_COUNT), maxHit: 0, maxHitBy: Source.None, taken: 0, potions: 0, killer: 0 },
     debug: { god: false, noCooldown: false, freezeAi: false },
     respawn: { x: heroSpawn.x, z: heroSpawn.z, yaw: heroSpawn.yaw },
     lootFilter: 0,

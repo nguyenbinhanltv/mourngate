@@ -1,29 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import type { RunKind } from '@/game/api';
+import { HISTORY_SIZE, type RunKind, type RunOptions, type RunSummary } from '@/game/api';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
 import { BuffId, EnemyType, LootKind, Rarity, Tier } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
-import { Changed, RunRules } from '@/game/run-rules';
+import { Changed, localDay, RunRules } from '@/game/run-rules';
 import { createWorld } from '@/game/sim/create';
 import { ChestState, createDirector } from '@/game/sim/director';
 import { dropItem } from '@/game/sim/loot';
 import { stepWorld } from '@/game/sim/step';
 import { createInput } from '@/game/sim/world';
+import { dailyReward } from '@/game/systems/daily';
 import { generateItem } from '@/game/systems/item-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
+import type { Profile } from '@/game/systems/items';
 import { createProfile } from '@/game/systems/profile';
+import { parseSave } from '@/game/systems/save';
 import { createStats } from '@/game/systems/stats';
 import { xpForLevel } from '@/game/systems/stats-compute';
 import { Toast } from '@/game/ui/toasts';
 
-const start = (kind: RunKind = 'campaign') => {
-  const p = createProfile();
+const start = (kind: RunKind = 'campaign', p = createProfile(), more: Partial<RunOptions> = {}) => {
   const level = kind === 'campaign' ? buildMourngate() : buildArena('crypt', { boss: kind === 'bossrush' });
   const w = createWorld(level, createStats(), 1);
   w.director = createDirector(level, kind);
-  return { p, w, rules: new RunRules(w, p, { kind, tier: 0 }) };
+  return { p, w, rules: new RunRules(w, p, { kind, tier: 0, ...more }) };
 };
 const has = (w: ReturnType<typeof start>['w'], type: number, a?: number): boolean => w.events.items.slice(0, w.events.count).some((e) => e.type === type && (a === undefined || e.a === a));
 
@@ -147,10 +149,128 @@ describe('RunRules', () => {
   it('ends the boss rush by itself and does not count the time spent looting', () => {
     const { p, w, rules } = start('bossrush');
     w.director.victory = 1;
+    w.run.time = 190;
+    w.run.kills = 1;
+    rules.settle();
     w.director.chest.state = ChestState.Open;
     w.run.time = 200;
     expect(rules.ending(5, false)).toBeNull();
-    expect(rules.ending(5, false)).toMatchObject({ victory: true });
+    expect(rules.ending(5, false)).toMatchObject({ victory: true, time: 190 });
     expect(p.bestBossRush).toBe(190);
+  });
+});
+
+describe('the history', () => {
+  /** Plays a run on `p` to its end: `time` = seconds to the win, 0 = he falls. */
+  const played = (p: Profile, kind: RunKind, time: number, more: Partial<RunOptions> = {}, wave = 0): RunSummary => {
+    const { w, rules } = start(kind, p, more);
+    w.run.kills = 5;
+    w.run.time = time || 60;
+    w.director.wave = wave;
+    w.director[time > 0 ? 'victory' : 'over'] = 1;
+    rules.settle();
+    w.events.clear();
+    w.run.time += 30;
+    const end = time > 0 ? rules.ending(0, true) : rules.ending(5, false);
+    return end!;
+  };
+
+  it('gets one line per run, newest first, and keeps the last twenty', () => {
+    const p = createProfile();
+    for (let k = 1; k <= HISTORY_SIZE + 3; k++) played(p, 'dungeon', 100 + k);
+    expect(p.history).toHaveLength(HISTORY_SIZE);
+    expect(p.history[0]).toEqual({ day: localDay(), kind: 'dungeon', tier: 0, classId: 0, victory: true, time: 123, kills: 5, wave: 0, bestHit: 0, daily: false });
+    expect(p.history.at(-1)!.time).toBe(104);
+  });
+
+  it('notes a run that is left after a kill, and nothing about one without', () => {
+    const { p, w, rules } = start('dungeon');
+    w.run.time = 12;
+    rules.leave();
+    expect(p.history).toEqual([]);
+    w.run.kills = 1;
+    rules.leave();
+    expect(p.history).toMatchObject([{ victory: false, time: 12, kills: 1 }]);
+  });
+
+  it('keeps a single line for a run that is noted while the page closes and goes on after all', () => {
+    const { p, w, rules } = start('dungeon');
+    w.run.kills = 1;
+    rules.leave();
+    w.run.kills = 9;
+    w.director.victory = 1;
+    rules.settle();
+    rules.ending(0, true);
+    expect(p.history).toMatchObject([{ kills: 9, victory: true }]);
+  });
+
+  it('compares a win with the best of the same road on the same tier', () => {
+    const p = createProfile();
+    expect(played(p, 'dungeon', 200)).toMatchObject({ before: { time: 0, wave: 0 }, record: true, time: 200 });
+    expect(played(p, 'dungeon', 0)).toMatchObject({ before: { time: 200 }, record: false, victory: false });
+    expect(played(p, 'dungeon', 220)).toMatchObject({ before: { time: 200 }, record: false, victory: true });
+    expect(played(p, 'dungeon', 150)).toMatchObject({ before: { time: 200 }, record: true });
+    expect(played(p, 'dungeon', 190, { tier: 1 })).toMatchObject({ before: { time: 0 }, record: true });
+    expect(played(p, 'campaign', 190)).toMatchObject({ before: { time: 0 }, record: true });
+    // Far more runs than the history holds do not make it forget.
+    for (let k = 0; k < HISTORY_SIZE + 1; k++) played(p, 'waves', 0, {}, 1);
+    expect(played(p, 'dungeon', 151)).toMatchObject({ before: { time: 150 }, record: false });
+  });
+
+  it('counts a vigil by waves, also when it is left', () => {
+    const p = createProfile();
+    expect(played(p, 'waves', 0, {}, 4)).toMatchObject({ before: { wave: 0 }, record: true, victory: true, wave: 4 });
+    expect(played(p, 'waves', 0, {}, 4)).toMatchObject({ before: { wave: 4 }, record: false, victory: false });
+    const { w, rules } = start('waves', p);
+    w.run.kills = 80;
+    w.director.wave = 7;
+    rules.leave();
+    expect([p.bestWave, p.bests.waves[0]!.wave]).toEqual([7, 7]);
+    expect(played(p, 'waves', 0, {}, 6)).toMatchObject({ before: { wave: 7 }, record: false });
+  });
+
+  it('keeps the time of the win while the hero gathers what is left', () => {
+    const { w, rules } = start('dungeon');
+    w.run.time = 80;
+    w.director.victory = 1;
+    rules.settle();
+    w.run.time = 140;
+    rules.settle();
+    expect(rules.ending(0, true)).toMatchObject({ time: 80 });
+  });
+
+  it('pays the descent of the day at the win, shows it once and compares it with its own day', () => {
+    const p = createProfile();
+    const { w, rules } = start('dungeon', p, { daily: '2027-01-14' });
+    const { ash, sigils } = dailyReward(0);
+    w.run.kills = 5;
+    w.run.time = 90;
+    w.director.victory = 1;
+    expect(rules.settle() & Changed.Profile).toBeTruthy();
+    const shown = w.events.items.slice(0, w.events.count).filter((e) => e.type === Ev.LootPickup).map((e) => [e.b >= Rarity.Legendary, e.v]);
+    expect(shown).toEqual([[false, ash], [true, sigils]]);
+    w.events.clear();
+    for (let k = 0; k < 3; k++) rules.settle();
+    expect([p.ash, p.sigils, w.events.count]).toEqual([ash, sigils, 0]);
+    expect(rules.ending(0, true)).toMatchObject({ daily: '2027-01-14', before: { time: 0 }, record: true });
+    expect(p.history[0]).toMatchObject({ day: '2027-01-14', daily: true });
+    expect(p.bests.dungeon[0]!.time).toBe(0);
+    expect(played(p, 'dungeon', 95, { daily: '2027-01-14' })).toMatchObject({ before: { time: 90 }, record: false });
+    expect([p.ash, p.sigils]).toEqual([ash, sigils]);
+    expect(played(p, 'dungeon', 95, { daily: '2027-01-15' })).toMatchObject({ before: { time: 0 }, record: true });
+  });
+
+  it('survives the save, broken lines aside, and learns the bests of an older one', () => {
+    const p = createProfile();
+    played(p, 'dungeon', 200, { tier: 2 });
+    played(p, 'waves', 0, {}, 5);
+    const back = parseSave(JSON.stringify(p))!;
+    expect([back.history, back.bests]).toEqual([p.history, p.bests]);
+    const broken = parseSave(JSON.stringify({ ...p, bests: { dungeon: [null, { time: 'fast', wave: -3 }, { time: 200 }], waves: 'many' } }))!;
+    expect(broken.bests.dungeon.map((b) => b.time)).toEqual([0, 0, 200, 0, 0, 0]);
+    expect(broken.bests.waves).toEqual(createProfile().bests.waves);
+    const { bests: _, ...older } = p;
+    const learnt = parseSave(JSON.stringify({ ...older, version: 2, bestWave: 9, bestBossRush: 170 }))!;
+    expect([learnt.bests.waves[0]!.wave, learnt.bests.bossrush[0]!.time, learnt.bests.waves[1]!.wave]).toEqual([9, 170, 0]);
   });
 });

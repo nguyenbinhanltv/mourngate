@@ -9,9 +9,10 @@ import { breakAlong } from './breakables';
 import { damageHero } from './combat';
 import { groupAwake, noteDeath, wakeGroup } from './director';
 import { cancelHazards, hazardSpec, insideWedge, spawnHazard } from './hazards';
+import { attackCause, blame } from './ledger';
 import { castCircle, hashEnemy, isOpen, lineOfSight, moveCircle, nearestOpen, queryEnemies, rebuildHash, sampleFlow, syncBreakables, updateFlow, walkLine, type Vec2 } from './nav';
 import { projectileSpec, spawnProjectile } from './projectiles';
-import { AI, COMBAT, DUNGEON, ENEMIES, HAZARD, MODS, NAV, STATUS, TIER_SCALE, type EnemyAttack, type EnemyDef } from './tuning';
+import { AI, COMBAT, DUNGEON, ELITE_RING, ENEMIES, HAZARD, MODS, NAV, STATUS, TIER_SCALE, type EnemyAttack, type EnemyDef } from './tuning';
 import { AFFIX_SLOTS, ATTACK_SLOTS, REACTION_COUNT, type EnemyPool, type World } from './world';
 
 /**
@@ -70,7 +71,7 @@ export const wish = { vx: 0, vz: 0, yaw: 0, turn: 1, shove: 1 };
 const CLEARED = [
   'status', 'vx', 'vz', 'kx', 'kz', 'y', 'shield', 'stagger', 'attack', 'attackCd', 'animT', 'flash', 'deathT', 'chill', 'freeze', 'burn',
   'burnDps', 'bleed', 'bleedDps', 'vulnerable', 'stun', 'ai0', 'ai1', 'ai2', 'ai3', 'phase', 'frost', 'burnT', 'bleedT', 'gait', 'stateT', 'stateDur',
-  'pause', 'held',
+  'pause', 'held', 'pressed',
 ] as const satisfies readonly (keyof EnemyPool)[];
 
 /** Size of a type on a tier, and its life at level 1. */
@@ -211,6 +212,7 @@ function stepUnit(w: World, i: number, dt: number): void {
   // A hit from outside: sleepers wake with their whole group.
   if (e.hp[i]! < e.maxHp[i]!) wakeGroup(w, e.group[i]!);
   findPrey(w, i);
+  e.pressed[i] = prey.d <= ELITE_RING.range ? e.pressed[i]! + dt : 0;
   e.stateT[i] = e.stateT[i]! + dt;
 
   switch (e.state[i]) {
@@ -326,7 +328,7 @@ export const blowDamage = (w: World, i: number, amount: number): number => amoun
 
 // ------------------------------------------------------------------------------------------------- choosing attacks
 
-const Style = { Melee: 0, Leap: 1, Shot: 2, Mortar: 3, Slam: 4, Sweep: 5, Charge: 6 } as const;
+const Style = { Melee: 0, Leap: 1, Shot: 2, Mortar: 3, Slam: 4, Sweep: 5, Charge: 6, Ring: 7 } as const;
 
 function styleOf(atk: EnemyAttack): number {
   if (atk.p.projectile !== undefined) return Style.Shot;
@@ -334,6 +336,7 @@ function styleOf(atk: EnemyAttack): number {
   if (atk.hazard === HazardKind.MortarRed) return Style.Mortar;
   if (atk.hazard === HazardKind.SlamRed) return Style.Slam;
   if (atk.hazard === HazardKind.ConeRed) return Style.Sweep;
+  if (atk.hazard === HazardKind.RingRed) return Style.Ring;
   if (atk.hazard === HazardKind.LineRed) return Style.Charge;
   return Style.Melee;
 }
@@ -363,8 +366,9 @@ function decide(w: World, i: number, def: EnemyDef): boolean {
 function possible(w: World, i: number, def: EnemyDef, k: number): boolean {
   const e = w.enemies;
   const atk = def.attacks[k]!;
-  if (e.attackCds[i * ATTACK_SLOTS + k]! > 0 || prey.d < atk.minRange) return false;
+  if (e.attackCds[i * ATTACK_SLOTS + k]! > 0 || prey.d < atk.minRange || e.tier[i]! < atk.tier) return false;
   const style = styleOf(atk);
+  if (style === Style.Ring) return e.pressed[i]! >= atk.p.patience! && lineOfSight(w.nav, e.x[i]!, e.z[i]!, prey.x, prey.z);
   const x = e.x[i]!;
   const z = e.z[i]!;
   // It must be able to turn all the way before the aim locks.
@@ -398,7 +402,8 @@ function beginAttack(w: World, i: number, def: EnemyDef, k: number): void {
   const e = w.enemies;
   const atk = def.attacks[k]!;
   const style = styleOf(atk);
-  const windup = atk.windup / attackRate(w, i);
+  // The ring is a fair warning at any pace.
+  const windup = style === Style.Ring ? atk.windup : atk.windup / attackRate(w, i);
   enter(e, i, EnemyState.Windup, windup);
   playOnce(e, i, atk.anim);
   e.attack[i] = k;
@@ -425,6 +430,7 @@ function telegraph(w: World, i: number, atk: EnemyAttack, style: number, windup:
   s.weight = atk.weight === 'heavy' ? 2 : 1;
   // A charge hurts where the body is, its line is only the warning.
   s.damage = style === Style.Charge ? 0 : blowDamage(w, i, atk.damage);
+  s.by = blameFor(w, i);
   if (style === Style.Sweep) {
     s.shape = HazardShape.Cone;
     s.r = atk.radius * size;
@@ -434,7 +440,10 @@ function telegraph(w: World, i: number, atk: EnemyAttack, style: number, windup:
     s.r2 = atk.radius * size;
     s.weight = 0;
   } else if (style === Style.Slam) s.r = atk.radius * size;
-  else s.dtype = DamageType.Fire;
+  else if (style === Style.Ring) {
+    s.r = atk.radius * size;
+    s.knock = atk.p.knock!;
+  } else s.dtype = DamageType.Fire;
   const h = spawnHazard(w, s);
   if (h >= 0) placeTelegraph(w, i, h, atk, style);
 }
@@ -534,6 +543,7 @@ function shoot(w: World, i: number, atk: EnemyAttack): void {
     const s = projectileSpec(atk.p.projectile!, 1, e.x[i]!, e.z[i]!, Math.sin(a), Math.cos(a), speed, AI.shotRadius, blowDamage(w, i, atk.damage));
     s.life = AI.shotLife;
     s.owner = i;
+    s.by = blameFor(w, i);
     s.y = ENEMIES[e.type[i]!]!.height * 0.68 * e.scale[i]!;
     s.dtype = e.type[i] === EnemyType.Votary ? DamageType.Fire : DamageType.Physical;
     spawnProjectile(w, s);
@@ -575,8 +585,11 @@ function inReach(w: World, i: number, atk: EnemyAttack): boolean {
 
 /** False when the hero evaded: the blow may still land in a later active frame. */
 function hurtHero(w: World, i: number, atk: EnemyAttack): boolean {
-  return damageHero(w, blowDamage(w, i, atk.damage), i, atk.weight === 'light' ? 0 : HitFlag.Heavy) >= 0;
+  return damageHero(w, blowDamage(w, i, atk.damage), i, atk.weight === 'light' ? 0 : HitFlag.Heavy, DamageType.Physical, blameFor(w, i)) >= 0;
 }
+
+/** Blame code of the attack enemy i is carrying out. */
+export const blameFor = (w: World, i: number): number => blame(w, i, attackCause(w.enemies.type[i]!, w.enemies.attack[i]!));
 
 /** One step of a charge. False when it ended against a wall and left the unit stunned. */
 function rush(w: World, i: number, atk: EnemyAttack, dt: number): boolean {

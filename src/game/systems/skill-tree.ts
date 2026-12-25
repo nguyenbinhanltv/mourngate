@@ -301,7 +301,7 @@ const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
 const M = MODS;
 const MOD_TEXT: Readonly<Record<SkillModId, string>> = {
   thirdHitWave: `The third blow of Penance sends a wave ${M.thirdHitWave.length} m forward for ${pct(M.thirdHitWave.coef)} weapon damage.`,
-  bleedEdge: `Penance opens wounds that bleed for ${pct(M.bleedEdge.coef)} weapon damage over ${M.bleedEdge.seconds} seconds.`,
+  bleedEdge: `Penance opens wounds that bleed for ${pct(M.bleedEdge.coef)} weapon damage over ${M.bleedEdge.seconds} seconds. Its third blow tears them open: it always overpowers a bleeding enemy and collects all that the wounds still owe.`,
   swiftRite: `Each kill lets you attack ${pct(M.swiftRite.speed)} faster for ${M.swiftRite.seconds} seconds.`,
   twinWave: `A second fire wave follows the first for ${pct(M.twinWave.coef)} of its damage.`,
   emberground: `The wave leaves burning ground for ${M.emberground.seconds} seconds that deals ${pct(M.emberground.coef / M.emberground.tick)} weapon damage per second.`,

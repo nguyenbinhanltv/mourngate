@@ -128,6 +128,9 @@ function connecting(target: Target, count: number, spreadDeg: number, missileRad
 }
 const misses = (target: Target, deg: number): number => target.distance * Math.abs(Math.sin((deg * Math.PI) / 180));
 
+/** Share of a wound that has not run out yet when the combo comes to its third blow. */
+const STILL_OWED = 0.8;
+
 function castValue(s: HeroStats, classId: number, slot: number, combo: number, target: Target): CastValue {
   const skill = SKILLS[classId]![slot]!;
   const coef = skill.steps[combo]!.coef;
@@ -135,7 +138,10 @@ function castValue(s: HeroStats, classId: number, slot: number, combo: number, t
   if (classId === ClassId.Penitent) {
     if (slot === Slot.Basic) {
       const wave = last && has(s, slot, SkillMod.thirdHitWave) ? MODS.thirdHitWave.coef : 0;
-      return { coef: coef + wave, blows: wave > 0 ? 2 : 1, wound: has(s, slot, SkillMod.bleedEdge) ? MODS.bleedEdge.coef * typed(s, DamageType.Bleed) : 0, gain: last ? skill.p.lastGain! : skill.gain };
+      const bleeds = has(s, slot, SkillMod.bleedEdge);
+      // The third blow always overpowers, and Hemorrhage collects what the first two wounds still owe.
+      const torn = last && bleeds ? { blow: (1 + s.overpowerDamage) / (1 + s.overpowerChance * s.overpowerDamage), owed: 2 * STILL_OWED * (REACTION.hemorrhage.rest - 1) } : { blow: 1, owed: 0 };
+      return { coef: coef * torn.blow + wave, blows: wave > 0 ? 2 : 1, wound: bleeds ? MODS.bleedEdge.coef * (1 + torn.owed) * typed(s, DamageType.Bleed) : 0, gain: last ? skill.p.lastGain! : skill.gain };
     }
     if (slot === Slot.Core) {
       const wave = has(s, slot, SkillMod.twinWave) ? MODS.twinWave.coef * coef : 0;

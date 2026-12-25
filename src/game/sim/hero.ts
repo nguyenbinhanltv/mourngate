@@ -1,7 +1,7 @@
 import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
 import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, Life, LootKind, ProjectileKind, Slot, SLOT_COUNT, Status } from '../core/ids';
-import { clamp, clamp01, damp, dist2, turnTowards, yawOf } from '../core/math';
+import { clamp, clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { breakAlong, breakInWedge } from './breakables';
@@ -10,10 +10,11 @@ import {
   pushTaken, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedWeapon,
 } from './combat';
 import { freeHazard, hazardSpec, spawnHazard } from './hazards';
+import { powerSource } from './ledger';
 import { pickup, wanted } from './loot';
-import { findPath, lineOfSight, moveCircle, queryEnemies, walkLine, type Vec2 } from './nav';
+import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, syncBreakables, walkLine, type Vec2 } from './nav';
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
-import { AI, COMBAT, ENEMIES, FROST, HERO, LEGENDARY, MODS, RANK, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { AI, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, RANK, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /**
@@ -34,6 +35,7 @@ const HELD_SLOTS = [Slot.Ultimate, Slot.Tactical, Slot.Guard, Slot.Core] as cons
 const near = new Int16Array(CAP.enemies);
 const caught = new Int16Array(CAP.enemies);
 const swingMask = new Uint32Array(HIT_WORDS);
+const route = new Float32Array(256);
 const at: Vec2 = { x: 0, z: 0 };
 /** Where the hero wants to go this step: unit direction (or shorter for a tilted stick) and the distance left, if known. */
 const want = { x: 0, z: 0, left: Infinity };
@@ -113,7 +115,12 @@ export function resetHero(w: World): void {
  */
 export function changeClass(w: World, classId: number, life: number, resource: number): void {
   const h = w.hero;
+  if (h.y > 0) {
+    h.x = h.aimX;
+    h.z = h.aimZ;
+  }
   if (h.state === HeroState.Attack) leaveAttack(h);
+  h.tolls = 0;
   // The combos of the classes differ in length.
   h.combo = h.comboT = h.bufferSlot = 0;
   h.classId = classId;
@@ -157,6 +164,7 @@ function drinkPotion(w: World): boolean {
   if (!w.debug.noCooldown) h.charges[Slot.Potion] = h.charges[Slot.Potion]! - 1;
   h.cooldown[Slot.Potion] = h.cooldownMax[Slot.Potion] = HERO.potionCooldown;
   h.potionT = HERO.potionTime;
+  w.run.potions++;
   w.events.push(Ev.Potion, 0, 0, h.x, h.z, 0, 0, w.stats.maxHp * w.stats.potionHeal);
   return true;
 }
@@ -269,8 +277,8 @@ function stepAilments(w: World, dt: number): void {
   h.dotT -= dt;
   if (h.dotT > EPS) return;
   h.dotT += HERO.dotTick;
-  if (h.burnDps > 0) damageHero(w, h.burnDps * HERO.dotTick, -1, HitFlag.Dot, DamageType.Fire);
-  if (h.poisonDps > 0) damageHero(w, h.poisonDps * HERO.dotTick, -1, HitFlag.Dot, DamageType.Poison);
+  if (h.burnDps > 0) damageHero(w, h.burnDps * HERO.dotTick, -1, HitFlag.Dot, DamageType.Fire, h.burnBy);
+  if (h.poisonDps > 0) damageHero(w, h.poisonDps * HERO.dotTick, -1, HitFlag.Dot, DamageType.Poison, h.poisonBy);
 }
 
 // ------------------------------------------------------------------------------------------------------ state machine
@@ -278,6 +286,7 @@ function stepAilments(w: World, dt: number): void {
 /** One combat step of the hero: running action, new orders, movement, animation. */
 export function stepHero(w: World, input: HeroInput, dt: number): void {
   const h = w.hero;
+  ringTolls(w, dt);
   if (h.dead) {
     h.stateT += dt;
     h.animT = clamp01(h.stateT / HERO.fallTime);
@@ -305,7 +314,7 @@ export function stepHero(w: World, input: HeroInput, dt: number): void {
     h.bufferT -= dt;
     if (h.bufferT <= EPS) h.bufferSlot = 0;
   }
-  if (h.state !== HeroState.Evade) walk(w, input, dt);
+  if (h.state !== HeroState.Evade && h.y === 0) walk(w, input, dt);
   buildStride(w, dt);
   animate(h, dt);
 }
@@ -316,6 +325,7 @@ function toIdle(h: HeroSim): void {
   h.stateDur = 0;
   h.slot = -1;
   h.fired = 0;
+  h.y = 0;
 }
 
 /** True when the hero may start `slot` in this step; -1 asks whether walking may interrupt. */
@@ -413,10 +423,6 @@ function nextVictim(w: World, input: HeroInput): number {
 
 // ------------------------------------------------------------------------------------------------------------ attacks
 
-/** Requiem with its fourth toll strikes longer than the table says. */
-const activeTime = (w: World, slot: number, step: SkillStep): number =>
-  slot === Slot.Ultimate && w.hero.classId === ClassId.Penitent && hasMod(w, Slot.Ultimate, SkillMod.fourthPulse) ? Math.max(step.active, MODS.fourthPulse.delay) : step.active;
-
 function startAttack(w: World, slot: number, input: HeroInput): void {
   const h = w.hero;
   const def = skillOf(h, slot);
@@ -424,7 +430,7 @@ function startAttack(w: World, slot: number, input: HeroInput): void {
   h.state = HeroState.Attack;
   h.slot = slot;
   const step = stepOf(h);
-  h.stateDur = step.windup + activeTime(w, slot, step) + step.recover;
+  h.stateDur = step.windup + step.active + step.recover;
   if (def.moveWhile === 0) h.pathLen = 0;
   aim(w, input);
   h.dirX = h.aimX - h.x;
@@ -452,6 +458,7 @@ function advanceAttack(w: World, input: HeroInput, dt: number): void {
   const step = stepOf(h);
   const go = dt * attackSpeed(w);
   h.stateT += go;
+  if (h.slot === Slot.Ultimate && h.classId === ClassId.Penitent) leap(w, def, step, go, dt);
   if (h.fired === 0) {
     if (def.steer) {
       aim(w, input);
@@ -463,7 +470,6 @@ function advanceAttack(w: World, input: HeroInput, dt: number): void {
       release(w, input, def, step);
     }
   }
-  if (h.fired > 0 && h.slot === Slot.Ultimate && h.classId === ClassId.Penitent) toll(w, def, step);
   if (h.stateT >= h.stateDur - EPS) leaveAttack(h);
 }
 
@@ -535,6 +541,7 @@ function penance(w: World, def: SkillDef, step: SkillStep): void {
     b.status = Status.Bleed;
     b.time = MODS.bleedEdge.seconds;
     b.power = (typedWeapon(w, DamageType.Bleed) * MODS.bleedEdge.coef) / MODS.bleedEdge.seconds;
+    b.tears = last;
   }
   const hits = strikeWedge(w, h.x, h.z, h.yaw, range, half, b);
   breakInWedge(w, h.x, h.z, h.yaw, range, half);
@@ -638,7 +645,7 @@ function gallowsChains(w: World, def: SkillDef, step: SkillStep): void {
   const pull = drag ? MODS.drag.pull : def.p.pull!;
   for (let k = 0; k < total; k++) {
     const i = caught[k]!;
-    bind(w, i, x, z, k < n ? step.coef : LEGENDARY.shackledSaint.coef, def, step, Status.Stun, def.p.stun! + (drag ? MODS.drag.stun : 0));
+    bind(w, i, x, z, k < n, def, step, Status.Stun, def.p.stun! + (drag ? MODS.drag.stun : 0));
     applyStatus(w, i, Status.Vulnerable, def.p.vulnerable! + (drag ? MODS.drag.vulnerable : 0), 0);
     haul(w, i, gatherX, gatherZ, pull, def.p.stop!);
   }
@@ -691,8 +698,10 @@ function isCaught(i: number, n: number): boolean {
   return false;
 }
 
-function bind(w: World, i: number, x: number, z: number, coef: number, def: SkillDef, step: SkillStep, status: number, seconds: number): void {
-  const b = setBlow(Slot.Tactical, coef, def.dtype, LEVEL_OF[step.weight], step.knock);
+/** Strikes one enemy that was seized: `reached` by the skill itself, or by the Shackled Saint. */
+function bind(w: World, i: number, x: number, z: number, reached: boolean, def: SkillDef, step: SkillStep, status: number, seconds: number): void {
+  const b = setBlow(Slot.Tactical, reached ? step.coef : LEGENDARY.shackledSaint.coef, def.dtype, LEVEL_OF[step.weight], step.knock);
+  if (!reached) b.source = powerSource(LegendaryPower.shackledSaint);
   b.status = status;
   b.time = seconds;
   const dx = w.enemies.x[i]! - x;
@@ -725,40 +734,129 @@ function settleGround(w: World, def: SkillDef, step: SkillStep, x: number, z: nu
   feedback(w, LEVEL_OF[step.weight], x, z, step.shake);
 }
 
+/** Height of the hero over the ground, `seconds` of skill time (HeroSim.stateT) after he began Requiem: up, over the crowd, down. */
+export function leapHeight(seconds: number): number {
+  const { liftOff, top, dive, height } = LEAP;
+  const impact = SKILLS[ClassId.Penitent]![Slot.Ultimate]!.steps[0]!.windup;
+  if (seconds <= liftOff || seconds >= impact) return 0;
+  const share = seconds < top ? (top - seconds) / (top - liftOff) : seconds > dive ? (seconds - dive) / (impact - dive) : 0;
+  return height * (1 - share * share);
+}
+
+/** Requiem until it comes down: the hero crouches, takes off and travels to where he aimed. Only his body is in the air, (x, z) stays its place on the ground. */
+function leap(w: World, def: SkillDef, step: SkillStep, go: number, dt: number): void {
+  const h = w.hero;
+  if (h.fired > 0) return;
+  h.yaw = turnTowards(h.yaw, yawOf(h.dirX, h.dirZ), HERO.attackTurnRate * dt);
+  if (h.stateT < LEAP.liftOff) return;
+  if (h.stateT - go < LEAP.liftOff) {
+    landingSpot(w, def.range);
+    h.aimX = at.x;
+    h.aimZ = at.z;
+    h.leapX = h.x;
+    h.leapZ = h.z;
+    h.vx = h.vz = h.kx = h.kz = 0;
+    // Nothing on the ground reaches him until he is back on it.
+    h.iframes = Math.max(h.iframes, (step.windup - h.stateT) / attackSpeed(w));
+  }
+  const share = clamp01((h.stateT - LEAP.liftOff) / (step.windup - LEAP.liftOff));
+  h.x = lerp(h.leapX, h.aimX, share);
+  h.z = lerp(h.leapZ, h.aimZ, share);
+  h.y = leapHeight(h.stateT);
+}
+
+/**
+ * Where a leap towards the aim comes down, into `at`: at most `range` away and on ground the hero can walk to. He clears
+ * whatever he can see over, but no wall, gate or raised wall, and he does not land inside a heavy body.
+ */
+function landingSpot(w: World, range: number): void {
+  const h = w.hero;
+  const { nav } = w;
+  const d = Math.hypot(h.aimX - h.x, h.aimZ - h.z);
+  const ux = d > 1e-4 ? (h.aimX - h.x) / d : 0;
+  const uz = d > 1e-4 ? (h.aimZ - h.z) / d : 0;
+  // Urns and crates do not count: the impact breaks them.
+  const level = castCircle(nav, h.x, h.z, ux, uz, Math.min(d, range), h.radius, true);
+  let far = level;
+  for (let r = Math.min(d, range); r > level + SIGHT_STEP; r -= SIGHT_STEP) {
+    const x = h.x + ux * r;
+    const z = h.z + uz * r;
+    if (!isOpen(nav, x, z, h.radius) || !lineOfSight(nav, h.x, h.z, x, z)) continue;
+    const end = (findPath(nav, h.x, h.z, x, z, route) - 1) * 2;
+    if (end >= 0 && dist2(route[end]!, route[end + 1]!, x, z) < 1e-4) far = r;
+    break;
+  }
+  const clear = shortOfHeavies(w, ux, uz, far);
+  if (clear < far) far = Math.min(clear, level);
+  at.x = h.x + ux * far;
+  at.z = h.z + uz * far;
+}
+
+/** Shortens a way that would end inside a heavy body, so that it ends in front of it. */
+function shortOfHeavies(w: World, ux: number, uz: number, far: number): number {
+  const h = w.hero;
+  const e = w.enemies;
+  const n = queryEnemies(w, h.x + ux * far, h.z + uz * far, h.radius + HERO.contactGap, near);
+  let clear = far;
+  for (let k = 0; k < n; k++) {
+    const i = near[k]!;
+    if (ENEMIES[e.type[i]!]!.mass < AI.heavyMass) continue;
+    const along = (e.x[i]! - h.x) * ux + (e.z[i]! - h.z) * uz;
+    const side = (e.x[i]! - h.x) * uz - (e.z[i]! - h.z) * ux;
+    const contact = h.radius + e.radius[i]! + HERO.contactGap;
+    clear = Math.min(clear, Math.max(0, along - Math.sqrt(Math.max(0, contact * contact - side * side))));
+  }
+  return clear;
+}
+
 function requiemBegins(w: World, def: SkillDef): void {
   const h = w.hero;
   h.verseCut = 0;
+  h.tolls = 0;
+  h.tollT = 0;
+  h.tollX = h.x;
+  h.tollZ = h.z;
   grantBuff(w, BuffId.Requiem, def.p.empower!);
-  if (!hasMod(w, Slot.Ultimate, SkillMod.sanctuary)) return;
-  const holy = MODS.sanctuary;
-  const s = hazardSpec(HazardKind.HeroSanctuary, HazardShape.Circle, 0, h.x, h.z, holy.radius * areaScale(w));
-  s.dur = holy.seconds;
-  s.tickEvery = holy.tick;
-  s.dtype = def.dtype;
-  s.slot = Slot.Ultimate;
-  spawnHazard(w, s);
+  if (hasMod(w, Slot.Ultimate, SkillMod.sanctuary)) {
+    const holy = MODS.sanctuary;
+    const s = hazardSpec(HazardKind.HeroSanctuary, HazardShape.Circle, 0, h.x, h.z, holy.radius * areaScale(w));
+    s.dur = holy.seconds;
+    s.tickEvery = holy.tick;
+    s.dtype = def.dtype;
+    s.slot = Slot.Ultimate;
+    spawnHazard(w, s);
+  }
+  toll(w, def, 0);
+  // He may stand where an urn was a moment ago.
+  syncBreakables(w);
 }
 
-/** Requiem's pulses. HeroSim.fired counts them: 1 = released, 2 = first pulse done ... */
-function toll(w: World, def: SkillDef, step: SkillStep): void {
+/** The later tolls ring by themselves where Requiem came down, whatever the hero does meanwhile. */
+function ringTolls(w: World, dt: number): void {
   const h = w.hero;
-  const pulses = def.p.pulses! + (hasMod(w, Slot.Ultimate, SkillMod.fourthPulse) ? 1 : 0);
-  while (h.fired <= pulses) {
-    const k = h.fired - 1;
-    const time = k === 0 ? def.p.pulse0! : k === 1 ? def.p.pulse1! : k === 2 ? def.p.pulse2! : MODS.fourthPulse.delay;
-    if (h.stateT < step.windup + time - EPS) return;
-    const extra = k >= def.p.pulses!;
-    const r = (k === 0 ? def.p.r0! : k === 1 ? def.p.r1! : k === 2 ? def.p.r2! : MODS.fourthPulse.radius) * areaScale(w);
-    const b = setBlow(Slot.Ultimate, extra ? MODS.fourthPulse.coef : step.coef, def.dtype, LEVEL_OF[step.weight], step.knock);
-    b.status = Status.Vulnerable;
-    b.time = def.p.vulnerable!;
-    if (h.fired === pulses && hasMod(w, Slot.Ultimate, SkillMod.finalVerse)) b.versusWeak = MODS.finalVerse.bonus;
-    const hits = strikeCircle(w, h.x, h.z, r, b);
-    breakInWedge(w, h.x, h.z, 0, r, Math.PI);
-    impactEvent(w, k, h.x, h.z, r, hits);
-    if (hits > 0) feedback(w, LEVEL_OF[step.weight], h.x, h.z, step.shake);
-    h.fired++;
-  }
+  if (h.tolls === 0) return;
+  const def = skillOf(h, Slot.Ultimate);
+  h.tollT += dt;
+  const { tolls } = h;
+  if (h.tollT >= (tolls === 1 ? def.p.pulse1! : tolls === 2 ? def.p.pulse2! : MODS.fourthPulse.delay) - EPS) toll(w, def, tolls);
+}
+
+/** Toll k of Requiem, counted from 0. */
+function toll(w: World, def: SkillDef, k: number): void {
+  const h = w.hero;
+  const step = def.steps[0]!;
+  const last = k >= def.p.pulses! - (hasMod(w, Slot.Ultimate, SkillMod.fourthPulse) ? 0 : 1);
+  const extra = k >= def.p.pulses!;
+  const r = (k === 0 ? def.p.r0! : k === 1 ? def.p.r1! : k === 2 ? def.p.r2! : MODS.fourthPulse.radius) * areaScale(w);
+  const b = setBlow(Slot.Ultimate, extra ? MODS.fourthPulse.coef : step.coef, def.dtype, LEVEL_OF[step.weight], step.knock);
+  b.status = Status.Vulnerable;
+  b.time = def.p.vulnerable!;
+  if (last && hasMod(w, Slot.Ultimate, SkillMod.finalVerse)) b.versusWeak = MODS.finalVerse.bonus;
+  const hits = strikeCircle(w, h.tollX, h.tollZ, r, b);
+  breakInWedge(w, h.tollX, h.tollZ, 0, r, Math.PI);
+  w.events.push(Ev.SkillImpact, Slot.Ultimate, k, h.tollX, h.tollZ, h.dirX, h.dirZ, r, hits);
+  if (hits > 0) feedback(w, LEVEL_OF[step.weight], h.tollX, h.tollZ, step.shake);
+  h.tolls = last ? 0 : k + 1;
 }
 
 // -------------------------------------------------------------------------------------------------- Rimebinder skills
@@ -814,7 +912,7 @@ function wintersGrasp(w: World, def: SkillDef, step: SkillStep): void {
   const total = hasPower(w, LegendaryPower.shackledSaint) ? catchMore(w, x, z, n) : n;
   for (let k = 0; k < total; k++) {
     const i = caught[k]!;
-    bind(w, i, x, z, k < n ? step.coef : LEGENDARY.shackledSaint.coef, def, step, Status.Frozen, def.p.freeze!);
+    bind(w, i, x, z, k < n, def, step, Status.Frozen, def.p.freeze!);
     applyStatus(w, i, Status.Vulnerable, def.p.vulnerable!, 0);
   }
   let s = hazardSpec(HazardKind.HeroFrostField, HazardShape.Circle, 0, x, z, r);
@@ -917,12 +1015,20 @@ function wardEnds(w: World): void {
   if (hits > 0) feedback(w, LEVEL_OF.medium, h.x, h.z);
 }
 
-/** Change of Vow and Umbral Veil: the other weapon, a short shock, and a few seconds of strength. */
+/**
+ * Change of Vow and Umbral Veil: the other weapon, a short shock in the element of the other vow, and a few seconds of
+ * strength. Cold for the Penitent's fire, fire for the Rimebinder's cold: either way Thermal follows.
+ */
 function swapStance(w: World, def: SkillDef, step: SkillStep): void {
   const h = w.hero;
   h.stance = 1 - h.stance;
   const r = def.radius * areaScale(w);
-  const hits = strikeCircle(w, h.x, h.z, r, setBlow(Slot.Swap, step.coef, def.dtype, LEVEL_OF[step.weight], step.knock));
+  const b = setBlow(Slot.Swap, step.coef, def.dtype, LEVEL_OF[step.weight], step.knock);
+  if (def.p.chill) {
+    b.status = Status.Chill;
+    b.time = def.p.chill;
+  }
+  const hits = strikeCircle(w, h.x, h.z, r, b);
   grantBuff(w, BuffId.Fervour, def.p.empower!);
   if (hasPower(w, LegendaryPower.brokenVow)) h.freeCoreT = LEGENDARY.brokenVow.seconds;
   impactEvent(w, h.stance, h.x, h.z, r, hits);
@@ -1028,7 +1134,11 @@ function trail(w: World, before: number, now: number): void {
   const s = hazardSpec(HazardKind.FirePatch, HazardShape.Circle, 0, h.x, h.z, Math.max(ember ? MODS.emberTrail.radius : 0, wake ? LEGENDARY.cinderWake.radius : 0));
   s.dur = Math.max(ember ? MODS.emberTrail.seconds : 0, wake ? LEGENDARY.cinderWake.seconds : 0);
   s.tickEvery = ember ? MODS.emberTrail.tick : LEGENDARY.cinderWake.tick;
-  s.damage = (((ember ? burnTotal(MODS.emberTrail) : 0) + (wake ? burnTotal(LEGENDARY.cinderWake) : 0)) * s.tickEvery) / s.dur;
+  const embers = ember ? burnTotal(MODS.emberTrail) : 0;
+  const cinders = wake ? burnTotal(LEGENDARY.cinderWake) : 0;
+  s.damage = ((embers + cinders) * s.tickEvery) / s.dur;
+  // One fire, so the larger half takes the credit.
+  if (cinders > embers) s.by = powerSource(LegendaryPower.cinderWake);
   s.dtype = DamageType.Fire;
   s.slot = Slot.Evade;
   const i = spawnHazard(w, s);
@@ -1286,6 +1396,7 @@ export function placeHero(w: World, x: number, z: number, yaw: number): void {
   const h = w.hero;
   h.x = h.px = x;
   h.z = h.pz = z;
+  h.y = h.py = 0;
   h.yaw = h.pyaw = yaw;
   h.vx = h.vz = h.kx = h.kz = 0;
   h.pathLen = h.walkDue = 0;

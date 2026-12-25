@@ -180,7 +180,6 @@ class Mind {
   private arsenal(w: World, foe: number, gap: number, blow: number): number {
     const h = w.hero;
     const e = w.enemies;
-    const kit = SKILLS[h.classId]!;
     let held = bit(Slot.Basic);
     if (h.resource >= skillCost(w, Slot.Core)) held |= bit(Slot.Core);
     if (blow < Infinity) return held;
@@ -189,9 +188,7 @@ class Mind {
     if (ready(w, Slot.Guard) && gap < BOT.crowdRadius && (h.hp < w.stats.maxHp * BOT.guardAt || around >= BOT.ultimateCrowd || big)) held |= bit(Slot.Guard);
     const bunch = queryEnemies(w, e.x[foe]!, e.z[foe]!, BOT.crowdRadius, near);
     if (ready(w, Slot.Tactical) && (big || bunch >= BOT.tacticalCrowd)) held |= bit(Slot.Tactical);
-    // Requiem tolls around the hero, Starless Winter falls on the enemy.
-    const caught = kit[Slot.Ultimate]!.shape === 'self' ? around : bunch;
-    if (ready(w, Slot.Ultimate) && (big || caught >= BOT.ultimateCrowd)) held |= bit(Slot.Ultimate);
+    if (ready(w, Slot.Ultimate) && (big || bunch >= BOT.ultimateCrowd)) held |= bit(Slot.Ultimate);
     return held;
   }
 

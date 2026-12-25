@@ -4,6 +4,7 @@ import { statText } from './item-gen';
 import type { Profile, StatId } from './items';
 import type { StatTotals } from './stats-compute';
 
+/** The board is shown as the Litany and its points as verses; the ids in code and saves keep their first names. */
 export const PARAGON_SIZE = 15;
 /** The first point arrives with this level. */
 export const PARAGON_LEVEL = 20;
@@ -233,6 +234,6 @@ export function applyParagon(owned: readonly number[], classId: number, level: n
 
 /** Tooltip lines of a cell at a hero level. */
 export function paragonText(cell: ParagonCell, level: number): string[] {
-  if (cell.kind === ParagonKind.Socket) return [`Owned cells within ${GLYPH.radius} steps are ${GLYPH.bonus * 100}% stronger.`];
+  if (cell.kind === ParagonKind.Socket) return [`Verses you know within ${GLYPH.radius} steps are ${GLYPH.bonus * 100}% stronger.`];
   return cell.bonuses.map((b) => statText(b.stat, b.value * (b.perLevel ? level : 1)));
 }

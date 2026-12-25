@@ -5,6 +5,7 @@ import { yawOf } from '../core/math';
 import { SkillMod } from '../systems/skill-tree';
 import { breakInHazard } from './breakables';
 import { applyStatus, areaScale, damageEnemy, damageHero, debuffHero, feedback, giveLife, hasMod, holdHero, pushHero, setBlow, strikeEnemy } from './combat';
+import { skillSource, Source } from './ledger';
 import { lineOfSight, queryEnemies } from './nav';
 import { HAZARD, MODS, SKILLS } from './tuning';
 import { HIT_WORDS, NO_SLOT, type HazardPool, type World } from './world';
@@ -50,13 +51,15 @@ export interface HazardSpec {
   knock?: number;
   weight?: number;
   keep?: boolean;
+  /** Credit or blame as in HazardPool.by; -1 = the skill in `slot`. */
+  by?: number;
 }
 
 const near = new Int16Array(CAP.enemies);
 
 const scratch: Required<HazardSpec> = {
   kind: 0, shape: 0, team: 0, x: 0, z: 0, r: 0, r2: 0, yaw: 0, windup: 0, dur: 0, damage: 0, dtype: 0, tickEvery: 0, owner: -1,
-  slot: NO_SLOT, vx: 0, vz: 0, grow: 0, gap: 0, status: 0, statusTime: 0, statusPower: 0, knock: 0, weight: 0, keep: false,
+  slot: NO_SLOT, vx: 0, vz: 0, grow: 0, gap: 0, status: 0, statusTime: 0, statusPower: 0, knock: 0, weight: 0, keep: false, by: -1,
 };
 
 /** The shared spec with every optional field back at its default. Fill it and pass it to spawnHazard at once. */
@@ -87,6 +90,7 @@ export function hazardSpec(kind: number, shape: number, team: number, x: number,
   s.knock = 0;
   s.weight = 0;
   s.keep = false;
+  s.by = -1;
   return s;
 }
 
@@ -129,18 +133,21 @@ export function spawnHazard(w: World, spec: HazardSpec): number {
   h.weight[i] = spec.weight ?? 0;
   h.keep[i] = spec.keep ? 1 : 0;
   h.lead[i] = 0;
+  const by = spec.by ?? -1;
+  h.by[i] = by >= 0 ? by : spec.team === 1 ? 0 : h.slot[i] === NO_SLOT ? Source.None : skillSource(w.hero.classId, h.slot[i]!);
   w.events.push(Ev.HazardSpawn, i, spec.kind, spec.x, spec.z, Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), h.windup[i], h.r[i]);
   return i;
 }
 
 /** An extra explosion of the hero (powers, reactions, modifiers). Dropped when enemy telegraphs may need the slot. */
-export function spawnBurst(w: World, x: number, z: number, r: number, amount: number, dtype: number, delay: number, knock: number): number {
+export function spawnBurst(w: World, x: number, z: number, r: number, amount: number, dtype: number, delay: number, knock: number, source: number): number {
   if (w.hazards.used >= w.hazards.cap - HAZARD.reserve) return -1;
   const s = hazardSpec(HazardKind.HeroPillar, HazardShape.Circle, 0, x, z, r);
   s.windup = delay;
   s.damage = amount;
   s.dtype = dtype;
   s.knock = knock;
+  s.by = source;
   return spawnHazard(w, s);
 }
 
@@ -295,11 +302,12 @@ function strikeEnemies(w: World, i: number): void {
     const ux = d > 1e-4 ? dx / d : Math.sin(h.yaw[i]!);
     const uz = d > 1e-4 ? dz / d : Math.cos(h.yaw[i]!);
     if (h.damage[i]! > 0) {
-      if (slot === NO_SLOT) damageEnemy(w, t, h.damage[i]!, h.dtype[i]!, 0, ux, uz, h.knock[i]!);
+      if (slot === NO_SLOT) damageEnemy(w, t, h.damage[i]!, h.dtype[i]!, 0, ux, uz, h.knock[i]!, h.by[i]!);
       else {
         const b = setBlow(slot, h.damage[i]!, h.dtype[i]!, once ? h.weight[i]! : 0, h.knock[i]!);
         // The skill's stagger value is for the whole area, however many ticks it takes.
         if (!once) b.stagger = h.tickEvery[i]! / h.dur[i]!;
+        b.source = h.by[i]!;
         strikeEnemy(w, t, b, ux, uz);
       }
     }
@@ -337,7 +345,7 @@ function strikeHero(w: World, i: number): void {
   if (h.damage[i]! > 0) {
     const flags = (heavy ? HitFlag.Heavy : 0) | (once ? 0 : HitFlag.Dot);
     // An evaded area does not count as spent: a ring that is still there after the evade hits.
-    if (damageHero(w, h.damage[i]!, h.owner[i]!, flags, h.dtype[i]!) < 0) return;
+    if (damageHero(w, h.damage[i]!, h.owner[i]!, flags, h.dtype[i]!, h.by[i]!) < 0) return;
   } else if (hero.iframes > 0) return;
   h.hitHero[i] = 1;
   if (hero.dead) return;
@@ -345,7 +353,7 @@ function strikeHero(w: World, i: number): void {
   const status = h.status[i]!;
   const seconds = h.statusTime[i]!;
   if (status & Status.Chill) debuffHero(w, BuffId.Chilled, seconds, 0);
-  if (status & Status.Burn) debuffHero(w, BuffId.Burning, seconds, h.statusPower[i]!);
+  if (status & Status.Burn) debuffHero(w, BuffId.Burning, seconds, h.statusPower[i]!, h.by[i]!);
   if (status & (Status.Frozen | Status.Stun)) holdHero(w, seconds);
-  if (h.kind[i] === HazardKind.PoisonPool) debuffHero(w, BuffId.Poisoned, HAZARD.linger, (h.damage[i]! / Math.max(h.tickEvery[i]!, 0.1)) * HAZARD.lingerShare);
+  if (h.kind[i] === HazardKind.PoisonPool) debuffHero(w, BuffId.Poisoned, HAZARD.linger, (h.damage[i]! / Math.max(h.tickEvery[i]!, 0.1)) * HAZARD.lingerShare, h.by[i]!);
 }

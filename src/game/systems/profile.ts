@@ -1,13 +1,13 @@
-import type { ItemRef } from '../api';
+import type { ItemRef, RunKind } from '../api';
 import { ClassId, Rarity } from '../core/ids';
 import { ANY_CLASS, baseOf, plainItem } from './item-gen';
-import { EQUIP_SLOT_COUNT, INVENTORY_SIZE, STASH_SIZE, type EquipSlotT, type Item, type Profile } from './items';
+import { EQUIP_SLOT_COUNT, INVENTORY_SIZE, STASH_SIZE, type EquipSlotT, type Item, type Profile, type RunBest } from './items';
 import { PARAGON_LEVEL } from './paragon';
 import { LEVEL_CAP, itemPower, xpForLevel } from './stats-compute';
-import { unlockNextTier } from './tiers';
+import { TIER_COUNT, unlockNextTier } from './tiers';
 
 /** Bump together with a new entry in save.ts MIGRATIONS. */
-export const PROFILE_VERSION = 2;
+export const PROFILE_VERSION = 3;
 export const CLASS_COUNT = Object.keys(ClassId).length;
 
 /** Weapon, helm and armour each class starts with. */
@@ -17,6 +17,10 @@ const STARTER: Readonly<Record<number, readonly string[]>> = {
 };
 
 const emptySlots = (n: number): (Item | null)[] => new Array<Item | null>(n).fill(null);
+
+export const RUN_KINDS: readonly RunKind[] = ['campaign', 'dungeon', 'bossrush', 'waves'];
+const createBests = (): Profile['bests'] =>
+  Object.fromEntries(RUN_KINDS.map((kind) => [kind, Array.from({ length: TIER_COUNT }, (): RunBest => ({ time: 0, wave: 0 }))])) as Profile['bests'];
 
 export function createProfile(name = 'Pilgrim'): Profile {
   const p: Profile = {
@@ -28,7 +32,7 @@ export function createProfile(name = 'Pilgrim'): Profile {
       master: 0.8, sfx: 0.9, music: 0.6, ambience: 0.7, muted: false, shake: 1, quality: 'auto', wasd: true, damageNumbers: true,
       numberScale: 1, warnings: 'ember', flashes: 1,
     },
-    history: [],
+    bests: createBests(), history: [], daily: [],
   };
   for (let c = 0; c < CLASS_COUNT; c++) {
     const gear = emptySlots(EQUIP_SLOT_COUNT);

@@ -1,16 +1,24 @@
-import type { RunOptions, RunSummary } from './api';
+import { HISTORY_SIZE, type RunOptions, type RunRecord, type RunSummary } from './api';
 import { Ev } from './core/events';
 import { BuffId, EnemyType, LootKind, Rarity, Slot, Tier } from './core/ids';
 import { grantBuff } from './sim/combat';
 import { ChestState } from './sim/director';
 import { dropGold, dropLoot, layDown } from './sim/loot';
 import type { World } from './sim/world';
-import type { Profile } from './systems/items';
+import { clearDaily, dailyBest, dailyReward } from './systems/daily';
+import type { Profile, RunBest } from './systems/items';
 import { addItem, gainXp, recordBossKill } from './systems/profile';
+import { runDetail } from './run-detail';
 import { Toast } from './ui/toasts';
 
 /** What a frame changed for the player, as bits. */
 export const Changed = { None: 0, Profile: 1, Stats: 2 } as const;
+
+/** The day of the player as YYYY-MM-DD: his own midnight counts, not that of Greenwich. */
+export function localDay(now = new Date()): string {
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
 
 const SHRINE_SECONDS = 30;
 /** Seconds from the end of a run to its summary: time for the fall, or to gather the last drops. */
@@ -29,9 +37,17 @@ export class RunRules {
   private gold = 0;
   private xp = 0;
   private endT = 0;
+  /** Run time of the victory, -1 before it; what is left to loot afterwards does not count. */
+  private wonAt = -1;
+  /** Best of the same kind of run before this one. */
+  private readonly before: RunBest;
+  /** The line of this run in the history. */
+  private line: RunRecord | null = null;
 
   constructor(readonly w: World, private readonly p: Profile, readonly opts: RunOptions) {
     this.spent = new Uint8Array(w.level.stations.length);
+    const { kind, tier, daily } = opts;
+    this.before = daily ? { time: dailyBest(p, daily, tier), wave: 0 } : { ...p.bests[kind][tier]! };
     this.refreshBag();
   }
 
@@ -58,6 +74,10 @@ export class RunRules {
         changed |= Changed.Stats;
       }
     }
+    if (w.director.victory && this.wonAt < 0) {
+      this.win();
+      changed |= Changed.Profile;
+    }
     if (w.run.gold > this.gold) {
       p.gold += Math.round(w.run.gold) - Math.round(this.gold);
       this.gold = w.run.gold;
@@ -70,6 +90,17 @@ export class RunRules {
       if (levels > 0) q.push(Ev.LevelUp, p.level, 0, w.hero.x, w.hero.z);
     }
     return changed;
+  }
+
+  private win(): void {
+    const { w, p } = this;
+    const { daily, tier } = this.opts;
+    this.wonAt = w.run.time;
+    if (!daily || !clearDaily(p, daily, tier, this.wonAt)) return;
+    // Paid already: the events only show it.
+    const { ash, sigils } = dailyReward(tier);
+    w.events.push(Ev.LootPickup, 0, Rarity.Common, w.hero.x, w.hero.z, 0, 0, ash, LootKind.Material);
+    w.events.push(Ev.LootPickup, 0, Rarity.Legendary, w.hero.x, w.hero.z, 0, 0, sigils, LootKind.Material);
   }
 
   private take(rarity: number, kind: number, value: number): number {
@@ -123,32 +154,58 @@ export class RunRules {
 
   /** The finished run, once it is over; null while it goes on. `leaving` = the hero walks through the exit. */
   ending(dt: number, leaving: boolean): RunSummary | null {
-    const { w, p } = this;
-    const d = w.director;
-    const { kind } = this.opts;
+    const d = this.w.director;
     if (d.over) {
       this.endT += dt;
-      if (this.endT < AFTER_DEATH) return null;
-      if (kind !== 'waves') return this.summary(false);
-      const record = d.wave > p.bestWave;
-      p.bestWave = Math.max(p.bestWave, d.wave);
-      return this.summary(record);
+      return this.endT < AFTER_DEATH ? null : this.summary();
     }
     if (!d.victory) return null;
-    if (kind === 'bossrush' && d.chest.state === ChestState.Open && d.chest.left <= 0) this.endT += dt;
-    if (!leaving && this.endT < AFTER_CHEST) return null;
-    if (kind === 'bossrush') p.bestBossRush = p.bestBossRush > 0 ? Math.min(p.bestBossRush, w.run.time - this.endT) : w.run.time - this.endT;
-    return this.summary(true);
+    if (this.opts.kind === 'bossrush' && d.chest.state === ChestState.Open && d.chest.left <= 0) this.endT += dt;
+    return leaving || this.endT >= AFTER_CHEST ? this.summary() : null;
   }
 
-  private summary(victory: boolean): RunSummary {
-    const { w } = this;
+  private get time(): number {
+    return this.wonAt < 0 ? this.w.run.time : this.wonAt;
+  }
+  private get record(): boolean {
+    const { before, time } = this;
+    const { victory, wave } = this.w.director;
+    return this.opts.kind === 'waves' ? wave > before.wave : victory > 0 && (before.time === 0 || time < before.time);
+  }
+
+  /** The hero turns to another run or closes the page. A run without a kill leaves no trace. */
+  leave(): void {
+    if (this.w.run.kills > 0) this.note();
+  }
+
+  /** Writes the run into history and bests. When it goes on afterwards, the next call brings its own line up to date. */
+  private note(): void {
+    const { w, p, record } = this;
+    const { kind, tier, daily } = this.opts;
+    const { wave, victory } = w.director;
+    const line: RunRecord = {
+      day: daily ?? localDay(), kind, tier, classId: p.classId, victory: victory > 0, time: this.time, kills: w.run.kills, wave, bestHit: w.run.maxHit, daily: daily !== undefined,
+    };
+    if (this.line) Object.assign(this.line, line);
+    else {
+      this.line = line;
+      p.history.unshift(line);
+      p.history.length = Math.min(p.history.length, HISTORY_SIZE);
+    }
+    // The best of a day is kept with its reward.
+    if (!record || daily) return;
+    if (kind === 'waves') p.bestWave = Math.max(p.bestWave, wave);
+    else if (kind === 'bossrush') p.bestBossRush = p.bestBossRush > 0 ? Math.min(p.bestBossRush, line.time) : line.time;
+    p.bests[kind][tier] = { time: kind === 'waves' ? 0 : line.time, wave };
+  }
+
+  private summary(): RunSummary {
+    const { w, record } = this;
+    const { kind, tier, daily = null } = this.opts;
+    this.note();
     return {
-      kind: this.opts.kind, victory, time: w.run.time, kills: w.run.kills, gold: Math.round(w.run.gold), items: this.items, wave: w.director.wave,
-      unlockedTier: this.unlockedTier, tier: this.opts.tier, daily: this.opts.daily ?? null, before: { time: 0, wave: 0 }, record: false,
-      detail: {
-        damage: [], bestHit: { source: '', name: '', amount: w.run.maxHit }, taken: 0, eliteKills: w.run.eliteKills, potions: 0, deaths: w.run.deaths, killer: null,
-      },
+      kind, tier, daily, victory: kind === 'waves' ? record : w.director.victory > 0, time: this.time, kills: w.run.kills, gold: Math.round(w.run.gold), items: this.items,
+      wave: w.director.wave, unlockedTier: this.unlockedTier, detail: runDetail(w), before: this.before, record,
     };
   }
 }

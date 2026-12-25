@@ -423,8 +423,8 @@ describe('skills of both classes', () => {
     const w = arena();
     const far = dummy(w, 0, 8);
     const near = dummy(w, 0, 3);
-    run(w, press(Slot.Ultimate), 10);
-    const log = run(w, press(Slot.Evade), 110);
+    run(w, press(Slot.Ultimate, { aimZ: 0 }), 10);
+    const log = run(w, press(Slot.Evade, { aimZ: 0 }), 110);
     expect(only(log, Ev.Evade)).toHaveLength(0);
     const tolls = only(log, Ev.SkillImpact, Slot.Ultimate);
     expect(tolls.map((e) => [e.b, e.w])).toEqual([[0, 1], [1, 1], [2, 2]]);

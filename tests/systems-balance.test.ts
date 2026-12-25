@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { EnemyType, Slot, Tier } from '@/game/core/ids';
-import { bodyHp } from '@/game/sim/enemies';
+import { FIXED_DT } from '@/game/core/constants';
+import { ClassId, EnemyType, Life, Slot, Tier } from '@/game/core/ids';
+import { createBot } from '@/game/sim/bot';
+import { bodyHp, spawnEnemy } from '@/game/sim/enemies';
+import { resetHero } from '@/game/sim/hero';
+import { stepWorld } from '@/game/sim/step';
 import { ENEMIES, TIER_SCALE } from '@/game/sim/tuning';
+import { createInput } from '@/game/sim/world';
 import { LEVEL_CAP, toughnessScore } from '@/game/systems/stats-compute';
 import { TIERS, applyDifficulty } from '@/game/systems/tiers';
+import { arena } from './sim-arena';
 import { CLASSES, CLIMB_PARAGON, expectedDps, fullDps, hitsToKill, mean, measuredDps, targetOf, totalXpTo, typicalHero } from './systems-balance-model';
 
 const LEVELS = [1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 35, 40, 45, LEVEL_CAP];
@@ -110,6 +116,37 @@ describe('classes and pace', () => {
       expect(a! / b!, `level ${level}`).toBeGreaterThan(0.75);
       expect(a! / b!, `level ${level}`).toBeLessThan(1.33);
     }
+  });
+
+  /** Seconds from the first blow to the death of an elite Oathbound who fights back, alone against the bot. */
+  const duel = (classId: number, tier: number, level: number, seed: number): number => {
+    const w = arena({ classId, ai: true, seed, stats: typicalHero(level, classId, tier, seed).stats });
+    applyDifficulty(w.tier, tier, level, 0);
+    resetHero(w);
+    w.debug.god = true;
+    const i = spawnEnemy(w, EnemyType.Oathbound, 0, 8, Tier.Elite, 0, -1, false);
+    const bot = createBot();
+    const input = createInput();
+    let since = -1;
+    for (let step = 0; step < 60 / FIXED_DT; step++) {
+      bot(w, input);
+      stepWorld(w, input, FIXED_DT);
+      w.events.clear();
+      if (since < 0 && w.enemies.hp[i]! < w.enemies.maxHp[i]!) since = w.time;
+      if (w.enemies.life[i] !== Life.Alive) return w.time - since;
+    }
+    return 60;
+  };
+
+  // The model lets enemies stand still. A soldier who keeps moving used to slip through the fan of the shards.
+  it('gives the Rimebinder a fair time against one narrow enemy who keeps moving, where hero and tier match', () => {
+    const matched = [[1, 15], [1, 25], [2, 25], [2, 38], [3, 50]] as const;
+    const seconds = CLASSES.map((c) => matched.map(([tier, level]) => mean(SEEDS.map((seed) => duel(c, tier, level, seed)))));
+    seconds[ClassId.Rimebinder]!.forEach((s, k) => {
+      expect(s, `tier ${matched[k]![0]}, level ${matched[k]![1]}`).toBeGreaterThan(8);
+      expect(s, `tier ${matched[k]![0]}, level ${matched[k]![1]}`).toBeLessThan(14);
+    });
+    expect(mean(seconds[ClassId.Rimebinder]!) / mean(seconds[ClassId.Penitent]!)).toBeLessThan(1.5);
   });
 
   it('reaches level 10 within half an hour and the cap within 3 to 10 hours of pure fighting', () => {

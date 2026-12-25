@@ -8,6 +8,7 @@ import {
 import { Rng } from '@/game/core/rng';
 import { applyStatus, damageEnemy, damageHero, giveBarrier, giveLife, grantBuff, rollHit, setBlow, strikeCircle, strikeEnemy } from '@/game/sim/combat';
 import { hazardSpec, pointInHazard, spawnBurst, spawnHazard } from '@/game/sim/hazards';
+import { Source } from '@/game/sim/ledger';
 import { respawnHero } from '@/game/sim/hero';
 import { dropGlobe, dropGold, dropItem, dropLoot, dropPotion, layDown, pickup } from '@/game/sim/loot';
 import { isOpen } from '@/game/sim/nav';
@@ -269,6 +270,42 @@ describe('reactions', () => {
     strike(w, i, 1);
     expect(reactions(w)).toEqual([Reaction.Hemorrhage]);
     expect(lost(w, i)).toBeCloseTo(20 + 100 * REACTION.hemorrhage.rest, 1);
+  });
+
+  it('Hemorrhage happens in play: with Bleeding Edge the third cut always tears open what the first two cut', () => {
+    const w = arena({ mods: { [Slot.Basic]: SkillMod.bleedEdge } });
+    const [i, shy] = [dummy(w, 0, 1.6), dummy(w, 1.5, 0)];
+    const log = run(w, input({ held: bit(Slot.Basic), pressed: bit(Slot.Basic), stand: true }), seconds(6));
+    const thirds = only(log, Ev.SkillImpact, Slot.Basic).filter((e) => e.b === 2).length;
+    expect(thirds).toBeGreaterThanOrEqual(3);
+    const torn = only(log, Ev.Reaction).filter((e) => e.b === Reaction.Hemorrhage);
+    expect(torn.filter((e) => e.a === i)).toHaveLength(thirds);
+    // Beside the hero only the wide third cut lands, so the first time there is no wound to tear.
+    expect(torn.filter((e) => e.a === shy)).toHaveLength(thirds - 1);
+    expect(only(log, Ev.EnemyHit, i).filter((e) => e.flags & HitFlag.Overpower)).toHaveLength(thirds);
+  });
+
+  it('leaves Overpower to luck without Bleeding Edge, and against those who do not bleed', () => {
+    const plain = arena();
+    dummy(plain, 0, 1.6);
+    applyStatus(plain, 0, Status.Bleed, 9, 1);
+    const w = arena({ mods: { [Slot.Basic]: SkillMod.bleedEdge } });
+    for (const [world, target] of [[plain, 0], [w, dummy(w, 1.5, 0)]] as const) {
+      const log = run(world, input({ held: bit(Slot.Basic), pressed: bit(Slot.Basic), stand: true }), seconds(1.4));
+      expect(only(log, Ev.EnemyHit, target).filter((e) => e.flags & HitFlag.Overpower)).toHaveLength(0);
+    }
+  });
+
+  it.each([
+    // The Penitent's vow leaves the cold behind that his next Cinder Cleave needs; the Rimebinder's brings the fire to the cold of the shards.
+    [ClassId.Penitent, Slot.Swap, Slot.Core], [ClassId.Rimebinder, Slot.Basic, Slot.Swap],
+  ])('Thermal happens in play with the first skills of class %i: %i, then %i', (classId, first, second) => {
+    const w = arena({ classId });
+    const i = dummy(w, 0, 2);
+    const press = (slot: number, s: number) => only(run(w, input({ pressed: bit(slot), stand: true, hoverEnemy: i }), seconds(s)), Ev.Reaction, i).map((e) => e.b);
+    expect(press(first, 0.7)).toEqual([]);
+    expect(w.enemies.chill[i]).toBeGreaterThan(0);
+    expect(press(second, 0.7)).toEqual([Reaction.Thermal]);
   });
 
   it('Detonate: a crit on burning and vulnerable, once per second and target', () => {
@@ -610,7 +647,7 @@ describe('hazards', () => {
   it('extra explosions never take the last slots from telegraphs', () => {
     const w = arena();
     let n = 0;
-    while (spawnBurst(w, 0, 0, 1, 1, 0, 1, 0) >= 0) n++;
+    while (spawnBurst(w, 0, 0, 1, 1, 0, 1, 0, Source.None) >= 0) n++;
     expect(n).toBe(w.hazards.cap - HAZARD.reserve);
     for (let k = 0; k < HAZARD.reserve; k++) expect(area(w, HazardShape.Circle, 1, { windup: 1 })).toBeGreaterThanOrEqual(0);
     expect(area(w, HazardShape.Circle, 1)).toBe(-1);

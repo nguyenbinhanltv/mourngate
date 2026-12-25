@@ -38,6 +38,7 @@ function keepPrevious(w: World): void {
   const h = w.hero;
   h.px = h.x;
   h.pz = h.z;
+  h.py = h.y;
   h.pyaw = h.yaw;
   const e = w.enemies;
   if (e.used > 0) {

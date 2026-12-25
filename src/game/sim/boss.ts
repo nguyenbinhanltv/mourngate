@@ -6,8 +6,9 @@ import { stepAffixes } from './affixes';
 import { breakAlong } from './breakables';
 import { damageEnemy, damageHero, pushHero } from './combat';
 import { findSpot } from './director';
-import { attackPhase, blowDamage, enter, moveBody, paceOf, playOnce, spawnEnemy, walkCycle, wish } from './enemies';
+import { attackPhase, blameFor, blowDamage, enter, moveBody, paceOf, playOnce, spawnEnemy, walkCycle, wish } from './enemies';
 import { cancelHazards, freeHazard, hazardSpec, spawnHazard } from './hazards';
+import { blame, Cause } from './ledger';
 import { castCircle, syncBreakables, type Vec2 } from './nav';
 import { BOSS, BOSS_AI, COMBAT, ENEMIES, type EnemyAttack } from './tuning';
 import { ATTACK_SLOTS, type World } from './world';
@@ -390,6 +391,7 @@ function warning(w: World, i: number, atk: EnemyAttack, shape: number, r: number
   s.windup = atk.windup;
   s.damage = blowDamage(w, i, atk.damage);
   s.owner = i;
+  s.by = blameFor(w, i);
   s.weight = atk.weight === 'boss' ? 3 : 2;
   return s;
 }
@@ -546,6 +548,7 @@ function leaveCrack(w: World, i: number, x: number, z: number): void {
   s.damage = blowDamage(w, i, crack.dps * crack.tick);
   s.dtype = DamageType.Fire;
   s.owner = i;
+  s.by = blame(w, i, Cause.Crack);
   s.keep = true;
   spawnHazard(w, s);
 }
@@ -567,7 +570,7 @@ function rush(w: World, i: number, atk: EnemyAttack, dt: number): boolean {
   e.x[i] = x + ux * free;
   e.z[i] = z + uz * free;
   const reach = r + h.radius;
-  if (!f.mark && dist2(e.x[i]!, e.z[i]!, h.x, h.z) <= reach * reach && damageHero(w, blowDamage(w, i, atk.damage), i, HitFlag.Heavy) >= 0) f.mark = 1;
+  if (!f.mark && dist2(e.x[i]!, e.z[i]!, h.x, h.z) <= reach * reach && damageHero(w, blowDamage(w, i, atk.damage), i, HitFlag.Heavy, DamageType.Physical, blameFor(w, i)) >= 0) f.mark = 1;
   if (chargeLength(w, i, atk) >= step * 0.5) return true;
 
   w.events.push(Ev.Shake, 0, 0, e.x[i]!, e.z[i]!, 0, 0, COMBAT.trauma.boss);

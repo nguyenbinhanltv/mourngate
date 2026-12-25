@@ -5,6 +5,7 @@ import type { Rng } from '../core/rng';
 import { DungeonAffix } from '../systems/tiers';
 import { blowDamage, spawnEnemy } from './enemies';
 import { freeHazard, hazardSpec, spawnHazard } from './hazards';
+import { blame, Cause } from './ledger';
 import { addWall, lineOfSight, nearestOpen, removeWall, wallStands, type Vec2 } from './nav';
 import { AFFIX, AFFIX_RULES, DUNGEON, NAV } from './tuning';
 import { AFFIX_SLOTS, type EnemyPool, type World } from './world';
@@ -30,6 +31,9 @@ export const FRENZIED = AFFIX[Affix.Hasted] as Row<'speed' | 'attack'>;
 /** Seconds between two casts, by affix bit index. 0 = always on. */
 const PERIOD = [FROSTBOUND.every, VOLATILE.every, 0, WALLER.every, 0, WARDED.every, BLIGHTED.every, STORMCALLED.every] as const;
 const SHIELD_SLOT = AFFIX_BITS.indexOf(Affix.Shielded);
+
+const causeOf = (bit: number): number => Cause.Affix + Math.log2(bit);
+const causeOfDungeon = (bit: number): number => Cause.Dungeon + Math.log2(bit);
 
 const at: Vec2 = { x: 0, z: 0 };
 
@@ -88,13 +92,13 @@ function cast(w: World, i: number, bit: number): void {
     const a = FROSTBOUND;
     for (let n = 0; n < a.count; n++) {
       scatter(w, n);
-      ground(w, i, HazardKind.FrostBomb, a.radius, a.windup, a.damage, DamageType.Frost, Status.Frozen, a.freeze);
+      ground(w, i, causeOf(Affix.Frozen), HazardKind.FrostBomb, a.radius, a.windup, a.damage, DamageType.Frost, Status.Frozen, a.freeze);
     }
   } else if (bit === Affix.Explosive) {
     const a = VOLATILE;
     for (let n = 0; n < a.count; n++) {
       scatter(w, n);
-      ground(w, i, HazardKind.VolatileOrb, a.radius, a.windup, a.damage, DamageType.Fire, 0, 0);
+      ground(w, i, causeOf(Affix.Explosive), HazardKind.VolatileOrb, a.radius, a.windup, a.damage, DamageType.Fire, 0, 0);
     }
   } else if (bit === Affix.Plagued) {
     const a = BLIGHTED;
@@ -105,13 +109,14 @@ function cast(w: World, i: number, bit: number): void {
     s.damage = blowDamage(w, i, a.dps * AFFIX_RULES.poisonTick);
     s.dtype = DamageType.Poison;
     s.owner = i;
+    s.by = blame(w, i, causeOf(Affix.Plagued));
     s.keep = true;
     spawnHazard(w, s);
   } else if (bit === Affix.Stormcaller) {
     const a = STORMCALLED;
     for (let n = 0; n < a.count; n++) {
       scatter(w, n);
-      ground(w, i, HazardKind.LightningMark, a.radius, a.windup + n * AFFIX_RULES.stormGap, a.damage, DamageType.Shadow, 0, 0);
+      ground(w, i, causeOf(Affix.Stormcaller), HazardKind.LightningMark, a.radius, a.windup + n * AFFIX_RULES.stormGap, a.damage, DamageType.Shadow, 0, 0);
     }
   }
 }
@@ -127,13 +132,14 @@ function scatter(w: World, n: number): void {
   at.z += Math.cos(a) * d;
 }
 
-function ground(w: World, owner: number, kind: number, r: number, windup: number, damage: number, dtype: number, status: number, statusTime: number): void {
+function ground(w: World, owner: number, cause: number, kind: number, r: number, windup: number, damage: number, dtype: number, status: number, statusTime: number): void {
   const s = hazardSpec(kind, HazardShape.Circle, 1, at.x, at.z, r);
   s.windup = windup;
   s.damage = blowDamage(w, owner, damage);
   s.dtype = dtype;
   // The row of a corpse may soon belong to somebody else.
   s.owner = w.enemies.life[owner] === Life.Alive ? owner : -1;
+  s.by = blame(w, owner, cause);
   s.keep = true;
   s.weight = 1;
   s.status = status;
@@ -193,14 +199,14 @@ export function onEnemyDeath(w: World, i: number): void {
   at.z = e.z[i]!;
   if (e.affix[i]! & Affix.Explosive) {
     const a = VOLATILE;
-    ground(w, i, HazardKind.VolatileOrb, a.radius, a.windup, a.damage, DamageType.Fire, 0, 0);
+    ground(w, i, causeOf(Affix.Explosive), HazardKind.VolatileOrb, a.radius, a.windup, a.damage, DamageType.Fire, 0, 0);
   }
   e.ai3[i] = 0;
   if (e.type[i] === EnemyType.Boss || e.tier[i] !== Tier.Normal) return;
   const { affixes } = w.tier;
   if (affixes & DungeonAffix.volatileDead && w.rng.chance(DUNGEON.volatileDead.chance)) {
     const a = DUNGEON.volatileDead;
-    ground(w, i, HazardKind.VolatileOrb, a.radius, a.windup, a.damage, DamageType.Fire, 0, 0);
+    ground(w, i, causeOfDungeon(DungeonAffix.volatileDead), HazardKind.VolatileOrb, a.radius, a.windup, a.damage, DamageType.Fire, 0, 0);
   }
   if (affixes & DungeonAffix.thinVeil && e.phase[i] !== RISEN && w.rng.chance(DUNGEON.thinVeil.chance)) e.ai3[i] = 1;
 }
@@ -234,6 +240,7 @@ export function stepDungeonAffixes(w: World, dt: number): void {
     s.status = Status.Chill;
     s.statusTime = a.chill;
     s.weight = 1;
+    s.by = blame(w, -1, causeOfDungeon(DungeonAffix.coldFloors));
     spawnHazard(w, s);
   }
   if (affixes & DungeonAffix.huntingStorm && (d.stormT -= dt) <= 0) {
@@ -247,6 +254,7 @@ export function stepDungeonAffixes(w: World, dt: number): void {
     s.damage = a.damage * damage;
     s.dtype = DamageType.Shadow;
     s.weight = 1;
+    s.by = blame(w, -1, causeOfDungeon(DungeonAffix.huntingStorm));
     spawnHazard(w, s);
   }
 }

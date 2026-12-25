@@ -5,6 +5,7 @@ import { turnTowards, yawOf } from '../core/math';
 import { SkillMod } from '../systems/skill-tree';
 import { breakAlong } from './breakables';
 import { areaScale, damageEnemy, damageHero, feedback, gainResource, hasMod, pushTaken, setBlow, strikeCircle, strikeEnemy, swingConnects } from './combat';
+import { skillSource, Source } from './ledger';
 import { lineOfSight, queryEnemies } from './nav';
 import { FROST, MODS, SKILLS } from './tuning';
 import { HIT_WORDS, NO_SLOT, type World } from './world';
@@ -43,6 +44,8 @@ export interface ProjectileSpec {
   knock?: number;
   /** 0..3 like COMBAT.trauma; 2 and more interrupts the hero. */
   weight?: number;
+  /** As in HazardSpec. */
+  by?: number;
 }
 
 /** Highest number for `pierce`: hits everything on its way. */
@@ -51,7 +54,7 @@ const near = new Int16Array(CAP.enemies);
 
 const scratch: Required<ProjectileSpec> = {
   kind: 0, team: 0, x: 0, z: 0, dirX: 0, dirZ: 1, speed: 0, radius: 0, damage: 0, dtype: 0, life: 2, pierce: 0, slot: NO_SLOT,
-  homing: 0, y: 1.1, owner: -1, tickEvery: 0, gain: 0, knock: 0, weight: 0,
+  homing: 0, y: 1.1, owner: -1, tickEvery: 0, gain: 0, knock: 0, weight: 0, by: -1,
 };
 
 /** The shared spec with every optional field back at its default. Fill it and pass it to spawnProjectile at once. */
@@ -77,6 +80,7 @@ export function projectileSpec(kind: number, team: number, x: number, z: number,
   s.gain = 0;
   s.knock = 0;
   s.weight = 0;
+  s.by = -1;
   return s;
 }
 
@@ -114,6 +118,8 @@ export function spawnProjectile(w: World, spec: ProjectileSpec): number {
   p.owner[i] = spec.owner ?? -1;
   p.knock[i] = spec.knock ?? 0;
   p.weight[i] = spec.weight ?? 0;
+  const by = spec.by ?? -1;
+  p.by[i] = by >= 0 ? by : spec.team === 1 ? 0 : p.slot[i] === NO_SLOT ? Source.None : skillSource(w.hero.classId, p.slot[i]!);
   w.events.push(Ev.ProjectileSpawn, spec.kind, i, spec.x, spec.z, ux, uz, spec.speed, spec.team);
   return i;
 }
@@ -211,7 +217,7 @@ function hitHero(w: World, i: number, ax: number, az: number, bx: number, bz: nu
   }
   const flags = p.weight[i]! >= 2 ? HitFlag.Heavy : 0;
   // Evaded: it flies on, and an evade that ends inside it is hit.
-  if (damageHero(w, p.damage[i]!, p.owner[i]!, flags, p.dtype[i]!) < 0) return false;
+  if (damageHero(w, p.damage[i]!, p.owner[i]!, flags, p.dtype[i]!, p.by[i]!) < 0) return false;
   p.x[i] = ax + (bx - ax) * t;
   p.z[i] = az + (bz - az) * t;
   end(w, i);
@@ -279,10 +285,11 @@ function contact(w: World, i: number, target: number): void {
   const ux = Math.sin(p.yaw[i]!);
   const uz = Math.cos(p.yaw[i]!);
   if (slot === NO_SLOT) {
-    damageEnemy(w, target, p.damage[i]!, p.dtype[i]!, 0, ux, uz, p.knock[i]!);
+    damageEnemy(w, target, p.damage[i]!, p.dtype[i]!, 0, ux, uz, p.knock[i]!, p.by[i]!);
     return;
   }
   const b = setBlow(slot, p.damage[i]!, p.dtype[i]!, p.weight[i]!, p.knock[i]!);
+  b.source = p.by[i]!;
   if (p.kind[i] === ProjectileKind.FrostShard && slot === Slot.Basic) {
     const deep = hasMod(w, Slot.Basic, SkillMod.deepChill);
     b.status = Status.Chill;
@@ -325,6 +332,7 @@ function pulse(w: World, i: number, dt: number): boolean {
   if (p.tick[i]! > 1e-6) return false;
   p.tick[i] = p.tick[i]! + p.tickEvery[i]!;
   const b = setBlow(p.slot[i]!, p.damage[i]!, p.dtype[i]!, 0, p.knock[i]!);
+  b.source = p.by[i]!;
   b.status = Status.Chill;
   b.time = SKILLS[ClassId.Rimebinder]![Slot.Core]!.p.chill!;
   b.power = FROST.star;
@@ -338,6 +346,7 @@ function burstStar(w: World, i: number, x: number, z: number): void {
   // A twin star carries less damage; its burst shrinks by the same share.
   const share = w.projectiles.damage[i]! / step.coef;
   const b = setBlow(Slot.Core, def.p.burstCoef! * share, def.dtype, def.p.burstWeight!, def.p.burstKnock!);
+  b.source = w.projectiles.by[i]!;
   b.status = Status.Chill;
   b.time = def.p.chill!;
   b.power = FROST.starBurst;

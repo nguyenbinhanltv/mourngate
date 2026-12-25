@@ -190,7 +190,8 @@ export function stepDirector(w: World, dt: number): void {
 /** Entering a zone for the first time also moves the place where the hero comes back. */
 function trackZone(w: World): void {
   const h = w.hero;
-  if (h.dead) return;
+  // A leap passes over places where nobody can stand up again.
+  if (h.dead || h.y > 0) return;
   const zone = zoneAt(w.level, h.x, h.z);
   const first = w.tick <= 1;
   if (zone >= w.level.zones.length || (zone === w.zone && !first)) return;

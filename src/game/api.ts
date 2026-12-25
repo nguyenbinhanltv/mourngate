@@ -61,6 +61,19 @@ export interface RunSummary {
   daily: string | null;
 }
 
+/** The descent of today on one tier. Start it with `startRun({ kind: 'dungeon', tier, daily: day })`. */
+export interface DailyDescent {
+  /** YYYY-MM-DD in local time. */
+  day: string;
+  seed: number;
+  /** Bits; `dungeonAffixesOf(afflictions)` of systems/tiers.ts names them. */
+  afflictions: number;
+  /** Best time today in seconds, 0 = not cleared yet. */
+  best: number;
+  /** What the first clear of the day brings, null once it has been paid. */
+  reward: { ash: number; sigils: number } | null;
+}
+
 /** Where an item lives. */
 export type ItemRef = { where: 'inventory' | 'stash'; index: number } | { where: 'equipped'; index: EquipSlotT };
 
@@ -120,6 +133,8 @@ export interface GameApi {
 
   selectClass(classId: number): void;
   startRun(opts: RunOptions): Promise<void>;
+  /** Today's descent on a tier, the same for everyone that day. Only reads: call it while rendering. */
+  daily(tier: number): DailyDescent;
   respawn(): void;
   leaveRun(): void;
   setSettings(patch: Partial<GameSettings>): void;

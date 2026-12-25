@@ -1,12 +1,14 @@
-import { HISTORY_SIZE, type RunKind, type RunRecord } from '../api';
+import { HISTORY_SIZE, type RunRecord } from '../api';
 import { clamp, clamp01 } from '../core/math';
 import { Rarity, type RarityT } from '../core/ids';
+import { DAILY } from '../sim/tuning';
 import { CRAFT } from './crafting';
+import { isDay, type DailyBest } from './daily';
 import { affixOf, baseOf } from './item-gen';
 import { POWERS } from './items-powers';
 import { EQUIP_SLOT_COUNT, INVENTORY_SIZE, STASH_SIZE, type Item, type ItemAffix, type Profile, type StatId } from './items';
 import { validateParagon } from './paragon';
-import { CLASS_COUNT, PROFILE_VERSION, canEquip, createProfile } from './profile';
+import { CLASS_COUNT, PROFILE_VERSION, RUN_KINDS, canEquip, createProfile } from './profile';
 import { totalSkillPoints, validateSkills } from './skill-tree';
 import { LEVEL_CAP, xpForLevel } from './stats-compute';
 import { TIER_COUNT } from './tiers';
@@ -41,6 +43,8 @@ const MIGRATIONS: Readonly<Record<number, (raw: Raw) => Raw>> = {
       paragon: perClass(raw.paragon, () => []),
     };
   },
+  /** From version 3 on every tier has its own bests. Older ones do not say where they were reached: they hold on the first tier for sure. */
+  2: (raw) => ({ ...raw, bests: { bossrush: [{ time: raw.bestBossRush }], waves: [{ wave: raw.bestWave }] } }),
 };
 
 const num = (v: unknown, fallback: number, min: number, max: number): number =>
@@ -98,19 +102,28 @@ function readRanks(v: unknown): Record<string, number> {
   return out;
 }
 
-const RUN_KINDS: readonly RunKind[] = ['campaign', 'dungeon', 'bossrush', 'waves'];
-
 function readHistory(v: unknown): RunRecord[] {
   const out: RunRecord[] = [];
   for (const r of list(v)) {
     if (out.length === HISTORY_SIZE) break;
     const kind = isRaw(r) ? RUN_KINDS.find((k) => k === r.kind) : undefined;
-    if (!isRaw(r) || !kind || typeof r.day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(r.day)) continue;
+    if (!isRaw(r) || !kind || !isDay(r.day)) continue;
     out.push({
       day: r.day, kind, tier: int(r.tier, 0, 0, TIER_COUNT - 1), classId: int(r.classId, 0, 0, CLASS_COUNT - 1), victory: bool(r.victory, false),
       time: num(r.time, 0, 0, MAX_AMOUNT), kills: int(r.kills, 0, 0, MAX_AMOUNT), wave: int(r.wave, 0, 0, MAX_AMOUNT), bestHit: num(r.bestHit, 0, 0, MAX_AMOUNT),
       daily: bool(r.daily, false),
     });
+  }
+  return out;
+}
+
+function readDaily(v: unknown): DailyBest[] {
+  const out: DailyBest[] = [];
+  for (const d of list(v)) {
+    if (out.length === DAILY.remembered) break;
+    if (!isRaw(d) || !isDay(d.day) || out.some((o) => o.day === d.day)) continue;
+    const time = list(d.time);
+    out.push({ day: d.day, time: Array.from({ length: TIER_COUNT }, (_, tier) => num(time[tier], 0, 0, MAX_AMOUNT)) });
   }
   return out;
 }
@@ -157,7 +170,14 @@ function readProfile(raw: Raw): Profile {
     wasd: bool(s.wasd, d.wasd), damageNumbers: bool(s.damageNumbers, d.damageNumbers),
     numberScale: num(s.numberScale, d.numberScale, 0.7, 1.6), warnings: s.warnings === 'clear' ? 'clear' : 'ember', flashes: num(s.flashes, d.flashes, 0.15, 1),
   };
+  const bests = isRaw(raw.bests) ? raw.bests : {};
+  for (const kind of RUN_KINDS) {
+    list(bests[kind]).slice(0, TIER_COUNT).forEach((b, tier) => {
+      if (isRaw(b)) p.bests[kind][tier] = { time: num(b.time, 0, 0, MAX_AMOUNT), wave: int(b.wave, 0, 0, MAX_AMOUNT) };
+    });
+  }
   p.history = readHistory(raw.history);
+  p.daily = readDaily(raw.daily);
   renumber(p, int(raw.nextUid, 1, 1, Number.MAX_SAFE_INTEGER));
   return p;
 }
