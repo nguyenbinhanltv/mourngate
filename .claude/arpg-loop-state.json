@@ -35,15 +35,17 @@
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.8,
     "simMs": 0.2,
-    "drawCalls": 181,
-    "triangles": 1673037,
+    "drawCalls": 179,
+    "triangles": 1664659,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
     },
     "p99FrameMs": 16.8,
     "note": "Frame times are capped by the display.",
-    "gpuMemoryMb": 1027
+    "gpuMemoryMb": 1043,
+    "maxFrameMs": 33.3,
+    "maxFrameNote": "one late frame in the 14:32 run while other jobs were running; 16.8 in the run before"
   },
   "expansion": {
     "shipped": [
@@ -72,7 +74,7 @@
     ],
     "inProgress": [
       "ready for strangers (branch loop)",
-      "gear on the body: plan (branch loop2)",
+      "gear on the body: plan done, hauberk, coif and mantle being modelled (branch gear)",
       "darker body for Wystan (branch wright-body)",
       "standing bells (branch bells)"
     ]
@@ -153,6 +155,9 @@
         "geometries": 0,
         "textures": 0
       }
+    },
+    "sideResult": {
+      "nailMace": "the last weapon without a model has one: 2,914 triangles, 668 KB; no stand-in is left in the game; +16 MB of video memory"
     }
   },
   "checkNextBest": [

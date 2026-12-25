@@ -1,6 +1,7 @@
-"""Weapons of the Penitent: greatsword, flail_censer, warhammer, falchion. Grip at the origin, blade +Z (glTF +Y), cutting edge +X.
+"""Weapons of the Penitent: greatsword, flail_censer, warhammer, falchion, and mace_nail, which the Rimebinder may carry too.
+Grip at the origin, blade +Z (glTF +Y), cutting edge +X.
 
-$BL tools/blender/characters/penitent_weapons.py                      # all four
+$BL tools/blender/characters/penitent_weapons.py                      # all five
 $BL tools/blender/characters/penitent_weapons.py -- greatsword        # one per job on a busy machine
 $BL tools/blender/characters/penitent_weapons.py -- sheet             # lineup of the finished files
 All hafts reach 0.28 m or more below the origin: the left hand of the two-handed clips sits 0.205 m under the right one.
@@ -14,7 +15,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
 import mg  # noqa: E402
-from mg import export as X, materials as M, preview as V, scene as S, sculpt as K  # noqa: E402
+from mg import bake as B, export as X, materials as M, preview as V, scene as S, sculpt as K  # noqa: E402
 
 from penitent_lib import bake_maps, baked_mesh, split_bake  # noqa: E402
 
@@ -31,7 +32,12 @@ def mats():
         dark=M.blackened_steel('dark', base='#45484b', dark='#2b2d30', light='#606366', edge='#aaa492', metal=.8, rough=.5, detail=2, **N0),
         bronze=M.bronze('bronze', detail=2.5, patina_amount=.5, base='#7d6538', light='#9a7a44', **N0), leather=M.leather('leather', detail=2, **N0), wood=M.wood('wood', detail=2, **N0),
         rope=M.linen('rope', base='#8b7a5c', dark='#5b4d39', light='#b3a27e', detail=2, **N0), wax=M.wax('wax', base='#8c2f26', dark='#5a1c18', light='#a8473a', tint='#6a241d', edge='#c06a58', dirt='#2a0f0c', **N0),
-        ember=M.ember('ember', color='#ff8f3c', strength=2.6))
+        ember=M.ember('ember', color='#ff8f3c', strength=2.6),
+        haft=M.wood('haft', detail=2, base='#59402f', dark='#33241a', light='#7b5c43', edge='#a98863', **N0),
+        # a nail is so narrow that all of it counts as edge: with the edge of the blade it looks like bone
+        nail=M.blackened_steel('nail', base='#a5a8a4', dark='#6f7372', light='#c2c3bc', edge='#dbd7ca', edge_amount=.65, edge_lo=.45, edge_hi=1.0, metal=.55, rough=.42, detail=2.5, patina_amount=.22, streaks=.3, **N0),
+        nail_old=M.rusted_iron('nail_old', detail=2.5, base='#86837d', dark='#5a5650', light='#9f9a90', tint='#75604f', edge='#c6c1b3', edge_amount=.6, metal=.58, rough=.5, patina_amount=.35, **N0),
+        core=M.blackened_steel('core', base='#50565a', dark='#2f3336', light='#6b7174', edge='#b4b0a3', metal=.68, rough=.44, detail=2, patina_amount=.2, streaks=.2, **N0))
     return m
 
 
@@ -164,7 +170,76 @@ def falchion(P, m):
     return .16, .92
 
 
-KIT = dict(greatsword=greatsword, flail_censer=flail_censer, warhammer=warhammer, falchion=falchion)
+def square_nails(rows, cuts, seed=0):
+    """Forged square nails, dense and light. rows: (foot, direction, length, half width, material). The light ones are cut from the same path,
+    because a decimated nail loses its point and its corners first."""
+    r = S.rng(seed)
+    a = np.linspace(0, 2 * np.pi, 20, endpoint=False)
+    full = np.stack([np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .4, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .4], 1)
+    four = np.array([(1, 1), (-1, 1), (-1, -1), (1, -1)]) * .97
+    hi, lo = [], []
+    for c, d, L, w, mat in rows:
+        side = mg.unit(np.cross(d, r.normal(0, 1, 3))) * L * r.uniform(0, .05)
+        path, wide, tw = [c, c + d * L * .62 + side, c + d * L], [w, w * .80, w * .10], r.uniform(-28, 28)
+        hi.append(K.displace(S.tube('n', path, wide, sub=26, section=full, twist=tw, mat=mat), .0016, 40, 3, int(r.integers(99))))
+        lo.append(S.tube('n', path, wide, sub=cuts, section=four, twist=tw))
+    src = mg.util.join(lo, 'nails_src')
+    out = B.make_low(src, 10 ** 6)
+    mg.util.remove([src])
+    return mg.util.join(hi, 'nails'), out
+
+
+def mace_nail(P, m):
+    # The icon (env/props_items.py) sets its nails by the same rule: change both or neither.
+    c, ball = np.array([0, 0, .675]), np.array([.128, .128, .146])
+    P.add('haft', K.displace(K.remesh(S.tube('h', [(0, 0, -.29), (.004, 0, 0), (-.003, 0, .30), (0, 0, .60)], [.0195, .0215, .0225, .027], seg=16, sub=50, mat=m['haft']), .0045), .0018, 28, 3, 1), 170)
+    r, dirs, rows = S.rng(5), [], []
+    for i in range(24):
+        z = 1 - 2 * (i + .5) / 24
+        if z < -.72:                                                       # the haft comes in there
+            continue
+        a, q = i * 2.399 + .4, np.sqrt(1 - z * z)
+        d = mg.unit(np.array([np.cos(a) * q, np.sin(a) * q, z * 1.05]))
+        d2, L = mg.unit(d + r.normal(0, .10, 3)), r.uniform(.128, .172)
+        dirs.append(d)
+        # the first one stands on the crown: a whole coffin nail, driven up through the head of the haft
+        rows.append((c + d * ball * .86, d2 if i else mg.unit(d2 + (0, 0, 1.5)), L if i else .205, .0205 if i else .025, m['nail'] if i % 3 or not i else m['nail_old']))
+    hi, lo = square_nails(rows, 4, 7)
+    P.add('nails', K.finish(hi), 0, low=lo, texel=1.2)
+    core = K.fuse([S.ball('h', c, ball, seg=40), S.tube('n', [c - (0, 0, .165), c - (0, 0, .10)], [.044, .075]), S.tube('t', [c + (0, 0, .11), c + (0, 0, .150)], [.060, .036])] + [S.ball('b', c + d * ball * .95, .029, seg=12) for d in dirs], .0048, 'core', 1)
+    K.dent(core, 16, (.03, .06), .16, 4)
+    K.displace(core, .0016, 26, 3, 6)
+    P.add('core', K.finish(mg.set_mat(core, m['core'])), 640, texel=1.1)
+    # rose heads of nails that went all the way in, in the widest gaps between the others
+    free = [np.array([np.cos(a) * np.sqrt(1 - z * z), np.sin(a) * np.sqrt(1 - z * z), z]) for z, a in zip(np.linspace(.85, -.6, 160), np.arange(160) * 2.399)]
+    taken, hh, hl = list(dirs), [], []
+    for i in range(11):
+        d = max(free, key=lambda f: min(np.linalg.norm(f - t) for t in taken))
+        taken.append(d)
+        p, w = c + d * ball, .0235
+        n = mg.unit(d / ball)
+        sq = np.array([(1, 1), (-1, 1), (-1, -1), (1, -1)])
+        path = [p - n * .010, p + n * .004, p + n * .017]
+        hh.append(S.tube('s', path, [w * .9, w, w * .30], sub=12, section=np.array([(1, .8), (.8, 1), (-.8, 1), (-1, .8), (-1, -.8), (-.8, -1), (.8, -1), (1, -.8)]), twist=8, mat=m['iron']))
+        hl.append(S.tube('s', path, [w * .9, w, w * .30], sub=3, section=sq * .95, twist=8))
+    src = mg.util.join(hl, 'studs_src')
+    P.add('studs', K.finish(mg.util.join(hh, 'studs')), 0, low=B.make_low(src, 10 ** 6))
+    mg.util.remove([src])
+    b = [S.tube('b', [(0, 0, z - w), (0, 0, z), (0, 0, z + w)], [q * .93, q, q * .93], seg=20, sub=8) for z, w, q in ((-.283, .013, .0300), (.128, .012, .0315), (.485, .014, .0355))]
+    b.append(S.nail('pm', (0, 0, -.318), (0, 0, 1), .05, .040, seed=3))
+    P.add('irons', K.finish(mg.set_mat(mg.util.join(b, 'irons'), m['iron'])), 420)
+    src = S.tube('wl', [(0, 0, -.272), (0, 0, -.08), (0, 0, .116)], [.0268, .0282, .0275], seg=10, sub=6)
+    P.add('wrap', [S.tube('in', [(0, 0, -.272), (0, 0, .116)], .0215, seg=14, sub=20, mat=m['leather']), S.rope('wr', spiral(-.262, .108, 17, .0232, 300), .0066, 2, seg=6, mat=m['leather'])], 0, low=B.make_low(src, 10 ** 6), texel=.9, cage=.006)
+    mg.util.remove([src])
+    P.add('chain', S.chain('ch', spiral(.408, .462, 2.0, .0345, 60), .036, .0068, seg=5, ring=10, mat=m['iron'], seed=9), 420, voxel=.006)
+    # wax sealed the head on the haft and ran down
+    wx = K.fuse([S.tube('w', [(np.cos(a) * .043, np.sin(a) * .043, .522 + .006 * np.sin(3 * a)) for a in np.linspace(0, 2 * np.pi, 16, endpoint=False)], .012, seg=8, sub=40, closed=True)]
+                + [S.tube('d', [(np.cos(a) * .046, np.sin(a) * .046, .520), (np.cos(a) * .041, np.sin(a) * .041, .495 - L * .4), (np.cos(a) * .036, np.sin(a) * .036, .495 - L)], [.010, .0075, .0095], seg=8) for a, L in ((-1.9, .070), (-.5, .035), (.9, .055), (2.4, .04))], .0036, 'wax', mat=m['wax'])
+    P.add('wax', wx, 220)
+    return .52, .97
+
+
+KIT = dict(greatsword=greatsword, flail_censer=flail_censer, warhammer=warhammer, falchion=falchion, mace_nail=mace_nail)
 
 
 def build(wid):
@@ -207,10 +282,10 @@ def lineup():
                 mg.util.bake_transform(o)
                 obs.append(o)
     for i, o in enumerate(obs):                                          # flat on the floor, edge towards the camera, and one row upright
-        S.place(o, ((i - 1.5) * .62, 0, .42), (0, 0, 0))
+        S.place(o, ((i - (len(obs) - 1) / 2) * .62, 0, .42), (0, 0, 0))
     V.sheet(obs, WORK.parent / 'weapons.png', with_game=False)
     for i, o in enumerate(obs):
-        S.place(o, (-(i - 1.5) * .62, 0, -.42), (0, 0, 0))
+        S.place(o, (-(i - (len(obs) - 1) / 2) * .62, 0, -.42), (0, 0, 0))
         V.item_icon(o, WORK.parent / f'icon_{o.name}.png', 512, yaw=20, roll=40)
 
 
