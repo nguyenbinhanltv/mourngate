@@ -138,6 +138,8 @@ function readProfile(raw: Raw): Profile {
   p.gold = int(raw.gold, 0, 0, MAX_AMOUNT);
   p.ash = int(raw.ash, 0, 0, MAX_AMOUNT);
   p.sigils = int(raw.sigils, 0, 0, MAX_AMOUNT);
+  // Bits of powers that this version does not know are dropped.
+  p.relics = int(raw.relics, 0, 0, Number.MAX_SAFE_INTEGER) % 2 ** POWERS.length;
   p.paragonPoints = int(raw.paragonPoints, 0, 0, MAX_AMOUNT);
   p.tierUnlocked = int(raw.tierUnlocked, 0, 0, TIER_COUNT - 1);
   p.tier = int(raw.tier, 0, 0, p.tierUnlocked);

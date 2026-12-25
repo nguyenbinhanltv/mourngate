@@ -12,6 +12,7 @@ const HINTS = [
   'Vulnerable enemies take more from every wound. Chains and ice open them up.',
   'A stagger bar that breaks buys you seconds. Spend them.',
   'The smith can change one affix on an item, again and again.',
+  'Break a legendary item and its power stays with the smith. Set it into another.',
   'Hold Alt to read every name on the ground.',
   'Points are free to take back. Try another path.',
   'What the bells call up, the bells can lay down.',

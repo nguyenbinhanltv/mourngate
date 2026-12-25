@@ -146,7 +146,7 @@ export class Views {
     const low = w.hero.dead ? 0 : clamp01((LOW_LIFE - life) / LOW_LIFE);
     const pulse = low > 0 ? 0.32 + 0.38 * low + 0.1 * U.flashes.value * Math.sin(U.time.value * 6.4) : 0;
     this.hurt = Math.max(0, this.hurt - dt * 1.9);
-    this.stage.setHurt(Math.min(1, Math.max(pulse, this.hurt)));
+    this.stage.setHurt(Math.min(1, Math.max(pulse, this.hurt * U.flashes.value)));
     this.death = damp(this.death, w.hero.dead ? 1 : 0, w.hero.dead ? 1.8 : 6, dt);
     this.stage.setDeath(this.death);
     // The floor breaks open and burns for Osmund alone: under the web of Wystan nothing may glow red but his warnings.
@@ -163,6 +163,7 @@ export class Views {
     this.audio.setMix(s);
     stage.cam.setShakeScale(s.shake);
     this.telegraphs.setColours(s.warnings);
+    stage.setWarnings(s.warnings);
     U.flashes.value = s.flashes;
     const quality = s.quality === 'auto' ? (stage.backend === 'webgpu' ? 'high' : 'medium') : s.quality;
     stage.autoResolution = s.quality === 'auto';

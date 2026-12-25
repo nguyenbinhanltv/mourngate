@@ -58,6 +58,8 @@ export interface Profile {
   /** Crafting materials. */
   ash: number;
   sigils: number;
+  /** Relics the smith keeps: bit i = POWERS[i]. A salvaged legendary leaves its power here for good. */
+  relics: number;
   nextUid: number;
   inventory: (Item | null)[];
   stash: (Item | null)[];

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ItemRef } from '../../api';
 import { Rarity, RARITY_NAMES, type RarityT } from '../../core/ids';
-import { CRAFT, canPay, canReroll, salvageYield, type CraftCost } from '../../systems/crafting';
+import { CRAFT, canEnshrine, canPay, canReroll, hasRelic, relicsFor, salvageYield, type CraftCost } from '../../systems/crafting';
 import { AFFIXES, ANY_CLASS, baseOf } from '../../systems/item-gen';
-import type { Item, StatId } from '../../systems/items';
-import { itemAt } from '../../systems/profile';
+import { EQUIP_SLOT_NAMES, type Item, type StatId } from '../../systems/items';
+import { POWERS } from '../../systems/items-powers';
+import { canEquip, itemAt } from '../../systems/profile';
 import { affixTotal, implicitOf, itemPower } from '../../systems/stats-compute';
 import { STATION_NAMES } from '../loot-labels';
 import { useGame } from '../use-game';
@@ -12,9 +13,9 @@ import { AshPile, Coin, Glyph, Rule, SigilMark, type GlyphName } from './art';
 import { CharacterDock } from './character';
 import { ItemPicture } from './item-art';
 import { ItemsProvider, Pips, affixRange, implicitLabel, statName, statValue } from './items';
-import { Btn, cx, HeadBar, int, rarityClass, Tabs } from './ui';
+import { Btn, CLASSES, cx, HeadBar, int, rarityClass, Tabs } from './ui';
 
-type Work = 'temper' | 'reforge' | 'salvage';
+type Work = 'temper' | 'reforge' | 'enshrine' | 'salvage';
 
 /** Affixes that may take the place of one affix: the same rule as systems/item-gen rollAffix. */
 export function candidates(it: Item, index: number, classId: number): StatId[] {
@@ -94,9 +95,63 @@ function Reforge({ it, at }: { it: Item; at: ItemRef }): ReactNode {
   );
 }
 
+/** What the smith keeps, and what is still missing. */
+function Relics(): ReactNode {
+  const { profile } = useGame();
+  const kept = POWERS.filter((_, i) => hasRelic(profile, i)).length;
+  return (
+    <div className="may-be relics" tabIndex={0} role="region" aria-label="Relics">
+      <h4>{kept} of {POWERS.length} relics kept</h4>
+      <ul>{POWERS.map((p, i) => {
+        const have = hasRelic(profile, i);
+        const only = p.notFor === undefined ? '' : `${CLASSES.filter((c) => c.id !== p.notFor).map((c) => c.name).join(', ')}: `;
+        return <li key={p.id} className={cx(!have && 'off')}><span><Glyph name="star" />{p.name}{!have && <span className="sr"> (not kept yet)</span>}</span><small>{only}{p.slots.map((s) => EQUIP_SLOT_NAMES[s]).join(', ')}</small></li>;
+      })}</ul>
+    </div>
+  );
+}
+
+function Enshrine({ it, at }: { it: Item; at: ItemRef }): ReactNode {
+  const game = useGame();
+  const { profile } = game;
+  const [picked, setPicked] = useState(-1);
+  if (it.rarity === Rarity.Unique) return <p className="work-note">A unique item keeps its nature. It takes no relic.</p>;
+  const fitting = relicsFor(it, profile.classId);
+  if (fitting.length === 0) return <p className="work-note">Only rare and legendary items can hold a relic.</p>;
+  const ready = canEnshrine(profile, it, picked);
+  const own = POWERS[it.power];
+  // A power works once, however many worn items carry it. An item in the slot of this one comes off when this one is worn.
+  const wornOn = (power: number): Item | null =>
+    (canEquip(profile.classId, it) && profile.equipped[profile.classId]!.find((x) => x !== null && x.slot !== it.slot && x.power === power)) || null;
+  const twice = ready ? wornOn(picked) : null;
+  const none = fitting.some((i) => canEnshrine(profile, it, i)) ? 'Choose a relic first' : hasRelic(profile, it.power) ? 'No other relic fits' : 'No relic that fits';
+  return (
+    <>
+      <p className="work-note">The relic stays with the smith.</p>
+      <div className="affix-pick relic-pick" role="radiogroup" aria-label="Relic to set">
+        {fitting.map((i) => (
+          <button key={i} type="button" role="radio" aria-checked={ready && i === picked} disabled={!canEnshrine(profile, it, i)} onClick={() => setPicked(i)}>
+            <b>{POWERS[i]!.name}</b> <small>{i === it.power ? 'In this item' : !hasRelic(profile, i) ? 'Not kept yet' : wornOn(i) ? 'Already worn' : ''}</small>
+          </button>
+        ))}
+      </div>
+      {ready && (
+        <div className="may-be" tabIndex={0} role="region" aria-label="What changes">
+          <h4>{it.rarity === Rarity.Rare ? 'It becomes legendary and will bear' : 'It will bear'}</h4>
+          <p className="power"><Glyph name="star" /><span>{POWERS[picked]!.text}</span></p>
+          {own && (hasRelic(profile, it.power) ? <p>{own.name} leaves. The smith keeps its relic.</p> : <p className="down">{own.name} is lost: the smith has no relic of it.</p>)}
+          {twice && <p className="down">Your {EQUIP_SLOT_NAMES[twice.slot].toLowerCase()} bears it too. It works only once.</p>}
+        </div>
+      )}
+      <WorkFoot cost={game.enshrineCost(it)} missing={ready ? '' : none} glyph="star" label="Enshrine" onWork={() => game.enshrine(at, picked)} />
+    </>
+  );
+}
+
 function Break({ it, at }: { it: Item; at: ItemRef }): ReactNode {
   const game = useGame();
   const gain = salvageYield(it);
+  const power = POWERS[it.power];
   if (at.where !== 'inventory') return <p className="work-note">Take it off first. The anvil breaks nothing that you wear.</p>;
   return (
     <>
@@ -105,6 +160,7 @@ function Break({ it, at }: { it: Item; at: ItemRef }): ReactNode {
         <div><dt>Ash</dt><dd /><dd /><dd className="up">+{gain.ash}</dd></div>
         {gain.sigils > 0 && <div><dt>Sigils</dt><dd /><dd /><dd className="up">+{gain.sigils}</dd></div>}
       </dl>
+      {power && <p className="work-note relic">{hasRelic(game.profile, it.power) ? `The relic of ${power.name} is already kept.` : <>Its power stays as a relic: <b>{power.name}</b>.</>}</p>}
       <footer className="work-foot"><p>{it.locked && <span className="down"><Glyph name="lock" /> Locked</span>}</p><Btn kind="blood" glyph="hammer" disabled={it.locked} onClick={() => game.salvage(at.index)}>Salvage</Btn></footer>
     </>
   );
@@ -113,7 +169,8 @@ function Break({ it, at }: { it: Item; at: ItemRef }): ReactNode {
 const WORKS: readonly { id: Work; label: string; note: string }[] = [
   { id: 'temper', label: 'Temper', note: `Heat an item up to ${CRAFT.maxUpgrade} times. Each time, all of its numbers grow. The last tempers also take sigils.` },
   { id: 'reforge', label: 'Reforge', note: 'Burn one affix out of an item and let the fire write another. Every item bears one reforged affix, as often as you like.' },
-  { id: 'salvage', label: 'Salvage', note: 'Break an item down to ash. Legendary and unique items also leave sigils.' },
+  { id: 'enshrine', label: 'Enshrine', note: 'Set the power of a broken legendary into a rare or legendary item, as often as you like.' },
+  { id: 'salvage', label: 'Salvage', note: 'Break an item down to ash. Legendary and unique items also leave sigils, and their power as a relic.' },
 ];
 
 function SalvageAll(): ReactNode {
@@ -121,16 +178,17 @@ function SalvageAll(): ReactNode {
   const piles = [Rarity.Common, Rarity.Magic, Rarity.Rare, Rarity.Legendary].map((r) => {
     const upTo = game.profile.inventory.filter((it): it is Item => it !== null && !it.locked && it.rarity <= r);
     const gain = upTo.reduce((sum, it) => { const y = salvageYield(it); return { ash: sum.ash + y.ash, sigils: sum.sigils + y.sigils }; }, { ash: 0, sigils: 0 });
-    return { r, count: upTo.length, gain };
+    const relics = upTo.reduce((mask, it) => (it.power >= 0 && !hasRelic(game.profile, it.power) ? mask | (1 << it.power) : mask), 0).toString(2).replaceAll('0', '').length;
+    return { r, count: upTo.length, gain, relics };
   });
   return (
     <div className="salvage">
       <header><Glyph name="hammer" /><h3>Salvage All</h3><p>Locked and worn items are safe.</p></header>
       <ul>
-        {piles.map(({ r, count, gain }) => (
+        {piles.map(({ r, count, gain, relics }) => (
           <li key={r} className={rarityClass(r)}>
             <i className="gem" aria-hidden="true" />
-            <span>{r === Rarity.Common ? 'All Common' : `Up to ${RARITY_NAMES[r]}`}</span><small>{count === 1 ? '1 item' : `${count} items`}</small>
+            <span>{r === Rarity.Common ? 'All Common' : `Up to ${RARITY_NAMES[r]}`}</span><small>{count === 1 ? '1 item' : `${count} items`}{relics > 0 && <b>{relics} new {relics === 1 ? 'relic' : 'relics'}</b>}</small>
             <span className="gain"><AshPile />{gain.ash}{gain.sigils > 0 && <><SigilMark />{gain.sigils}</>}</span>
             <Btn disabled={count === 0} aria-label={`Salvage ${r === Rarity.Common ? 'all common items' : `everything up to ${RARITY_NAMES[r]}`}`} onClick={() => game.salvageAll(r satisfies RarityT)}>Salvage</Btn>
           </li>
@@ -174,7 +232,7 @@ export function SmithPanel({ onClose }: { onClose: () => void }): ReactNode {
           </div>
           <div className="work" aria-live="polite">
             <h3>{task.label}</h3><Rule />
-            {!it || !at ? <p className="work-note">{task.note}</p> : work === 'temper' ? <Temper it={it} at={at} /> : work === 'reforge' ? <Reforge key={it.uid} it={it} at={at} /> : <Break it={it} at={at} />}
+            {!it || !at ? <><p className="work-note">{task.note}</p>{work === 'enshrine' && <Relics />}</> : work === 'temper' ? <Temper it={it} at={at} /> : work === 'reforge' ? <Reforge key={it.uid} it={it} at={at} /> : work === 'enshrine' ? <Enshrine key={it.uid} it={it} at={at} /> : <Break it={it} at={at} />}
           </div>
         </div>
         <SalvageAll />

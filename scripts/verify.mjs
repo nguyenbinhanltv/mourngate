@@ -41,7 +41,8 @@ const hero = (page) => page.evaluate(() => { const h = __game.world.hero; return
 const near = (page, dx, dz) => page.evaluate(([dx, dz]) => { const o = {}; const h = __game.world.hero; __game.views.stage.cam.worldToScreen(h.x + dx, 0, h.z + dz, o); return [o.x, o.y]; }, [dx, dz]);
 /** Points the mouse at the thick of the pack: the enemy near the hero with the most others around it. */
 async function aim(page) {
-  const at = await page.evaluate(() => {
+  // Those who are left of a pack may stand far off: they get 4 s to come.
+  const found = await page.waitForFunction(() => {
     const { hero: h, enemies: e } = __game.world;
     const near = [];
     for (let i = 0; i < e.cap; i++) if (e.life[i] === 1 && Math.hypot(e.x[i] - h.x, e.z[i] - h.z) < 7) near.push(i); // Life.Alive
@@ -51,8 +52,9 @@ async function aim(page) {
     const o = {};
     __game.views.stage.cam.worldToScreen(e.x[best], 0.6, e.z[best], o);
     return [o.x, o.y];
-  });
-  ensure(at, 'no enemy near the hero');
+  }, null, { timeout: 4000 }).catch(() => null);
+  ensure(found, 'no enemy near the hero');
+  const at = await found.jsonValue();
   await page.mouse.move(...at);
   return at;
 }

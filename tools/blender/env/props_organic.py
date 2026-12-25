@@ -2,19 +2,36 @@
 from props_lib import *  # noqa: F401, F403
 
 
-@piece('urn', 'organic', 5)
-def urn(k):
+def _pot(broken):
     prof = [(.10, 0), (.125, .012), (.12, .04), (.105, .06), (.17, .14), (.222, .27), (.228, .33), (.205, .41), (.13, .475), (.105, .50), (.103, .535)]
+    if broken:                                                           # hollow: the wall comes back down inside
+        prof = prof[:-1] + [(.108, .515), (.122, .53), (.108, .533), (.092, .50), (.115, .465), (.19, .40), (.212, .33), (.205, .27), (.15, .16), (.001, .14)]
     body = S.lathe('body', prof, 56, .006, 3, mat=m.clay)
-    K.remesh(body, .006)
+    K.remesh(body, .0055 if broken else .006)
     K.displace(body, .004, 5, 3, 4, vector=True)
     for z, w in ((.20, .006), (.375, .007)):                                 # thumbed ridges
-        S.deform(body, lambda p, n, z=z, w=w: p + n * (np.exp(-((p[:, 2] - z) / .011) ** 2) * w * (1 + .5 * np.sin(np.arctan2(p[:, 1], p[:, 0]) * 26)))[:, None])
+        S.deform(body, lambda p, n, z=z, w=w: p + n * (np.exp(-((p[:, 2] - z) / .011) ** 2) * w * (np.hypot(p[:, 0], p[:, 1]) > .1) * (np.einsum('ij,ij->i', n[:, :2], p[:, :2]) > 0) * (1 + .5 * np.sin(np.arctan2(p[:, 1], p[:, 0]) * 26)))[:, None])
+    return body
+
+
+def _smoked(o, seed):
+    """Fire clouds, a band of dark slip on the shoulder and soot at the foot: no pot from this kiln is one colour."""
+    def f(c, n):
+        a = np.arctan2(c[:, 1], c[:, 0])
+        w = noise.fbm(c, 5, 4, seed)
+        band = (np.abs(c[:, 2] - .335 - .006 * np.sin(a * 5)) < .020) & (noise.fbm(c, 22, 3, seed + 2) < .22)
+        return band | (w + noise.fbm(c, 40, 1, seed + 3) * .12 > .20) | (c[:, 2] < .055 + .03 * np.sin(a * 3 + seed))
+    return paint(o, m.clay_dk, f)
+
+
+@piece('urn', 'organic', 4)
+def urn(k):
+    body = _pot(False)
     K.chip(body, 14, (.012, .035), .4, 6)
     crack = [S.tube('cr', [(.23 * math.cos(a), .23 * math.sin(a), z) for a, z in zip(np.linspace(-2.0, -1.2, 6), (.42, .36, .37, .29, .27, .19))], .0055, seg=4, sub=30)]
     K.displace(crack[0], .012, 14, 2, 5, vector=True)
     K.boolean(body, crack)
-    k.add('body', body, 620)
+    k.add('body', _smoked(body, 3), 620)
     # cloth lid tied down with cord and sealed with wax
     lid = S.lathe('lid', [(.112, .485), (.128, .50), (.118, .535), (.112, .56), (.095, .59), (.05, .604), (.002, .606)], 40, .008, 5, mat=m.linen_dk)
     K.remesh(lid, .005)
@@ -26,6 +43,34 @@ def urn(k):
     c.wax.append(S.wax_drips('d', [(math.cos(a) * .106, math.sin(a) * .106, .590) for a in (4.0, 4.35, 5.2, 1.2)], (.08, .26), (.012, .019), 4))
     c.finish(tris=260, vx=.005, mat=m.wax_dk)
     k.add('nail', S.nail('n', (.012, 0, .652), (-.1, .05, -1), .13, .026, seed=2, mat=m.iron), 60)
+
+
+@piece('urn_b', 'organic', 4, stretch=.3)
+def urn_b(k):
+    """The same pot, opened by force: a third of the shoulder is gone, the ash has run out over the break."""
+    body = _pot(True)
+    r = S.rng(8)
+    a = np.linspace(-2.5, -.45, 9)
+    cut = [(math.cos(t) * .34, math.sin(t) * .34, z) for t, z in zip(a, .52 - .22 * np.sin(np.linspace(0, math.pi, 9)) ** .8 + r.uniform(-.035, .035, 9))]
+    pts = np.array(cut + [(x * .02, y * .02, z) for x, y, z in cut] + [(x, y, .9) for x, y, z in cut] + [(x * .02, y * .02, .9) for x, y, z in cut])
+    n = len(cut)
+    f = []
+    for i in range(n - 1):
+        f += [(i, i + 1, n + i + 1, n + i), (2 * n + i + 1, 2 * n + i, 3 * n + i, 3 * n + i + 1), (i + 1, i, 2 * n + i, 2 * n + i + 1), (n + i, n + i + 1, 3 * n + i + 1, 3 * n + i)]
+    f += [(0, n, 3 * n, 2 * n), (n - 1, 3 * n - 1, 4 * n - 1, 2 * n - 1)]
+    K.boolean(body, S._fix(mg.util.new_obj('cut', pts, f)))
+    K.remesh(body, .0055)
+    K.chip(body, 26, (.010, .028), .4, 6)
+    k.add('body', _smoked(body, 5), 480)
+    ash = S.lathe('ash', [(.18, .20), (.17, .245), (.10, .30), (.001, .325)], 30, .02, 4, mat=m.ash)
+    K.remesh(ash, .008)
+    K.displace(ash, .018, 7, 3, 3, vector=True)
+    heap = K.fuse([S.ball('h1', (.03, -.205, -.01), (.115, .050, .040)), S.ball('h2', (-.06, -.200, -.01), (.075, .045, .026)), S.ball('h3', (.10, -.19, -.01), (.06, .05, .022))], .007, 'heap', 1, m.ash)
+    K.displace(heap, .012, 13, 3, 5, vector=True)
+    k.add('ash', [ash, heap], 130, sharp=None)
+    bits = [S.tube('kn', [(x, y, z), (x + a, y + b, z + c)], [.010, .008], seg=6, sub=4, mat=m.bone_lt) for x, y, z, a, b, c in ((.0, -.225, .034, .05, .008, .004), (-.08, -.215, .022, .02, .030, .0), (.10, -.215, .020, .03, -.012, .0), (.02, -.05, .318, .05, -.03, .012), (-.05, -.09, .300, -.04, -.02, .010))]
+    k.add('bits', bits, 56, texel=.6, sharp=None)
+    k.add('cord', S.rope('cord', [(math.cos(t) * .124, math.sin(t) * .124, .505) for t in np.linspace(-.35, 3.7, 14)] + [(-.15, -.10, .47), (-.21, -.11, .40), (-.235, -.10, .33)], .0095, mat=m.rope), 100, sharp=None)
 
 
 def _shard(k, outline, zmid, ridge, seed, rim=False):
@@ -278,31 +323,66 @@ def rib_cage(c, R, n, seed, up=(0, 0, 1), axis=(1, 0, 0), L=.30, arc=(20, 160), 
 
 @piece('corpse_a', 'organic', 6, stretch=.3)
 def corpse_a(k):
-    """Shrouded, roped and nailed down; one arm has worked itself free. Head at -X."""
-    b = [S.ball('head', (-.74, .02, .135), (.115, .10, .115)), S.ball('chest', (-.40, .02, .155), (.26, .205, .135)), S.tube('neck', [(-.68, .02, .13), (-.52, .02, .15)], [.075, .13]), S.ball('hip', (.04, .0, .135), (.19, .175, .115)), S.tube('belly', [(-.36, .02, .14), (.05, 0, .125)], [.17, .15]),
-         S.tube('l1', [(.05, .08, .13), (.42, .10, .175), (.76, .055, .10)], [.105, .085, .062]), S.tube('l2', [(.05, -.08, .12), (.44, -.07, .125), (.78, -.04, .09)], [.105, .080, .060]), S.ball('ft', (.84, .01, .115), (.06, .115, .105)), S.tube('a1', [(-.56, .20, .13), (-.25, .25, .10), (.0, .16, .19)], [.06, .055, .05])]
-    o = K.fuse(b, .0115, 'body', 3, m.linen)
-    # cloth bridges the hollows, then wrinkles between the ropes
-    K.smooth(o, 6, .5)
-    ties = np.array([-.62, -.22, .22, .60])
-    S.deform(o, lambda p, n: p - n * (np.exp(-((p[:, 0:1] - ties) / .035) ** 2).sum(1) * .024)[:, None])
-    K.displace(o, .034, 6.5, 3, 4, 'ridged', stretch=(.35, 1.2, 1.2))
-    K.displace(o, .013, 17, 2, 6, 'ridged', stretch=(.4, 1.2, 1.2))
-    S.deform(o, lambda p, n: np.column_stack([p[:, 0], p[:, 1] * (1 + .16 * np.clip(1 - p[:, 2] / .06, 0, 1)), np.maximum(p[:, 2], -.005)]))
-    k.add('shroud', o, 1500, sharp=None)
+    """Shrouded, roped and nailed down; one arm has worked itself free. Head at -X: under the linen a face, square shoulders, a crossed arm, knees and upright feet."""
+    b = [S.ball('head', (-.755, 0, .118), (.112, .088, .104)), S.ball('chin', (-.675, 0, .125), (.050, .052, .062)), S.tube('nose', [(-.795, 0, .205), (-.755, 0, .236), (-.735, 0, .222)], [.020, .022, .022], seg=8), S.ball('brow', (-.805, 0, .196), (.026, .062, .024)),
+         S.tube('neck', [(-.68, 0, .085), (-.55, 0, .10)], [.058, .085]),
+         S.tube('sh', [(-.485, -.205, .110), (-.475, -.09, .150), (-.475, .09, .150), (-.485, .205, .110)], [.078, .098, .098, .078], seg=14, sub=20),
+         S.ball('chest', (-.33, 0, .135), (.23, .195, .118)), S.ball('belly', (-.06, 0, .098), (.21, .150, .080)), S.ball('hip', (.10, 0, .112), (.14, .178, .098)),
+         S.tube('l1', [(.10, .088, .108), (.42, .070, .150), (.72, .046, .070)], [.092, .070, .042]), S.tube('l2', [(.10, -.088, .104), (.41, -.066, .118), (.72, -.046, .068)], [.092, .068, .042]),
+         S.tube('f1', [(.770, .046, .050), (.785, .046, .125), (.800, .044, .185)], [.052, .050, .042], seg=10), S.tube('f2', [(.770, -.042, .050), (.790, -.042, .120), (.815, -.050, .172)], [.052, .050, .042], seg=10), S.tube('web', [(.775, -.03, .10), (.79, .0, .125), (.775, .03, .11)], [.040, .036, .040], seg=8),
+         S.tube('a2', [(-.47, -.235, .125), (-.27, -.245, .150), (-.17, -.10, .218), (-.215, .055, .252)], [.058, .054, .044, .046], seg=12, sub=22), S.ball('fist', (-.225, .075, .255), (.050, .046, .034)),
+         S.tube('a1', [(-.47, .215, .115), (-.40, .285, .085)], [.066, .050], seg=12)]
+    o = K.fuse(b, .0098, 'body', 1, m.shroud)
+    K.boolean(o, [S.ball('e', (-.772, y, .226), (.024, .025, .022)) for y in (-.034, .034)] + [S.ball('mo', (-.688, 0, .206), (.018, .032, .020))])
+    K.remesh(o, .0098)
+    K.smooth(o, 4, .5)                                                    # the cloth bridges the hollows
+    ties = np.array([-.605, -.10, .27, .655])
+    p = co(o)
+    # drawn in at every rope; from there the pleats run out along the body and die away
+    near = np.exp(-((p[:, 0:1] - ties) / .032) ** 2).sum(1)
+    pull = np.exp(-np.abs(p[:, 0:1] - ties) / .085).max(1)
+    a = np.arctan2(p[:, 2] - .09, p[:, 1])
+    q = np.column_stack([p[:, 0] * 3.2, np.cos(a) * .5, np.sin(a) * .5])
+    pleat = np.sin(a * 15 + noise.fbm(q, 1.6, 2, 3) * 5) * .5 + np.sin(a * 23 + noise.fbm(q, 2.0, 2, 8) * 6) * .5
+    head = np.clip((-.64 - p[:, 0]) / .06, 0, 1)
+    drape = noise.fbm(np.column_stack([p[:, 0] * 2.2 + p[:, 1] * 2.5, p[:, 1] * 1.2 - p[:, 0] * .7, p[:, 2]]), 5.5, 3, 5, kind='ridged')
+    seam_ = np.clip((p[:, 1] - (.10 * np.sin(p[:, 0] * 3.1 + .6) - .10)) / .012, 0, 1) * (p[:, 2] > .08)     # the free edge of the sheet winds down the body
+    n = normals(o)
+    set_co(o, p + n * (-near * .020 + pleat * (.0035 + .0125 * pull) * (1 - .75 * head) + drape * .016 * (1 - pull * .7) * (1 - head * .8) + seam_ * .0085 * (1 - head))[:, None])
+    S.deform(o, lambda p, n: np.column_stack([p[:, 0], p[:, 1] * (1 + .14 * np.clip(1 - p[:, 2] / .05, 0, 1)), np.maximum(p[:, 2], -.005)]))
+    body = o
+    spots = ((-.690, 0, .21, .038), (-.40, -.03, .26, .075), (.42, .08, .22, .055), (-.02, .06, .18, .05))
+    paint(o, m.shroud_st, lambda c, n: np.max([1 - np.hypot(c[:, 0] - x, c[:, 1] - y) / r for x, y, z, r in spots], 0) + noise.fbm(c, 16, 3, 9) * .75 > .12)
+    k.add('shroud', o, 1880, sharp=None)
     ro = []
+
+    def loop(x, wob, off, lo=-.30):
+        pts = []
+        for t in np.linspace(lo, math.pi - lo, 15):
+            d = np.array([0, math.cos(t), math.sin(t)])
+            c = np.array([x + wob * math.sin(2 * t + x * 9), 0, .075])
+            h = hit(body, c + d * .6, -d, off)
+            if h is not None:
+                pts.append((h[0], h[1], max(.010, h[2])))
+        return pts
     for i, x in enumerate(ties):
-        ry, rz = ((.10, .125), (.185, .245), (.165, .215), (.125, .175))[i]
-        a = np.linspace(-.35, math.pi + .35, 12)
-        ro.append(S.rope('r', [(x + .02 * math.sin(3 * t + i), math.cos(t) * (ry + .035), max(.012, math.sin(t) * rz + .035)) for t in a], .0125, mat=m.rope))
-    ro.append(S.rope('r', [(-.62, .03, .165), (-.40, .02, .295), (-.22, .02, .285), (.0, .0, .25), (.22, -.02, .25), (.60, .0, .20)], .011, mat=m.rope))
-    k.add('rope', ro, 700, texel=.7, sharp=None)
+        ro.append(S.rope('r', loop(x - .016, .010, .009), .0135, mat=m.rope_dk))
+        if i:
+            ro.append(S.rope('r', loop(x + .017, -.014, .008), .0125, mat=m.rope_dk))
+    ln = []
+    for x in np.linspace(-.60, .65, 15):                                   # one cord down the front ties them together
+        h = hit(body, (x, .035 * math.sin(x * 5 + 1), .8), (0, 0, -1), .009)
+        ln.append(h)
+    ro.append(S.rope('r', ln, .0115, mat=m.rope_dk))
+    ro.append(S.rope('r', [(-.10, -.20, .10), (-.06, -.27, .02), (.05, -.33, .012), (.02, -.39, .012)], .0115, mat=m.rope_dk))
+    k.add('rope', ro, 800, texel=.7, sharp=None)
     # torn hem trailing on the floor, stained dark
-    k.add('hem', S.cloth('hem', [[(-.55, -.13, .07), (-.2, -.17, .09), (.25, -.15, .08), (.70, -.09, .06)], [(-.55, -.24, .018), (-.2, -.29, .022), (.25, -.27, .020), (.72, -.20, .018)], [(-.50, -.33, .010), (-.15, -.40, .012), (.30, -.36, .010), (.70, -.27, .010)]], res=(80, 34), folds=9, fold_amp=.012, torn=.35, rips=5, thick=.012, seed=6, mat=m.linen_dk), 380, sharp=None)
-    arm = [S.tube('ar', [(-.52, .20, .11), (-.38, .36, .05), (-.16, .41, .035)], [.036, .032, .024], seg=10, sub=12, mat=m.skin), S.hand('hd', (-.15, .41, .035), (1, -.12, 0), (0, 0, -1), .185, curl=28, thin=.6, seed=4, mat=m.skin)]
-    k.add('arm', arm, 420, sharp=None, texel=1.1)
-    k.add('nails', [S.nail('n', p, d, .22, .034, seed=i, mat=m.iron) for i, (p, d) in enumerate((((-.40, -.02, .37), (.1, .1, -1)), ((-.08, .06, .33), (-.1, .0, -1)), ((.42, .10, .33), (.05, -.1, -1)), ((.62, -.22, .16), (-.3, .3, -1))))], 170, sharp=None)
-    k.add('bell', [S.place(q, (.86, -.02, .215), (0, 62, 20)) for q in _hung_bell((0, 0, 0), .55, 0, m.bronze_s)], 170, sharp=None)
+    k.add('hem', S.cloth('hem', [[(-.42, -.14, .06), (-.1, -.15, .07), (.25, -.14, .07), (.62, -.08, .05)], [(-.45, -.25, .018), (-.1, -.25, .022), (.25, -.24, .020), (.64, -.17, .018)], [(-.40, -.34, .010), (-.10, -.39, .012), (.30, -.34, .010), (.62, -.23, .010)]], res=(80, 34), folds=9, fold_amp=.014, torn=.35, rips=5, thick=.012, seed=6, mat=m.shroud_st), 300, sharp=None)
+    arm = [S.tube('ar', [(-.43, .25, .095), (-.33, .37, .05), (-.13, .41, .035)], [.040, .034, .025], seg=10, sub=12, mat=m.skin), S.hand('hd', (-.12, .41, .035), (1, -.12, 0), (0, 0, -1), .185, curl=28, thin=.6, seed=4, mat=m.skin)]
+    k.add('arm', arm, 400, sharp=None, texel=1.1)
+    nl = [S.nail('n', hit(body, (x, y, .8), (0, 0, -1), .055), d, .20, .034, seed=i, mat=m.iron) for i, (x, y, d) in enumerate(((-.40, -.03, (.1, .1, -1)), (-.02, .06, (-.1, .0, -1)), (.42, .08, (.05, -.1, -1))))]
+    k.add('nails', nl + [S.nail('n', (.52, -.24, .13), (-.3, .3, -1), .20, .034, seed=5, mat=m.iron)], 170, sharp=None)
+    k.add('bell', [S.place(q, (.66, .115, .115), (0, 40, 70)) for q in _hung_bell((0, 0, 0), .55, 0, m.bronze_s)], 170, sharp=None)
 
 
 @piece('corpse_b', 'organic', 5, stretch=.3)
@@ -337,70 +417,148 @@ def corpse_b(k):
     k.add('bell', _hung_bell((.03, -.41, .115), .46, 3, m.bronze_s) + [S.nail('n', (.20, -.42, .016), (-.6, .4, 0), .16, .024, seed=1, mat=m.iron)], 170, sharp=None)
 
 
+def vertebrae(pts, r, n, seed=0):
+    """A spine: beads with a spur on top."""
+    q = S.spline(np.asarray(pts, float), n)
+    rr = S.rng(seed)
+    o = []
+    for i, c in enumerate(q):
+        k = r * (.8 + .4 * i / n) * rr.uniform(.9, 1.1)
+        o.append(S.ball('v', c, (k * 1.0, k * 1.35, k), (0, 0, rr.uniform(-15, 15)), 8))
+        o.append(S.tube('sp', [c, c + (rr.normal(0, k * .3), 0, k * 1.9)], [k * .5, k * .25], seg=6, sub=5))
+    return o
+
+
+def pelvis(c, s, rot):
+    q = [S.ball('i1', (.062, 0, .03), (.050, .018, .062), (0, 28, 24), 12), S.ball('i2', (-.062, 0, .03), (.050, .018, .062), (0, -28, -24), 12), S.ball('sa', (0, .012, .0), (.034, .022, .045), (0, 0, 0), 10),
+         S.tube('pb', [(.060, -.01, -.01), (.03, -.035, -.045), (0, -.040, -.05), (-.03, -.035, -.045), (-.060, -.01, -.01)], [.016, .012, .012, .012, .016], seg=7, sub=14)]
+    return [S.place(o, c, rot, s) for o in q]
+
+
+def strewn(spec, seed):
+    """Loose bones on the floor. spec: (x, y, turn, length, radius, height of its middle)."""
+    o = []
+    r = S.rng(seed)
+    for x, y, t, L, w, z in spec:
+        v = np.array([math.cos(math.radians(t)), math.sin(math.radians(t)), r.normal(0, .04)]) * L / 2
+        c = np.array([x, y, z])
+        o += long_bone(c - v, c + v, w)
+    return o
+
+
+def knuckles(spots, seed, n):
+    """Finger bones, teeth and splinters around the larger pieces."""
+    r = S.rng(seed)
+    o = []
+    for i in range(n):
+        x, y, R = spots[int(r.integers(len(spots)))]
+        a, d, t, L = r.uniform(0, 6.28), R * math.sqrt(r.random()), r.uniform(0, 3.14), r.uniform(.028, .06)
+        c = np.array([x + math.cos(a) * d, y + math.sin(a) * d, .010])
+        v = np.array([math.cos(t), math.sin(t), 0]) * L / 2
+        o.append(S.tube('kn', [c - v, c, c + v], [.0095, .0065, .0090], seg=5, sub=3))
+    return o
+
+
 @piece('bones_pile', 'organic', 5, stretch=.3)
 def bones_pile(k):
-    r = S.rng(12)
-    mound = S.lathe('m', [(.52, -.03), (.44, .02), (.28, .075), (.12, .115), (.001, .125)], 40, .05, 3, mat=m.earth)
-    K.remesh(mound, .014)
-    K.displace(mound, .05, 6, 3, 5, vector=True)
-    S.place(mound, (0, 0, 0), (0, 0, 0), (1.05, .86, 1))
-    k.add('mound', mound, 330, texel=.7, sharp=None)
+    """One of the choir where he fell apart: the ribs still stand like a cage, the rest was dragged off to one side. Bare floor between the bones."""
+    ax = unit((.93, .36, 0))
+    c = np.array([-.20, .11, .115])
+    rib = []
+    q = S.rng(5)
+    s = np.array([-ax[1], ax[0], 0])
+    for i in range(6):
+        t = i / 5
+        R = .145 * (.72 + .50 * math.sin(math.pi * (.18 + .62 * t)))
+        for sd in (-1, 1):
+            if (i, sd) in ((4, 1), (1, -1)):                              # gone
+                continue
+            e = {(2, 1): 84, (3, -1): 70, (5, 1): 96}.get((i, sd), q.uniform(122, 152))
+            a = np.radians(np.linspace(6, e, 8))
+            lean = q.normal(0, .03)
+            rib.append(S.tube('rib', [c + ax * (.42 * (t - .5) + .045 * j / 8 + lean * j / 7) + np.array([0, 0, -1]) * math.cos(x) * R * .80 + s * sd * math.sin(x) * R * 1.12 for j, x in enumerate(a)], [(.021, .012)] + [(.0195, .0105)] * 6 + [(.015, .009)], seg=8, sub=14, up=tuple(ax)))
+    lb = rib + vertebrae([c - ax * .27 + (0, 0, -.085), c + (0, .0, -.092), c + ax * .30 + (0, 0, -.088)], .024, 9, 2)
+    lb += pelvis(c + ax * .40 + (0, 0, -.045), 1.15, (-62, 8, 24))
+    lb += strewn(((.40, -.06, 62, .42, .0225, .029), (.30, -.30, 18, .38, .0205, .025), (.43, -.33, 146, .32, .0185, .056), (-.02, -.38, -14, .28, .0165, .021), (.50, .40, -38, .33, .0190, .024), (-.44, -.22, 98, .26, .0160, .020), (-.38, .43, 8, .23, .0150, .019)), 4)
+    lb += knuckles(((.36, -.22, .24), (-.26, -.30, .22), (.1, .40, .2)), 6, 13)
+    k.add('long', K.fuse(lb, .0068, 'long', 1, m.bone_lt), 1430, sharp=None)
+    sk = [S.skull('s', (-.055, -.20, .098), .222, yaw=28, pitch=-14, jaw=False, seed=1, mat=m.bone_lt), S.skull('s', (.575, -.115, .092), .205, yaw=-64, pitch=24, jaw=False, seed=2, mat=m.bone_lt)]
+    k.add('skulls', sk, 560, sharp=None, texel=1.2)
+    jaw = S.tube('j', [(.052, .03, .022), (.046, -.012, .014), (0, -.055, .013), (-.046, -.012, .014), (-.052, .03, .022)], [.011, .014, .016, .014, .011], seg=8, sub=16, mat=m.bone_lt)
+    k.add('jaw', S.place(jaw, (.12, -.44, 0), (0, 0, 150), 1.05), 70, sharp=None)
+    k.add('iron', [S.nail('n', (-.05, -.19, .245), (.05, -.1, -1), .15, .03, seed=1, mat=m.iron), S.nail('n', (-.52, .06, .022), (.4, .9, 0), .18, .026, seed=2, mat=m.iron), S.nail('n', (.20, .30, .022), (.9, .3, 0), .16, .026, seed=3, mat=m.iron)], 130, sharp=None)
+
+
+@piece('bones_pile_b', 'organic', 5, stretch=.3)
+def bones_pile_b(k):
+    """A bundle from the charnel house that burst its cord: thigh bones fanned out, skulls rolled against each other at one end."""
+    r = S.rng(31)
     lb = []
-    for i in range(17):
-        a = i * 2.4 + r.normal(0, .3)
-        d = .10 + .36 * math.sqrt((i + 1) / 17)
-        z = .145 * (1 - d / .56) + .035
-        L = r.uniform(.24, .40)
-        t = a + r.uniform(.6, 2.2)
-        c = np.array([math.cos(a) * d, math.sin(a) * d * .82, z + r.uniform(0, .02)])
-        v = np.array([math.cos(t), math.sin(t), r.normal(0, .13)]) * L / 2
-        lb += long_bone(c - v, c + v, r.uniform(.013, .019))
-    lb += rib_cage((-.24, .16, .13), .115, 5, 4, up=(-.2, .1, 1), axis=(.8, .6, 0), L=.22, r=.0095)
-    pv = [S.ball('p1', (.24, .20, .13), (.085, .035, .07), (20, 30, 40), 12), S.ball('p2', (.32, .12, .13), (.085, .035, .07), (-20, 20, 100), 12)]
-    b = K.fuse(lb + pv, .0068, 'long', 1, m.bone)
-    k.add('long', b, 1000, sharp=None)
-    sk = [S.skull('s', p, s, yaw=y, pitch=q, jaw=j, seed=i, mat=m.bone) for i, (p, s, y, q, j) in enumerate((((.03, -.03, .215), .225, 12, -10, True), ((-.25, -.23, .095), .215, -38, 14, False), ((.33, -.18, .10), .21, 52, -20, False), ((.05, .27, .13), .205, 170, 10, False)))]
-    k.add('skulls', sk, 1000, sharp=None, texel=1.15)
-    k.add('iron', [S.nail('n', (.045, -.02, .345), (.05, .1, -1), .17, .03, seed=1, mat=m.iron), S.nail('n', (-.05, -.40, .03), (.8, .3, 0), .18, .026, seed=2, mat=m.iron), S.nail('n', (.46, .05, .03), (-.5, .8, 0), .16, .026, seed=3, mat=m.iron)], 130, sharp=None)
+    for i in range(9):                                                   # still roughly side by side, more and more astray
+        t = -34 + i * 8.5 + r.normal(0, 7) + (38 if i in (3, 7) else 0)
+        y = -.26 + i * .062
+        z = .024 + (.045 if i in (2, 4, 6) else 0) + (.03 if i in (3, 7) else 0)
+        x = .16 + r.normal(0, .055)
+        v = np.array([math.cos(math.radians(t)), math.sin(math.radians(t)), r.normal(0, .06)]) * r.uniform(.34, .43) / 2
+        lb += long_bone(np.array([x, y, z]) - v, np.array([x, y, z]) + v, r.uniform(.0185, .022))
+    lb += strewn(((-.44, .30, 70, .28, .0140, .018), (-.10, .42, -12, .25, .0130, .018), (.50, -.40, 24, .24, .0135, .018)), 8)
+    lb += vertebrae([(-.52, -.36, .024), (-.40, -.42, .024), (-.24, -.40, .024)], .021, 7, 4)
+    lb += knuckles(((-.36, .10, .2), (.44, .20, .16), (-.12, -.40, .2)), 9, 14)
+    k.add('long', K.fuse(lb, .0068, 'long', 1, m.bone_lt), 1180, sharp=None)
+    sk = [S.skull('s', p, z, yaw=y, pitch=q, jaw=j, seed=i, mat=m.bone_lt) for i, (p, z, y, q, j) in enumerate((((-.30, .02, .100), .222, -24, -8, False), ((-.27, -.21, .092), .208, 34, 20, False), ((-.215, -.075, .212), .200, -58, -4, True), ((-.52, .13, .088), .198, 100, 14, False)))]
+    k.add('skulls', sk, 1010, sharp=None, texel=1.15)
+    cord = S.rope('r', [(.13, -.33, .012), (.20, -.20, .085), (.17, -.02, .115), (.21, .14, .085), (.30, .28, .014), (.45, .30, .010), (.56, .24, .010)], .0105, mat=m.rope)
+    k.add('cord', cord, 170, texel=.6, sharp=None)
+    k.add('iron', [S.nail('n', (-.20, -.07, .325), (.1, .05, -1), .13, .028, seed=1, mat=m.iron), S.nail('n', (-.02, -.46, .02), (.9, .2, 0), .17, .026, seed=2, mat=m.iron)], 90, sharp=None)
 
 
-@piece('roots', 'organic', 6, stretch=.35)
+@piece('roots', 'organic', 6, stretch=.35, tall=.36)
 def roots(k):
-    """Roots that came up through the floor around a bell and would not let go."""
+    """Roots that broke through the floor beside a buried bell, crept over it and went down again. Low and flat; every thick end lies under the soil it pushed up."""
     r = S.rng(23)
-    t = []
-    for i in range(10):                                                  # they all come from one side, out of the ground and back into it: never a star
-        y0 = -.62 + i * .135 + r.uniform(-.05, .05)
-        x0, x1 = r.uniform(-1.14, -.72), r.uniform(.30, 1.16) if i % 4 else 1.16
-        w = r.uniform(.034, .058) * (1.75 if i in (2, 5, 7) else 1)
-        ph, am, dr = r.uniform(0, 6.28), r.uniform(.05, .13), r.uniform(-.16, .16) - y0 * .15
-        n = 9
+    t, soil, low = [], [], []
+    # (enters at x, y; leaves at x, y; thickness; sway): they rise from two torn seams and thin out to nothing
+    runs = (((-1.02, -.34), (.46, -.62), .058, .10), ((-.98, -.16), (1.02, -.20), .066, -.13), ((-1.00, .10), (.60, .38), .050, .12), ((-.90, .34), (.20, .66), .040, -.09), ((-.92, .02), (1.12, .16), .042, .15), ((-.84, -.46), (.02, -.70), .034, .06),
+            ((1.00, .46), (-.42, .56), .046, .10), ((.96, .32), (-.10, .20), .036, -.10))
+    for i, ((x0, y0), (x1, y1), w, am) in enumerate(runs):
+        ph = r.uniform(0, 6.28)
+        n = 11
+        d = unit((x1 - x0, y1 - y0))
+        sd = np.array([-d[1], d[0]])
         pts, rad = [], []
         for j in range(n):
             f = j / (n - 1)
-            hump = max(0, math.sin(f * 9.5 + ph)) ** 1.3
-            z = -.045 + (w * 1.1 + hump * (.10 + w * 1.5)) * math.sin(math.pi * min(1, max(0, f * .92 + .06))) ** .5
-            pts.append((x0 + (x1 - x0) * f, y0 + dr * f + am * math.sin(f * 6.5 + ph * 2), z))
-            rad.append(w * (1.15 - .85 * f ** 1.4))
-        t.append(S.tube('r', pts, rad, seg=9, sub=44))
-        for q in range(2):                                               # forks
-            j = int(r.integers(3, 7))
+            sway = am * (math.sin(f * 7 + ph) - math.sin(ph) * (1 - f) - math.sin(7 + ph) * f) + .035 * math.sin(f * 17 + ph * 3)
+            hump = max(0, math.sin(f * 10 + ph * 2)) ** 2 * .05
+            # below ground at both ends, resting on the floor between them
+            z = w * .55 + hump - .20 * (1 - min(1, f / .13)) ** 1.6 - .09 * max(0, (f - .84) / .16) ** 1.5
+            pts.append((x0 + (x1 - x0) * f + sd[0] * sway, y0 + (y1 - y0) * f + sd[1] * sway, z))
+            rad.append(w * (.72 + .38 * min(1, f / .13)) * (1 - f) ** .62 + .004)
+        t.append(S.tube('r', pts, [(a * 1.12, a * .86) for a in rad], seg=9, sub=50))
+        for q in range(3 if w > .045 else 2):                             # side roots, feeling along the joints
+            j = int(r.integers(3, 8))
             a, s = np.array(pts[j]), r.choice((-1, 1))
-            L = r.uniform(.22, .42)
-            t.append(S.tube('s', [a, a + (L * .45, s * L * .30, .03), a + (L * .85, s * L * .42, -.01), a + (L * 1.15, s * L * .75, -.05)], [rad[j] * .62, rad[j] * .5, rad[j] * .34, rad[j] * .1], seg=7, sub=18))
-    for a in (.5, 2.5, 4.3):                                              # three have closed over the bell
+            L = r.uniform(.24, .46)
+            e = lambda u, v, z: a * (1, 1, 0) + (d[0] * L * u + sd[0] * s * L * v, d[1] * L * u + sd[1] * s * L * v, z)
+            t.append(S.tube('s', [a, e(.30, .28, .030), e(.66, .40, .018), e(.86, .70, .010), e(1.10, .82, -.05)], [rad[j] * .60, rad[j] * .46, rad[j] * .32, rad[j] * .2, .003], seg=7, sub=20))
+    for a in (.5, 2.5, 4.4):                                              # three have closed over the bell; they start flat on the floor, not in the air
         c, q = math.cos(a), math.sin(a)
-        t.append(S.tube('g', [(c * .40, q * .40 - .02, -.04), (c * .35, q * .35 - .02, .16), (c * .19, q * .19 - .02, .340), (-c * .10 + q * .1, -q * .10 - c * .1 - .02, .330), (-c * .30 + q * .1, -q * .30 - c * .1, .15)], [.060, .052, .042, .031, .015], seg=9, sub=24))
-    o = K.fuse(t, .0125, 'roots', 1, m.bark)
-    K.displace(o, .014, 9, 3, 3, 'ridged')
-    K.displace(o, .035, 2.4, 2, 5, vector=True)
-    k.add('roots', o, 2300, sharp=None)
+        t.append(S.tube('g', [(c * .58, q * .50 - .02, -.05), (c * .42, q * .38 - .02, .045), (c * .285, q * .275 - .02, .15), (c * .16, q * .16 - .02, .315), (-c * .08 + q * .1, -q * .08 - c * .1 - .02, .325), (-c * .26 + q * .12, -q * .24 - c * .12, .17), (-c * .42 + q * .2, -q * .36 - c * .2, -.03)], [.020, .044, .038, .032, .026, .017, .004], seg=9, sub=34))
+    o = K.fuse(t, .0120, 'roots', 1, m.root)
+    K.displace(o, .013, 9, 3, 3, 'ridged')
+    K.displace(o, .024, 2.4, 2, 5, vector=True)
+    k.add('roots', o, 2200, sharp=None)
+    from props_stone import apron, crumbs, lay, chunk
+    # two torn seams in the floor: soil heaved up over the thick ends, slabs tipped by them
+    apron(k, ((-1.00, -.34, .19, .085), (-.97, -.14, .22, .100), (-.96, .10, .20, .080), (-.88, .33, .17, .060), (-.80, -.47, .15, .045), (.98, .45, .20, .080), (.97, .30, .17, .060), (.10, -.02, .33, .020), (-.62, -.02, .20, .02)), 8, 520, rim=.010, step=.014, mat=m.earth, name='soil', fray=.42)
+    crumbs(k, 20, ((-.94, -.05, .34), (.96, .36, .26), (.1, 0, .4)), 11, (.035, .10), ('earth', 'rub_dk', 'earth'), 'clods')
+    k.add('slabs', [lay(chunk((.34, .28, .06), 77, 'slab', m.rub_dk, .0095), -1.02, .22, (4, -24, 20), .05), lay(chunk((.30, .24, .055), 81, 'slab', m.rub, .0095), 1.02, .56, (-20, 14, 60), .045), lay(chunk((.26, .22, .05), 87, 'slab', m.rub_dk, .0095), -.98, -.56, (18, -12, 100), .04)], 260, sharp=40)
     b = S.lathe('b', [(.04, .30), (.11, .285), (.155, .22), (.175, .10), (.215, .0), (.265, -.07), (.25, -.08), (.001, -.02)], 40, .006, 3, mat=m.bronze)
     K.remesh(b, .009)
     K.dent(b, 8, (.03, .08), .14, 4)
-    k.add('bell', S.place(b, (.02, -.03, .06), (24, 16, 0)), 420, texel=1.1)
-    k.add('skull', S.skull('s', (.62, -.36, .095), .21, yaw=30, pitch=-6, jaw=False, seed=3, mat=m.bone), 300, sharp=None)
-    k.add('nails', [S.nail('n', p, d, .2, .032, seed=i, mat=m.iron) for i, (p, d) in enumerate((((-.42, -.20, .27), (.1, .2, -1)), ((-.62, .10, .22), (-.1, 0, -1)), ((.36, .28, .28), (.2, 0, -1))))], 120, sharp=None)
+    k.add('bell', S.place(b, (.02, -.03, .035), (20, 13, 0)), 380, texel=1.1)
+    k.add('skull', S.skull('s', (.60, -.40, .085), .20, yaw=30, pitch=-10, jaw=False, seed=3, mat=m.bone), 260, sharp=None)
+    k.add('nails', [S.nail('n', p, d, .18, .032, seed=i, mat=m.iron) for i, (p, d) in enumerate((((-.42, -.24, .19), (.1, .2, -1)), ((-.55, .12, .17), (-.1, 0, -1)), ((.40, .24, .15), (.2, 0, -1))))], 110, sharp=None)
 
 
 @piece('grave_mound', 'organic', 5, stretch=.3)

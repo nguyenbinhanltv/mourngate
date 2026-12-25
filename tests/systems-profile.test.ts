@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ClassId, Rarity, type RarityT } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
-import { CRAFT, canReroll, rerollAffix, rerollCost, salvageAll, salvageItem, salvageYield, upgradeCost, upgradeItem } from '@/game/systems/crafting';
+import {
+  CRAFT, canEnshrine, canReroll, enshrine, enshrineCost, hasRelic, relicsFor, rerollAffix, rerollCost, salvageAll, salvageItem, salvageYield, upgradeCost, upgradeItem,
+} from '@/game/systems/crafting';
 import { generateItem } from '@/game/systems/item-gen';
+import { POWERS } from '@/game/systems/items-powers';
 import { EquipSlot, INVENTORY_SIZE, STASH_SIZE, type EquipSlotT, type Item, type Profile } from '@/game/systems/items';
 import { PARAGON_LEVEL, PARAGON_SIZE, PARAGON_START, allocateParagon, freeParagonPoints } from '@/game/systems/paragon';
 import {
@@ -212,6 +215,131 @@ describe('smith', () => {
   });
 });
 
+describe('relics', () => {
+  const ALL = 2 ** POWERS.length - 1;
+  const rich = (relics = 0): Profile => Object.assign(createProfile(), { gold: 1e9, ash: 1e6, sigils: 1e3, relics });
+  const ref = { where: 'inventory', index: 0 } as const;
+
+  it('keeps the power of every legendary and unique item that is broken, and nothing of the others', () => {
+    const p = rich();
+    for (const rarity of [Rarity.Common, Rarity.Magic, Rarity.Rare]) {
+      p.inventory[0] = make(3, rarity);
+      expect(salvageItem(p, 0)).toBe(true);
+    }
+    expect(p.relics).toBe(0);
+    let want = 0;
+    for (let seed = 1; seed < 80; seed++) {
+      const it = make(seed, seed % 5 === 0 ? Rarity.Unique : Rarity.Legendary, undefined, seed % 2);
+      p.inventory[0] = it;
+      want |= 1 << it.power;
+      expect(salvageAll(p, Rarity.Unique)).toBe(1);
+      expect(p.relics).toBe(want);
+    }
+    expect(p.relics).toBe(ALL);
+  });
+
+  it('keeps nothing of a locked item, which is not broken', () => {
+    const p = rich();
+    p.inventory[0] = { ...make(1, Rarity.Legendary), locked: true };
+    expect(salvageItem(p, 0)).toBe(false);
+    expect(p.relics).toBe(0);
+  });
+
+  it('sets a kept relic into a rare item, which becomes legendary and works when worn', () => {
+    const p = rich(ALL);
+    const it = make(7, Rarity.Rare, EquipSlot.Ring);
+    const { affixes, implicit, uid } = structuredClone(it);
+    p.inventory[0] = it;
+    const power = relicsFor(it, p.classId)[0]!;
+    expect(enshrine(p, ref, power)).toBe(true);
+    expect(it).toMatchObject({ rarity: Rarity.Legendary, power, affixes, implicit, uid });
+    expect(it.name.startsWith(POWERS[power]!.title)).toBe(true);
+    expect(hasRelic(p, power), 'the smith keeps it').toBe(true);
+    expect(equipItem(p, 0)).toBe(true);
+    const out = createStats();
+    computeStats(p, out);
+    expect(out.powers).toBe(1 << power);
+  });
+
+  it('gives only powers that the item could have dropped with', () => {
+    for (let slot = 0; slot < 5; slot++) {
+      for (const classId of [ClassId.Penitent, ClassId.Rimebinder]) {
+        const p = Object.assign(rich(ALL), { classId });
+        const dropped = new Set<number>();
+        for (let seed = 1; seed < 250; seed++) dropped.add(make(seed, Rarity.Legendary, slot as EquipSlotT, classId).power);
+        const it = make(5, Rarity.Rare, slot as EquipSlotT, classId);
+        expect([...relicsFor(it, classId)].sort()).toEqual([...dropped].sort());
+        for (let power = -1; power <= POWERS.length; power++) expect(canEnshrine(p, it, power), `slot ${slot}, power ${power}`).toBe(dropped.has(power));
+      }
+    }
+  });
+
+  it('refuses what is not kept, what is already there, and items that take no relic, without taking a coin', () => {
+    const p = rich(ALL);
+    const refused = (it: Item | null, power: number): void => {
+      p.inventory[0] = it;
+      const copy = structuredClone(p);
+      expect(enshrine(p, ref, power)).toBe(false);
+      expect(p).toEqual(copy);
+    };
+    const legend = make(9, Rarity.Legendary, EquipSlot.Amulet);
+    refused(legend, legend.power);
+    for (const rarity of [Rarity.Common, Rarity.Magic, Rarity.Unique]) refused(make(9, rarity, EquipSlot.Amulet), 0);
+    refused(null, 0);
+    p.relics = 0;
+    const rare = make(9, Rarity.Rare, EquipSlot.Amulet);
+    refused(rare, 0);
+    Object.assign(p, enshrineCost(rare), { relics: ALL });
+    p.sigils--;
+    refused(rare, 0);
+    p.sigils++;
+    expect(enshrine(p, ref, 0)).toBe(true);
+    expect([p.gold, p.ash, p.sigils]).toEqual([0, 0, 0]);
+  });
+
+  it('is never a way to make ash or sigils', () => {
+    for (const [ilvl, tempered] of [[1, 0], [1, 5], [20, 0], [30, 5], [60, 3], [60, 5]] as const) {
+      for (const rarity of [Rarity.Rare, Rarity.Legendary]) {
+        const p = rich(ALL);
+        const it = generateItem(new Rng(3), ilvl, rarity, EquipSlot.Amulet, 1, p.classId);
+        it.upgraded = tempered;
+        const plain = salvageYield(it);
+        const start = { ash: p.ash, sigils: p.sigils };
+        p.inventory[0] = it;
+        expect(enshrine(p, ref, relicsFor(it, p.classId).find((x) => x !== it.power)!)).toBe(true);
+        expect(salvageItem(p, 0)).toBe(true);
+        expect(p.ash - start.ash).toBeLessThan(plain.ash);
+        expect(p.sigils - start.sigils).toBeLessThan(plain.sigils);
+      }
+    }
+  });
+
+  it('costs the same whether an item is tempered before or after', () => {
+    for (const ilvl of [1, 30, 60]) {
+      const spent = [true, false].map((first) => {
+        const p = rich(ALL);
+        const start = { gold: p.gold, ash: p.ash, sigils: p.sigils };
+        const it = generateItem(new Rng(3), ilvl, Rarity.Rare, EquipSlot.Amulet, 1, p.classId);
+        p.inventory[0] = it;
+        const set = (): void => expect(enshrine(p, ref, relicsFor(it, p.classId)[0]!)).toBe(true);
+        if (first) set();
+        for (let n = 0; n < CRAFT.maxUpgrade; n++) expect(upgradeItem(p, ref)).toBe(true);
+        if (!first) set();
+        return { gold: start.gold - p.gold, ash: start.ash - p.ash, sigils: start.sigils - p.sigils };
+      });
+      expect(spent[0]).toEqual(spent[1]);
+    }
+  });
+
+  it('survives a save, and a save from before there were relics or with nonsense in it still loads', () => {
+    const p = rich(0b1010000101);
+    expect(parseSave(JSON.stringify(p))!.relics).toBe(0b1010000101);
+    for (const [value, want] of [[undefined, 0], ['x', 0], [-4, 0], [2 ** POWERS.length, 0], [2 ** POWERS.length + 1, 1], [3.7, 3]] as const) {
+      expect(parseSave(JSON.stringify({ ...p, relics: value }))!.relics, String(value)).toBe(want);
+    }
+  });
+});
+
 class FakeStorage implements StorageLike {
   readonly data = new Map<string, string>();
   full = false;
@@ -233,7 +361,7 @@ class FakeStorage implements StorageLike {
 /** A profile that uses every part of the save. */
 function lived(): Profile {
   const p = createProfile('Ansel');
-  Object.assign(p, { level: 32, xp: 55, gold: 1234, ash: 9, sigils: 2, tier: 1, tierUnlocked: 2, paragonPoints: 14, bestWave: 12, bestBossRush: 301.5, lootFilter: 1 });
+  Object.assign(p, { level: 32, xp: 55, gold: 1234, ash: 9, sigils: 2, relics: 5, tier: 1, tierUnlocked: 2, paragonPoints: 14, bestWave: 12, bestBossRush: 301.5, lootFilter: 1 });
   fill(p, 9);
   addItem(p, make(50, Rarity.Legendary, EquipSlot.Ring));
   expect(equipItem(p, 9)).toBe(true);

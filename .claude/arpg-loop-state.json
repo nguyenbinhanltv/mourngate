@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-25T08:50:00+07:00",
-  "phase": "4 and 5: closing the last reference targets while the next features are built",
-  "parityScore": 0.924,
-  "parityNote": "218 of 236 targets, counted independently. pnpm parity measures 222; four of those passes prove nothing about their target (cam-jump-y, telegraph-elite-ring, impact-ring-life, leap-timeline).",
+  "updated": "2026-12-25",
+  "phase": "5: second round of models is in; building the second great enemy; preparing the release",
+  "parityScore": "235/236",
+  "parityNote": "Independent check of 2026-12-25 at noon: 234 of 236 targets, repeats counted. One of its two misses, perf-frame-p95, was measured again on a quieter machine the same day: 11.8 ms, limit 16.67. Left: grade-top-haze (1.15 against 0.45-0.65, the crypt is the worst zone). Passes that prove little: snow-, crypt- and boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual. Repeat the whole score when the second round of models is in.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "656 of 656",
+    "unitTests": "780 of 780",
     "openTests": [],
     "browser": {
       "pass": [
@@ -28,19 +28,19 @@
     "webgl2": "combat, boss and perf pass at 1080p (resolution 0.85)"
   },
   "metrics": {
-    "scene": "42 enemies, 40 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models except the Rimebinder",
+    "scene": "45 enemies, 30 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models, second round",
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.8,
-    "simMs": 0.1,
-    "drawCalls": 176,
-    "triangles": 1406020,
+    "simMs": 0.2,
+    "drawCalls": 179,
+    "triangles": 1643827,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
     },
     "p99FrameMs": 16.8,
     "note": "Frame times are capped by the display.",
-    "gpuMemoryMb": 933
+    "gpuMemoryMb": 953
   },
   "expansion": {
     "shipped": [
@@ -59,19 +59,21 @@
       "tiers"
     ],
     "inGameNotYetGated": [
-      "autoplayer",
-      "reactions (Thermal and Hemorrhage not reachable yet)"
-    ],
-    "inProgress": [
+      "leaping ultimate",
+      "Grave Ring of the elites",
       "run history",
       "daily descent",
-      "accessibility"
+      "reading aids",
+      "reactions Thermal and Hemorrhage"
+    ],
+    "inProgress": [
+      "second great enemy (docs/great-enemy-2.md, branch wright)"
     ]
   },
   "standIns": [
-    "the Rimebinder and the four weapons staff_rime, orb_umbral, scythe_choir, mace_nail"
+    "weapon mace_nail"
   ],
-  "next": "Two workflows run: second art round with the Rimebinder, and missed targets with run history, daily descent and accessibility. Then gear on the body.",
+  "next": "Repeat the whole score; ready for strangers (docs/deployment.md) or gear on the body; merge the Coffinwright when his check is through.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",
@@ -84,5 +86,88 @@
       "rimebinder": 90
     },
     "person": "nobody has played or listened yet"
+  },
+  "loop": {
+    "iteration": 4,
+    "target": "Second round of models in the game, and no piece twice in a row",
+    "lens": "craft: assets; parity: density without repetition",
+    "why": "Nine agents of work lay uncommitted, about 41 of 54 remarks of the art review were solved in it, and its one new defect, bright holes in the carpets, was on every crypt screen.",
+    "queue": [
+      "Ready for strangers",
+      "Gear on the body",
+      "Bell-shrines",
+      "Contracts of the ringers",
+      "Last rites",
+      "Snow that looks trodden, not cut",
+      "A second set of rooms"
+    ],
+    "result": {
+      "models": "cantor, hauler, votary, props rebuilt; new: bones_pile_b, urn_b, rubble_s_b, rug_runner_b; dark soil in every carpet hole; the starting hauberk dyes at 0.3 instead of 0.75, so the pale cloth stays pale",
+      "levels": "53 heaps of bones are 27 and 26, 88 of rubble 44 and 44, 18 lengths of carpet 9 and 9 in four positions; the fixed daily descents are unchanged",
+      "tests": "780 of 780, four new",
+      "browser": "idle, combat, boss, loot, panels, perf, leak pass on WebGPU",
+      "frameMs": {
+        "median": 16.7,
+        "p95": 16.8,
+        "max": 16.8
+      },
+      "drawCalls": 179,
+      "triangles": 1643827,
+      "gpuMemoryMb": 953,
+      "leakAfter10Resets": {
+        "geometries": 0,
+        "textures": 0
+      }
+    },
+    "finding": "A first version smashed the pots while the level was still being built and changed the daily descents of every day. The test of the fixed days caught it; now it happens last and spends no random number.",
+    "nextTarget": "Ready for strangers",
+    "done": [
+      {
+        "iteration": 1,
+        "target": "The hero never shows through his own body",
+        "commit": "dad541a"
+      },
+      {
+        "iteration": 2,
+        "target": "Relics: the power of a salvaged legendary stays with the smith and can be set into another item",
+        "commit": "1e3fea7"
+      },
+      {
+        "iteration": 3,
+        "target": "Requiem: the hero stays visible at the first toll",
+        "commit": "f9520b8"
+      }
+    ]
+  },
+  "checkNextBest": [
+    "Give the Rimebinder more of the new systems: she never meets the Grave Ring and cannot cause Hemorrhage or Detonation",
+    "Penitent in the Long Vigil: bot runs end at waves 6 and 8, hers at 11 and 13"
+  ],
+  "artReview": {
+    "by": "independent art director, 2026-12-25",
+    "scores": {
+      "penitent": 7.5,
+      "rimebinder": 7.5,
+      "husk": 7.5,
+      "votary": 8,
+      "hauler": 7.5,
+      "oathbound": 7.5,
+      "cantor": 8,
+      "arch": 7,
+      "props": 7.5
+    },
+    "next": [
+      "Penitent: cowl reads as hair from behind",
+      "snow: drift edges and broken pillars",
+      "floor: single slabs shine like metal, no worn path",
+      "Oathbound elite: no silhouette of its own",
+      "Cantor: glow of the cracks per phase",
+      "Rimebinder: crown and mask"
+    ],
+    "solvedSince": [
+      "starting dye",
+      "carpet holes",
+      "second heap of bones, pot, rubble and carpet"
+    ]
   }
 }

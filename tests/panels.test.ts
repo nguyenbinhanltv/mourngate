@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ClassId, Rarity, Slot, type RarityT } from '../src/game/core/ids';
 import { Rng } from '../src/game/core/rng';
-import { CRAFT, canPay, rerollAffix, rerollCost, upgradeCost, upgradeItem } from '../src/game/systems/crafting';
+import { CRAFT, canPay, enshrine, enshrineCost, relicsFor, rerollAffix, rerollCost, upgradeCost, upgradeItem } from '../src/game/systems/crafting';
 import { generateItem, rollAffix } from '../src/game/systems/item-gen';
 import { EquipSlot, type EquipSlotT } from '../src/game/systems/items';
+import { POWERS } from '../src/game/systems/items-powers';
 import { SKILL_TREES } from '../src/game/systems/skill-tree';
 import { createStats } from '../src/game/systems/stats';
 import { affixTotal, computeStats } from '../src/game/systems/stats-compute';
@@ -75,7 +76,9 @@ describe('smith prices', () => {
     p.inventory[0] = item;
     const at = { where: 'inventory', index: 0 } as const;
     let sigils = 0;
-    const jobs = [...Array.from({ length: CRAFT.maxUpgrade }, () => ({ price: upgradeCost, work: () => upgradeItem(p, at) })), { price: rerollCost, work: () => rerollAffix(p, at, 0, new Rng(9)) }];
+    const jobs = [...Array.from({ length: CRAFT.maxUpgrade }, () => ({ price: upgradeCost, work: () => upgradeItem(p, at) })), { price: rerollCost, work: () => rerollAffix(p, at, 0, new Rng(9)) },
+      { price: enshrineCost, work: () => enshrine(p, at, relicsFor(item, p.classId).find((x) => x !== item.power)!) }];
+    p.relics = 2 ** POWERS.length - 1;
     for (const { price, work } of jobs) {
       const cost = price(item);
       for (const part of ['gold', 'ash', 'sigils'] as const) {

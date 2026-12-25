@@ -8,8 +8,8 @@ const DURATION = 1.15;
 const HIT = 0.2;
 /** Share of the timeline the wave needs from the blade to the full reach (0.26 s in the sim). */
 const RUN = 0.26 / DURATION;
-/** Metres from the hero to the crest of the ring of the blow. Its light reaches half as far again (impact-ring-size). */
-const BLOW = 1.3;
+/** Metres from the hero to the crest of the ring of the blow. Its light can be seen a quarter farther out (impact-ring-size). */
+const BLOW = 1.45;
 /** Blade reach over wave reach. */
 const FROM = 0.5;
 const front = (p: F): F => mix(FROM * 0.55, 1, span(p, HIT, HIT + RUN)) as unknown as F;

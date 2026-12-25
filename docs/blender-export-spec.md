@@ -424,9 +424,11 @@ Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth
 | `banner_wall` | 0.9 x 0.08 x 3.2 | base centre |  |  |  | 8,000 |
 | `banner_field` | 1 x 0.6 x 5.5 | base centre | radius 0.15 |  |  | 8,000 |
 | `rug_runner` | 1.9 x 2 x 0.02 | base centre |  |  |  | 2,900 |
+| `rug_runner_b` | 1.9 x 2 x 0.02 | base centre |  |  |  | 2,900 |
 | `rug_end` | 1.9 x 2 x 0.02 | base centre |  |  |  | 2,900 |
 | `rug_round` | 4.2 x 4.2 x 0.02 | base centre |  |  |  | 6,000 |
 | `urn` | 0.45 x 0.45 x 0.65 | base centre | radius 0.28 |  |  | 2,500 |
+| `urn_b` | 0.45 x 0.45 x 0.5 | base centre |  |  |  | 800 |
 | `crate` | 0.7 x 0.7 x 0.7 | base centre | 0.7 x 0.7 |  |  | 2,500 |
 | `barrel` | 0.6 x 0.6 x 0.9 | base centre | radius 0.32 |  |  | 2,500 |
 | `shard_urn_a` | 0.2 x 0.15 x 0.05 | base centre |  |  |  | 300 |
@@ -434,6 +436,7 @@ Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth
 | `shard_wood_a` | 0.6 x 0.12 x 0.04 | base centre |  |  |  | 300 |
 | `shard_wood_b` | 0.35 x 0.1 x 0.04 | base centre |  |  |  | 300 |
 | `rubble_s` | 0.8 x 0.6 x 0.3 | base centre |  |  |  | 2,500 |
+| `rubble_s_b` | 0.8 x 0.6 x 0.3 | base centre |  |  |  | 2,500 |
 | `rubble_m` | 1.6 x 1.2 x 0.55 | base centre | radius 0.65 |  |  | 4,000 |
 | `rubble_l` | 3 x 2.2 x 0.9 | base centre | radius 1.2 |  |  | 8,000 |
 | `headstone_a` | 0.7 x 0.18 x 1 | base centre | 0.7 x 0.25 |  |  | 2,500 |
@@ -449,6 +452,7 @@ Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth
 | `corpse_a` | 1.8 x 0.8 x 0.3 | base centre |  |  |  | 4,000 |
 | `corpse_b` | 1.6 x 0.9 x 0.35 | base centre |  |  |  | 4,000 |
 | `bones_pile` | 1.2 x 1 x 0.3 | base centre |  |  |  | 2,500 |
+| `bones_pile_b` | 1.2 x 1 x 0.3 | base centre |  |  |  | 2,500 |
 | `roots` | 2.4 x 1.6 x 0.4 | base centre |  |  |  | 4,000 |
 | `bell_fallen` | 1.8 x 1.9 x 1.7 | base centre | radius 0.9 | yes |  | 4,000 |
 | `well` | 1.9 x 1.9 x 2.8 | base centre | radius 0.95 | yes |  | 8,000 |
@@ -482,10 +486,10 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `penitent` | 1.46 x 0.73 x 2.07 | 38,517 | 53 | attack1 0.5 s strike 0.26, attack2 0.5 s strike 0.26, attack3 0.7 s strike 0.33, core 0.67 s strike 0.34, death 0.9 s, evade 0.33 s, guard 0.37 s strike 0.32, hit 0.3 s, idle 3.2 s, run 0.53 s, spawn 0.9 s, stun 1.4 s, tactical 0.7 s strike 0.29, ultimate 1 s strike 0.61, walk 1.07 s |
 | `rimebinder` | 1.32 x 0.7 x 2.06 | 31,837 | 52 | attack1 0.4 s strike 0.35, attack2 0.4 s strike 0.33, attack3 0.53 s strike 0.36, core 0.6 s strike 0.4, death 0.73 s, evade 0.33 s, guard 0.37 s strike 0.32, hit 0.3 s, idle 3.2 s, run 0.6 s, spawn 0.9 s, stun 1.4 s, tactical 0.57 s strike 0.43, ultimate 1.07 s strike 0.48, walk 0.97 s |
 | `husk` | 1.83 x 1.15 x 1.57 | 6,489 | 38 | attack1 0.9 s strike 0.39, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.47 s, spawn 0.9 s, special1 1.43 s strike 0.35, stun 1.4 s, walk 0.8 s |
-| `votary` | 1.34 x 1.09 x 2.3 | 8,931 | 40 | attack1 1.37 s strike 0.43, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.47 s, spawn 0.9 s, special1 1.83 s strike 0.63, stun 1.4 s, walk 0.73 s |
-| `hauler` | 2.94 x 2.65 x 2.74 | 12,924 | 37 | attack1 1.93 s strike 0.46, attack2 1.47 s strike 0.47, death 0.9 s, death2 0.9 s, hit 0.33 s, idle 3.2 s, run 0.8 s, spawn 0.9 s, special1 2.6 s strike 0.35, stun 1.4 s, walk 1.07 s |
+| `votary` | 1.34 x 1.09 x 2.3 | 8,928 | 40 | attack1 1.37 s strike 0.43, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.47 s, spawn 0.9 s, special1 1.83 s strike 0.63, stun 1.4 s, walk 0.73 s |
+| `hauler` | 2.92 x 2.65 x 2.73 | 12,995 | 37 | attack1 1.93 s strike 0.46, attack2 1.47 s strike 0.47, death 0.9 s, death2 0.9 s, hit 0.33 s, idle 3.2 s, run 0.8 s, spawn 0.9 s, special1 2.6 s strike 0.35, stun 1.4 s, walk 1.07 s |
 | `oathbound` | 1.59 x 2.26 x 1.93 | 9,310 | 38 | attack1 1.27 s strike 0.51, attack2 0.87 s strike 0.4, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.53 s, spawn 0.9 s, stun 1.4 s, walk 0.97 s |
-| `cantor` | 8.98 x 5.29 x 7.1 | 43,463 | 63 | attack1 1.73 s strike 0.49, attack2 2.27 s strike 0.51, attack3 1.87 s strike 0.51, death 3.6 s, hit 0.37 s, idle 3.2 s, roar 2.2 s strike 0.5, run 0.97 s, spawn 3.2 s, special1 3.8 s strike 0.34, special2 4.1 s strike 0.22, special3 3 s strike 0.33, stun 1.4 s, walk 1.2 s |
+| `cantor` | 8.53 x 5.29 x 7.1 | 47,634 | 65 | attack1 1.73 s strike 0.49, attack2 2.27 s strike 0.51, attack3 1.87 s strike 0.51, death 3.6 s, hit 0.37 s, idle 3.2 s, roar 2.2 s strike 0.5, run 0.97 s, spawn 3.2 s, special1 3.8 s strike 0.34, special2 4.1 s strike 0.22, special3 3 s strike 0.33, stun 1.4 s, walk 1.2 s |
 | `wright` | 3.47 x 6.03 x 4.6 | 49,905 | 53 | attack1 1.8 s strike 0.53, attack2 1.5 s strike 0.23, attack3 3.07 s strike 0.38, death 4 s, idle 3.2 s, roar 2.4 s, run 0.5 s, spawn 1.97 s, special1 3.1 s strike 0.65, special2 2 s strike 0.55, special3 1.8 s strike 0.61, stun 1.4 s, walk 1 s |
 | `weapon-greatsword` | 0.42 x 0.08 x 1.72 | 2,970 |  |  |
 | `weapon-flail_censer` | 0.34 x 0.35 x 1.22 | 2,700 |  |  |
@@ -496,5 +500,5 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `weapon-scythe_choir` | 0.83 x 0.09 x 1.86 | 2,807 |  |  |
 | `weapon-mace_nail` | stand-in |  |  |  |
 | `env/arch` | 57 of 57 pieces | 101,620 |  |  |
-| `env/props` | 58 of 58 pieces | 148,691 |  |  |
+| `env/props` | 62 of 62 pieces | 158,542 |  |  |
 <!-- /table:state -->

@@ -374,63 +374,6 @@ def banner_field(k):
     k.add('cairn', st, 420)
 
 
-def pattern_sheet(name, w, d, step, fn, mats, bump, seed, thick=.012):
-    """Woven rug: a fine grid whose faces take their substance from fn(x, y); bump(x, y) is the height."""
-    nx, ny = int(round(w / step)), int(round(d / step))
-    x, y = np.meshgrid(np.linspace(-w / 2, w / 2, nx + 1), np.linspace(-d / 2, d / 2, ny + 1))
-    z = bump(x, y)
-    v = np.stack([x.ravel(), y.ravel(), z.ravel()], 1)
-    i = np.arange((nx + 1) * ny).reshape(ny, nx + 1)[:, :-1].ravel()
-    f = np.stack([i, i + 1, i + nx + 2, i + nx + 1], 1)
-    c = v[f].mean(1)
-    idx = fn(c[:, 0], c[:, 1])
-    keep = idx >= 0
-    f, idx = f[keep], idx[keep]
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(v.tolist(), [], f.tolist())
-    for q in mats:
-        me.materials.append(q)
-    me.polygons.foreach_set('material_index', idx.astype(np.int32))
-    me.polygons.foreach_set('use_smooth', [True] * len(f))
-    o = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(o)
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bmesh.ops.delete(bm, geom=[q for q in bm.verts if not q.link_faces], context='VERTS')
-    bm.to_mesh(me)
-    bm.free()
-    return o
-
-
-def sheet_low(name, outline, z, inner=6):
-    """Flat low mesh with a skirt: outline = closed list of (x, y); z(x, y) = height."""
-    bm = bmesh.new()
-    top = [bm.verts.new((x, y, float(z(np.array(x), np.array(y))))) for x, y in outline]
-    f = bm.faces.new(top)
-    if f.normal.z < 0:
-        f.normal_flip()
-    bmesh.ops.triangulate(bm, faces=[f])
-    e = [x for x in bm.edges if x.is_boundary]
-    r = bmesh.ops.extrude_edge_only(bm, edges=e)
-    for q in r['geom']:
-        if isinstance(q, bmesh.types.BMVert):
-            q.co.z = -.004
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.normal_update()
-    if sum(q.normal.z for q in bm.faces) < 0:
-        bmesh.ops.reverse_faces(bm, faces=bm.faces)
-    for q in bm.edges:
-        q.smooth = False if len(q.link_faces) == 2 and q.calc_face_angle(0) > .7 else True
-    for q in bm.faces:
-        q.smooth = True
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    o = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(o)
-    return o
-
-
 def _poly(x, y, pts):
     """Point in polygon for arrays."""
     ins = np.zeros(np.shape(x), bool)
@@ -469,95 +412,454 @@ def runner_pattern(x, y):
     return idx
 
 
-def wear(idx, x, y, seed, amount, to=1):
-    """Threadbare spots down to the backing."""
-    w = noise.fbm(np.stack([x, y, x * 0], 1), 2.2, 5, seed, .62)
-    idx = idx.copy()
-    idx[w > amount] = to
+# The rugs are modelled flat, in the plane of their pattern, and then laid: Lay lifts folds and turns corners over. High and low go through the same steps.
+RUG = ('ox', 'ox_dk', 'thread', 'linen_dk', 'ox_worn', 'thread_worn', 'backing', 'stain')
+FLOOR = .0135
+
+
+def fbm2(x, y, scale, octaves=3, seed=0, gain=.5):
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    return noise.fbm(np.stack([x.ravel(), y.ravel(), x.ravel() * 0], 1), scale, octaves, seed, gain).reshape(x.shape)
+
+
+def worn(idx, x, y, p, seed):
+    """p = how much feet have taken: first the colour goes, then the pile, down to the backing."""
+    raw, idx = idx, idx.copy()
+    q = p + fbm2(x, y, 3.2, 5, seed, .62) * .75 + fbm2(x, y, 60, 2, seed + 1) * .22
+    for lim, to in ((.52, (4, 0, 5, 5)), (.80, (4, 4, 4, 5)), (1.02, (6, 6, 6, 6))):
+        for i in range(4):
+            idx[(q > lim) & (raw == i)] = to[i]
     return idx
 
 
-def _rug_mats():
-    return [m.ox, m.ox_dk, m.thread, m.linen_dk]
+class Lay:
+    """folds: (points, height, half width on the left, half width on the right). turned: (point of the crease, direction in which the cloth is turned over, radius, region(x, y))."""
+
+    def __init__(s, folds=(), turned=(), swell=.010, calm=None, seed=4):
+        s.folds, s.turned, s.swell, s.calm, s.seed = folds, [(np.array(p, float), unit(n), r, g) for p, n, r, g in turned], swell, calm or (lambda x, y: 1.0), seed
+
+    def z(s, x, y):
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        z = fbm2(x, y, 1.6, 3, s.seed) * s.swell
+        for pts, h, wl, wr in s.folds:
+            c = S.spline(np.array([(*p, 0) for p in pts], float), 72)[:, :2]
+            t = np.gradient(c, axis=0)
+            t /= np.linalg.norm(t, axis=1)[:, None]
+            dx, dy = x[..., None] - c[:, 0], y[..., None] - c[:, 1]
+            j = np.argmin(dx * dx + dy * dy, -1)
+            d = np.take_along_axis(dx, j[..., None], -1)[..., 0] * -t[j, 1] + np.take_along_axis(dy, j[..., None], -1)[..., 0] * t[j, 0]
+            e = np.take_along_axis(dx * dx + dy * dy, j[..., None], -1)[..., 0]
+            f = j / 71
+            w = np.where(d > 0, wl, wr)
+            z = z + h * np.exp(-e / w ** 2) * np.clip(1.25 - 1.25 * f ** 2.5, 0, 1) * (1 + .25 * np.sin(f * 9 + s.seed))
+        return FLOOR + np.maximum(z * s.calm(x, y), -.006)
+
+    def crest(s, x, y):
+        """1 on the back of a fold, where every foot scuffs it."""
+        return np.clip((s.z(x, y) - FLOOR - .013) / .022, 0, 1)
+
+    def over(s, x, y):
+        """How far a point lies beyond a crease (0 = not turned)."""
+        o = np.zeros(np.shape(x))
+        for p, n, r, g in s.turned:
+            o = np.maximum(o, np.where(g(x, y), (x - p[0]) * n[0] + (y - p[1]) * n[1], 0))
+        return o
+
+    def __call__(s, x, y):
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        P = np.stack([x, y, s.z(x, y)], -1)
+        for p, n, r, g in s.turned:
+            d = (x - p[0]) * n[0] + (y - p[1]) * n[1]
+            on = g(x, y) & (d > 0)
+            t = np.minimum(d / r, math.pi)
+            flat = np.maximum(d - math.pi * r, 0)
+            k = r * np.sin(t) - flat - d
+            up = P[..., 2] + r * (1 - np.cos(t)) - np.minimum(flat / .30, 1) ** .7 * r * .9 + np.minimum(flat / .1, 1) * fbm2(x, y, 7, 2, 8) * .007
+            P[on] = np.stack([x + n[0] * k, y + n[1] * k, up], -1)[on]
+        return P
 
 
-def _rug_bump(x, y):
-    f = np.sin(math.pi * np.clip((y + 1) / 2, 0, 1)) ** .7                 # flat at the joints
-    n = noise.fbm(np.stack([np.ravel(x), np.ravel(y), np.ravel(x) * 0], 1), 1.6, 3, 4).reshape(np.shape(x))
-    e = np.clip((.95 - np.abs(x)) / .05, 0, 1)
-    return .0135 + n * .010 * f - .004 * (1 - e)
+def in_poly(x, y, outline, holes):
+    i = _poly(x, y, outline)
+    for h in holes:
+        i &= ~_poly(x, y, h)
+    return i
 
 
-@piece('rug_runner', 'craft', 4, stretch=2)
-def rug_runner(k):
-    hi = pattern_sheet('rug', 1.9, 2.0, .0068, lambda x, y: wear(runner_pattern(x, y), x, y, 8, .34 + .5 * np.abs(y) ** 6), _rug_mats(), _rug_bump, 3)
-    ys = np.linspace(-1, 1, 9)
-    o = [(.95, y) for y in ys] + [(-.95, y) for y in ys[::-1]]
-    lo = sheet_low('rl', o, lambda x, y: _rug_bump(x, y))
-    k.add('rug', hi, 0, low=_grid_low(1.9, 2.0, 10, 10, _rug_bump), cage=.012, sharp=None)
-    remove(lo)
+def blot(c, r, seed, n=11, rag=.35, squash=(1, 1), turn=0.0):
+    """Ragged closed outline of a hole: a soft shape with single threads that hold out."""
+    q = S.rng(seed)
+    a = np.linspace(0, 6.283, n, endpoint=False) + q.normal(0, .10, n)
+    d = r * (1 + rag * np.sin(a * 2 + seed) * .6 + rag * np.sin(a * 3 + seed * 2) * .5 - rag * 1.1 * (np.arange(n) % 3 == 1) * q.uniform(.4, 1, n))
+    x, y = np.cos(a) * d * squash[0], np.sin(a) * d * squash[1]
+    ct, st = math.cos(turn), math.sin(turn)
+    return [(float(c[0] + u * ct - v * st), float(c[1] + u * st + v * ct)) for u, v in zip(x, y)]
 
 
-def _grid_low(w, d, nx, ny, bump, cut=None):
-    x, y = np.meshgrid(np.linspace(-w / 2, w / 2, nx + 1), np.linspace(-d / 2, d / 2, ny + 1))
-    if cut is not None:
-        y = cut(x, y)
-    z = bump(x, y)
-    v = np.stack([x.ravel(), y.ravel(), z.ravel()], 1).tolist()
-    f = []
-    for j in range(ny):
-        for i in range(nx):
-            a = j * (nx + 1) + i
-            q = (a, a + 1, a + nx + 2, a + nx + 1)
-            f += [(q[0], q[1], q[2]), (q[0], q[2], q[3])] if (i + j) % 2 else [(q[0], q[1], q[3]), (q[1], q[2], q[3])]
-    rim = [i for i in range(nx + 1)] + [j * (nx + 1) + nx for j in range(1, ny + 1)] + [ny * (nx + 1) + i for i in range(nx - 1, -1, -1)] + [j * (nx + 1) for j in range(ny - 1, 0, -1)]
-    n = len(v)
-    for r in rim:
-        v.append([v[r][0] * 1.002, v[r][1] * (1.0 if cut is None else 1.001), -.004])
-    m_ = len(rim)
-    for i in range(m_):
-        a, b = rim[i], rim[(i + 1) % m_]
-        f += [(b, a, n + i), (b, n + i, n + (i + 1) % m_)]
-    o = mg.util.new_obj('low', v, f)
+def rag(k, w, d, outline, holes, lay, fn, step, grid, name='rug'):
+    """Add a rug to the piece: fn(x, y) gives the substance (index into RUG); outline and holes are cut into the low mesh."""
+    from mathutils.geometry import delaunay_2d_cdt
+    mats = [getattr(m, n) for n in RUG]
+    # --- low: triangles that follow the folds, the creases and the holes
+    pts, seg = [], []
+
+    def line(q, closed=False):
+        b = len(pts)
+        pts.extend((float(u), float(v)) for u, v in q)
+        n = len(q)
+        seg.extend((b + i, b + (i + 1) % n) for i in range(n if closed else n - 1))
+    line(outline, True)
+    for h in holes:
+        line(h, True)
+    inside = lambda q: q[in_poly(q[:, 0], q[:, 1], outline, holes)]
+    marks = []
+    for c, h, wl, wr in lay.folds:
+        c = S.spline(np.array([(*p, 0) for p in c], float), 8)[:, :2]
+        t = np.gradient(c, axis=0)
+        t /= np.linalg.norm(t, axis=1)[:, None]
+        sd = np.column_stack([-t[:, 1], t[:, 0]])
+        for o in (0, wl * .62, -wr * .62, wl * 1.6, -wr * 1.6):
+            marks.append(c + sd * o)
+    for p, n, r, g in lay.turned:
+        sd = np.array([-n[1], n[0]])
+        for o in (0, r * math.pi * .33, r * math.pi * .66, r * math.pi, r * math.pi + .12):
+            q = p + n * o + sd * np.linspace(-2.2, 2.2, 45)[:, None]
+            marks.append(q[g(q[:, 0], q[:, 1])])
+    for q in marks:
+        q = inside(q) if len(q) else q
+        pts.extend((float(u), float(v)) for u, v in q)
+    gx, gy = np.meshgrid(np.arange(-w / 2 + grid / 2, w / 2, grid), np.arange(-d / 2 + grid / 2, d / 2, grid))
+    gx[::2] += grid * .3
+    G = inside(np.column_stack([gx.ravel(), gy.ravel()]))
+    have = np.array(pts)
+    G = G[(np.hypot(G[:, None, 0] - have[None, :, 0], G[:, None, 1] - have[None, :, 1]).min(1) > grid * .42)]
+    pts.extend((float(u), float(v)) for u, v in G)
+    from mathutils import Vector
+    V, _, F, *_ = delaunay_2d_cdt([Vector(q) for q in pts], seg, [], 0, 1e-4)
+    V = np.array([tuple(q) for q in V])
+    F = np.array([f for f in F if len(f) == 3])
+    c = V[F].mean(1)
+    F = F[in_poly(c[:, 0], c[:, 1], outline, holes)]
+    a, b, e = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    ar = (b[:, 0] - a[:, 0]) * (e[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (e[:, 0] - a[:, 0])
+    F = np.where((ar < 0)[:, None], F[:, ::-1], F)[np.abs(ar) > 1e-7]
+    ov = lay.over(V[:, 0], V[:, 1])
+    P = lay(V[:, 0], V[:, 1])
+
+    def shell(P, F, ov, back=True, rmax=None):
+        """Front, and a back where the cloth is turned over (the game draws front faces only)."""
+        o = mg.util.new_obj('t', P, F.tolist())
+        n = normals(o)
+        remove(o)
+        r = lay.turned[0][2] if lay.turned else 1
+        fo = ov[F].min(1)
+        front = F[fo < r * math.pi * .98]
+        bk = F[ov[F].max(1) > 1e-6]
+        return front, bk[:, ::-1], P - n * .005
+
+    fr, bk, Pb = shell(P, F, ov)
+    ed = {}
+    for f in F:
+        for i in range(3):
+            u, v = int(f[i]), int(f[(i + 1) % 3])
+            ed[(u, v)] = 1
+    rim = [(u, v) for (u, v) in ed if (v, u) not in ed and max(ov[u], ov[v]) < 1e-6]
+    lv, lf = P.tolist(), fr.tolist()
+    skv, skf = [], []
+    for u, v in rim:
+        i = len(skv)
+        skv += [P[u].tolist(), P[v].tolist(), [P[v][0], P[v][1], -.004], [P[u][0], P[u][1], -.004]]
+        skf.append((i + 1, i, i + 3, i + 2))
+    n0 = len(lv)
+    lv += skv
+    lf += [tuple(n0 + j for j in f) for f in skf]
+    n0 = len(lv)
+    lv += Pb.tolist()
+    lf += [tuple(n0 + int(j) for j in f) for f in bk]
+    lo = mg.util.new_obj('low', lv, lf)
     bm = bmesh.new()
-    bm.from_mesh(o.data)
-    for e in bm.edges:
-        if len(e.link_faces) == 2 and e.calc_face_angle(0) > .7:
-            e.smooth = False
-    bm.to_mesh(o.data)
+    bm.from_mesh(lo.data)
+    bmesh.ops.delete(bm, geom=[q for q in bm.verts if not q.link_faces], context='VERTS')
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    for q in bm.faces:
+        q.smooth = True
+    bm.to_mesh(lo.data)
     bm.free()
-    return o
+    # --- high: the whole woven sheet, laid the same way; the low decides where it ends
+    nx, ny = int(round((w + .06) / step)), int(round((d + .06) / step))
+    x, y = np.meshgrid(np.linspace(-w / 2 - .03, w / 2 + .03, nx + 1), np.linspace(-d / 2 - .03, d / 2 + .03, ny + 1))
+    x, y = x.ravel(), y.ravel()
+    i = np.arange((nx + 1) * ny).reshape(ny, nx + 1)[:, :-1].ravel()
+    f = np.stack([i, i + 1, i + nx + 2, i + nx + 1], 1)
+    ov = lay.over(x, y)
+    rg = np.zeros(len(x), int)
+    for j, (_, _, _, g) in enumerate(lay.turned):
+        rg += (g(x, y) * (j + 1)) * (ov > 0)
+    c = np.column_stack([x, y])[f].mean(1)
+    if lay.turned:                                                       # what is turned over must not be larger than the low flap: it would shade the rug
+        f = f[(np.ptp(rg[f], axis=1) == 0) & ((ov[f].max(1) == 0) | in_poly(c[:, 0], c[:, 1], outline, holes))]
+    P = lay(x, y)
+    P[:, 2] += fbm2(x, y, 34, 2, 5) * .0022                               # the weave is not even
+    c = np.column_stack([x, y])[f].mean(1)
+    idx = fn(c[:, 0], c[:, 1])
+    hi = [mg.util.new_obj(name, P, f.tolist())]
+    for q in mats:
+        hi[0].data.materials.append(q)
+    hi[0].data.polygons.foreach_set('material_index', idx.astype(np.int32))
+    if lay.turned:
+        n = normals(hi[0])
+        b = f[ov[f].max(1) > 0]
+        t = mg.util.new_obj('back', P - n * .005, b[:, ::-1].tolist())
+        bm = bmesh.new()
+        bm.from_mesh(t.data)
+        bmesh.ops.delete(bm, geom=[q for q in bm.verts if not q.link_faces], context='VERTS')
+        bm.to_mesh(t.data)
+        bm.free()
+        K.displace(t, .004, 16, 3, 9, 'ridged')
+        set_mat(t, m.backing)
+        hi.append(t)
+    t = mg.util.new_obj('rim', skv, skf)
+    md = t.modifiers.new('s', 'SUBSURF')
+    md.subdivision_type, md.levels = 'SIMPLE', 2
+    apply_mods(t)
+    set_mat(t, m.stain)
+    hi.append(t)
+    for o in hi:
+        o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
+    k.add(name, hi, 0, low=lo, cage=.012, sharp=None)
 
 
-@piece('rug_end', 'craft', 4, stretch=2)
-def rug_end(k):
-    """Same runner, its front end (-Y) torn off; the back edge joins the runner."""
-    def hem(x):
-        return -.90 + .16 * noise.fbm(np.stack([x, x * 0, x * 0], 1), 2.6, 3, 7) + .10 * np.abs(noise.fbm(np.stack([x, x * 0 + 3, x * 0], 1), 9, 2, 9)) - .10 * np.clip(np.abs(x) - .75, 0, 1)
+def soil(k, holes, seed):
+    """Trodden dirt that fills the holes. Bare flagstones are paler than the cloth: seen through a hole they looked like scraps of paper."""
+    hi, lv, lf = [], [], []
+    for j, h in enumerate(holes):
+        h = np.array(h)
+        c = h.mean(0)
+        R = np.hypot(*(h - c).T).max() * 1.12
+        g = np.linspace(-R, R, 40)
+        x, y = [q.ravel() for q in np.meshgrid(g, g)]
+        z = .0050 + fbm2(x + c[0], y + c[1], 30, 3, seed + j) * .0022
+        i = np.arange(39 * 40).reshape(39, 40)[:, :-1].ravel()
+        hi.append(mg.util.new_obj('s', np.column_stack([x + c[0], y + c[1], z]), np.stack([i, i + 1, i + 41, i + 40], 1).tolist()))
+        set_mat(hi[-1], m.stain)
+        b = len(lv)                                                      # in the game: a fan that reaches a little under the cloth
+        out = c + (h - c) * 1.08
+        lv += [(*c, .005)] + [(float(u), float(v), .005) for u, v in out]
+        lf += [(b, b + 1 + i, b + 1 + (i + 1) % len(h)) for i in range(len(h))]
+    k.add('soil', hi, 0, texel=.6, low=mg.util.new_obj('sl', lv, lf), cage=.006, sharp=None)
+
+
+def dist_to(x, y, outline, holes):
+    """Distance to the nearest edge of the cloth."""
+    d = np.full(len(x), 9.0)
+    for q in [outline, *holes]:
+        q = np.array(q)
+        for a, b in zip(q, np.roll(q, -1, 0)):
+            v = b - a
+            t = np.clip(((x - a[0]) * v[0] + (y - a[1]) * v[1]) / max(v @ v, 1e-9), 0, 1)
+            d = np.minimum(d, np.hypot(x - a[0] - v[0] * t, y - a[1] - v[1] * t))
+    return d
+
+
+def shaded(idx, x, y, lay):
+    """Dirt gathers along the foot of every fold: that dark line is what makes the fold read from above."""
+    c = lay.z(x, y)
+    up = np.max([lay.z(x + a, y + b) for a, b in ((.075, 0), (-.075, 0), (0, .075), (0, -.075))], 0)
+    f = (up - c > .0125 + .004 * fbm2(x, y, 30, 2, 6)) & (c < FLOOR + .014)
+    raw = idx.copy()
+    for i, t in enumerate((1, 7, 5, 4, 0, 4, 4, 7)):
+        idx[f & (raw == i)] = t
+    return idx
+
+
+def threads(k, holes, seed, n=4):
+    """Warp threads that still span the holes, with a pinch of dirt under them."""
+    r = S.rng(seed)
+    o, v, f = [], [], []
+    for h in holes:
+        h = np.array(h)
+        lo, hi = h.min(0), h.max(0)
+        for i in range(n):
+            x = lo[0] + (hi[0] - lo[0]) * (i + .5 + r.uniform(-.25, .25)) / n
+            ys = [a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]) for a, b in zip(h, np.roll(h, -1, 0)) if (a[0] > x) != (b[0] > x)]
+            if len(ys) < 2:
+                continue
+            a, b = min(ys) - .015, max(ys) + .015
+            if r.random() < .35:
+                b = a + (b - a) * r.uniform(.35, .6)
+            s = r.normal(0, .012, 2)
+            q = [(x, a, .0145), (x + s[0], a * .5 + b * .5, .0065), (x + s[1], b, .0145 if b > max(ys) else .003)]
+            o.append(S.tube('t', q, [.0052, .0045, .0050], seg=6, sub=8, mat=m.linen_dk if i % 2 else m.ox_dk))
+            c = len(v)                                                   # in the game: a flat ribbon of four triangles
+            v += [(u + e, w, z + .004) for u, w, z in q for e in (-.0055, .0055)]
+            f += [(c, c + 1, c + 3, c + 2), (c + 2, c + 3, c + 5, c + 4)]
+    lo = mg.util.new_obj('thl', v, f)
+    bm = bmesh.new()
+    bm.from_mesh(lo.data)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.to_mesh(lo.data)
+    bm.free()
+    k.add('threads', o, 0, texel=.5, low=lo, cage=.004, sharp=None)
+
+
+def frayed(idx, x, y, dist, wide, warp):
+    """Along an edge the pile is gone and the bare threads show."""
+    e = dist + fbm2(x, y, 22, 2, 3) * wide
+    idx[e < wide] = 6
+    n = fbm2(x, y, 40, 2, 12)
+    idx[(e < wide * .8) & (np.mod(warp, .036) < .012) & (n > -.1)] = 3
+    idx[(e < wide * .6) & (n < -.05)] = 7
+    return idx
+
+
+def side(y, seed, deep=.055):
+    """How far the long edge has been eaten in at y; 0 at the joints."""
+    y = np.asarray(y, float)
+    f = np.clip((.94 - np.abs(y)) / .12, 0, 1)
+    n = np.abs(fbm2(y, y * 0 + seed * 3.1, 2.1, 4, seed, .6)) ** 1.0
+    return np.clip(n * 3.0 - .10, 0, 1.4) * deep * f
+
+
+def seam(idx, x, y):
+    """Runner lengths are sewn end to end: a dark band with stitches hides the joint."""
+    j = 1 - np.abs(y)
+    idx[(j < .020)] = 7
+    idx[(j < .030) & (np.mod(x, .085) < .022)] = 3
+    return idx
+
+
+def runner_sides(seed, y0=-1.0, y1=1.0, n=24):
+    ys = np.linspace(y0, y1, n)
+    q = S.rng(seed)
+    ys[1:-1] += q.normal(0, .018, n - 2)
+    R_ = [(.95 - float(side(y, seed)), float(y)) for y in ys]
+    L_ = [(-.95 + float(side(y, seed + 5)), float(y)) for y in ys]
+    return R_, L_
+
+
+@piece('rug_runner', 'craft', 4, stretch=2, tall=0)
+def rug_runner(k):
+    """A length of runner: trodden pale down the middle, rucked up in three places, a torn tongue turned over at one edge. The bell is worn away, the nail still reads."""
+    right, left = runner_sides(3)
+    ty, tx = -.06, .52                                                   # the tear: from the right edge inwards
+    right = [q for q in right if not ty - .07 < q[1] < ty + .05]
+    i = next(j for j, q in enumerate(right) if q[1] > ty)
+    tear = [(.935, ty - .045), (.83, ty - .018), (.74, ty - .030), (.62, ty - .012), (tx, ty), (.63, ty + .006), (.75, ty - .008), (.84, ty + .004), (.95, ty - .012)]
+    right[i:i] = tear
+    holes = [blot((.17, -.66), .15, 5, 19, .32, (1.25, .85), .4), blot((-.33, -.37), .055, 6, 9), blot((-.62, .30), .065, 9, 10, .35, (1.4, .8), 1.0)]
+    outline = right + left[::-1]
+    crease = unit((.80, -.60))
+    lay = Lay([([(-.99, .02), (-.55, .16), (-.05, .20), (.34, .40)], .038, .050, .080), ([(.99, -.50), (.66, -.40), (.30, -.36), (.02, -.20)], .031, .042, .070), ([(-.99, -.78), (-.62, -.66), (-.34, -.70)], .026, .045, .060), ([(.93, .80), (.45, .72), (-.10, .80)], .022, .040, .065)],
+              [((.755, .075), crease, .0165, lambda x, y: (y > ty - .013 + .006 * np.sin(x * 30)) & (y < .55) & (x > .5))], calm=lambda x, y: np.clip((1 - np.abs(y)) / .13, 0, 1) ** .8)
 
     def pat(x, y):
-        idx = wear(runner_pattern(x, y), x, y, 21, .30 + .5 * np.clip(y, 0, 1) ** 6)
-        h = hem(x)
-        idx[y < h + .14] = np.where(noise.fbm(np.stack([x, y * .2, x * 0], 1), 40, 2, 5)[y < h + .14] > 0, 1, idx[y < h + .14])
-        fr = np.mod(x + .01 * np.sin(y * 40), .021) < .0095                 # loose warp threads
-        idx[(y < h) & (y > h - .10 - .05 * np.sin(x * 37)) & fr] = 3
-        idx[(y < h) & ~((y > h - .10 - .05 * np.sin(x * 37)) & fr)] = -1
-        return idx
-    bump = lambda x, y: _rug_bump(x, y) + .006 * np.clip(-y - .4, 0, 1) * np.sin(np.asarray(x) * 7)
-    hi = pattern_sheet('rug', 1.9, 2.0, .0068, pat, _rug_mats(), bump, 3)
-    cut = lambda x, y: np.where(y < 0, y / 1.0 * -(hem(np.ravel(x)).reshape(np.shape(x)) - .02), y)
-    k.add('rug', hi, 0, low=_grid_low(1.9, 2.0, 16, 10, bump, cut), cage=.012, sharp=None)
+        idx = runner_pattern(x, y)
+        path = np.exp(-((x + .05 * np.sin(y * math.pi)) / .40) ** 2)
+        p = path * .52 + 1.0 * np.exp(-((x - .20) ** 2 + (y + .50) ** 2) / .30 ** 2) + .55 * np.exp(-((x + .50) ** 2 + (y - .85) ** 2) / .2 ** 2) * (1 - np.abs(y) ** 8)
+        idx = shaded(worn(idx, x, y, p + .60 * lay.crest(x, y), 8), x, y, lay)
+        s = fbm2(x, y, 2.4, 4, 31, .6) - np.hypot((x + .55) / .34, (y + .15) / .26) * .5 + .45
+        idx[(s > .22) & (idx != 6)] = 7
+        idx = frayed(idx, x, y, dist_to(x, y, [q for q in outline], holes) + 9 * (np.abs(y) > .985), .024, y)
+        return seam(idx, x, y)
+    rag(k, 1.9, 2.0, outline, holes, lay, pat, .0074, .27)
+    threads(k, holes, 4)
+    soil(k, holes, 4)
+
+
+@piece('rug_runner_b', 'craft', 4, stretch=2, tall=0)
+def rug_runner_b(k):
+    """The next length of the same runner, whole but for one moth hole: folds run the other way, wax was spilt on it and trodden in. Both signs still read."""
+    right, left = runner_sides(8)
+    holes = [blot((.49, .24), .050, 12, 9, .35, (1.3, .8), .7)]
+    outline = right + left[::-1]
+    lay = Lay([([(.99, .34), (.52, .46), (.06, .38), (-.30, .52)], .034, .052, .076), ([(-.99, -.30), (-.60, -.40), (-.16, -.34)], .029, .044, .066), ([(.99, -.74), (.58, -.80), (.22, -.70)], .024, .042, .060)],
+              calm=lambda x, y: np.clip((1 - np.abs(y)) / .13, 0, 1) ** .8, seed=9)
+
+    def pat(x, y):
+        idx = runner_pattern(x, y)
+        path = np.exp(-((x + .05 * np.sin(y * math.pi)) / .40) ** 2)
+        p = path * .46 + .55 * np.exp(-((x + .34) ** 2 + (y - .10) ** 2) / .26 ** 2) * (1 - np.abs(y) ** 8)
+        idx = shaded(worn(idx, x, y, p + .60 * lay.crest(x, y), 17), x, y, lay)
+        s = fbm2(x, y, 2.6, 4, 44, .6) - np.hypot((x - .46) / .30, (y + .34) / .24) * .5 + .40
+        idx[(s > .22) & (idx != 6)] = 7
+        return seam(frayed(idx, x, y, dist_to(x, y, outline, holes) + 9 * (np.abs(y) > .985), .024, y), x, y)
+    rag(k, 1.9, 2.0, outline, holes, lay, pat, .0074, .27)
+    threads(k, holes, 9)
+    soil(k, holes, 9)
+
+
+@piece('rug_end', 'craft', 4, stretch=2, tall=0)
+def rug_end(k):
+    """Same runner, its front end (-Y) torn off and one corner turned over; the back edge joins the runner. Here the bell reads and the nail is burnt out."""
+    xs = np.linspace(-.93, .93, 25)
     r = S.rng(3)
-    th = [S.tube('t', [(x, float(hem(np.array([x]))[0]) + .02, .010), (x + r.normal(0, .02), float(hem(np.array([x]))[0]) - .06, .006), (x + r.normal(0, .05), max(-1.0, float(hem(np.array([x]))[0]) - r.uniform(.08, .16)), .005)], [.006, .005, .004], seg=4, sub=6, mat=m.linen_dk) for x in np.linspace(-.9, .9, 26)]
-    k.add('fringe', th, 420, texel=.5, sharp=None)
+
+    def hem(x):
+        x = np.asarray(x, float)
+        return -.86 + .15 * fbm2(x, x * 0, 2.6, 3, 7) + .09 * np.abs(fbm2(x, x * 0 + 3, 9, 2, 9)) - .05 * np.clip(np.abs(x) - .7, 0, 1)
+    right, left = runner_sides(11, -1.0, 1.0, 22)
+    right = [q for q in right if q[1] > hem(q[0]) + .03]
+    left = [q for q in left if q[1] > hem(q[0]) + .03]
+    bottom = [(float(x), float(hem(x)) + r.uniform(-.022, .022)) for x in xs]
+    outline = bottom + right + left[::-1]
+    holes = [blot((-.10, .47), .135, 15, 19, .34, (1.0, 1.3), .3), blot((.40, .20), .040, 16, 7), blot((-.55, -.42), .050, 19, 8)]
+    lay = Lay([([(.99, .32), (.62, .30), (.20, .10), (-.12, .12)], .036, .048, .078), ([(-.99, -.06), (-.60, -.12), (-.22, -.02)], .030, .044, .068), ([(-.55, -.95), (-.40, -.60), (-.12, -.44)], .026, .050, .050), ([(-.93, .80), (-.5, .70), (-.05, .78)], .020, .040, .060)],
+              [((.62, -.62), unit((.70, -.72)), .0165, lambda x, y: (x > .1) & (y < .1))], calm=lambda x, y: np.clip((1 - y) / .13, 0, 1) ** .8)
+
+    def pat(x, y):
+        idx = runner_pattern(x, y)
+        path = np.exp(-((x + .05 * np.sin(y * math.pi)) / .40) ** 2)
+        p = path * .46 + 1.0 * np.exp(-((x + .10) ** 2 + (y - .42) ** 2) / .27 ** 2)
+        idx = shaded(worn(idx, x, y, p + .60 * lay.crest(x, y), 21), x, y, lay)
+        burn = np.hypot((x + .10) / 1.0, (y - .47) / 1.3) + fbm2(x, y, 6, 3, 4) * .10
+        idx[burn < .215] = 7
+        idx = frayed(idx, x, y, dist_to(x, y, outline, holes) + 9 * (y > .985), .024, np.where(y < -.7, x, y))
+        low = (y < hem(x) + .10) & (np.mod(x + .01 * np.sin(y * 40), .030) < .014)
+        idx[low] = 3
+        return seam(idx, x, np.maximum(y, 0))
+    rag(k, 1.9, 2.0, outline, holes, lay, pat, .0074, .27)
+    threads(k, holes, 5)
+    soil(k, holes, 5)
+    th = []
+    for i, x in enumerate(np.linspace(-.90, .50, 24)):                    # warp threads, only where the hem lies flat
+        h = float(np.interp(x, [q[0] for q in bottom], [q[1] for q in bottom]))
+        e = -.9945 if i == 9 else max(-.99, h - r.uniform(.05, .13))
+        th.append(S.tube('t', [(x, h + .03, .012), (x + r.normal(0, .012), (h + e) / 2, .006), (x + r.normal(0, .035), e, .005)], [.0075, .006, .005], seg=4, sub=5, mat=m.linen_dk))
+    k.add('fringe', th, 300, texel=.5, sharp=None)
 
 
-@piece('rug_round', 'craft', 8, stretch=2)
+@piece('rug_round', 'craft', 8, stretch=2, tall=0)
 def rug_round(k):
+    """The round carpet of the choir: sixteen bells, eight nails, a wheel. Walked bare around the middle, one edge folded back, one bell torn out."""
     R = 2.1
 
+    def rim(a):
+        a = np.asarray(a, float)
+        n = np.abs(fbm2(np.cos(a), np.sin(a), 2.6, 4, 5, .6))
+        return R - np.clip(n * 3.0 - .12, 0, 1.4) * .085
+    q = S.rng(12)
+    A = np.linspace(0, 2 * math.pi, 76, endpoint=False) + q.normal(0, .010, 76)
+    ta = math.radians(-112)                                               # a tear runs in from the edge
+    d = np.abs(np.mod(A - ta + math.pi, 2 * math.pi) - math.pi)
+    A = A[d > .085]
+    out = [(float(rim(a) * math.cos(a)), float(rim(a) * math.sin(a)), a) for a in A]
+    pol = lambda r, o: (r * math.cos(ta + o), r * math.sin(ta + o))
+    i = next((j for j, v in enumerate(out) if v[2] > ta + 2 * math.pi), len(out))
+    out = [(x, y) for x, y, _ in out]
+    out[i:i] = [pol(2.06, -.075), pol(1.88, -.045), pol(1.80, -.055), pol(1.62, -.020), pol(1.50, -.026), pol(1.36, .0), pol(1.52, .008), pol(1.66, .030), pol(1.80, .028), pol(1.92, .062), pol(2.08, .070)]
+    # four points really reach the contract size
+    for ax, sg in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        j = max(range(len(out)), key=lambda n: out[n][ax] * sg)
+        v = list(out[j])
+        v[ax] = sg * R
+        out[j] = tuple(v)
+    fd = unit((math.cos(2.35), math.sin(2.35)))
+    holes = [blot((1.27, -1.12), .18, 21, 20, .28, (1.2, .9), .5), blot((-.62, .55), .11, 22, 14, .3, (1.4, .8), 1.1), blot((.35, 1.32), .07, 23, 9), blot((-1.42, -.78), .12, 24, 14, .35, (1.5, .7), -.5), blot((.62, -.42), .05, 26, 8)]
+    lay = Lay([([(-.40, -2.0), (-.12, -1.45), (.10, -1.05), (.42, -.78)], .042, .060, .095), ([(2.05, .52), (1.55, .60), (1.12, .42), (.72, .56)], .044, .060, .10), ([(-2.0, -.35), (-1.5, -.42), (-1.12, -.20), (-.80, -.28)], .038, .055, .09), ([(.55, 2.0), (.62, 1.55), (.42, 1.10)], .038, .055, .085), ([(1.75, -1.0), (1.35, -.72), (1.05, -.74)], .028, .05, .075)],
+              [(fd * 1.80, fd, .0185, lambda x, y: x * fd[0] + y * fd[1] > 1.5)], swell=.013)
+
     def pat(x, y):
-        n = noise.fbm(np.stack([x, y, x * 0], 1), 7, 2, 3) * .010
+        n = fbm2(x, y, 7, 2, 3) * .010
         r, a = np.hypot(x, y) + n, np.arctan2(y, x)
         idx = np.zeros(len(x), int)
         idx[r > 1.62] = 1
@@ -565,8 +867,7 @@ def rug_round(k):
         for rr, w in ((1.98, .022), (1.60, .022), (1.02, .016), (.90, .016), (.40, .016)):
             idx[np.abs(r - rr) < w] = 2
         s = np.mod(a, math.pi / 8) - math.pi / 16                         # sixteen bells in the outer band, mouths out
-        u, v = s * r, 1.79 - r
-        idx[_poly(u / .62, -v / .62 * -1, BELL)] = 2
+        idx[_poly(s * r / .62, (1.79 - r) / .62, BELL)] = 2
         s = np.mod(a + math.pi / 16, math.pi / 8) - math.pi / 16
         idx[(np.abs(s * r) + np.abs(r - 1.79) < .035)] = 0
         s = np.mod(a, math.pi / 4) - math.pi / 8                          # eight nails point to the middle
@@ -574,40 +875,19 @@ def rug_round(k):
         s = np.mod(a + math.pi / 8, math.pi / 4) - math.pi / 8
         idx[(np.abs(s * r) * 1.6 + np.abs(r - 1.31) < .10) & ~(np.abs(s * r) * 1.6 + np.abs(r - 1.31) < .06)] = 2
         s = np.mod(a, math.pi / 6) - math.pi / 12                         # wheel in the centre
-        idx[(r < .88) & (r > .44) & (np.abs(s * r) < .10 * (r - .40)) ] = 2
+        idx[(r < .88) & (r > .44) & (np.abs(s * r) < .10 * (r - .40))] = 2
         idx[r < .36] = 1
         idx[_poly(x / .85, y / .85, BELL)] = 2
-        w = noise.fbm(np.stack([x, y, x * 0], 1), 1.5, 5, 11, .62)
-        idx[w > .36] = 1
-        edge = R - .035 - .06 * np.abs(noise.fbm(np.stack([np.cos(a), np.sin(a), a * 0], 1), 4, 3, 5)) * 1.5
-        fr = np.mod(a * R, .03) < .014
-        rr = np.hypot(x, y)
-        idx[(rr > edge) & fr] = 3
-        idx[((rr > edge) & ~fr) | (rr > R)] = -1
-        burn = (np.hypot(x - 1.25, y + 1.15) + n * 3) < .16
-        idx[burn] = -1
-        idx[(np.hypot(x - 1.25, y + 1.15) + n * 3 < .22) & ~burn] = 1
-        return idx
-
-    def bump(x, y):
-        n = noise.fbm(np.stack([np.ravel(x), np.ravel(y), np.ravel(x) * 0], 1), 1.1, 3, 4).reshape(np.shape(x))
-        return .0125 + n * .011
-    hi = pattern_sheet('rug', 4.2, 4.2, .0125, pat, _rug_mats(), bump, 3)
-    # low: polar grid with a skirt
-    v, f = [(0, 0, float(bump(np.array([0.]), np.array([0.]))[0]))], []
-    rs, n = [.55, 1.1, 1.6, 2.075], 36
-    for rr in rs:
-        a = np.linspace(0, 2 * math.pi, n, endpoint=False)
-        x, y = np.cos(a) * rr, np.sin(a) * rr
-        v += np.stack([x, y, bump(x, y)], 1).tolist()
-    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
-    v += np.stack([np.cos(a) * 2.1, np.sin(a) * 2.1, a * 0 - .004], 1).tolist()
-    f += [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
-    for j in range(len(rs)):
-        p, q = 1 + j * n, 1 + (j + 1) * n
-        for i in range(n):
-            f += [(p + i, q + i, q + (i + 1) % n), (p + i, q + (i + 1) % n, p + (i + 1) % n)]
-    k.add('rug', hi, 0, low=mg.util.new_obj('low', v, f), cage=.012, sharp=None)
+        p = .62 * np.exp(-((x - .16) ** 2 + (y + .05) ** 2) / .62 ** 2) + .42 * np.exp(-(x + .12 * np.sin(y * 2)) ** 2 / .40 ** 2) + .75 * np.exp(-((x + .85) ** 2 + (y + 1.35) ** 2) / .48 ** 2) + .7 * np.exp(-((x - 1.45) ** 2 + (y - 1.0) ** 2) / .45 ** 2)
+        idx = shaded(worn(idx, x, y, p + .60 * lay.crest(x, y), 11), x, y, lay)
+        s = fbm2(x, y, 1.6, 4, 31, .6) - np.hypot((x - .9) / .50, (y + .2) / .40) * .5 + .45
+        idx[(s > .25) & (idx != 6)] = 7
+        burn = np.hypot((x - 1.27) / 1.2, (y + 1.12) / .95) + fbm2(x, y, 5, 3, 4) * .08
+        idx[burn < .245] = 7
+        return frayed(idx, x, y, dist_to(x, y, out, holes), .032, np.where(np.hypot(x, y) > 1.9, a * R, y))
+    rag(k, 4.2, 4.2, out, holes, lay, pat, .0135, .42)
+    threads(k, holes, 6)
+    soil(k, holes, 6)
 
 
 @piece('fence_iron', 'craft', 5, stretch=.4)

@@ -1775,31 +1775,35 @@ async function pictures({ keep }) {
   const { x, z } = level.spawns.find((g) => g.id === 'altar');
   go(x, z, 2);
 
-  // ---- the core hit: a wedge towards +x
+  // Rings alone, without the sparks, dust and fire that fly with them.
+  const ringMesh = vfx.particles.object.getObjectByName('fx:rings');
+  const ringsOnly = () => [ringMesh];
+  // ---- the ring of the core hit, around the hero
   aim = [1, 0];
   {
     let hit = NaN;
-    let far = 0;
-    const glow = [];
+    let radius = 0;
+    let early = 0;
+    const crest = [];
     film(1.6, () => press(Slot.Core), (k, a, b, log) => {
       if (log.some((e) => e.type === Ev.SkillImpact && e.a === Slot.Core)) hit = k;
-      const wedge = rings(a, b, h.x, h.z, 8, Math.PI / 2 - 0.8, Math.PI / 2 + 0.8);
-      glow.push(k === 0 ? 0 : Math.max(...wedge.slice(8)));
-      if (k > hit) far = Math.max(far, wedge.findLastIndex((v) => v > 0.25 * Math.max(...glow)) / 10 + 0.1);
-    });
-    out.core = { radius: far, life: fall(glow, 0.1, hit) };
+      const ring = rings(a, b, h.x, h.z, 8);
+      crest.push(k === 0 ? 0 : Math.max(...ring));
+      if (k < hit || Number.isNaN(hit)) early = Math.max(early, crest.at(-1));
+      // Against the light of the same frame: how bright the first one is depends on where in a step it falls.
+      else if (crest.at(-1) > 0.1 * Math.max(...crest)) radius = Math.max(radius, ring.findLastIndex((v) => v > 0.25 * crest.at(-1)) / 10 + 0.1);
+    }, ringsOnly);
+    out.core = { radius, life: fall(crest, 0.1, hit), peak: Math.max(...crest), early };
   }
   // ---- the area ring of evade strikes, broken guards and staggers, at the reach of a strike
   {
     const crest = [];
     let radius = 0;
-    // The ring alone, without its sparks and dust.
-    const ringMesh = vfx.particles.object.getObjectByName('fx:rings');
     film(0.7, () => vfx.play('impactring', { x: x - 3.4, z, radius: 1.85 }), (k, a, b) => {
       const ring = rings(a, b, x - 3.4, z, 3);
       crest.push(Math.max(...ring));
       if (k > 0) radius = Math.max(radius, ring.findLastIndex((v) => v > 0.25 * Math.max(...crest)) / 10 + 0.1);
-    }, () => [ringMesh]);
+    }, ringsOnly);
     out.ring = { life: fall(crest, 0.1, 1), radius };
   }
   // ---- eruption of the boss slam, without fire that stays
@@ -1927,10 +1931,12 @@ async function pictures({ keep }) {
 async function breakPictures() {
   const [{ SKILLS }, { buildStandIn }] = await Promise.all(['sim/tuning', 'render/character-loader'].map((f) => import(`/src/game/${f}.ts`)));
   const { world: w, views: { vfx, stage: { layers } } } = window.__game;
-  // Less snow than asked for, effects at a third of their speed, a guard that comes late.
+  // Less snow than asked for, effects at a third of their speed, rings half as wide again, a guard that comes late.
   Object.defineProperty(layers.fx.getObjectByName('weather snow').geometry, 'instanceCount', { get: () => 100, set() {} });
   const update = vfx.update.bind(vfx);
   vfx.update = (world, dt) => update(world, dt / 3);
+  const ring = vfx.particles.ring.bind(vfx.particles);
+  vfx.particles.ring = (spec, x, y, z, radius, life, yaw) => ring(spec, x, y, z, radius * 1.5, life, yaw);
   SKILLS[0][3].steps[0].windup = 0.3;
   // A second figure beside the evade.
   const twin = buildStandIn('penitent').root;
@@ -2050,8 +2056,11 @@ const PICTURE_RULES = {
     note: `running, then the guard key: first frame that shows more light around the hero; slowest frame ${round(d.guard.slowest)} m/s`,
   }),
   'weapon-sweep': (d) => ({ value: d.trail.life, also: [['radius', goal('weapon-sweep').radius, d.trail.radius, 0.2]], note: 'first swing: end of the active window until the light of the trail is below 10 % of its peak; radius of the bright edge' }),
-  'impact-ring-life': (d) => ({ value: d.ring.life, note: `the area ring that the game draws for evade strikes, broken guards and staggers. The core hit has no ring: its wedge glows for ${round(d.core.life)} s` }),
-  'impact-ring-size': (d) => ({ value: d.core.radius * 2, note: `twice the reach of the light on the ground after a core hit; the skill draws a wedge of 110 deg, not a ring. The area ring of the other hits is ${round(d.ring.radius * 2)} m wide at a hit radius of 1.85 m` }),
+  'impact-ring-life': (d) => ({ value: d.ring.life, note: `the area ring that the game draws for evade strikes, broken guards and staggers. The ring of the core hit lasts ${round(d.core.life)} s` }),
+  'impact-ring-size': (d) => ({
+    value: d.core.radius * 2, must: [['ring light before the blow', 0, d.core.early, 1], ['too faint to see', 0, d.core.peak > 20 ? 0 : 1, 0]],
+    note: `ring of the core hit alone, without the wave of fire that runs on from it: widest circle with a quarter of the light of its crest, while it can be seen (peak ${round(d.core.peak)} of 255). The area ring of the other hits is ${round(d.ring.radius * 2)} m wide at a hit radius of 1.85 m`,
+  }),
   'eruption-life': (d) => ({ value: d.eruption.life, also: [['bright, s', goal('eruption-life').bright, d.eruption.bright, 0.1]], note: 'boss slam of 4.4 m on the floor of the altar room: lit pixels from the damage event on; bright = above 80 % of the peak area' }),
   'light-pillar': (d) => ({ value: d.pillar.bright, must: [['light left after 0.6 s', 0, d.pillar.later, 0.05]], note: 'an outer pillar of the last toll of Requiem, brightness between 1.5 and 5 m of height' }),
   'blood-burst': (d) => ({ value: d.blood.life, must: [['frame of the peak', 2, d.blood.peak, 1]], note: 'burst of a killed husk: the pixels of the cloud, until they differ by less than 10 % of the peak' }),
@@ -2267,7 +2276,7 @@ const SABOTAGE = [
 
 /** What `breakPictures` spoils. */
 const BROKEN_PICTURES = {
-  'world-snowfall': 'a third of the snow', 'impact-ring-life': 'effects in slow motion', 'blood-burst': 'effects in slow motion',
+  'world-snowfall': 'a third of the snow', 'impact-ring-life': 'effects in slow motion', 'impact-ring-size': 'rings half as wide again', 'blood-burst': 'effects in slow motion',
   'evade-visual': 'a second figure', 'defensive-skill': 'a guard that comes late',
 };
 

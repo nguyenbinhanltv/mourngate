@@ -1,6 +1,7 @@
 import type { Group, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
 import type { LevelDef, LightDef, ZoneMood } from '@/contracts/level';
 import type { VfxParams } from '@/contracts/vfx-preset';
+import type { GameSettings } from '../api';
 import type { World } from '../sim/world';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -60,6 +61,8 @@ export interface Stage {
   /** Screen-edge effects: 0..1 low-life vignette, 0..1 desaturation on death. */
   setHurt(v: number): void;
   setDeath(v: number): void;
+  /** Colour of the low-life edge, from the set of warning colours. */
+  setWarnings(set: GameSettings['warnings']): void;
   resize(width: number, height: number): void;
   /** Updates uniforms and lights, then draws. `dt` real seconds. */
   render(dt: number): void;

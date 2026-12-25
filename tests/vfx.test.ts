@@ -16,7 +16,7 @@ import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
 import { SKILL_TREES, allocateSkill } from '@/game/systems/skill-tree';
 import { ICON_IDS } from '@/game/ui/icons';
-import { contactOf, E, Particles, R } from '@/game/vfx/particles';
+import { contactOf, E, Particles, R, RingStyle } from '@/game/vfx/particles';
 import { PRESETS } from '@/game/vfx/presets';
 import { BELL_MOUTH } from '@/game/vfx/presets/bosstoll';
 import { RING_SIZE } from '@/game/vfx/presets/footring';
@@ -201,9 +201,9 @@ describe('marks and rings on the ground', () => {
     play(w, vfx, 4);
     const [, x, , z, radius, life] = ring.mock.calls.find((c) => c[0] === R.gold)!;
     expect(Math.hypot(x - w.hero.x, z - w.hero.z)).toBeLessThan(0.3);
-    // `radius` is the crest. The light outside of it falls to a quarter of the peak at 1.46 radii (rules.mjs, impact-ring-size).
-    expect(radius * 2 * 1.46).toBeGreaterThanOrEqual(size.min);
-    expect(radius * 2 * 1.46).toBeLessThanOrEqual(size.max);
+    // `radius` is the crest. In the picture of the blow its light falls to a quarter at 1.24 radii (rules.mjs, impact-ring-size).
+    expect(radius * 2 * 1.24).toBeGreaterThanOrEqual(size.min);
+    expect(radius * 2 * 1.24).toBeLessThanOrEqual(size.max);
     expect(life).toBeGreaterThan(seconds.min);
     expect(life).toBeLessThan(seconds.max);
   });
@@ -277,7 +277,13 @@ describe('the leap of the ultimate', () => {
     ring.mockClear();
     while (w.hero.y > 0) step();
     for (let k = 0; k < 3; k++) step();
-    expect(ring.mock.calls.some((c) => c[0] === R.gold && Math.abs(c[1] - landing) < 0.1 && c[4] > 2.5)).toBe(true);
+    // One white ring where his blade comes down. More light than that, and he is lost in it at the moment of his blow.
+    const white = ring.mock.calls.filter((c) => c[0].style !== RingStyle.Shock);
+    expect(white).toHaveLength(1);
+    expect(white[0]![0]).toMatchObject({ style: RingStyle.Impact, mid: R.gold.mid });
+    expect(Math.abs(white[0]![1] - landing)).toBeLessThan(0.1);
+    expect(white[0]![4]).toBeGreaterThan(2.5);
+    expect(white[0]![0].gain).toBeLessThanOrEqual(0.6);
     expect(cracks).toHaveLength(1);
     // He walks away; the later tolls stay.
     const walk = input();

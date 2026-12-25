@@ -19,6 +19,8 @@ export interface RunOptions {
 export interface RunDetail {
   /** Largest first, at most eight. `source` = id of a skill, legendary power, reaction or ailment; `name` is ready to show. */
   damage: { source: string; name: string; amount: number }[];
+  /** All damage of the run, also of sources too small for the list. */
+  dealt: number;
   /** `source` and `name` are empty when nothing was hit. */
   bestHit: { source: string; name: string; amount: number };
   taken: number;
@@ -123,6 +125,9 @@ export interface GameApi {
   reroll(ref: ItemRef, affixIndex: number): boolean;
   upgradeCost(item: Item): CraftCost;
   upgrade(ref: ItemRef): boolean;
+  enshrineCost(item: Item): CraftCost;
+  /** Sets a relic of the smith (index into POWERS) into a rare or legendary item. */
+  enshrine(ref: ItemRef, power: number): boolean;
   setLootFilter(minRarity: number): void;
 
   allocateSkill(nodeId: string): boolean;

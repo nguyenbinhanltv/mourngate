@@ -3,7 +3,7 @@
 One command rebuilds everything (short Blender jobs through the machine queue):   python3 tools/blender/env/props_all.py
 Single steps (BL = node scripts/slot.mjs blender 1 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python):
   $BL tools/blender/env/props.py -- build urn crate          model and bake pieces (about four per job)
-  $BL tools/blender/env/props.py -- assemble                 atlases, GLB, check
+  $BL tools/blender/env/props.py -- assemble [out=x.glb]     atlases, GLB, check
   $BL tools/blender/env/props.py -- peek out.png urn crate   close-ups at the game pitch
   $BL tools/blender/env/props.py -- game out.png urn crate   true size in the game camera
   $BL tools/blender/env/props.py -- layout                   tile use of the three atlases
@@ -21,7 +21,8 @@ if __name__ == '__main__':
     if cmd == 'build':
         L.build(rest)
     elif cmd == 'assemble':
-        L.assemble(rest or None)
+        out = rest.pop(0)[4:] if rest and rest[0].startswith('out=') else L.OUT
+        L.assemble(rest or None, out)
     elif cmd == 'peek':
         y = (25, 205)
         if rest[0].startswith('yaw='):

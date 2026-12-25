@@ -1,4 +1,4 @@
-import { GreaterDepth, InterleavedBufferAttribute, Group, Mesh, Vector3, type InstancedBufferGeometry, type Material, type Object3D, type Quaternion, type SkinnedMesh } from 'three/webgpu';
+import { CustomBlending, GreaterDepth, InterleavedBufferAttribute, Group, Mesh, Vector3, type InstancedBufferGeometry, type Material, type Object3D, type Quaternion, type SkinnedMesh } from 'three/webgpu';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validateAnimEvents, validateCharacter } from '@/contracts/asset-manifest.schema';
@@ -434,8 +434,29 @@ describe('actors view', () => {
     for (const copy of behind) {
       const own = copy.parent as SkinnedMesh;
       expect([copy.geometry, copy.skeleton]).toEqual([own.geometry, own.skeleton]);
-      expect([copy.castShadow, (copy.material as Material).depthWrite, (copy.material as Material).transparent]).toEqual([false, false, true]);
+      expect([copy.castShadow, (copy.material as Material).depthWrite, (copy.material as Material).blending]).toEqual([false, false, CustomBlending]);
     }
+    s.dispose();
+  });
+
+  it('never shows a hero through his own body: the hidden copy is drawn with the solid things, before him and what he holds', () => {
+    const s = setup();
+    s.view.setEquipment('greatsword', null, null);
+    const order = (hidden: boolean): number[] => {
+      const found: number[] = [];
+      s.layers.actors.traverse((o) => {
+        const mesh = o as SkinnedMesh;
+        if (mesh.isSkinnedMesh && mesh.name.endsWith('behind something') === hidden) found.push(mesh.renderOrder);
+      });
+      expect(found.length).toBeGreaterThan(0);
+      return found;
+    };
+    // The level, the crowd and the ground are at 0 and 1.
+    expect(Math.min(...order(true))).toBeGreaterThan(1);
+    expect(Math.min(...order(false))).toBeGreaterThan(Math.max(...order(true)));
+    s.layers.actors.traverse((o) => {
+      if (o.name.endsWith('behind something')) expect(((o as Mesh).material as Material).transparent, 'three.js would draw it after him').toBe(false);
+    });
     s.dispose();
   });
 

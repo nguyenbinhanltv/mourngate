@@ -10,7 +10,7 @@ import { SKILLS } from '../sim/tuning';
 import type { HeroSim, World } from '../sim/world';
 import { DEFAULT_WEAPON, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
 import { applyRows, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
-import { Silhouette } from './silhouette';
+import { HERO_ORDER, Silhouette } from './silhouette';
 import { NOISE, U } from './uniforms';
 import { WeaponTrail, type TrailLook } from './weapon-trail';
 
@@ -40,7 +40,7 @@ export const GEAR_LOOKS: Readonly<Record<string, GearLook>> = {
   coif: look(0x3d3a38, 0x6d7074, 0.7),
   plate_penitent: PLAIN,
   robe_mourner: look(0x2f2638, 0x4b4458, 0.8),
-  hauberk: look(0x6b4a34, 0xa0592f, 0.75),
+  hauberk: look(0x6b4a34, 0xa0592f, 0.3),
   cuirass_bell: look(0x2f4a42, 0xa07c3e, 0.8, 0x7fd0a8, 0.15),
   mantle_frost: look(0x9fc0d0, 0xa8c4d2, 0.75, 0x6fc4ff, 0.5),
   rags_saint: look(0xe6dcc4, 0xc0a368, 0.8, 0xffd890, 0.35),
@@ -53,15 +53,17 @@ interface GearUniforms {
   glow: ReturnType<typeof uniform<'color', Color>>;
 }
 const gearUniforms = (): GearUniforms => ({ cloth: uniform(new Color()), metal: uniform(new Color()), amount: uniform(0), glow: uniform(new Color(0)) });
-function applyGear(u: GearUniforms, base: string | null): void {
+/** How far each class takes the colours of a piece. The Rimebinder is wax and frost: only a breath of it, and no warm glow. */
+const TAKES_DYE = [1, 0.2];
+function applyGear(u: GearUniforms, base: string | null, classId: number): void {
   const l = GEAR_LOOKS[base ?? ''] ?? PLAIN;
   // Tints are scaled to a common brightness: gear changes the hue, not how well the hero reads against the floor.
   for (const [to, hex] of [[u.cloth, l.cloth], [u.metal, l.metal]] as const) {
     const c = to.value.setHex(hex);
     c.multiplyScalar(1 / Math.max(0.05, c.r * 0.3 + c.g * 0.5 + c.b * 0.2));
   }
-  u.amount.value = l.amount;
-  u.glow.value.setHex(l.glow).multiplyScalar(l.glowPower);
+  u.amount.value = l.amount * (TAKES_DYE[classId] ?? 1);
+  u.glow.value.setHex(l.glow).multiplyScalar(classId === ClassId.Rimebinder ? 0 : l.glowPower);
 }
 
 /* ------------------------------------------------------------------------------------------------------- body halves */
@@ -244,6 +246,7 @@ class MaterialSwap {
     this.own = mesh.material;
     mesh.material = material;
     mesh.castShadow = mesh.receiveShadow = true;
+    mesh.renderOrder = HERO_ORDER;
   }
   restore(): void {
     this.mesh.material = this.own;
@@ -501,10 +504,10 @@ export class HeroView {
 
   setEquipment(weaponBase: string | null, helmBase: string | null, armorBase: string | null): void {
     this.weaponBase = weaponBase;
-    for (const f of this.figures) {
-      applyGear(f.helm, helmBase);
-      applyGear(f.armor, armorBase);
-    }
+    this.figures.forEach((f, classId) => {
+      applyGear(f.helm, helmBase, classId);
+      applyGear(f.armor, armorBase, classId);
+    });
     this.holdWeapon();
   }
 

@@ -60,10 +60,23 @@ describe('the ledger of a run', () => {
       expect(watch.lost / w.run.damage).toBeLessThan(1.0001);
       const detail = runDetail(w);
       expect(detail.damage.length).toBeLessThanOrEqual(8);
+      expect(detail.dealt).toBe(w.run.damage);
       if (detail.damage.length < 8) expect(detail.damage.reduce((a, d) => a + d.amount, 0) / w.run.damage).toBeCloseTo(1, 9);
       for (const d of detail.damage) expect(d.name).not.toBe('');
       expect(detail.damage.map((d) => d.amount)).toEqual(detail.damage.map((d) => d.amount).sort((a, b) => b - a));
     });
+
+  it('knows of more damage than it lists when there are more than eight sources', () => {
+    const w = arena();
+    for (let by = 0; by < 6; by++) w.run.bySource[by] = 100 - by;
+    w.run.bySource[Source.Burn] = 60;
+    w.run.bySource[Source.Bleed] = 50;
+    w.run.bySource[Source.Thorns] = 40;
+    w.run.damage = total(w);
+    const { damage, dealt } = runDetail(w);
+    expect(damage).toHaveLength(8);
+    expect(dealt - damage.reduce((a, d) => a + d.amount, 0)).toBeCloseTo(40);
+  });
 
   it('counts what a blow took, not what it could have taken', () => {
     const w = arena();

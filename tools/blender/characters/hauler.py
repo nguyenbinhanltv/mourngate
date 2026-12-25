@@ -31,7 +31,8 @@ SIDES = (('_L', 1), ('_R', -1))
 SQ = [(1, .8), (.8, 1), (-.8, 1), (-1, .8), (-1, -.8), (-.8, -1), (.8, -1), (1, -.8)]
 LC, LR = np.array([0, .34, 1.94]), np.array([.62, .47, .55])          # the load: middle and radii
 HC, HK = np.array([0, -.505, 2.00]), 1.18                              # the head: middle and size
-BALL, BALL_R, TIP = 1.27, .215, 1.60                                   # clapper: middle and radius of the ball, end of the flight (from the grip)
+BALL, BALL_R, TIP = 1.27, .178, 1.60                                   # clapper: middle of the ball, its strike face from the axis, end of the flight (from the grip)
+FACE = np.array([-.88, -.475])                                          # the strike face looks this way across the shaft: in nearly every pose that is the side on the floor
 
 
 # --- skeleton --------------------------------------------------------------------------------------------------------
@@ -221,6 +222,20 @@ def joined(pairs, name):
 
 
 # --- materials -------------------------------------------------------------------------------------------------------
+def pale(m, dark='#7b715c', light='#a0957a', stain='#3b2f24'):
+    """Slack, unwashed skin where ha_pale says so: one value step above the rest of his own."""
+    g, b = MT.G(m.node_tree), B._principled(m)
+    P = g.attr('mg_pos', 1)
+    n, d = g.noise(P, 5, 4, .6), g.noise(g.scale(P, (1, 1, .4)), 9, 4, .65)
+    c = g.mix(g.step(n, .36, .66), dark, light)
+    c = g.mix(g.mul(g.step(d, .50, .70), .75), c, stain)                 # runs of dirt and old sweat
+    c = g.mix(g.mul(g.attr('mg_cav'), .95), c, '#1d1611')
+    c = g.mix(g.mul(g.step(g.attr('mg_edge'), .15, .7), .5), c, '#c0b494')
+    old = b.inputs['Base Color'].links[0].from_socket
+    g.put(b.inputs['Base Color'], g.mix(g.attr('ha_pale'), old, c))
+    return m
+
+
 def mats():
     # Values: bones are the light group, his own skin the dark one, the borrowed arm and the face lie between; bronze and rust are the only colours.
     skin = dict(base='#56574c', dark='#34362f', light='#7a7b6b', tint='#4a3431', tint_amount=.5, edge='#a09e85', edge_amount=.5, dirt='#100e0c', grime='#1c1a16', grime_amount=.7, grime_z=(.05, 1.05), macro=4.5, detail=1.2,
@@ -228,21 +243,25 @@ def mats():
     bone = dict(base='#b3a783', dark='#7d7158', light='#d6cba6', edge='#efe6c6', edge_amount=.6, tint='#7a5f42', tint_amount=.45, dirt='#1a120c', dirt_amount=.85, grime_amount=0, macro=6, detail=1.2, streaks=.45, streak_scale=10)
     iron = dict(base='#4b342a', dark='#26211f', light='#6e4530', tint='#7a4527', tint_amount=.4, edge='#a39a8c', edge_amount=.8, metal=.35, grime_amount=0, detail=1.2)
     return dict(
-        skin=MT.dead_skin('skin', **skin),
+        skin=pale(MT.dead_skin('skin', **skin)),
         graft=MT.dead_skin('graft', **{**skin, 'base': '#857a61', 'dark': '#544c3e', 'light': '#a99d7e', 'tint': '#6e4239', 'tint_amount': .6, 'edge': '#c6ba9a', 'grime_amount': 0}),
         face=MT.dead_skin('face', **{**skin, 'base': '#93896f', 'dark': '#5e5747', 'light': '#b4aa8b', 'tint': '#6a423b', 'edge': '#d0c5a3', 'grime_amount': 0, 'detail': 2}),
         wound=MT.dead_skin('wound', base='#4a2420', dark='#26110f', light='#6a352c', tint='#2a1412', edge='#8a5044', edge_amount=.4, dirt='#0d0504', rough=.38, grime_amount=0, detail=1.5),
         hollow=MT.smart('hollow', None, base='#120e0b', dark='#0a0807', light='#1b1511', rough=.95, edge_amount=0, grime_amount=0, streaks=0, bump=0),
         bone=MT.bone('bone', **bone),
-        old=MT.bone('old', **{**bone, 'base': '#5e523d', 'dark': '#352c21', 'light': '#786b51', 'edge': '#95886a', 'tint': '#443324'}),
+        old=MT.bone('old', **{**bone, 'base': '#4a3f2f', 'dark': '#2a231a', 'light': '#62563f', 'edge': '#83775b', 'tint': '#382a1e'}),
         teeth=MT.bone('teeth', **{**bone, 'base': '#a5976f', 'light': '#c2b58c', 'detail': 3}),
         sack=MT.leather('sack', base='#251d18', dark='#130f0c', light='#382c23', tint='#1d1d19', edge='#5a4a3a', edge_amount=.4, rough=.85, grime_amount=0),
         rope=MT.linen('rope', base='#3a2e23', dark='#1f1812', light='#574634', tint='#2a2018', edge='#86725a', edge_amount=.5, dirt='#0c0806', grime_amount=0, detail=2, streaks=.2),
         iron=MT.rusted_iron('iron', **{**iron, 'base': '#5e4132', 'dark': '#30261f', 'light': '#8a5638'}),
+        clap=MT.rusted_iron('clap', **{**iron, 'base': '#4c443f', 'dark': '#2a2726', 'light': '#675b52', 'tint': '#5f4334', 'tint_amount': .3, 'edge': '#b3aca0', 'metal': .45, 'patina': '#583c2d', 'patina_amount': .28}),
         chain=MT.rusted_iron('chain', **{**iron, 'base': '#3f332c', 'dark': '#221d1a', 'light': '#5d4334', 'detail': 1.6}),
-        strike=MT.blackened_steel('strike', base='#6a625a', dark='#3f3833', light='#8a8177', tint='#5d3b2a', tint_amount=.4, edge='#c4bbab', edge_amount=.8, metal=.55, rough=.42, patina='#5f3825', patina_amount=.35, patina_scale=8, grime_amount=0, scratches=.8),
+        strike=MT.blackened_steel('strike', base='#7d7a75', dark='#4c4a48', light='#a19d95', tint='#5a4a40', tint_amount=.16, edge='#d2ccbf', edge_amount=.80, metal=.5, rough=.42, patina='#53392b', patina_amount=.10, patina_scale=8, grime_amount=0, scratches=.8),
         bronze=MT.bronze('bronze', base='#86703f', dark='#4a3d23', light='#a9874a', edge='#e0c284', edge_amount=.85, metal=.5, patina='#3c5f54', patina_amount=.60, patina_scale=5, grime_amount=0, streaks=.7, streak_scale=9, detail=1.5),
         leather=MT.leather('leather', base='#33241a', dark='#1c130e', light='#493425', tint='#28201b', edge='#6b5038', edge_amount=.30, dirt='#0c0806', grime_amount=0, scratches=.4, detail=1.2),
+        harness=MT.leather('harness', base='#473829', dark='#271c14', light='#64513d', tint='#2d251f', edge='#a08a6a', edge_amount=.70, edge_lo=.62, edge_hi=1.10, dirt='#0d0906', grime_amount=0, scratches=.6, detail=1.2),
+        pad=MT.leather('pad', base='#574434', dark='#33261c', light='#7b644c', tint='#43322a', tint_amount=.4, edge='#ae9872', edge_amount=.7, edge_lo=.28, dirt='#110b08', grime_amount=0, streaks=.5, scratches=.4, bump=.5),
+        yoke=MT.wood('yoke', base='#5d4a39', dark='#33271d', light='#86705a', edge='#a28c6e', edge_amount=.60, edge_lo=.45, edge_hi=.95, dirt='#120c08', detail=1.3),
         hide=MT.leather('hide', base='#4a352a', dark='#2a1d17', light='#66503f', tint='#3a1f1b', tint_amount=.5, edge='#8d745a', edge_amount=.45, dirt='#0d0907', grime='#15110d', grime_amount=.85, grime_z=(.25, .85), streaks=.6, streak_scale=8),
         rag=MT.wool('rag', base='#3a3630', dark='#211f1c', light='#524c42', tint='#2b3230', tint_amount=.4, edge='#6e6656', edge_amount=.35, dirt='#0b0908', grime='#14110e', grime_amount=.8, grime_z=(.25, .9), streaks=.5),
         wrap=MT.linen('wrap', base='#5a4f40', dark='#382f25', light='#74674f', tint='#43301f', edge='#8f8165', edge_amount=.35, dirt='#120d09', grime='#1a1410', grime_amount=.9, grime_z=(.0, .5), streaks=.6),
@@ -277,6 +296,10 @@ def trunk(t, M):
     d = np.min([line_dist(q, l) for l in SEAM], 0)
     set_co(o, p + n * (front * (.020 * np.exp(-((d - .038) / .020) ** 2) - .030 * np.exp(-(d / .013) ** 2)))[:, None])
     mg.set_mat(o, M['skin'])
+    p = co(o)
+    n = noise.fbm(p, 4.5, 3, 24)
+    belly = sm(1.47, 1.22, p[:, 2] + .16 * n) * sm(.16, -.08, p[:, 1] + .10 * n)
+    set_attr(o, 'ha_pale', np.maximum(belly * .95, .24 * sm(1.0, 1.3, p[:, 2])))
     lo = B.make_low(o, 1400)
     q = lambda c: np.min([line_dist(c[:, [0, 2]], l) for l in SEAM], 0)
     paint(o, M['wound'], lambda c: (q(c) < .020) & (c[:, 1] < -.15))
@@ -330,6 +353,9 @@ def arm(t, s, m, M):
     K.displace(o, .007, 10, 2, 36 + m, 'pits', mask=lambda P, N: sm(.0, .5, noise.fbm(P, 3, 2, 46)))
     if m > 0:                                                           # veins
         K.displace(o, .008, 5, 2, 39, 'ridged', stretch=(1, 1, .4), mask=lambda P, N: sm(.3, .7, (P - sh) @ d1))
+    else:                                                               # the forearm that no sleeve ever covered
+        p = co(o)
+        set_attr(o, 'ha_pale', np.maximum(.95 * sm(-.05, .10, (p - el) @ d2 + .10 * noise.fbm(p, 5, 3, 47)), .24))
     return mg.set_mat(o, M['skin' if m < 0 else 'graft'])
 
 
@@ -341,6 +367,8 @@ def hand(t, s, m, M):
     o = K.fuse(ob, .0085, 'hand' + s, smooth_it=1)
     K.displace(o, .005, 16, 2, 88 + m, 'ridged')
     K.displace(o, .006, 7, 2, 89 + m, vector=True)
+    if m < 0:
+        set_attr(o, 'ha_pale', np.full(len(o.data.vertices), .85))
     return mg.set_mat(o, M['skin' if m < 0 else 'graft'])
 
 
@@ -461,15 +489,24 @@ def skull_kind(i, M):
     return o, tri(B.make_low(o, 172))
 
 
-# azimuth (0 = front, + = his left), elevation, size, roll, kind, look aside, look up
-SKULLS = [(-40, 27, .32, 8, 0, 8, 4), (-11, 39, .36, -6, 1, -4, 4), (24, 33, .31, 12, 2, 6, 6), (54, 24, .34, -14, 0, -6, 2),
-          (-72, 48, .30, -20, 2, 20, -6), (-24, 70, .33, 10, 0, 6, -24), (38, 62, .32, -22, 1, -10, -18), (98, 50, .30, 24, 0, -30, -8), (150, 78, .29, 40, 2, 0, -20),
-          (-90, 12, .33, 12, 1, 16, 8), (90, 8, .32, -8, 2, -14, 6), (-76, -20, .27, 30, 0, 0, 10), (78, -22, .27, -34, 1, 0, 12),
-          (-130, 32, .33, 6, 0, 0, 4), (172, 42, .35, -10, 1, 0, 2), (130, 24, .31, 16, 2, 0, 6), (-162, 6, .31, 170, 0, 0, 0), (158, -8, .31, 8, 0, 0, 10), (-122, -12, .28, -18, 2, 0, 8), (118, -18, .27, 26, 0, 0, 6)]
+# azimuth (0 = front, + = his left), elevation, size, roll, kind, look aside, look up. Few big ones, many small ones, some on their side: a haul, not a pattern
+SKULLS = [(-38, 25, .45, 10, 0, 12, 4), (-3, 41, .29, -10, 1, -8, 8), (27, 27, .37, 74, 2, 34, 4), (56, 38, .25, -34, 0, -22, 12),
+          (-74, 50, .27, -28, 2, 30, -8), (-28, 72, .37, 16, 0, 12, -26), (44, 66, .26, -46, 1, -34, -14), (97, 47, .41, 30, 0, -36, -4), (152, 80, .25, 60, 2, 0, -20),
+          (-93, 10, .31, -64, 1, 30, 8), (84, 4, .43, -14, 2, -22, 2), (-74, -22, .23, 40, 0, 0, 14), (70, -30, .28, -44, 1, 8, 16),
+          (-140, 35, .44, 8, 0, 8, 2), (176, 41, .27, -18, 1, 10, 2), (136, 20, .36, 78, 2, 24, 6), (-168, 4, .34, 168, 0, 0, 0), (118, -24, .37, 36, 0, -12, 4)]
 # long bones in the net: from, to (azimuth, elevation, how far out), thickness
 LONG = [((-8, 14, 1.02), (34, 6, 1.04), .021), ((-56, 4, 1.05), (-30, 52, 1.06), .020), ((62, 44, 1.04), (76, 86, 1.02), .020), ((-100, 30, 1.05), (-108, 70, 1.05), .021), ((112, 4, 1.06), (150, 24, 1.05), .021), ((-170, 24, 1.03), (-132, 58, 1.05), .020),
         ((-140, -24, 1.04), (-100, -10, 1.06), .020),
-        ((-52, 60, .70), (-62, 58, 1.62), .024), ((66, 62, .72), (72, 50, 1.55), .023), ((168, 66, .70), (176, 62, 1.52), .024), ((-150, 66, .72), (-128, 70, 1.42), .020)]
+        ((-52, 52, .55), (-94, 50, 1.95), .033), ((-146, 46, .60), (-108, 24, 1.66), .025), ((66, 44, .60), (112, 14, 1.74), .030), ((150, 66, .62), (-172, 68, 1.44), .023)]      # the last four stand far out of the net: a crossed pair on his right, one dragging out of the sagging side
+
+
+def sag(p):
+    """The net has given way on his left: everything there hangs lower and further out; the top is pressed down."""
+    q = p.copy()
+    w = sm(.0, .58, p[:, 0]) * sm(2.36, 1.72, p[:, 2])
+    q += w[:, None] * (.08, .03, -.15)
+    q[:, 2] -= .10 * sm(2.30, 2.74, p[:, 2])
+    return q
 
 
 def on_load(az, el, k=1.0):
@@ -498,14 +535,16 @@ def load(M):
         o = mg.util.dup(o, 'thin')
         d = o.modifiers.new('d', 'DECIMATE')
         d.ratio = .22
-        thin.append(mg.util.apply_mods(o))
+        o = mg.util.apply_mods(o)
+        o.data.materials[0] = M['old']                                   # deep in the net everything is dark
+        thin.append(o)
     for i, (az, el) in enumerate(((-55, 8), (4, 22), (72, 8), (-95, 36), (112, 38), (-145, 10), (146, 8), (178, 20), (-178, -14), (-140, -34), (138, -34), (104, 4), (-106, 14), (0, 84), (60, 80), (-150, 52), (128, 54), (20, 52))):
         n = polar(az, el)
-        bits.append(put_at(mg.util.dup(thin[i % 3], 'inner'), looking(n + r.normal(0, .12, 3), r.uniform(-40, 40)), r.uniform(1.25, 1.5), on_load(az, el, 1.0) - n * .085))
+        bits.append(put_at(mg.util.dup(thin[i % 3], 'inner'), looking(n + r.normal(0, .12, 3), r.uniform(-40, 40)), r.uniform(1.05, 1.5), on_load(az, el, 1.0) - n * .10))
     mg.util.remove(thin)
     hi = mg.util.join([core] + bits, 'core')
-    low = B.make_low(hi, 520, voxel=.032)
-    low = cull(low, ((co(low) - LC) @ (0, 1, .25)) < -.26)
+    low = B.make_low(hi, 440, voxel=.032)
+    low = cull(low, ((co(low) - LC) @ (0, 1, .25)) < -.40)               # only what lies deep inside his back is cut away
     core = hi
     K.finish(hi)
     out['core'] = [hi, low, ['load']]
@@ -569,7 +608,10 @@ def load(M):
         ropes.append(strand(f'knot{i}', c, None, M['rope'], seg=3, sub=7, rope=.020))
     hi, lo = joined(ropes, 'net')
     out['net'] = [hi, lo, ['load']]
-    return out, tree
+    for hi, lo, _ in out.values():
+        for x in (hi, lo):
+            set_co(x, sag(co(x)))
+    return out, bvh(out['bones1'][0], out['bones2'][0], out['core'][0])
 
 
 def candles(M, tree):
@@ -585,22 +627,79 @@ def candles(M, tree):
 
 
 # --- iron, leather, rags ---------------------------------------------------------------------------------------------
+def padding(M):
+    """What the load rides on: a rolled hide across the nape with two bolsters down the back, tied with rope, and the yoke in front of it.
+    It closes the gap between net and nape that used to open when he bends."""
+    roll = [(-.55, .06, 1.99), (-.40, .00, 2.10), (-.20, -.05, 2.17), (0, -.075, 2.19), (.21, -.05, 2.165), (.42, .01, 2.09), (.56, .07, 1.97)]
+    ob = [S.tube('roll', roll, [(.080, .085), (.115, .120), (.125, .120), (.118, .112), (.128, .122), (.112, .118), (.078, .085)], seg=24, sub=60),
+          S.tube('fill', [(-.40, .16, 2.02), (0, .12, 2.10), (.40, .16, 2.00)], [(.14, .15), (.16, .15), (.14, .15)], seg=20, sub=30)]
+    for m in (-1, 1):
+        ob.append(S.tube('bol', [(.42 * m, .10, 2.02), (.47 * m, .27, 1.80), (.43 * m, .36, 1.56), (.34 * m, .38, 1.36)], [.115, .125, .112, .070], seg=18, sub=30))
+    o = K.fuse(ob, .0125, 'pad', smooth_it=2)
+    K.displace(o, .022, 3.4, 2, 141, vector=True)
+    K.displace(o, .016, 7, 3, 142, 'ridged', stretch=(.55, 1.2, 1.2))
+    p, n = co(o), normals(o)
+    ties = (-.44, -.27, -.09, .12, .30, .47)
+    x = p[:, 0] + .022 * np.sin(p[:, 2] * 14) + .015 * noise.fbm(p, 5, 2, 143)
+    near_ = np.min([np.abs(x - c) for c in ties], 0)
+    front = sm(.22, .10, p[:, 1])
+    set_co(o, p - n * (front * .026 * np.exp(-(near_ / .024) ** 2))[:, None])      # the rope cuts in
+    mg.set_mat(o, M['pad'])
+    lo = B.make_low(o, 380)
+    T = bvh(o)
+    S_ = S.spline(np.array(roll), 60)
+    ex = []
+    for i, c in enumerate(ties):
+        k = S_[np.abs(S_[:, 0] - c).argmin()]
+        q = [cast(T, k + np.array([.05 * math.sin(a * 2 + i), -math.cos(a) * .5, math.sin(a) * .5]), k, .004) for a in np.linspace(-.9, 2.0, 12)]
+        ex.append(S.rope(f'tie{i}', q, .0135, 3, pitch=5.0, seg=8, mat=M['rope']))
+    hi = mg.util.join([o] + ex, 'pad')
+    # the yoke: a bent, split beam with iron ends
+    y = [(-.66, .02, 2.08), (-.42, -.105, 2.195), (-.16, -.180, 2.255), (.12, -.180, 2.260), (.40, -.110, 2.205), (.60, -.005, 2.115)]
+    w = [.034, .044, .047, .044, .046, .036]
+    beam = K.fuse([S.tube('beam', y, w, sub=44, section=SQ)], .0085, 'yoke', smooth_it=0, mat=M['yoke'])
+    K.chip(beam, 46, (.015, .04), .45, 145)
+    K.displace(beam, .009, 6, 3, 146, 'ridged', stretch=(.3, 1.3, 1.3))
+    K.displace(beam, .014, 3, 2, 147, vector=True)
+    ends = []
+    for a, b, k in ((0, 1, .14), (5, 4, .16), (2, 3, .5)):
+        a, b = np.array(y[a]), np.array(y[b])
+        c, d = a + (b - a) * k, unit(b - a)
+        ends.append(S.tube('band', [c - d * .030, c + d * .030], [.057, .057], sub=6, section=SQ, mat=M['chain']))
+    ylo = S.tube('yoke_lo', y, np.array(w) * 1.10, sub=9, section=[(1, 1), (-1, 1), (-1, -1), (1, -1)], caps=True)
+    return (hi, lo), (mg.util.join([beam] + ends, 'yoke'), tri(ylo))
+
+
 def clapper(t, M):
     """Clapper of a great bell, built along +Z with the grip at the origin; returned in the fist of the rest pose."""
     prof = [(.006, -.150), (.030, -.140), (.034, -.05), (.032, .10), (.034, .45), (.042, .80), (.056, .96), (.095, 1.06), (.170, 1.15), (.212, 1.24), (.218, 1.30), (.190, 1.39), (.128, 1.46), (.088, 1.50), (.078, 1.55), (.070, 1.60), (.006, 1.605)]
     ob = [S.lathe('cl', prof, seg=56, n=120, wobble=.012, seed=101), S.tube('eye', [(math.cos(a) * .062, 0, -.185 + math.sin(a) * .072) for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)], .026, seg=10, sub=36, closed=True),
-          S.tube('col', [(math.cos(a) * .056, math.sin(a) * .056, .93) for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)], .017, seg=10, sub=36, closed=True), S.tube('col2', [(math.cos(a) * .087, math.sin(a) * .087, 1.50) for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)], .020, seg=10, sub=36, closed=True)]
+          S.tube('col', [(math.cos(a) * .056, math.sin(a) * .056, .93) for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)], .017, seg=10, sub=36, closed=True), S.tube('col2', [(math.cos(a) * .087, math.sin(a) * .087, 1.50) for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)], .020, seg=10, sub=36, closed=True),
+          S.tube('collar', [(math.cos(a) * .112, math.sin(a) * .112, 1.045 + .016 * math.cos(a + 1)) for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)], [(.022, .040)] * 12, sub=40, closed=True, section=SQ, up=(0, 0, 1))]
     o = K.fuse(ob, .0105, 'clapper')
     ball = lambda P, N: sm(.95, 1.1, P[:, 2])
-    K.dent(o, 26, (.05, .12), .16, 102, ball)
+    # a hundred years on one side of the bell: a flat, mushroomed strike face, a smaller one opposite, and the weight hangs off the axis
+    q = co(o)
+    b = sm(1.06, 1.14, q[:, 2]) * sm(1.50, 1.42, q[:, 2])
+    side = np.array([-FACE[1], FACE[0]])
+    u, v = q[:, :2] @ FACE, q[:, :2] @ side
+    v = v * (1 + b * (.10 + .10 * np.exp(-((u - .15) / .04) ** 2) + .05 * np.sign(v)))
+    q[:, 2] += b * (.05 * np.exp(-((u - .15) / .05) ** 2) * (q[:, 2] - 1.28) / .2 + .035 * v / .2)
+    wav = .012 * noise.fbm(q, 9, 3, 109)
+    u = u - b * np.maximum(u - .164 - wav, 0) * .93 + b * np.maximum(-u - .195 - wav, 0) * .75
+    q[:, :2] = np.outer(u, FACE) + np.outer(v, side)
+    set_co(o, q)
+    face = lambda P, N: sm(.12, .15, np.abs(P[:, :2] @ FACE)) * sm(1.12, 1.18, P[:, 2]) * sm(1.46, 1.40, P[:, 2])
+    K.dent(o, 5, (.08, .13), .10, 110, face)
+    K.dent(o, 14, (.07, .13), .13, 102, ball)
     K.chip(o, 40, (.02, .055), .35, 103)
     K.displace(o, .012, 9, 3, 104, 'ridged', mask=ball)
     K.displace(o, .006, 18, 3, 105)
     K.displace(o, .020, 1.6, 2, 106, vector=True)                          # bent by a hundred years of blows
-    mg.set_mat(o, M['iron'])
-    paint(o, M['strike'], lambda c: (np.abs(c[:, 2] - 1.265) + .10 * noise.fbm(c, 9, 3, 107) < .062) & (np.abs(c[:, 1]) + .12 * noise.fbm(c, 7, 2, 108) < .17))
+    mg.set_mat(o, M['clap'])
+    paint(o, M['strike'], lambda c: (np.abs(c[:, :2] @ FACE + .01) + .05 * noise.fbm(c, 9, 3, 107) > .132) & (np.abs(c[:, 2] - 1.28) + .10 * noise.fbm(c, 7, 2, 108) < .16))
     w = [S.tube('grip', [(math.cos(a) * .040, math.sin(a) * .040, -.09 + .042 * a / 6.283) for a in np.linspace(0, 6.283 * 8.5, 90)], [(.008, .022)] * 90, seg=8, sub=260, up=(0, 0, 1), mat=M['leather'])]
-    lo = B.make_low(o, 460)
+    lo = B.make_low(o, 430)
     hi = mg.util.join([o] + w, 'clapper')
     for x in (hi, lo):
         S.deform(x, lambda P, N: P @ np.array([[1.0, 0, 0], [0, 0, 1], [0, -1, 0]]) + fist(t, -1))      # +Z becomes -Y
@@ -620,7 +719,7 @@ def straps(M, body, solid):
         nrm = np.array([near(body, p, 0)[1] for p in c])
         for _ in range(3):
             nrm[1:-1] = unit(nrm[:-2] + 2 * nrm[1:-1] + nrm[2:])
-        for name, seg_, sec, mat in (('strap', 40, SQ, M['leather']), ('strap_lo', 11, [(1, 1), (-1, 1), (-1, -1), (1, -1)], None)):
+        for name, seg_, sec, mat in (('strap', 40, SQ, M['harness']), ('strap_lo', 11, [(1, 1), (-1, 1), (-1, -1), (1, -1)], None)):
             path = S.spline(c, seg_)
             nn = unit(S.spline(nrm, seg_))
             T = unit(np.gradient(path, axis=0))
@@ -663,7 +762,7 @@ def belt(M, body):
         z = 1.00 - .115 * max(0, math.cos(x)) ** 1.5 + .012 * math.sin(3 * x)
         q.append(cast(body, (math.sin(x) * .9, .04 - math.cos(x) * .9, z), (0, .04, z), .016))
     q = np.array(q)
-    hi = S.tube('belt', q, [(.019, .062)] * 40, sub=120, closed=True, section=SQ, up=(0, 0, 1), mat=M['leather'])
+    hi = S.tube('belt', q, [(.019, .062)] * 40, sub=120, closed=True, section=SQ, up=(0, 0, 1), mat=M['harness'])
     lo = S.tube('belt_lo', q[::3], [(.021, .062)] * len(q[::3]), sub=16, closed=True, section=[(1, 1), (-1, 1), (-1, -1), (1, -1)], up=(0, 0, 1))
     b = near(body, (.03, -.56, .90), .03)[0]
     plate = S.plate('buckle', [(-.085, .075), (.07, .085), (.095, .0), (.075, -.085), (-.06, -.09), (-.10, -.01)], .022, seed=112, loc=b + (0, -.020, 0), rot=(12, 0, 0), curl=(1.5, 0), mat=M['iron'])
@@ -779,7 +878,7 @@ def high():
         a, h, l = limbs[s]
         put('arm' + s, (mg.util.join([a] + st, 'arm_L'), lo_L) if m > 0 else a, 0 if m > 0 else 560, bone=['clavicle' + s, 'upperarm' + s, 'forearm' + s, 'hand' + s], power=5, smooth=4, **(dict(cage=.034) if m > 0 else {}))
         put('hand' + s, h, 430 if m > 0 else 340, bone=['hand' + s, 'forearm' + s] + (['fingers_L'] if m > 0 else []), power=6, texel=1.1)
-        put('leg' + s, l, 520, bone=['hips', 'thigh' + s, 'shin' + s, 'foot' + s, 'toe' + s], power=5, smooth=3, texel=.85)
+        put('leg' + s, l, 490, bone=['hips', 'thigh' + s, 'shin' + s, 'foot' + s, 'toe' + s], power=5, smooth=3, texel=.85)
     h = make(head, M)
     if h:
         put('head', h[0], bone='head', texel=1.5)
@@ -790,7 +889,11 @@ def high():
         for n, (hi, lo, b) in got[0].items():
             put(n, (hi, lo), bone=b, texel=dict(core=.95, net=.6).get(n, 1.15), cage=dict(core=.05, net=.022).get(n, .035))
         put('candles', make(candles, M, got[1]), bone='load_2', texel=.8, cage=.03)
-        put('nails', make(nails, M, skin, got[1]), 130, bone='chest', texel=.8)
+        put('nails', make(nails, M, skin, got[1]), 100, bone='chest', texel=.8)
+    g = make(padding, M)
+    if g:
+        put('pad', g[0], bone='chest', texel=.85, cage=.035)
+        put('yoke', g[1], bone='chest', texel=.8, cage=.02)
     put('clapper', make(clapper, t, M), bone='clapper', texel=1.0, cage=.03)
     put('straps', make(straps, M, skin, None), bone=['chest', 'load', 'spine'], power=3, texel=.9, cage=.024)
     put('belt', make(belt, M, body), bone='hips', texel=.8, cage=.024)
@@ -935,6 +1038,41 @@ def hold(Rg, clip, frames):
             frames[N][b] = frames[0][b].copy()
 
 
+def turn_about(P, bones, o, q):
+    M = Matrix.Translation(o) @ q.to_matrix().to_4x4() @ Matrix.Translation(-o)
+    for b in bones:
+        P[b] = M @ P[b]
+
+
+def steady(Rg, frames, most=(9, 6)):
+    """The load is strapped down: it rattles, but it never tips far enough to open a gap at the nape. most = degrees per bone."""
+    for b, mx in zip(('load_1', 'load_2'), most):
+        kids = [k for k in Rg.order if k == b or b in lineage(Rg, k)]
+        lim = math.radians(mx)
+        for P in frames:
+            c = Rg.carry(P, b).to_quaternion()
+            q = P[b].to_quaternion() @ c.inverted()
+            q = -q if q.w < 0 else q
+            if q.angle > 1e-4:
+                want = Quaternion(q.axis, lim * math.tanh(q.angle / lim))
+                turn_about(P, kids, P[b].translation.copy(), want @ q.inverted())
+
+
+def lift_cloth(Rg, clip, frames):
+    """Apron and rag bunch up where they would sink into the floor: the lower bone of the chain gets shorter."""
+    n = len(frames)
+    for part, b in (('apron', 'apron_2'), ('rag', 'rag_2')):
+        i = np.nonzero((SKIN.part == SKIN.names.index(part)) & (SKIN.w[b] > .3))[0]
+        for _ in range(3):
+            low = np.array([min(0.0, SKIN.verts(P)[i, 2].min() - .004) for P in frames])
+            if low.min() > -.006:
+                break
+            pad = np.r_[low[:1], low[:1], low, low[-1:], low[-1:]]
+            low = np.array([.5 * pad[k + 1:k + 4].min() + .5 * pad[k:k + 5].mean() for k in range(n)])
+            for P, z in zip(frames, low):
+                P[b] = P[b] @ Matrix.Diagonal((1, max(1 + z / max(P[b].translation.z, .1), .45), 1, 1))
+
+
 _soft = A._springs
 
 
@@ -944,6 +1082,7 @@ def springs(Rg, clip, frames):
         return _soft(Rg, clip, frames)
     hold(Rg, clip, frames)
     _soft(Rg, clip, frames)
+    steady(Rg, frames)
     if clip.post:
         clip.post(Rg, clip, frames)
 
@@ -1013,12 +1152,12 @@ def clips():
     T, wind = 1.95, dict(eR=(-.9, -.2, -.3), eL=(.9, -.2, -.3))
     clip('attack1', T, [
         (0, {}),
-        (.08, dict(hips_pos=(-.05, -.02, -.22), hips=(12, -16, -2), spine=(11, -8, 0), chest=(12, -12, -2), head=(-14, 26, 0), cp=(-.62, .16, .66), cd=(-.75, -.8, 0), upperarm_L=(38, 0, -30, 40), forearm_L=(40, 0, 0), two=.2)),
-        (.15, dict(hips_pos=(-.06, -.02, -.25), hips=(13, -20, -2), spine=(10, -10, 0), chest=(12, -16, -3), head=(-12, 34, 0), cp=(-.42, .34, .82), cd=(-.92, -.5, 0), two=1, **wind)),
-        (.24, dict(hips_pos=(-.02, -.05, -.10), hips=(0, -12, -2), spine=(-3, -6, 0), chest=(-4, -10, -4), head=(-4, 24, 0), cp=(-.38, .36, 1.75), cd=(-.80, -.62, .30), cg=0, two=1, clavicle_L=(0, 0, 10), clavicle_R=(0, 0, 10), **wind)),
-        (.33, dict(hips_pos=(.0, -.09, -.05), hips=(-7, -4, 0), spine=(-9, -2, 0), chest=(-14, -4, 0), head=(4, 8, 0), jaw=(14, 0, 0), cp=(-.10, .22, 2.48), cd=(-.18, -.70, .72), cg=0, two=1, clavicle_L=(0, 0, 18), clavicle_R=(0, 0, 18), foot_L=(.08, .22, .02, 6, 8), **wind), 'out'),
-        (.41, dict(hips_pos=(.0, -.12, -.03), hips=(-9, -2, 0), spine=(-12, 0, 0), chest=(-19, 0, 0), head=(10, 0, 0), jaw=(24, 0, 0), cp=(-.03, .14, 2.50), cd=(-.05, -.92, .40), cg=0, two=1, clavicle_L=(0, 0, 20), clavicle_R=(0, 0, 20), foot_L=(.09, .34, .16, 12, 6), foot_R=(-.09, -.16, 0, -6, 24), **wind)),
-        (.438, dict(hips_pos=(.0, .10, -.12), hips=(10, 0, 0), spine=(2, 0, 0), chest=(2, 0, 0), head=(-6, 0, 0), jaw=(20, 0, 0), cp=(0, .86, 2.18), cd=(0, .30, 1), cg=0, two=1, foot_L=(.10, .50, .04, 6, 6), foot_R=(-.10, -.18, 0, -16, 24), **wind), 'in'),
+        (.08, dict(hips_pos=(-.05, -.02, -.22), hips=(12, -16, -2), spine=(11, -8, 0), chest=(12, -12, -2), head=(-14, 26, 0), cp=(-.70, .06, .68), cd=(-.75, -.8, 0), upperarm_L=(38, 0, -26, 20), forearm_L=(40, 0, 0))),
+        (.15, dict(hips_pos=(-.06, -.03, -.25), hips=(13, -22, -2), spine=(10, -12, 0), chest=(12, -18, -3), head=(-12, 38, 0), cp=(-.74, -.08, .80), cd=(-.80, -.7, 0), upperarm_L=(60, 0, -10, 10), forearm_L=(26, 0, 0), eR=(-.7, -.8, -.3))),
+        (.24, dict(hips_pos=(-.01, -.06, -.12), hips=(3, -18, 2), spine=(0, -12, 3), chest=(-2, -20, 5), head=(-6, 42, -4), jaw=(8, 0, 0), cp=(-.94, -.20, 1.62), cd=(-.82, -.42, .30), cg=0, clavicle_R=(0, 0, 10), upperarm_L=(74, 0, 4, 2), forearm_L=(14, 0, 0), hand_L=(-14, 0, 0), eR=(-.5, -.8, -.6))),
+        (.33, dict(hips_pos=(.03, -.09, -.05), hips=(-6, -18, 5), spine=(-7, -13, 5), chest=(-10, -20, 8), head=(4, 46, -8), jaw=(16, 0, 0), cp=(-.92, -.26, 2.16), cd=(-.72, -.36, .56), cg=0, clavicle_R=(0, 0, 18), clavicle_L=(0, 0, -6), upperarm_L=(80, 0, 8, -4), forearm_L=(10, 0, 0), hand_L=(-20, 0, 0), foot_L=(.08, .22, .02, 6, 8), eR=(-.6, -.7, -.5)), 'out'),
+        (.41, dict(hips_pos=(.05, -.13, -.03), hips=(-8, -21, 6), spine=(-9, -14, 6), chest=(-13, -22, 9), head=(8, 50, -10), jaw=(26, 0, 0), cp=(-.90, -.34, 2.24), cd=(-.72, -.50, .48), cg=0, clavicle_R=(0, 0, 20), clavicle_L=(0, 0, -8), upperarm_L=(84, 0, 10, -6), forearm_L=(8, 0, 0), hand_L=(-24, 0, 0), foot_L=(.09, .34, .16, 12, 6), foot_R=(-.09, -.16, 0, -6, 24), eR=(-.6, -.7, -.5))),
+        (.438, dict(hips_pos=(.0, .10, -.12), hips=(10, -4, 1), spine=(2, -3, 0), chest=(2, -4, 0), head=(-6, 10, 0), jaw=(20, 0, 0), cp=(-.16, .84, 2.12), cd=(-.10, .22, 1), cg=0, two=.8, foot_L=(.10, .50, .04, 6, 6), foot_R=(-.10, -.18, 0, -16, 24), upperarm_L=(110, 0, -10, 20), forearm_L=(20, 0, 0), **wind), 'in'),
         (.4615, dict(hips_pos=(.0, .22, -.30), hips=(28, 0, 0), spine=(19, 0, 0), chest=(20, 0, 0), head=(-26, 0, 0), jaw=(6, 0, 0), cp=(0, 1.30, .86), cd=(0, 1, -.5), cg=1, two=1, foot_L=(.10, .52, 0, 0, 6), foot_R=(-.10, -.20, 0, -26, 24), **wind), 'linear'),
         (.485, dict(hips_pos=(.0, .26, -.39), hips=(34, 0, 0), spine=(23, 0, 0), chest=(25, 0, 0), head=(-24, 0, 0), cp=(0, 1.32, .62), cd=(0, 1, -.4), cg=1, two=1, clavicle_L=(0, 0, -10), clavicle_R=(0, 0, -10), foot_L=(.10, .52, 0, 0, 6), foot_R=(-.10, -.20, 0, -30, 24), **wind), 'out'),
         (.525, dict(hips_pos=(.0, .23, -.31), hips=(28, 0, 0), spine=(18, 0, 0), chest=(17, 0, 0), head=(-34, 0, 0), cp=(0, 1.26, .84), cd=(0, 1, -.30), cg=0, two=1, foot_L=(.10, .52, 0, 0, 6), foot_R=(-.10, -.20, 0, -24, 24), **wind), 'out'),
@@ -1051,34 +1190,38 @@ def clips():
     # the charge: a roar, a scrape of the foot, then the borrowed shoulder first. The middle holds two equal strides of nine frames (27..45)
     T = 2.6
     run = dict(stride=2.7, lift=.24, duty=.36, width=1.0, heel=52, toe=14)
-    lead = dict(chest=(17, -20, 7), head=(-30, 40, -6), clavicle_L=(24, 0, 10), upperarm_L=(58, 0, -26, 52), forearm_L=(92, 0, 0), hand_L=(20, 0, 0), fing=50, jaw=(18, 0, 0))
+    lead = dict(chest=(18, -20, 7), neck=(-10, 6, 0), head=(-42, 40, -6), clavicle_L=(24, 0, 10), upperarm_L=(58, 0, -26, 52), forearm_L=(92, 0, 0), hand_L=(20, 0, 0), fing=50, jaw=(18, 0, 0))
+    # the coil: folded over the front knee with the long arm on the ground, so that the load is the highest thing on him
+    low = dict(neck=(-18, 4, 0), head=(-46, 30, -4), jaw=(12, 0, 0), clavicle_L=(14, 0, -10), upperarm_L=(66, 0, -22, 14), forearm_L=(14, 0, 0), hand_L=(-20, 0, 0), fing=24, reach_L=(.46, .98, .33), reach_w_L=.9, eR=(-.6, -.9, .3))
     keys = [
         (0, {}),
         (.07, dict(hips_pos=(0, .0, -.22), hips=(12, -8, 0), spine=(12, 0, 0), chest=(14, -4, 0), head=(-10, 6, 0), upperarm_L=(20, 0, -20), cp=(-.80, .02, .72))),
         (.14, dict(hips_pos=(0, -.10, -.03), hips=(-6, -8, 0), spine=(-8, 0, 0), chest=(-16, -4, 0), head=(14, 6, 0), jaw=(28, 0, 0), upperarm_L=(-10, 0, 8, -30), forearm_L=(36, 0, 0), clavicle_L=(-6, 0, 14), clavicle_R=(-6, 0, 12), cp=(-.98, .06, 1.18), cd=(-.6, -.5, .35), cg=0, eR=(-.6, -.6, -.6), fing=-6), 'out'),
         (.185, dict(hips_pos=(0, -.10, -.04), hips=(-7, -8, 0), spine=(-9, 0, 0), chest=(-18, -4, 2), head=(16, 0, 6), jaw=(32, 0, 0), upperarm_L=(-12, 0, 10, -32), forearm_L=(34, 0, 0), clavicle_L=(-6, 0, 14), clavicle_R=(-6, 0, 12), cp=(-1.0, .06, 1.20), cd=(-.6, -.5, .42), cg=0, eR=(-.6, -.6, -.6), fing=-6)),
-        (.215, dict(hips_pos=(-.02, -.06, -.24), hips=(16, -18, 0), spine=(12, -4, 0), chest=(14, -10, 3), head=(-22, 26, 0), jaw=(10, 0, 0), upperarm_L=(30, 0, -20, 20), forearm_L=(60, 0, 0), cp=(-.86, -.12, .74), cd=(-.35, -1, 0), cg=1, foot_R=(-.08, -.02, .12, -10, 20)), 'in'),
-        (.25, dict(hips_pos=(-.02, -.06, -.26), hips=(18, -20, 0), spine=(13, -5, 0), chest=(15, -14, 4), head=(-25, 32, -2), upperarm_L=(44, 0, -24, 36), forearm_L=(76, 0, 0), cp=(-.84, -.20, .74), cd=(-.30, -1, 0), foot_R=(-.08, .06, .02, 8, 20), fing=30)),
-        (.29, {**lead, **dict(hips_pos=(.0, -.12, -.33), hips=(22, -24, 0), spine=(14, -6, 0), cp=(-.80, -.34, .76), cd=(-.25, -1, 0), foot_R=(-.08, -.42, 0, -26, 22))}),
-        (.335, {**lead, **dict(hips_pos=(.0, -.16, -.36), hips=(24, -26, 0), spine=(15, -6, 0), cp=(-.80, -.38, .78), cd=(-.25, -1, 0), foot_R=(-.08, -.42, 0, -34, 22))})]
-    for f in range(27, 46):
+        (.215, dict(hips_pos=(-.02, -.06, -.28), hips=(22, -16, 0), spine=(15, -4, 0), chest=(14, -10, 3), head=(-30, 24, 0), jaw=(10, 0, 0), upperarm_L=(56, 0, -20, 16), forearm_L=(24, 0, 0), reach_L=(.46, .90, .50), reach_w_L=.5, cp=(-.84, -.20, .74), cd=(-.35, -1, 0), cg=1, foot_R=(-.08, -.10, .12, -10, 20)), 'in'),
+        (.25, {**low, **dict(hips_pos=(-.01, -.12, -.40), hips=(28, -20, 0), spine=(15, -7, 0), chest=(8, -14, 4), cp=(-.80, -.34, .72), cd=(-.28, -1, 0), foot_R=(-.08, -.34, .03, -12, 22), foot_L=(.08, .30, 0, 0, 10))}),
+        (.29, {**low, **dict(hips_pos=(.0, -.19, -.48), hips=(33, -23, 0), spine=(17, -8, 0), chest=(6, -16, 5), cp=(-.74, -.50, .74), cd=(-.22, -1, 0), foot_R=(-.08, -.50, 0, -30, 22), foot_L=(.08, .30, 0, 0, 10))}),
+        (.335, {**low, **dict(hips_pos=(.0, -.23, -.52), hips=(35, -25, 0), spine=(18, -9, 0), chest=(5, -18, 5), cp=(-.72, -.56, .78), cd=(-.22, -1, 0), foot_R=(-.08, -.50, 0, -38, 22), foot_L=(.08, .30, 0, 0, 10))})]
+    for f in range(27, 44):
         ph = (f - 27) / 9.0
         o = {}
         for s in ('_L', '_R'):
             fw, lift, pitch, _ = A._gait(None, run, s, ph % 1.0)
             o['foot' + s] = (0, fw + .06, lift, pitch, 6)
         c, c2 = 2 * math.pi * ph, 4 * math.pi * ph
-        o |= dict(hips_pos=(.02 * math.sin(c), .10, -.15 - .055 * math.sin(c2 + 1.2)), hips=(20 + 3 * math.sin(c2 + 1.2), -20 - 9 * math.cos(c), 2 * math.sin(c)), spine=(9, -3 + 4 * math.cos(c), 0),
-                  chest=(12 + 4 * math.sin(c2 + .9), -14 + 8 * math.cos(c), 7), cp=(-.82 + .03 * math.sin(c), -.30 - .05 * math.cos(c), .86 + .05 * math.sin(c2)), cd=(-.22 - .08 * math.sin(c), -1, -.30 + .14 * math.sin(c2 + .5)), cg=0)
+        o |= dict(hips_pos=(.03 * math.sin(c), .10, -.17 - .075 * math.sin(c2 + 1.2)), hips=(25 + 4 * math.sin(c2 + 1.2), -18 - 14 * math.cos(c), 4 * math.sin(c)), spine=(12, -3 + 6 * math.cos(c), 0),
+                  chest=(11 + 5 * math.sin(c2 + .9), -14 + 12 * math.cos(c), 7), cp=(-.76 + .03 * math.sin(c), -.52 - .07 * math.cos(c), .84 + .05 * math.sin(c2)), cd=(-.16 - .16 * math.sin(c), -1, -.42 + .10 * math.sin(c2 + .5)), cg=.35)
         keys.append((f / 78, {**lead, **o}, 'linear' if f > 27 else 'in'))
     keys += [
-        (.60, {**lead, **dict(hips_pos=(0, .26, -.30), hips=(30, -26, 0), spine=(18, -6, 0), chest=(24, -22, 6), head=(-30, 44, -4), cp=(-.90, .10, .84), cd=(-.75, -.75, -.3), cg=.4, foot_L=(.09, .56, 0, 8, 4), foot_R=(-.09, -.20, .02, -34, 24))}, 'out'),
-        (.635, dict(hips_pos=(0, .16, -.30), hips=(8, -6, 0), spine=(3, 0, 0), chest=(0, 0, 0), head=(-6, 10, 0), jaw=(16, 0, 0), cp=(-.95, .62, .92), cd=(-1, .50, -.2), cg=0, foot_L=(.09, .54, 0, 10, 6), foot_R=(-.09, -.14, 0, -10, 26), upperarm_L=(10, 0, 4, -10), forearm_L=(44, 0, 0))),
+        # the brake: both heels dig in far ahead of him, the trunk is thrown back over them and the clapper swings past
+        (.577, {**lead, **dict(hips_pos=(0, .14, -.34), hips=(8, -28, 0), spine=(4, -8, 0), chest=(6, -24, 6), head=(-22, 46, -4), cp=(-.98, -.16, .98), cd=(-.86, -.60, -.2), cg=.1, foot_L=(.09, .66, .02, 18, 4), foot_R=(-.09, .10, .04, 6, 16))}, 'out'),
+        (.603, dict(hips_pos=(0, .02, -.40), hips=(-16, -10, 0), spine=(-8, -2, 0), chest=(-12, -6, 0), head=(10, 14, 0), jaw=(24, 0, 0), cp=(-1.04, .34, 1.02), cd=(-1, .05, -.12), cg=0, foot_L=(.10, .66, 0, 16, 4), foot_R=(-.10, .24, 0, 12, 18), upperarm_L=(52, 0, 20, -20), forearm_L=(34, 0, 0), clavicle_L=(0, 0, 10)), 'out'),
+        (.640, dict(hips_pos=(0, .14, -.36), hips=(4, -4, 0), spine=(3, 0, 0), chest=(2, 0, 0), head=(-6, 8, 0), jaw=(16, 0, 0), cp=(-.90, .74, .96), cd=(-1, .70, -.15), cg=0, foot_L=(.09, .60, 0, 8, 6), foot_R=(-.09, .06, 0, 0, 24), upperarm_L=(20, 0, 8, -14), forearm_L=(44, 0, 0))),
         (.68, dict(hips_pos=(.0, .22, -.36), hips=(26, 10, 0), spine=(18, 5, 0), chest=(22, 10, 0), head=(-30, -10, 0), cp=(-.42, 1.12, .74), cd=(-.18, 1, 0), cg=1, foot_L=(.09, .52, 0, 0, 8), foot_R=(-.09, -.12, 0, -14, 26), upperarm_L=(46, 0, -12), forearm_L=(54, 0, 0)), 'in'),
         (.72, dict(hips_pos=(.0, .21, -.31), hips=(23, 8, 0), spine=(15, 4, 0), chest=(16, 8, 0), head=(-32, -8, 0), jaw=(12, 0, 0), cp=(-.42, 1.10, .80), cd=(-.18, 1, 0), cg=1, foot_L=(.09, .52, 0, 0, 8), foot_R=(-.09, -.12, 0, -10, 26), upperarm_L=(44, 0, -16), forearm_L=(58, 0, 0))),
         (.82, dict(hips_pos=(.01, .19, -.33), hips=(23, 6, 1), spine=(16, 3, 0), chest=(18, 6, 2), head=(-34, -6, 0), jaw=(6, 0, 0), cp=(-.44, 1.06, .77), cd=(-.22, 1, 0), cg=1, foot_L=(.09, .52, 0, 0, 8), foot_R=(-.09, -.12, 0, -8, 26), upperarm_L=(45, 0, -17), forearm_L=(58, 0, 0))),
         (.92, dict(hips_pos=(-.02, .06, -.18), hips=(11, -4, 0), spine=(9, 0, 0), chest=(9, -4, 0), head=(-18, 4, 0), cp=(-.80, .40, .78), cd=(-1, .20, 0), cg=1, foot_L=(.08, .30, .06, 4, 9)))]
-    clip('special1', T, keys, overlap=0, events=attack_events(.9, .6, 1.1, ev('sfx_cue', .02, id='enemy.hauler.windup', socket=HEAD), ev('footstep', .215, socket=GROUND), ev('sfx_cue', .335, id='enemy.hauler.voice', socket=HEAD),
+    clip('special1', T, keys, base={**STANCE, 'reach_L': (.42, .80, .50), 'reach_w_L': 0}, overlap=0, events=attack_events(.9, .6, 1.1, ev('sfx_cue', .02, id='enemy.hauler.windup', socket=HEAD), ev('footstep', .215, socket=GROUND), ev('sfx_cue', .335, id='enemy.hauler.voice', socket=HEAD),
                                                               *[ev('footstep', (27 + 4.5 * i) / 78, socket=GROUND) for i in range(4)], ev('vfx_spawn', 1.5 / T, id='impactring', socket=GROUND), ev('sfx_cue', 1.5 / T, id='enemy.hauler.attack', socket=LEFT),
                                                               ev('footstep', .60, socket=GROUND), ev('vfx_spawn', .68, id='hitspark', socket=RIGHT), ev('footstep', .94, socket=GROUND)))
 
@@ -1110,14 +1253,14 @@ def clips():
         overlap=.006, post=lie_down, events=[ev('sfx_cue', .02, id='enemy.hauler.death', socket=HEAD), ev('footstep', .32, socket=GROUND), ev('footstep', .66, socket=GROUND), ev('vfx_spawn', .66, id='impactring', socket=GROUND)])
 
     # the load pulls him over backwards; he comes to rest on top of it like a tortoise
-    back = dict(leg_ik=0, hips=(-62, 0, -16), spine=(-4, 0, -4), chest=(-6, 0, -4), neck=(-16, 0, 0), head=(-34, -18, -14), jaw=(26, 0, 0), hips_pos=(.05, .10, -.62), thigh_L=(60, 0, 24), thigh_R=(42, 0, 26), shin_L=(98, 0, 0), shin_R=(92, 0, 0),
+    back = dict(leg_ik=0, hips=(-74, 0, -14), spine=(-4, 0, -4), chest=(-6, 0, -4), neck=(-16, 0, 0), head=(-34, -18, -14), jaw=(26, 0, 0), hips_pos=(.05, .10, -.62), thigh_L=(60, 0, 24), thigh_R=(42, 0, 26), shin_L=(98, 0, 0), shin_R=(92, 0, 0),
                 clavicle_L=(-8, 0, 0), upperarm_L=(-26, 0, -18), forearm_L=(34, 0, 0), hand_L=(0, 0, 0), fing=20, cp=(-.90, .34, .14), cd=(.10, -1, 0), cg=1, eR=(-1, 0, .5))
     clip('death2', .9, [
         (0, {}),
         (.12, dict(hips_pos=(.0, .02, -.20), hips=(12, -4, 0), spine=(12, 0, 0), chest=(18, -4, 0), head=(2, 0, -6), jaw=(14, 0, 0), upperarm_L=(30, 0, -30), forearm_L=(40, 0, 0)), 'out'),
         (.30, dict(hips_pos=(.0, -.16, -.16), hips=(-14, 0, -4), spine=(-12, 0, -2), chest=(-20, 0, -3), neck=(-10, 0, 0), head=(-14, 0, -6), jaw=(28, 0, 0), upperarm_L=(50, 0, 24), forearm_L=(24, 0, 0), clavicle_L=(0, 0, 14), clavicle_R=(0, 0, 12), foot_L=(.08, .14, .02, 16, 10), foot_R=(-.08, -.30, 0, -8, 24), cp=(-.98, .20, .98), cd=(-.8, -.6, -.3), cg=.5)),
         (.58, {**back, 'leg_ik': 0, 'thigh_L': (62, 0, 14), 'thigh_R': (48, 0, 12), 'shin_L': (40, 0, 0), 'shin_R': (50, 0, 0), 'upperarm_L': (30, 0, 40)}, 'in'),
-        (.68, {**back, 'thigh_L': (52, 0, 16), 'thigh_R': (30, 0, 14), 'hips': (-56, 0, -18), 'upperarm_L': (0, 0, 34)}, 'out'),
+        (.68, {**back, 'thigh_L': (52, 0, 16), 'thigh_R': (30, 0, 14), 'hips': (-69, 0, -16), 'upperarm_L': (0, 0, 34)}, 'out'),
         (.80, back, 'in'), (1, back)],
         overlap=.006, post=lie_back, events=[ev('sfx_cue', .02, id='enemy.hauler.death', socket=HEAD), ev('footstep', .3, socket=GROUND), ev('footstep', .58, socket=GROUND), ev('vfx_spawn', .58, id='impactring', socket=GROUND)])
 
@@ -1218,6 +1361,87 @@ def slump(Rg, frames, deg, t0, t1):
                 P[c] = M @ P[c]
 
 
+def roll_off(Rg, frames, deg, t0, t1, side=1):
+    """The straps tear and the load rolls off his back to one side (+1 = his left) until it lies next to him on the floor."""
+    kids = [k for k in Rg.order if k == 'load_1' or 'load_1' in lineage(Rg, k)]
+    pack = ('bones1', 'bones2', 'core', 'net')
+    N = len(frames) - 1
+    for f, P in enumerate(frames):
+        s = min(max((f / N - t0) / (t1 - t0), 0), 1)
+        if s <= 0:
+            continue
+        a = P['chest'].translation - P['hips'].translation
+        a = Vector((a.x, a.y, 0)).normalized() * side
+        o = (P['chest'].translation + P['hips'].translation) / 2
+        turn_about(P, kids, o, Quaternion(a, math.radians(deg) * (1.12 * s ** 1.5 if s < .8 else .8016 + (s - .8) * .992)))
+        z = SKIN.low(P, pack)
+        for b in kids:                                                  # falls to the floor by itself once it is past his flank
+            P[b].translation.z -= (z - .0) * float(sm(.35, .9, s)) if z > 0 else z
+
+
+def burst(Rg, frames, t0, t1, flat, wide=1.10, align=1.0):
+    """The net bursts and the heap settles: crushed along the axis of its own that looks up at the end (so a plain bone scale is enough)."""
+    kids = [k for k in Rg.order if k == 'load_1' or 'load_1' in lineage(Rg, k)]
+    rel = Rg.rest['load_1'].inverted() @ Rg.rest['load_2']
+    E = frames[-1]['load_1'].to_3x3().normalized()
+    ax = max(range(3), key=lambda i: abs(E.col[i].z))
+    d = E.col[ax] if E.col[ax].z > 0 else -E.col[ax]
+    fix = Quaternion().slerp(d.rotation_difference(UPV), align)
+    N = len(frames) - 1
+    for f, P in enumerate(frames):
+        k = float(sm(t0, t1, f / N))
+        if k <= 0:
+            continue
+        turn_about(P, kids, P['load_1'].translation.copy(), Quaternion().slerp(fix, k))
+        a, b = P['load_1'].copy(), P['load_2'].copy()
+        r = (a.inverted() @ b).to_quaternion().slerp(rel.to_quaternion(), k)      # both halves become one heap
+        b = a @ Matrix.LocRotScale(rel.translation, r, None)
+        turn = b @ P['load_2'].inverted()
+        P2 = {c: turn @ P[c] if c != 'load_1' and (c == 'load_2' or 'load_2' in lineage(Rg, c)) else P[c] for c in kids}
+        s = [1 + (wide - 1) * k] * 3
+        s[ax] = 1 + (flat - 1) * k
+        M = a @ Matrix.Diagonal((*s, 1)) @ a.inverted()
+        for c in kids:
+            P[c] = M @ P2[c]
+
+
+def to_floor(Rg, frames, t0):
+    """The torn-off load lies on the floor from t0 on."""
+    kids = [k for k in Rg.order if k == 'load_1' or 'load_1' in lineage(Rg, k)]
+    for f, P in enumerate(frames):
+        z = SKIN.low(P, ('bones1', 'bones2', 'core', 'net'))
+        k = float(sm(t0 - .12, t0, f / (len(frames) - 1)))
+        for b in kids:
+            P[b].translation.z -= z * k if z > 0 else z
+
+
+def unsink(Rg, frames, bones, deep=.02):
+    """No limb dips through the floor on its way: it is bent up about its joint just far enough."""
+    n = len(frames)
+    for b in bones:
+        kids = [k for k in Rg.order if k == b or b in lineage(Rg, k)]
+        kids = [k for k in kids if not k.startswith(('clapper', 'tail', 'load', 'bell'))]
+        own = np.nonzero(sum(SKIN.w[k] for k in kids if k in SKIN.w) > .6)[0]
+        need, axes = np.zeros(n), []
+        for f, P in enumerate(frames):
+            o = P[b].translation.copy()
+            v = SKIN.verts(P)[own]
+            i = int(v[:, 2].argmin())
+            d = Vector(v[i]) - o
+            ax = Vector((d.x, d.y, 0)).cross(UPV)
+            axes.append(ax.normalized() if ax.length > .03 else None)
+            if v[i, 2] < -deep and axes[-1]:
+                w = v - np.array(o)
+                need[f] = next((x for x in np.arange(0, 70, 2.0) if float((w @ np.array(Quaternion(axes[-1], math.radians(x)).to_matrix()).T)[:, 2].min()) + o.z >= -deep), 0)
+        if need.max() <= 0:
+            continue
+        pad = np.r_[need[:1], need, need[-1:]]
+        need = np.maximum(need, (pad[:-2] + pad[2:]) / 2 * .8)
+        for f, P in enumerate(frames):
+            if need[f] > 0 and axes[f]:
+                turn_about(P, kids, P[b].translation.copy(), Quaternion(axes[f], math.radians(float(need[f]))))
+
+
 def drop_clapper(Rg, frames, t0, t1):
     """The clapper lies on the floor next to the open hand: ball and tail touch it."""
     P = frames[-1]
@@ -1235,21 +1459,27 @@ def drop_clapper(Rg, frames, t0, t1):
         M = (Quaternion().slerp(q1, k).to_matrix() @ P['clapper'].to_3x3()).to_4x4()
         M.translation = Vector((o.x, o.y, o.z * (1 - k) + min(o.z, .035) * k))
         P['clapper'] = M
+        M.translation.z += max(-.02 - SKIN.low(P, ('clapper',)), 0)
 
 
 def lie_down(Rg, clip, frames):
     ground_body(Rg, frames, ('trunk', 'legL', 'legR', 'leg_L', 'leg_R'), .45, .66, .02)
     for b in ('thigh_L', 'thigh_R', 'shin_L', 'shin_R', 'upperarm_L', 'forearm_L', 'hand_L', 'upperarm_R', 'forearm_R', 'hand_R', 'head'):
         settle(Rg, frames, b, .46, .70)
-    slump(Rg, frames, (13, 11), .60, .78)
+    unsink(Rg, frames, ('thigh_L', 'thigh_R', 'shin_L', 'shin_R', 'upperarm_L', 'forearm_L', 'hand_L'))
+    roll_off(Rg, frames, 78, .46, .72)
+    burst(Rg, frames, .60, .80, .60)
+    to_floor(Rg, frames, .72)
     drop_clapper(Rg, frames, .40, .66)
     recentre(Rg, frames, .20, .66)
 
 
 def lie_back(Rg, clip, frames):
+    burst(Rg, frames, .44, .70, .50, 1.12, .6)                           # he falls on his own load and crushes it
     ground_body(Rg, frames, ('trunk', 'bones1', 'bones2', 'core', 'net'), .34, .58, .05)
     for b in ('upperarm_L', 'forearm_L', 'hand_L', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_R', 'shin_R', 'shin_L'):
         settle(Rg, frames, b, .46, .74)
+    unsink(Rg, frames, ('upperarm_L', 'forearm_L', 'hand_L', 'upperarm_R', 'forearm_R', 'thigh_L', 'thigh_R', 'shin_L', 'shin_R'))
     drop_clapper(Rg, frames, .34, .64)
     recentre(Rg, frames, .15, .58)
 
@@ -1283,28 +1513,36 @@ class Skin:
 
 
 def write(arm, clip, frames):
-    """A.write that also keeps the places of bones that leave their joint (the clapper on the floor)."""
+    """A.write that also keeps the place of the clapper when it leaves the fist, the load when it tears off, and the size of what is crushed."""
     Rg = A.Rig(arm)
     A.write(arm, clip, frames)
     act = bpy.data.actions[clip.name]
     bag = act.layers[0].strips[0].channelbag(act.slots[0])
     n = len(frames)
     t = np.arange(n, dtype=np.float32)
-    L = np.array([(Rg.rest['clapper'].inverted() @ Rg.rest['hand_R'] @ P['hand_R'].inverted() @ P['clapper']).translation for P in frames])
-    if np.abs(L).max() > 2e-4:
-        for i in range(3):
-            fc = bag.fcurves.new('pose.bones["clapper"].location', index=i)
-            fc.keyframe_points.add(n)
-            fc.keyframe_points.foreach_set('co', np.column_stack([t, L[:, i]]).astype(np.float32).ravel())
-            fc.keyframe_points.foreach_set('interpolation', np.full(n, 1, np.int32))
-            fc.update()
+    ch = []
+    for b, up in (('clapper', 'hand_R'), ('load_1', 'chest')):
+        L = np.array([(Rg.rest[b].inverted() @ Rg.rest[up] @ P[up].inverted() @ P[b]).translation for P in frames])
+        ch += [(b, 'location', i, L[:, i]) for i in range(3)] if np.abs(L).max() > 2e-4 else []
+    for b in ('apron_2', 'rag_2', 'load_1'):
+        k = np.array([P[b].to_scale() for P in frames])
+        ch += [(b, 'scale', i, k[:, i]) for i in range(3)] if np.abs(k - 1).max() > 1e-3 else []
+    for b, path, i, val in ch:
+        fc = bag.fcurves.new(f'pose.bones["{b}"].{path}', index=i)
+        fc.keyframe_points.add(n)
+        fc.keyframe_points.foreach_set('co', np.column_stack([t, val]).astype(np.float32).ravel())
+        fc.keyframe_points.foreach_set('interpolation', np.full(n, 1, np.int32))
+        fc.update()
 
 
 def write_checked(arm, lo, cl):
     sk, Rg = SKIN, A.Rig(arm)
     ball = np.nonzero((sk.part == sk.names.index('clapper')) & (sk.p[:, 1] < -.9))[0]
+    E = mg.util.edges(lo)
     for c in cl:
         fr = A.solve(Rg, c)
+        if c.name != 'spawn':
+            lift_cloth(Rg, c, fr)
         q = [sk.verts(P) for P in fr]
         z = np.array([v[:, 2].min() for v in q])
         if c.name in ('death', 'death2'):
@@ -1321,6 +1559,10 @@ def write_checked(arm, lo, cl):
             for k in range(int(i) - 2, int(i) + 4):
                 m = q[k][ball].mean(0)
                 mg.log(f'  {c.name} frame {k} (hit {i:.1f}): ball at side {m[0]:.2f} forward {-m[1]:.2f} up {m[2]:.2f}')
+        L0 = np.linalg.norm(sk.p[E[:, 0], :3] - sk.p[E[:, 1], :3], axis=1)
+        D = np.stack([np.linalg.norm(v[E[:, 0]] - v[E[:, 1]], axis=1) - L0 for v in q])
+        k, i = np.unravel_index(D.argmax(), D.shape)
+        mg.log(f'{c.name}: longest pull {D[k, i]:.2f} on {L0[i]:.2f} ({sk.names[sk.part[E[i, 0]]]} at {k / (len(fr) - 1):.2f}), lowest {z.min():.2f}, top at the end {q[-1][:, 2].max():.2f}')
         if c.gait:
             foot_report(sk, c, q)
         write(arm, c, fr)
@@ -1366,7 +1608,8 @@ def rig():
     global SKIN
     arm, lo = bpy.data.objects['Rig'], bpy.data.objects[ID]
     R.bind(lo, arm)
-    follow(lo, ('straps', 'nails'), ('trunk', 'arm_L', 'arm_R'))
+    follow(lo, ('nails',), ('trunk', 'arm_L', 'arm_R'))
+    follow(lo, ('straps', 'belt'), ('trunk',))
     t = R.table(arm)
     d = {m: unit(R.J(t, 'hand' + s, 1) - R.J(t, 'hand' + s)) for m, s in ((1, '_L'), (-1, '_R'))}
     R.sockets(arm, right=dict(loc=fist(t, -1), along=(0, -1, 0), edge=d[-1]), left=dict(loc=fist(t, 1), along=(0, -1, 0), edge=d[1]), head=HC + (0, 0, .10))

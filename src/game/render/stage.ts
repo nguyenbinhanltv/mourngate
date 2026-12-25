@@ -10,6 +10,7 @@ import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { ZoneMood } from '@/contracts/level';
+import type { GameSettings } from '../api';
 import { lerp } from '../core/math';
 import { IsoCamera } from './camera';
 import { HeroLight, PooledLighting, PooledLights } from './lights';
@@ -56,6 +57,9 @@ export interface Mood {
 const rgb = (hex: number): Color => new Color(hex);
 /** Raw encoded offsets, not colours: no colour-space conversion. */
 const tint = (r: number, g: number, b: number): Color => new Color().setRGB(r, g, b);
+
+/** Edge of the picture when life runs low, encoded sRGB. The second set stays clear of red. */
+const HURT_TINT: Readonly<Record<GameSettings['warnings'], readonly [number, number, number]>> = { ember: [0.42, 0.015, 0.01], clear: [0.42, 0.3, 0.02] };
 
 export const MOODS: Readonly<Record<ZoneMood, Mood>> = {
   snow: {
@@ -325,6 +329,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
 
   // ---- grade ------------------------------------------------------------------------------------------------------
   const uHurt = uniform(0);
+  const uHurtTint = uniform(new Vector3(...HURT_TINT.ember));
   const uDeath = uniform(0);
   const uExposure = uniform(1);
   const uSaturation = uniform(1);
@@ -386,7 +391,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
 
     const grey = e.dot(LUMA);
     const rim = smoothstep(float(0.3), float(1.05), edge.add(n.y.abs().mul(0.15)));
-    e.assign(mix(e, vec3(0.42, 0.015, 0.01).mul(grey.mul(0.6).add(0.9)), rim.mul(uHurt).mul(0.85)));
+    e.assign(mix(e, uHurtTint.mul(grey.mul(0.6).add(0.9)), rim.mul(uHurt).mul(0.85)));
     e.assign(mix(e, vec3(grey).mul(vec3(0.82, 0.84, 0.88)).mul(0.7), uDeath.mul(0.9)));
 
     const grain = texture(NOISE, floor(screenCoordinate.xy).add(0.5).div(256).add(uGrainShift)).a.sub(0.5);
@@ -593,6 +598,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     },
     setHurt(v) { uHurt.value = v; },
     setDeath(v) { uDeath.value = v; },
+    setWarnings(set) { uHurtTint.value.set(...HURT_TINT[set]); },
     resize(width, height) {
       stage.width = Math.max(1, width);
       stage.height = Math.max(1, height);

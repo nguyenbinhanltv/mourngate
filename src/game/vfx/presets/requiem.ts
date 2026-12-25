@@ -1,7 +1,7 @@
-import { mix, select, vec2, vec3 } from 'three/tsl';
+import { mix, normalize, select, vec2, vec3 } from 'three/tsl';
 import { LEAP } from '../../sim/tuning';
-import { E, R } from '../particles';
-import { decal, easeOut, emit, emitRing, GOLD, light, line, noise, preset, ramp, rgb, ribbon, ring, rotZ, span, sq, ss, TAU, type Ctx, type F, type FxInstance, type V2, type V3 } from '../shared';
+import { E, R, type RingSpec } from '../particles';
+import { camLocal, decal, easeOut, emit, emitRing, GOLD, light, line, noise, preset, ramp, rgb, ribbon, ring, rotZ, span, sq, ss, TAU, type Ctx, type F, type FxInstance, type V2, type V3 } from '../shared';
 import { cracks, pillar } from './looks';
 
 const DURATION = 2.6;
@@ -13,6 +13,8 @@ const DIVE = LEAP.dive / DURATION;
 const TOLLS = [[0, 4.5 / 8.5], [0.35, 6.5 / 8.5], [0.8, 1]] as const;
 const at = (n: number): number => HIT + TOLLS[n]![0] / DURATION;
 const PILLARS = 9;
+/** Metres from the hero to the pillar of the first toll. */
+const BEHIND = 1.3;
 
 /** Fast flash and slow afterglow since toll `n`. */
 const since = (p: F, n: number, seconds: number): F => ss(at(n) - 0.004, at(n), p).mul(span(p, at(n), at(n) + seconds / DURATION).oneMinus()) as F;
@@ -22,8 +24,10 @@ const strike = (i: F): F => select(i.lessThan(0.5), at(0), select(i.lessThan(4.5
 const foot = (c: Ctx): V3 => {
   const outer = ss(4, 5, c.i);
   const a = c.i.mul(TAU / 4).add(outer.mul(TAU / 8)).add(c.seed.mul(TAU));
-  const r = mix(0.42, 0.72, outer).mul(ss(0, 1, c.i)).mul(c.radius);
-  return vec3(a.sin().mul(r), 0, a.cos().mul(r)) as unknown as V3;
+  const r = mix(0.42, 0.72, outer).mul(c.radius);
+  // The first one falls where he lands. It stands behind him as the camera sees it, so he is dark against it and not lost in it.
+  const away = normalize(vec3(camLocal.x, 0, camLocal.z)).mul(-BEHIND);
+  return select(c.i.lessThan(0.5), away, vec3(a.sin().mul(r), 0, a.cos().mul(r))) as unknown as V3;
 };
 const swing = (c: Ctx): F => {
   const s = c.t.sub(0.61);
@@ -31,6 +35,8 @@ const swing = (c: Ctx): F => {
 };
 /** Metres to the crest of the ring where his blade comes down. */
 const BLOW = 2.9;
+/** The white disc of the reference, two frames long, but no brighter than it takes: its bloom lies over the hero in the middle of it. */
+const LANDING: RingSpec = { ...R.gold, gain: 0.5 };
 const HANG = 3.3;
 const SIZE = 2.7;
 
@@ -38,11 +44,12 @@ function toll(n: number): (i: FxInstance) => void {
   return (i) => {
     const r = i.radius * TOLLS[n]![1];
     ring(R.shock, i.x, 0.05, i.z, r * 1.05, 0.5);
-    ring(R.goldFlash, i.x, 0.04, i.z, r * 0.55, 0.2);
+    // The blow has a white ring of its own; with a flash on top the first toll is a white disc that swallows him.
+    if (n > 0) ring(R.goldFlash, i.x, 0.04, i.z, r * 0.55, 0.2);
     emitRing(E.dust, i.x, 0.1, i.z, r * 0.6, 12, 1, 0.12, 1.4);
     emitRing(E.spark, i.x, 0.3, i.z, r * 0.7, 14, 1, 0.5, 1.1);
     emit(E.holyMote, i.x, 0.3, i.z, 10, 0, 1, 0, 1.4);
-    light(i.x, 2.6, i.z, 0xffecc8, 70 + n * 15, 12, 0.34);
+    light(i.x, 2.6, i.z, 0xffecc8, 55 + n * 22, 12, 0.34);
   };
 }
 
@@ -89,7 +96,10 @@ export default preset({
         const k = c.p.sub(s).mul(DURATION);
         const core = ss(-0.02, 0.01, k as F).mul(ss(0.19, 0.07, k as F)) as F;
         const ghost = ss(0.06, 0.14, k as F).mul(ss(0.56, 0.2, k as F)) as F;
-        return pillar(x, y, c.t, c.seed.add(c.i.mul(0.217)) as F, core, ghost, GOLD);
+        const lit = pillar(x, y, c.t, c.seed.add(c.i.mul(0.217)) as F, core, ghost, GOLD);
+        // Seen from above a pillar ends in the front half of a circle, not in a straight cut.
+        const rim = x.mul(x).oneMinus().max(0).sqrt().oneMinus().mul(0.12);
+        return { ...lit, glow: lit.glow!.mul(ss(rim, rim.add(0.035) as F, y)) as V3 };
       },
     });
     b.ghost('bell', {
@@ -126,7 +136,7 @@ export default preset({
     TOLLS.forEach((_, n) => b.cue(at(n), toll(n)));
     b.stream(HIT, 0.8, 24, (i) => emitRing(E.holyMote, i.x, 0.1, i.z, i.radius * 0.55, 1, 0.1, 1, 1.1));
     b.cue(HIT, (i) => {
-      ring(R.gold, i.x, 0.05, i.z, BLOW, 0.26);
+      ring(LANDING, i.x, 0.05, i.z, BLOW, 0.26);
       emitRing(E.stone, i.x, 0.1, i.z, 0.8, 16, 0.8, 1, 1.2);
       decal('crack', i.x, i.z, i.yaw, BLOW * 1.25);
     });

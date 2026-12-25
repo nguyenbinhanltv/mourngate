@@ -352,7 +352,7 @@ class NailWalls {
     const knot = ss(0.33, 0.29, y).mul(ss(0.1, 0.14, y)).mul(y.mul(48).sin().mul(0.25).add(0.75)) as F;
     this.material.colorNode = mix(rgb(0x5c564e), mix(mix(rgb(0xc4b89c), rgb(0x9a917e), ss(0.84, 0.87, y)), rgb(CORD_WAX), knot), pale);
     this.material.metalnessNode = mix(float(0.7), float(0), pale);
-    this.material.emissiveNode = ramp(ss(0.55, 0, y).mul(varying(form.z) as unknown as F) as F, DANGER);
+    this.material.emissiveNode = danger.at(ss(0.55, 0, y).mul(varying(form.z) as unknown as F) as F);
     this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.name = 'nail walls';
     this.mesh.castShadow = this.mesh.receiveShadow = true;

@@ -54,7 +54,7 @@ export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
       )}
       <Rule />
       <div className="second">
-        <Deeds damage={detail.damage} />
+        <Deeds damage={detail.damage} dealt={detail.dealt} />
         <dl className="facts">
           {waves && <Fact name="Time">{clock(run.time)}</Fact>}
           <Fact name="Enemies slain">{int(run.kills)}</Fact>
@@ -77,18 +77,17 @@ export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
 const Fact = ({ name, children }: { name: string; children: ReactNode }): ReactNode => <div><dt>{name}</dt><dd>{children}</dd></div>;
 
 /** What did the work: one bar per source, the longest first. */
-function Deeds({ damage }: { damage: RunSummary['detail']['damage'] }): ReactNode {
-  const all = damage.reduce((sum, d) => sum + d.amount, 0);
+function Deeds({ damage, dealt }: Pick<RunSummary['detail'], 'damage' | 'dealt'>): ReactNode {
   const most = damage[0]?.amount ?? 0;
   return (
     <section className="deeds" aria-labelledby="deeds-title">
       <h3 id="deeds-title">What did the work</h3>
-      {all <= 0 ? <p>Nothing was struck.</p> : (
+      {damage.length === 0 ? <p>Nothing was struck.</p> : (
         <ol>
           {damage.map((d) => (
             <li key={d.source}>
               <img src={getIcon(d.source)} alt="" />
-              <span>{d.name}</span><b>{share(d.amount / all)}</b><small>{formatNumber(d.amount)}</small>
+              <span>{d.name}</span><b>{share(d.amount / dealt)}</b><small>{formatNumber(d.amount)}</small>
               <i aria-hidden="true" style={{ transform: `scaleX(${d.amount / most})` }} />
             </li>
           ))}

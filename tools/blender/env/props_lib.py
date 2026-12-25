@@ -27,16 +27,25 @@ WORK = ROOT / 'artifacts/art/props'
 BAKE = WORK / 'bake'
 OUT = ROOT / 'public/assets/env/props.glb'
 ATLASES = ('stone', 'craft', 'organic')
+GLOW = dict(craft=1024, organic=1024)                                     # size of the emissive maps; the stone atlas has none: its only glow is under the flames of the altar
 UNIT = 64                                                                # tile sizes are multiples of this many pixels
 SIZE = 2048
 
 _kit = (ROOT / 'src/contracts/kit.ts').read_text()
 KIT = {m[0]: tuple(float(x) for x in m[1:4]) for m in re.findall(r"(\w+): P\('props', ([\d.]+), ([\d.]+), ([\d.]+)", _kit)}
+# Variants that are modelled, baked and packed, but have no id in kit.ts yet. The day the id is added there, `assemble` puts the piece into the GLB.
+SPARE = {n: v for n, v in dict(bones_pile_b=(1.2, 1.0, .3), urn_b=(.45, .45, .5)).items() if n not in KIT}
+IN_FILE = tuple(KIT)
+KIT.update(SPARE)
 
 PIECES = {}
 # docs/blender-export-spec.md: triangle budget of every piece; and how deep a piece may reach into the uneven ground (does not count as height)
 _spec = (ROOT / 'docs/blender-export-spec.md').read_text()
 BUDGET = {n: int(b.replace(',', '')) for n, b in re.findall(r"^\| `(\w+)` \|.*\| ([\d,]+) \|$", _spec, re.M) if n in KIT}
+for _n in SPARE:
+    BUDGET.setdefault(_n, BUDGET[_n[:-2]])
+# These use the allowance of the spec (5 cm or 12 %, whichever is more): cloth needs folds, and roots must not be a heap.
+LOOSE = ('rug_runner', 'rug_runner_b', 'rug_end', 'rug_round', 'roots')
 SINK = dict(tree_dead_a=.35, tree_dead_b=.30, stump=.14, roots=.14, grave_mound=.18, rubble_l=.16, rubble_m=.12, rubble_s=.10, headstone_a=.12, headstone_b=.12, cross_ring=.12, fence_post=.12, banner_field=.12)
 
 
@@ -105,6 +114,11 @@ class Mats:
         earth=('stone_crypt', dict(base='#4a3d31', dark='#2e261f', light='#63533f', edge='#6f5e4a', edge_amount=.25, tint='#3a3a2a', tint_amount=.3, rough=.96, streaks=0, grime_amount=0, bump=.8, micro=70)),
         iron=('rusted_iron', dict(base='#48403a', dark='#2b2826', light='#5f4a3c', tint='#6a4029', tint_amount=.3, metal=.42, edge='#8d857b', edge_amount=.6, edge_metal=.55, patina='#74452b', patina_amount=.35, detail=2, grime_amount=.15)),
         iron_dk=('rusted_iron', dict(base='#37332f', dark='#211f1e', light='#494039', tint='#573524', tint_amount=.25, metal=.42, edge='#847c72', edge_amount=.6, edge_metal=.55, patina='#5f3823', patina_amount=.25, detail=2, grime_amount=.1)),
+        # what fell from the walls: warm and lighter than the walls themselves, because the sides of a heap get no light from above
+        rub=('stone_crypt', {**STONE, 'base': '#8c826b', 'dark': '#655b47', 'light': '#a89d84', 'edge': '#c4b99e', 'tint': '#7c6a4d', 'tint_amount': .3, 'streaks': .15, 'grime_amount': .12, 'grime_z': (0, .25), 'dirt': '#2e2619', 'dirt_amount': .7}),
+        rub_dk=('stone_crypt', {**STONE, 'base': '#786e59', 'dark': '#554b3a', 'light': '#928770', 'edge': '#b3a88d', 'tint': '#6b5a41', 'tint_amount': .3, 'streaks': .15, 'grime_amount': .12, 'grime_z': (0, .25), 'dirt': '#2a2217', 'dirt_amount': .7}),
+        rub_lt=('stone_crypt', {**STONE, 'base': '#9d937b', 'dark': '#766b56', 'light': '#b8ad93', 'edge': '#cfc4aa', 'tint': '#86754f', 'tint_amount': .25, 'streaks': .1, 'grime_amount': .1, 'grime_z': (0, .25), 'dirt': '#33291b', 'dirt_amount': .7}),
+        dust=('stone_crypt', dict(base='#7d735d', dark='#625842', light='#91866e', edge='#91866e', edge_amount=.2, tint='#64563c', tint_amount=.35, rough=.97, streaks=0, grime_amount=0, dirt='#3a3021', dirt_amount=.5, bump=.6, micro=90)),
         steel=('blackened_steel', dict(metal=.5, base='#4b4d4e', dark='#303234', light='#626463', detail=2, grime_amount=.1)),
         bronze=('bronze', dict(base='#77623a', dark='#493c23', light='#947442', metal=.5, patina='#46705f', patina_amount=.55, edge='#c9ac70', grime_amount=.15)),
         bronze_s=('bronze', dict(base='#7d673c', dark='#4c3f25', light='#9a7a45', metal=.5, patina='#46705f', patina_amount=.35, edge='#cfb277', detail=3, grime_amount=0)),
@@ -112,16 +126,28 @@ class Mats:
         wax=('wax', dict(grime_amount=.1, detail=1.5)),
         wax_dk=('wax', dict(base='#a18d64', dark='#6d5a3c', light='#bfae86', edge='#dccfa8', grime_amount=.15, detail=1.5)),
         bone=('bone', dict(grime_amount=.15, detail=1.5)),
+        bone_lt=('bone', dict(base='#b3a585', dark='#7e6f54', light='#cfc3a5', edge='#e0d6bb', tint='#7d6a48', tint_amount=.25, grime_amount=.12, detail=1.5)),
         skin=('dead_skin', dict(detail=1.5, grime_amount=.2)),
         linen=('linen', dict(grime_amount=.35, grime_z=(0, .4))),
         linen_dk=('linen', dict(base='#6f6552', dark='#4a4235', light='#8f836a', edge='#a0947a', grime_amount=.35, grime_z=(0, .4))),
         wool=('wool', dict(grime_amount=.35, grime_z=(0, .4))),
+        shroud=('linen', dict(base='#a98d63', dark='#5f472e', light='#cbb48a', edge='#dcc8a0', tint='#76552f', tint_amount=.35, dirt='#2b1d10', dirt_amount=.8, grime='#2e2013', grime_amount=.45, grime_z=(0, .14))),
+        shroud_st=('linen', dict(base='#4d3320', dark='#2f1e13', light='#6a4a30', edge='#7d5c3e', tint='#3a2416', tint_amount=.4, grime_amount=.2, grime_z=(0, .14))),
+        rope_dk=('linen', dict(base='#3d2f21', dark='#20170f', light='#5a4730', edge='#725b3e', grime_amount=.1, detail=2)),
+        stone_br=('stone_crypt', {**STONE, 'base': '#a39c88', 'dark': '#7d7664', 'light': '#beb7a3', 'edge': '#d2cbb8', 'edge_amount': .3, 'tint_amount': .15, 'streaks': 0, 'grime_amount': 0}),
         ox=('wool', dict(base='#592320', dark='#371715', light='#74302a', tint='#3a2420', edge='#87503f', grime_amount=.3, grime_z=(0, .5))),
         ox_dk=('wool', dict(base='#38201d', dark='#241614', light='#4a2a25', tint='#2a201c', edge='#5f3f34', grime_amount=.2, grime_z=(0, .3))),
         thread=('linen', dict(base='#8f7444', dark='#66522f', light='#ab8f5b', edge='#bfa56f', tint='#5b4a30', grime_amount=.2, grime_z=(0, .4))),
+        ox_worn=('wool', dict(base='#654a3e', dark='#46332c', light='#7f6151', tint='#4c4034', edge='#8d705d', grime_amount=.25, grime_z=(0, .5))),
+        thread_worn=('linen', dict(base='#7d6b4b', dark='#594b34', light='#958260', edge='#a08c69', tint='#54483a', grime_amount=.25, grime_z=(0, .4))),
+        backing=('linen', dict(base='#6b5c46', dark='#483c2d', light='#85745a', edge='#978568', tint='#4c4030', grime_amount=.3, grime_z=(0, .4))),
+        stain=('wool', dict(base='#2a1a17', dark='#1b110f', light='#38241f', tint='#211a16', edge='#3f2a24', grime_amount=.1)),
         rope=('linen', dict(base='#77674f', dark='#4b3f30', light='#988667', grime_amount=.2, detail=2)),
         leather=('leather', dict(grime_amount=.1)),
-        clay=('bone', dict(base='#6d4b39', dark='#472f25', light='#8a6450', tint='#3b322b', tint_amount=.45, edge='#a98468', edge_amount=.6, dirt='#1c120d', pattern_dark=.12, rough=.62, grime_amount=.25, grime_z=(0, .3))),
+        clay=('bone', dict(base='#63574a', dark='#443b32', light='#7f7263', tint='#574232', tint_amount=.5, edge='#a08f79', edge_amount=.55, dirt='#1c150f', pattern_dark=.2, rough=.86, grime_amount=.4, grime_z=(0, .3))),
+        clay_dk=('bone', dict(base='#3b342d', dark='#28231f', light='#50473d', tint='#33291f', tint_amount=.4, edge='#7d705f', edge_amount=.5, dirt='#15100c', pattern_dark=.2, rough=.88, grime_amount=.3, grime_z=(0, .3))),
+        ash=('stone_crypt', dict(base='#6f6a60', dark='#524e47', light='#888276', edge='#8a8478', edge_amount=.2, tint='#4a453d', tint_amount=.4, rough=.97, streaks=0, grime_amount=0, bump=.7, micro=80)),
+        root=('wood', dict(base='#665747', dark='#3b3129', light='#8b7a65', edge='#a08d75', edge_amount=.35, tint='#5d4b36', pattern_dark=.45, grime_amount=.2, grime_z=(0, .12), streaks=.2)),
         paper=('linen', dict(base='#b0a283', dark='#8a7c60', light='#cabd9c', edge='#6d5a40', edge_amount=.5, grime_amount=0, pattern=None)),
         coal=('rusted_iron', dict(base='#1d1a18', dark='#100e0d', light='#2e2926', tint='#3c332c', patina=None, metal=0, edge='#5d554c', edge_metal=0, grime_amount=0)),
         void=('stone_crypt', dict(base='#0d0d0b', dark='#060605', light='#161512', edge='#161512', edge_amount=0, tint_amount=0, grime_amount=0, bump=0)),
@@ -268,6 +294,34 @@ def rough(o, vx, amp=.003, scale=12, seed=0, dents=0, mat=None):
     return o
 
 
+def hit(o, origin, direction, off=0.0):
+    """Point where a ray meets a mesh, moved `off` metres back towards the start; None = nothing there."""
+    from mathutils.bvhtree import BVHTree
+    key = (o.name, len(o.data.vertices), float(co(o)[:, 2].sum()))
+    if getattr(hit, 'key', None) != key:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        hit.key, hit.tree = key, BVHTree.FromBMesh(bm)
+        bm.free()
+    d = unit(direction)
+    q = hit.tree.ray_cast(Vector(origin), Vector(d))[0]
+    return None if q is None else np.array(q) - d * off
+
+
+def paint(o, mat, where):
+    """Give the faces where(centres, normals) selects another substance."""
+    me = o.data
+    c, n = np.empty(len(me.polygons) * 3, np.float32), np.empty(len(me.polygons) * 3, np.float32)
+    me.polygons.foreach_get('center', c)
+    me.polygons.foreach_get('normal', n)
+    i = np.zeros(len(me.polygons), np.int32)
+    me.polygons.foreach_get('material_index', i)
+    me.materials.append(mat)
+    i[where(c.reshape(-1, 3), n.reshape(-1, 3))] = len(me.materials) - 1
+    me.polygons.foreach_set('material_index', i)
+    return o
+
+
 class Candles:
     """Candles with a melt pool. Collects flame anchors and the glowing rims."""
 
@@ -355,20 +409,21 @@ class Kitbash:
         """Scale all parts to the exact contract size. keep = leave the pivot where it is on x / y (else centre the footprint)."""
         lo, hi = np.full(3, 1e9), np.full(3, -1e9)
         for p in self.parts:
-            v = co(p['high'])
+            v = co(p['low'] if p['low'] and PIECES[self.name].get('tall') == 0 else p['high'])   # rugs: the low mesh cuts the cloth to size
             lo, hi = np.minimum(lo, v.min(0)), np.maximum(hi, v.max(0))
         want = np.array(self.size)
+        want[2] = PIECES[self.name].get('tall', want[2]) or hi[2]        # the height it really gets, within the allowance of the spec; 0 = as modelled
         have = np.array([hi[0] - lo[0], hi[1] - lo[1], hi[2]])
         k = want / have
         log(f'{self.name}: modelled {have.round(3)} for {want}, scale {k.round(3)}, below ground {lo[2]:.3f}')
-        if abs(k - 1).max() > max_stretch and want[2] > .06:
+        if abs(k - 1).max() > max_stretch and self.size[2] > .06:
             raise ValueError(f'{self.name}: size off by {k.round(2)}')
         off = np.array([0 if keep[0] else (lo[0] + hi[0]) / 2, 0 if keep[1] else (lo[1] + hi[1]) / 2, 0])
         for p in self.parts:
             for o in (p['high'], p['low']):
                 if o:
                     v = (co(o) - off) * k
-                    if want[2] > .06:                                     # only outdoor pieces reach deep into the ground
+                    if self.size[2] > .06:                                   # only outdoor pieces reach deep into the ground
                         v[:, 2] = np.maximum(v[:, 2], -SINK.get(self.name, min(.05, .06 * want[2])))
                     set_co(o, v)
         self.flames = [(f - off) * k for f in self.flames]
@@ -711,7 +766,7 @@ def dress(o, info):
 def assemble(names=None, path=OUT, only=None):
     """Compose the atlases from the tiles and write the GLB."""
     lay = layout()
-    names = [n for n in KIT if n in PIECES and (BAKE / f'{n}.blend').exists() and (names is None or n in names)]
+    names = [n for n in IN_FILE if n in PIECES and (BAKE / f'{n}.blend').exists() and (names is None or n in names)]
     mg.reset()
     EMIT = 1.6
     canvas = {}
@@ -763,11 +818,14 @@ def assemble(names=None, path=OUT, only=None):
         c['orm'][..., 2] = np.minimum(c['orm'][..., 2], METAL_MAX)
         imgs = {}
         for w, a in c.items():
-            if w == 'emissive' and a.max() < .02:
+            if w == 'emissive' and (at not in GLOW or a.max() < .02):
                 continue
-            i = bpy.data.images.new(f'props_{at}_{w}', SIZE, SIZE, alpha=False)
+            px = GLOW[at] if w == 'emissive' else SIZE
+            if px < SIZE:
+                a = a.reshape(px, SIZE // px, px, SIZE // px, 3).mean((1, 3))
+            i = bpy.data.images.new(f'props_{at}_{w}', px, px, alpha=False)
             i.colorspace_settings.name = 'sRGB' if w in ('color', 'emissive') else 'Non-Color'
-            i.pixels.foreach_set(np.concatenate([a, np.ones((SIZE, SIZE, 1), np.float32)], 2).astype(np.float32).ravel())
+            i.pixels.foreach_set(np.concatenate([a, np.ones((px, px, 1), np.float32)], 2).astype(np.float32).ravel())
             i.filepath_raw = str(WORK / f'atlas_{at}_{w}.png')
             i.file_format = 'PNG'
             i.save()
@@ -781,14 +839,47 @@ def assemble(names=None, path=OUT, only=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(tmp.read_bytes())
     log(f'{path}: {path.stat().st_size / 1e6:.2f} MB, {len(objs)} pieces, {sum(r["tris"] for r in rep.values())} triangles, {nf} flames')
-    missing = [n for n in KIT if n not in rep]
+    missing = [n for n in IN_FILE if n not in rep]
     if missing:
         log('MISSING', missing)
     return rep
 
 
+HANGS = ('torch_wall', 'banner_wall', 'cage_hanging', 'chandelier_fallen', 'chest_lid', 'banner_field', 'candelabra', 'fence_iron', 'fence_bent')
+
+
+def shade_feet(path):
+    """Vertex colours: tall pieces darken where they meet the floor, as the walls of arch.glb do. The game multiplies them into the base colour."""
+    g = X.Glb(path)
+    J, bin_ = g.j, bytearray(g.bin[:g.j['buffers'][0]['byteLength']])
+    for i, n in enumerate(g.nodes):
+        name = n.get('name', '')
+        if 'mesh' not in n or name in HANGS or KIT.get(name, (0, 0, 0))[2] < .7:
+            continue
+        for q in J['meshes'][n['mesh']]['primitives']:
+            v, nr = g.acc(q['attributes']['POSITION']), g.acc(q['attributes']['NORMAL'])
+            H = min(.55, .30 * KIT[name][2])
+            foot = 1 - mg.util.smoothstep(0, H, v[:, 1] + noise.fbm(v, 2.4, 2, 5) * .3 * H)
+            c = 1 - .42 * foot * (1 - .55 * np.clip(nr[:, 1], 0, 1))
+            rgba = np.column_stack([c, c * (1 - .02 * foot), c * (1 - .06 * foot), np.ones(len(c))])
+            while len(bin_) % 4:
+                bin_.append(0)
+            J['bufferViews'].append(dict(buffer=0, byteOffset=len(bin_), byteLength=len(c) * 4, target=34962))
+            bin_ += (np.clip(rgba, 0, 1) * 255 + .5).astype(np.uint8).tobytes()
+            J['accessors'].append(dict(bufferView=len(J['bufferViews']) - 1, componentType=5121, normalized=True, count=len(c), type='VEC4'))
+            q['attributes']['COLOR_0'] = len(J['accessors']) - 1
+    while len(bin_) % 4:
+        bin_.append(0)
+    J['buffers'][0]['byteLength'] = len(bin_)
+    j = json.dumps(J, separators=(',', ':')).encode()
+    j += b' ' * (-len(j) % 4)
+    import struct
+    path.write_bytes(struct.pack('<4sII', b'glTF', 2, 28 + len(j) + len(bin_)) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(bin_), b'BIN\0') + bytes(bin_))
+
+
 def slim(path):
-    """Nothing to do while the file stays under its limit; kept as the one place that touches the finished file."""
+    """The one place that touches the finished file."""
+    shade_feet(path)
     if path.stat().st_size > 16e6:
         log(f'WARNING {path.stat().st_size / 1e6:.1f} MB is over the 16 MB limit')
 
@@ -803,6 +894,8 @@ def check(path, rep):
         v = np.concatenate([g.acc(p['attributes']['POSITION']) for p in g.j['meshes'][g.nodes[i]['mesh']]['primitives']])
         have = np.array([np.ptp(v[:, 0]), np.ptp(v[:, 2]), v[:, 1].max()])
         off = abs(have / np.array(KIT[n]) - 1)
+        if n in LOOSE:
+            off = np.where(abs(have - KIT[n]) > .049, off, 0)
         if (off > .08).any() and (abs(have - KIT[n]) > .012).any():
             bad.append(f'{n}: {have.round(3)} instead of {KIT[n]}')
         if v[:, 1].min() < -SINK.get(n, .05) - .02:

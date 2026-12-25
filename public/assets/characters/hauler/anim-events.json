@@ -1,8 +1,8 @@
 {
   "version": 1,
   "character": "hauler",
-  "height": 2.744,
-  "triangles": 12924,
+  "height": 2.726,
+  "triangles": 12995,
   "clips": {
     "idle": {
       "duration": 3.2,

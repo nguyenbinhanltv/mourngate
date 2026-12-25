@@ -43,6 +43,8 @@ export class RunRules {
   private readonly before: RunBest;
   /** The line of this run in the history. */
   private line: RunRecord | null = null;
+  /** Class of the last kill, -1 before the first. The title may show the hero of the next run when this one is written down. */
+  private foughtAs = -1;
 
   constructor(readonly w: World, private readonly p: Profile, readonly opts: RunOptions) {
     this.spent = new Uint8Array(w.level.stations.length);
@@ -69,7 +71,9 @@ export class RunRules {
     for (let i = 0; i < n; i++) {
       const e = q.items[i]!;
       if (e.type === Ev.LootPickup) changed |= this.take(e.b, e.w, e.v);
-      else if (e.type === Ev.EnemyDeath && e.w === Tier.Boss) {
+      else if (e.type === Ev.EnemyDeath) {
+        this.foughtAs = w.hero.classId;
+        if (e.w !== Tier.Boss) continue;
         if (recordBossKill(p, this.opts.tier)) this.unlockedTier = this.opts.tier + 1;
         changed |= Changed.Stats;
       }
@@ -184,7 +188,7 @@ export class RunRules {
     const { kind, tier, daily } = this.opts;
     const { wave, victory } = w.director;
     const line: RunRecord = {
-      day: daily ?? localDay(), kind, tier, classId: p.classId, victory: victory > 0, time: this.time, kills: w.run.kills, wave, bestHit: w.run.maxHit, daily: daily !== undefined,
+      day: daily ?? localDay(), kind, tier, classId: this.foughtAs < 0 ? w.hero.classId : this.foughtAs, victory: victory > 0, time: this.time, kills: w.run.kills, wave, bestHit: w.run.maxHit, daily: daily !== undefined,
     };
     if (this.line) Object.assign(this.line, line);
     else {
