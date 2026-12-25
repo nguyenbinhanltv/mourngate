@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-25T08:50:00+07:00",
-  "phase": "4 and 5: closing the last reference targets while the next features are built",
+  "updated": "2026-12-25T10:17:00+07:00",
+  "phase": "5: checking run history, daily descent and reading aids; building the second great enemy",
   "parityScore": 0.924,
-  "parityNote": "218 of 236 targets, counted independently. pnpm parity measures 222; four of those passes prove nothing about their target (cam-jump-y, telegraph-elite-ring, impact-ring-life, leap-timeline).",
+  "parityNote": "218 of 236 targets at the last independent count. Since then the lanes measured 85 of 86 picture targets (WebGPU and WebGL2), 49 of 49 HUD targets and 100 of 101 rule targets; the independent recount is running.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "656 of 656",
+    "unitTests": "764 of 764",
     "openTests": [],
     "browser": {
       "pass": [
@@ -23,24 +23,26 @@
         "perf",
         "leak"
       ],
-      "open": []
+      "open": [
+        "full run on the tree of 10:15, with the new checks end, daily and sight"
+      ]
     },
     "webgl2": "combat, boss and perf pass at 1080p (resolution 0.85)"
   },
   "metrics": {
-    "scene": "42 enemies, 40 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models except the Rimebinder",
+    "scene": "42 enemies, 40 effects, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.8,
     "simMs": 0.1,
-    "drawCalls": 176,
-    "triangles": 1406020,
+    "drawCalls": 179,
+    "triangles": 1567648,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
     },
     "p99FrameMs": 16.8,
     "note": "Frame times are capped by the display.",
-    "gpuMemoryMb": 933
+    "gpuMemoryMb": 965
   },
   "expansion": {
     "shipped": [
@@ -59,19 +61,21 @@
       "tiers"
     ],
     "inGameNotYetGated": [
-      "autoplayer",
-      "reactions (Thermal and Hemorrhage not reachable yet)"
-    ],
-    "inProgress": [
+      "leaping ultimate",
+      "Grave Ring of the elites",
       "run history",
       "daily descent",
-      "accessibility"
+      "reading aids",
+      "reactions Thermal and Hemorrhage"
+    ],
+    "inProgress": [
+      "second great enemy (docs/great-enemy-2.md, branch wright)"
     ]
   },
   "standIns": [
-    "the Rimebinder and the four weapons staff_rime, orb_umbral, scythe_choir, mace_nail"
+    "weapon mace_nail"
   ],
-  "next": "Two workflows run: second art round with the Rimebinder, and missed targets with run history, daily descent and accessibility. Then gear on the body.",
+  "next": "Independent check of the targets and features; second art round: votary, hauler, props, cantor; then the Coffinwright, then gear on the body.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",
