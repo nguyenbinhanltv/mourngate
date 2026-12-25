@@ -33,9 +33,9 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 
 | Feature | State | Why, and what it is |
 |---|---|---|
-| Reactions | tested | Shatter, Thermal shock, Haemorrhage, Detonation: two ailments on one enemy do more than their sum. Rewards swapping between the two vows. |
-| Second vow: Rimebinder | tested | Frost and shadow caster on the same character. X swaps in the middle of a fight and grants a short bonus. |
-| Gear on the body | planned | Weapon and helm models already follow the item base in the loader; the models are in production. |
+| Reactions | tested | Shatter, Thermal shock, Hemorrhage, Detonation: two ailments on one enemy do more than their sum. Rewards swapping between the two vows. |
+| Second vow: Rimebinder | tested, played | Frost and shadow caster on the same character, with a body and three weapons of her own. X swaps in the middle of a fight and grants a short bonus. |
+| Gear on the body | weapons played, armour planned | The weapon in the hand is the one that is worn. Helm and chest only dye the body so far, see the queue. |
 
 ## Wave D: craft and feel
 
@@ -54,16 +54,27 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Reward chest after a won run | tested, played | Falls into the arena, glows while closed, and throws the loot out as the lid opens. A win needs a moment of its own. |
 | Autoplayer | tested, start played | `src/game/sim/bot.ts`, "Bot" in the debug panel. Plays whole runs without a person; the balance numbers come from it, and it finds stuck enemies and soft locks. |
 
-Being built now:
+| Run history | tested, played | Damage by source, best hit, what struck you down, the distance to your record, the last twenty runs. Without it a player cannot tell which change of build helped. |
+| Daily descent | tested, played | One undervault per day with fixed afflictions, the same for everyone. No server needed: the date is the seed. |
+| Reading aids | tested, played | Size of the damage numbers, a second colour set for warnings, less flashing, with a preview in the settings. |
+| Requiem as a leap | tested, played | The reference ultimate leaves the ground; ours was cast on the spot. |
+| Grave Ring | tested, played | The answer of an elite to a hero who stays close: a thin ring at its feet, then the ground bursts. |
+| The hero behind things | played | Dim, in his own colours, where a body or a wall covers him. Drawn before himself, so he never shows through his own body. |
 
-| Feature | State | Why, and what it is |
+Being built now: **Wystan, the Blind Coffinwright** (`great-enemy-2.md`), the end of every undervault and every other bell of the Trial.
+
+## Queue
+
+Best value for the effort first. One entry per milestone.
+
+| Feature | What the player gets | What it needs |
 |---|---|---|
-| Run history | planned, types in `api.ts` | Damage by source, best hit, what struck you down, and the distance to your record. Without it a player cannot tell which change of build helped. |
-| Daily descent | planned, types in `api.ts` | One undervault per day with fixed afflictions, the same for everyone. No server needed: the date is the seed. |
-| Accessibility | planned, settings in `api.ts` | Size of the damage numbers, a second colour set for warnings, less flashing. |
-| Requiem as a leap | planned | The reference ultimate leaves the ground; ours was cast on the spot. |
-
-After that, in order of value for the effort: gear on the body (Wave C), a second great enemy for the Trial of Bells, a second set of rooms for the undervaults.
+| Gear on the body | The helm and chest that drop are the ones the hero wears, not only a change of colour. A drop is seen, not read. | Blender: four helms and three chests per class on the existing skeleton. `hero-view.ts` swaps meshes instead of dyes. |
+| Reliquary of powers | Salvaging a legendary keeps its power for good; the smith sets it into another rare or legendary piece. Every legendary matters, also the tenth of its kind, and a build no longer waits for one lucky drop. | A list in the profile, a tab at the smith, a cost curve. No new asset. |
+| Bell-shrines | One or two standing bells per undervault. Rung, they give 20 s of one strong rule (every kill rings again, the vow swap has no cooldown, blows chain) and wake a pack. A reason to leave the shortest way, and a peak in the middle of a run. | Three to five rules in `sim/affixes.ts`, one prop variant, one effect, one cue. |
+| Contracts of the ringers | One optional task per undervault: a named elite with a trait of its own, an urn carried to the altar, a pack killed within a time. Told by the tracker, paid in materials. | Rules in the director, texts, a line in the tracker. |
+| Last rites | A staggered elite or one below a tenth of its life can be finished with the basic attack in one heavy blow of its own: 0.6 s, not hittable, heals a little. Weight without hitstop, and a goal in a crowded fight. | One clip per class, one rule, one effect. The reference shows no finisher, so it must stay short. |
+| A second set of rooms | Ossuary, cistern and chandlery next to the present halls. After ten descents a player knows every room by heart. | About twelve pieces in Blender, room recipes in `systems/dungeon-gen.ts`. |
 
 ## Decisions
 

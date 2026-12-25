@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-25T10:17:00+07:00",
+  "updated": "2026-12-25",
   "phase": "5: checking run history, daily descent and reading aids; building the second great enemy",
   "parityScore": 0.924,
   "parityNote": "218 of 236 targets at the last independent count. Since then the lanes measured 85 of 86 picture targets (WebGPU and WebGL2), 49 of 49 HUD targets and 100 of 101 rule targets; the independent recount is running.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "764 of 764",
+    "unitTests": "765 of 765",
     "openTests": [],
     "browser": {
       "pass": [
@@ -88,5 +88,38 @@
       "rimebinder": 90
     },
     "person": "nobody has played or listened yet"
+  },
+  "loop": {
+    "iteration": 1,
+    "target": "The hero never shows through his own body",
+    "lens": "parity: readability of the hero",
+    "why": "The hero is in the middle of every frame. The pass that shows him behind things drew brown see-through patches on his helm, pauldron and cloak, in most attacks and even at rest. Nothing else that is open is seen as often, and the fix is small: draw the hidden copy with the solid things, before him.",
+    "also": "The Rimebinder takes only a breath of the dye of her gear; a mourner's robe had turned her coat purple and the crown gold.",
+    "queue": [
+      "Reliquary of powers",
+      "Bell-shrines",
+      "Gear on the body",
+      "Contracts of the ringers",
+      "Last rites",
+      "A second set of rooms"
+    ],
+    "result": {
+      "browser": "idle, combat, boss, loot, perf, leak pass on WebGPU; combat and boss pass on WebGL2; no console or page errors",
+      "frameMs": {
+        "median": 16.7,
+        "p95": 16.8,
+        "max": 16.8
+      },
+      "drawCalls": 179,
+      "triangles": 1589144,
+      "gpuMemoryMb": 965,
+      "leakAfter10Resets": {
+        "geometries": 0,
+        "textures": 0
+      },
+      "pictures": "six poses in snow and crypt, behind the great enemy and behind a pillar, before and after, on both backends"
+    },
+    "finding": "The test of the dungeon times failed twice while three groups were working: at low priority on a busy machine everything takes twenty times as long. It now measures each dungeon against the middle one.",
+    "nextTarget": "Relics: the power of a salvaged legendary stays with the smith and can be set into another item."
   }
 }

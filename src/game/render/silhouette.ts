@@ -1,11 +1,17 @@
-import { GreaterDepth, MeshBasicNodeMaterial, SkinnedMesh, type Color, type MeshStandardMaterial, type Node } from 'three/webgpu';
+import { CustomBlending, GreaterDepth, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, SkinnedMesh, type Color, type MeshStandardMaterial, type Node } from 'three/webgpu';
 import { modelViewMatrix, mrt, normalize, positionLocal, vec3, vec4 } from 'three/tsl';
 import { fresnel, surfaceOf } from './crowd';
-import { Order } from '../vfx/shared';
 
 /**
- * Metres along the view ray that something must stand in front of the hero before it counts as hiding him. More than he
- * is thick, so his own arms, his cloak and the grass at his feet never show him through themselves.
+ * Draw order among the solid things: the level and the crowd are at 0, the ground at 1. The hidden hero comes after them,
+ * when only others are in the depth buffer, and the hero himself last, so that he never shows through his own body.
+ */
+export const HERO_ORDER = 3;
+const HIDDEN_ORDER = 2;
+
+/**
+ * Metres along the view ray that something must stand in front of the hero before it counts as hiding him: grass, rubble
+ * and the arm of an enemy at his feet stay solid.
  */
 const CLEAR = 0.9;
 /** How much one layer of him hides of what stands in front. */
@@ -30,7 +36,8 @@ export class Silhouette {
   /** Reads the colours of `meshes` from the materials they wear now: call it before those are replaced. */
   constructor(meshes: readonly SkinnedMesh[], tint: Color) {
     for (const mesh of meshes) {
-      const m = new HiddenMaterial({ transparent: true, depthWrite: false, depthFunc: GreaterDepth });
+      // Blended, but sorted with the solid things: not `transparent`.
+      const m = new HiddenMaterial({ depthWrite: false, depthFunc: GreaterDepth, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
       m.name = 'hero behind something';
       m.fog = false;
       m.premultipliedAlpha = true;
@@ -41,7 +48,7 @@ export class Silhouette {
       copy.name = `${mesh.name} behind something`;
       copy.bind(mesh.skeleton, mesh.bindMatrix);
       copy.frustumCulled = false;
-      copy.renderOrder = Order.telegraph - 1;
+      copy.renderOrder = HIDDEN_ORDER;
       mesh.add(copy);
       this.copies.push(copy);
     }
