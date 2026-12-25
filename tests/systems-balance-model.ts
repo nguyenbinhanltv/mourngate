@@ -1,12 +1,12 @@
 import type { LevelDef } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
-import { ClassId, EnemyType, Rarity, Slot, Tier, type RarityT } from '@/game/core/ids';
+import { ClassId, DamageType, EnemyType, Rarity, Slot, Tier, type RarityT } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import { createWorld } from '@/game/sim/create';
 import { spawnEnemy } from '@/game/sim/enemies';
 import { resetHero } from '@/game/sim/hero';
 import { stepWorld } from '@/game/sim/step';
-import { BUFF, ENEMIES, MODS, RANK, REACTION, SKILLS } from '@/game/sim/tuning';
+import { BOSS, BUFF, ENEMIES, MODS, RANK, REACTION, SKILLS } from '@/game/sim/tuning';
 import { createInput } from '@/game/sim/world';
 import { generateItem } from '@/game/systems/item-gen';
 import { EQUIP_SLOT_COUNT, EquipSlot, type EquipSlotT, type Profile } from '@/game/systems/items';
@@ -28,6 +28,8 @@ function typicalRarity(level: number, slot: number): RarityT {
 }
 
 const CANDIDATES = 3;
+/** Paragon points a hero at the level cap has earned on the way up, per difficulty tier. */
+export const CLIMB_PARAGON = 14;
 
 export function typicalHero(level: number, classId: number, tier: number, seed: number, extraParagon = 0): { profile: Profile; stats: HeroStats } {
   const rng = new Rng(seed * 7919 + level * 31 + classId);
@@ -106,13 +108,17 @@ export function averageHit(s: HeroStats, slot: number, coef: number, dtype: numb
   return averageWeapon(s) * coef * rank * (1 + s.typeDamage[dtype]!) * (1 + s.critChance * s.critDamage) * (1 + s.overpowerChance * s.overpowerDamage);
 }
 const averageWeapon = (s: HeroStats): number => (s.damageMin + s.damageMax) / 2;
+const typed = (s: HeroStats, dtype: number): number => 1 + s.typeDamage[dtype]!;
 const has = (s: HeroStats, slot: number, bit: number): boolean => (s.skillMods[slot]! & bit) !== 0;
 
-/** What one cast does to a single target that stands still: coefficient of all blows, how many there are, and wounds (plain weapon damage over time). */
+/** What one cast does to a single target that stands still: coefficient of all blows, how many there are, and wounds (damage over time in weapon damage, the bonus of its type included). */
 interface CastValue { coef: number; blows: number; wound: number; gain: number }
 
-/** One enemy standing still: how wide it is and from how far the hero fights it. Decides which shards and stars connect. */
-export interface Target { radius: number; distance: number }
+/**
+ * One enemy standing still: how wide it is and from how far the hero fights it. Decides which shards and stars connect.
+ * `open` is the share of the fight in which it lies staggered.
+ */
+export interface Target { radius: number; distance: number; open: number }
 
 /** How many of `count` missiles, `spreadDeg` apart and centred on the target, touch it. */
 function connecting(target: Target, count: number, spreadDeg: number, missileRadius: number): number {
@@ -129,14 +135,14 @@ function castValue(s: HeroStats, classId: number, slot: number, combo: number, t
   if (classId === ClassId.Penitent) {
     if (slot === Slot.Basic) {
       const wave = last && has(s, slot, SkillMod.thirdHitWave) ? MODS.thirdHitWave.coef : 0;
-      return { coef: coef + wave, blows: wave > 0 ? 2 : 1, wound: has(s, slot, SkillMod.bleedEdge) ? MODS.bleedEdge.coef : 0, gain: last ? skill.p.lastGain! : skill.gain };
+      return { coef: coef + wave, blows: wave > 0 ? 2 : 1, wound: has(s, slot, SkillMod.bleedEdge) ? MODS.bleedEdge.coef * typed(s, DamageType.Bleed) : 0, gain: last ? skill.p.lastGain! : skill.gain };
     }
     if (slot === Slot.Core) {
       const wave = has(s, slot, SkillMod.twinWave) ? MODS.twinWave.coef * coef : 0;
       const ticks = has(s, slot, SkillMod.emberground) ? Math.floor(MODS.emberground.seconds / MODS.emberground.tick) : 0;
       const blows = 1 + (wave > 0 ? 1 : 0) + ticks;
       const detonations = has(s, slot, SkillMod.critDetonate) ? blows * s.critChance * MODS.critDetonate.coef : 0;
-      return { coef: coef + wave + ticks * MODS.emberground.coef, blows, wound: skill.p.burnCoef! * skill.p.burnSeconds! + detonations, gain: skill.gain };
+      return { coef: coef + wave + ticks * MODS.emberground.coef, blows, wound: (skill.p.burnCoef! * skill.p.burnSeconds! + detonations) * typed(s, DamageType.Fire), gain: skill.gain };
     }
     if (slot === Slot.Tactical && has(s, slot, SkillMod.echo)) return { coef: coef * (1 + MODS.echo.coef), blows: 2, wound: 0, gain: skill.gain };
     if (slot === Slot.Ultimate) {
@@ -238,7 +244,10 @@ export function fullDps(s: HeroStats, classId: number, target: Target, seconds =
  * The bot of sim/bot.ts reaches 0.8 with the Penitent and 0.6 with the Rimebinder; a good player has slower hands.
  */
 const UPTIME = 0.55;
-export const expectedDps = (s: HeroStats, classId: number, target: Target): number => fullDps(s, classId, target) * UPTIME;
+/** Two stagger windows in a boss fight of two minutes: nothing to dodge, and every blow hurts more. */
+const BOSS_OPEN = (2 * BOSS.staggerSeconds) / 120;
+export const expectedDps = (s: HeroStats, classId: number, target: Target): number =>
+  fullDps(s, classId, target) * (UPTIME * (1 - target.open) + BOSS.staggerVulnerable * target.open);
 
 /** Hits needed to kill a pack enemy with the opening basic combo, or with the core skill. */
 export function hitsToKill(s: HeroStats, classId: number, hp: number, slot: number, target: Target): number {
@@ -264,6 +273,7 @@ export const totalXpTo = (level: number): number => {
 export const targetOf = (type: number, classId: number): Target => ({
   radius: ENEMIES[type]!.radius,
   distance: classId === ClassId.Penitent ? (type === EnemyType.Boss ? 2.5 : 2) : type === EnemyType.Boss ? 6 : type === EnemyType.Husk ? 3 : 4,
+  open: type === EnemyType.Boss ? BOSS_OPEN : 0,
 });
 
 /** Cells per side. */
@@ -292,7 +302,7 @@ export function measuredDps(stats: HeroStats, classId: number, target: Target, s
     const h = w.hero;
     const ready = [Slot.Ultimate, Slot.Tactical, Slot.Guard].find((slot) => h.cooldown[slot]! <= 0);
     input.held = input.pressed = 1 << (ready ?? (h.resource >= core ? Slot.Core : Slot.Basic));
-    // Neither knockback nor lunges may change the distance, and the model knows no stagger: a boss fills his bar 14 times slower than this dummy.
+    // Neither knockback nor lunges may change the distance, and the model knows no stagger: a boss fills his bar far slower than this dummy.
     e.stagger[i] = 0;
     e.x[i] = h.x = h.z = 0;
     e.z[i] = target.distance;

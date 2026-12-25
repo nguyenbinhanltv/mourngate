@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Vector3 } from 'three/webgpu';
-import { clamp, damp } from '../core/math';
+import { clamp, clamp01, damp, lerp } from '../core/math';
 import type { IsoCam } from './types';
 
 /**
@@ -13,6 +13,8 @@ export const CAMERA = {
   distance: 15.9,
   /** Look point: hero position shifted towards the camera, metres. */
   lookBack: 0.42,
+  /** The same at the camp framing, where his feet stand at 51 % instead of 47 %. */
+  campBack: -0.1,
   /** Factors on the distance: wheel range, and the framing of a place or fight. */
   zoomMin: 0.75,
   zoomMax: 1.2,
@@ -99,8 +101,9 @@ export class IsoCamera implements IsoCam {
     const dist = CAMERA.distance * this.zoom * this.framing;
     const pan = this.panLeft();
     const c = Math.cos(this.pitch);
-    const lx = this.tx + this.panX * pan + Math.sin(this.yaw) * CAMERA.lookBack;
-    const lz = this.tz + this.panZ * pan + Math.cos(this.yaw) * CAMERA.lookBack;
+    const back = lerp(CAMERA.lookBack, CAMERA.campBack, clamp01((1 - this.framing) / (1 - CAMERA.framing.camp)));
+    const lx = this.tx + this.panX * pan + Math.sin(this.yaw) * back;
+    const lz = this.tz + this.panZ * pan + Math.cos(this.yaw) * back;
     this.camera.position.set(lx + Math.sin(this.yaw) * c * dist, Math.sin(this.pitch) * dist, lz + Math.cos(this.yaw) * c * dist);
     this.camera.lookAt(lx, 0, lz);
     if (this.shakeLevel > 0) {

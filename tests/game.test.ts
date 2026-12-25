@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelId, RunOptions } from '@/game/api';
-import { ClassId, Slot } from '@/game/core/ids';
+import { ClassId, Rarity, Slot } from '@/game/core/ids';
 import type { Hotkey } from '@/game/core/input';
+import { Rng } from '@/game/core/rng';
 import { Game } from '@/game/game';
 import { RunRules } from '@/game/run-rules';
 import { createWorld } from '@/game/sim/create';
 import { createDirector } from '@/game/sim/director';
 import { resetHero } from '@/game/sim/hero';
+import { dropItem } from '@/game/sim/loot';
 import type { World } from '@/game/sim/world';
+import { generateItem } from '@/game/systems/item-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { createProfile } from '@/game/systems/profile';
 import { computeStats } from '@/game/systems/stats-compute';
@@ -138,6 +141,26 @@ describe('class change', () => {
     expect(w.hero.hp).toBe(w.stats.maxHp);
     expect(w.hero.charges[Slot.Potion]).toBe(w.stats.potionMax);
     expect(w.run.time).toBe(0);
+  });
+});
+
+describe('dropping an item', () => {
+  const gear = (seed: number) => generateItem(new Rng(seed), 5, Rarity.Rare, undefined, 0);
+
+  it('puts it on the ground and does not pick it up again', () => {
+    game.profile.inventory[2] = gear(1);
+    expect(game.drop(2)).toBe(true);
+    expect([game.profile.inventory[2], w.loot.used]).toEqual([null, 1]);
+    seconds(2);
+    expect(game.profile.inventory.filter(Boolean)).toHaveLength(0);
+  });
+
+  it('leaves it in the bag when the ground has no room', () => {
+    for (let i = 0; i < w.loot.cap; i++) dropItem(w, 0, 0, gear(i));
+    const it = (game.profile.inventory[2] = gear(1));
+    expect(game.drop(2)).toBe(false);
+    expect(game.profile.inventory[2]).toBe(it);
+    expect(w.lootItems.size).toBe(w.loot.cap);
   });
 });
 

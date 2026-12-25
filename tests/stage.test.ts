@@ -2,15 +2,15 @@ import { deflateSync } from 'node:zlib';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Group, Scene } from 'three/webgpu';
+import { DirectionalLight, Group, HemisphereLight, Mesh, PointLight, Scene, SpotLight } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import type { LightDef } from '@/contracts/level';
 import { CAP } from '@/game/core/constants';
 import { DecalRing } from '@/game/render/decals';
-import { flicker, pickFixtures } from '@/game/render/lights';
-import { MOODS, ResolutionGovernor } from '@/game/render/stage';
+import { flicker, LIGHT_DEFAULTS, pickFixtures, PooledLighting, PooledLights } from '@/game/render/lights';
+import { MOODS, QUALITY, ResolutionGovernor, reveal } from '@/game/render/stage';
 import type { Stage } from '@/game/render/types';
-import { U } from '@/game/render/uniforms';
+import { FIXTURES, FLASHES, POOL_COL, POOL_POS, U } from '@/game/render/uniforms';
 // @ts-expect-error plain JavaScript tool without types
 import { LOOKS, decode, measure } from '../scripts/histogram.mjs';
 
@@ -91,6 +91,58 @@ describe('ResolutionGovernor', () => {
       t += ms;
     }
     expect(ups).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('QUALITY', () => {
+  it('never asks more of WebGL2 than of WebGPU, and less where the game chooses by itself', () => {
+    for (const q of ['low', 'medium', 'high'] as const) {
+      const [gpu, gl] = [QUALITY.webgpu[q], QUALITY.webgl2[q]];
+      for (const k of ['scale', 'maxPixelRatio', 'ao', 'keyMap', 'heroMap', 'bloomScale'] as const) expect(gl[k], `${q} ${k}`).toBeLessThanOrEqual(gpu[k]);
+    }
+    expect(QUALITY.webgl2.medium.scale).toBeLessThan(0.9);
+  });
+});
+
+describe('PooledLighting', () => {
+  it('takes the point lights out of the shader terms and leaves every other light', () => {
+    const others = [new DirectionalLight(), new SpotLight(), new HemisphereLight()];
+    const node = new PooledLighting().createNode([new PointLight(), others[0]!, new PointLight(), others[1]!, others[2]!]);
+    expect(node.getBuiltinLights()).toEqual(others);
+    expect(node.getLights()).toHaveLength(5);
+    node.setLights([others[1]!]);
+    expect(node.getBuiltinLights()).toEqual([others[1]]);
+  });
+
+  it('gives dark lights no reach, so that the loop skips them', () => {
+    const scene = new Scene();
+    const pool = new PooledLights(scene);
+    pool.setStatic([{ kind: 'brazier', x: 1, y: 1, z: 0 }]);
+    pool.update(0, 0, 0, 1 / 60);
+    const lit = POOL_POS.slice(0, FIXTURES + FLASHES).filter((_, i) => POOL_COL[i]!.length() > 0);
+    expect(lit).toHaveLength(1);
+    expect(1 / lit[0]!.w).toBeCloseTo(LIGHT_DEFAULTS.brazier.radius);
+    for (let i = 0; i < FIXTURES + FLASHES; i++) if (POOL_COL[i]!.length() === 0) expect(POOL_POS[i]!.w).toBeGreaterThanOrEqual(1);
+    pool.dispose();
+    expect(scene.children).toHaveLength(0);
+  });
+});
+
+describe('reveal', () => {
+  it('shows hidden and culled objects for the precompile and puts everything back', () => {
+    const root = new Group();
+    const branch = new Group();
+    const [seen, culled, hidden] = [new Mesh(), new Mesh(), new Mesh()];
+    seen.frustumCulled = false;
+    hidden.visible = false;
+    branch.visible = false;
+    root.add(seen, culled, branch.add(hidden));
+    const flags = (): boolean[][] => [root, branch, seen, culled, hidden].map((o) => [o.visible, o.frustumCulled]);
+    const before = flags();
+    const back = reveal(root);
+    expect(flags().every(([visible, cull]) => visible && !cull)).toBe(true);
+    back();
+    expect(flags()).toEqual(before);
   });
 });
 

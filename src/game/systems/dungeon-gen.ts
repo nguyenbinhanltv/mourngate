@@ -250,7 +250,8 @@ function makeRoom(rng: Rng, cell: number, depth: number, last: number, role: Rol
   let cuts: Room['cuts'] = [0, 0, 0, 0];
   if (role === 'final') hw = hd = 12;
   else if (small) {
-    hw = hd = kind === 'rotunda' ? 8 : 6;
+    // Half of the treasures are guarded, and a fight needs 9 m of free ground.
+    if (kind === 'rotunda') hw = 8;
     if (kind === 'ossuary') cuts = [2, 2, 0, 0];
     if (kind === 'chapel') cuts = [3, 3, 0, 0];
   } else if (kind === 'nave') [hw, hd] = rng.chance(0.55) ? [7, 10] : [11, 8];
@@ -455,7 +456,7 @@ function populate(b: LevelBuilder, plan: Plan, rng: Rng, tier: number): void {
       const groupId = i === 0 ? id : `${id}b`;
       const ambush = role === 'treasure' || (!strong && rng.chance(0.3));
       b.spawn(groupId, x + (room.hw > room.hd ? shift : 0), z + (room.hw > room.hd ? 0 : shift), ambush ? 'ambush' : 'ambient', members, {
-        trigger: ambush ? 6 : 10, spread: Math.min(3.5, Math.min(room.hw, room.hd) - 2.5), room: role === 'treasure' ? 3.2 : 4.5,
+        trigger: ambush ? 6 : 10, spread: Math.min(3.5, Math.min(room.hw, room.hd) - 2.5), room: 4.6,
       });
       groups.push(groupId);
     }

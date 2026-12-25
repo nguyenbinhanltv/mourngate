@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { ClassId } from '../../core/ids';
 import { TAU } from '../../core/constants';
 import { makeCanvas, noise2, Relief, type Ctx, type MaterialId } from '../icons';
+import { loadItemFile } from '../item-files';
 
 /*
  * Item pictures and paper-doll effigies, sculpted once with the HUD's relief renderer and cached as canvases.
@@ -12,6 +13,8 @@ const H = 15;
 /** Pixels per unit. The picture is shown at 5 to 13 vh, so this stays sharp up to 1440p. */
 const ITEM_SCALE = 13;
 const FIGURE_SCALE = 18;
+/** Files may be larger than any place shows them; every cell holds its own copy. */
+const FILE_HEIGHT = H * ITEM_SCALE * 1.5;
 
 interface Layer {
   sculpt: (r: Relief) => void;
@@ -536,63 +539,11 @@ export const itemPicture = (base: string): HTMLCanvasElement => picture(base);
 const figure = (classId: number): string => (classId === ClassId.Rimebinder ? 'figure1' : 'figure0');
 export const effigyPicture = (classId: number): HTMLCanvasElement => picture(figure(classId));
 
-const ICON_URL = `${import.meta.env.BASE_URL}assets/ui/items/`;
-/** Files may be larger than any place shows them; every cell holds its own copy. */
-const FILE_HEIGHT = H * ITEM_SCALE * 1.5;
-/** Empty rim of the artist's pictures, as a part of the side. */
-const RIM = 0.04;
-/** Steps of light above the wall at which a pixel of the item covers the cell completely. */
-const SOLID = 42;
-
-/** Light of the wall that the artist puts behind every item: a dim pool around the middle (tools/blender/env/props_items.py). */
-function wallLight(x: number, y: number): number {
-  return 11 + 47 * Math.max(0, Math.min(1, 1.12 - Math.hypot(x * 1.02, y + 0.06) * 0.86)) ** 1.25;
-}
-
-/**
- * On the rarity colour a picture with its own wall would look like a sticker. What is no brighter than the wall lets
- * the cell through, so dark iron takes on the colour behind it. A picture that is cut out already stays as it is.
- */
-function liftOffWall(c: Ctx): void {
-  const { width, height } = c.canvas;
-  const image = c.getImageData(0, 0, width, height);
-  const { data } = image;
-  if (data[3]! < 255) return;
-  const side = 1 - 2 * RIM;
-  for (let p = 0, y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++, p += 4) {
-      const wall = wallLight((x / width * 2 - 1) * side, (y / height * 2 - 1) * side);
-      const t = Math.max(0, Math.min(1, (Math.max(data[p]!, data[p + 1]!, data[p + 2]!) - wall * 1.12) / SOLID));
-      data[p + 3] = 255 * t * (2 - t);
-    }
-  }
-  c.putImageData(image, 0, 0);
-}
-
-/** The artist's picture of an item, or null. A missing file may answer with the app's HTML, so the type decides. */
-async function loadIcon(base: string): Promise<HTMLCanvasElement | null> {
-  try {
-    const res = await fetch(`${ICON_URL}${base}.webp`);
-    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) return null;
-    const image = await createImageBitmap(await res.blob());
-    const k = Math.min(1, FILE_HEIGHT / image.height);
-    const { width, height } = image;
-    const c = makeCanvas(Math.round(width * k), Math.round(height * k));
-    c.imageSmoothingQuality = 'high';
-    c.drawImage(image, width * RIM, height * RIM, width * (1 - 2 * RIM), height * (1 - 2 * RIM), 0, 0, c.canvas.width, c.canvas.height);
-    image.close();
-    liftOffWall(c);
-    return c.canvas;
-  } catch {
-    return null;
-  }
-}
-
 /** Loads the item files and paints the rest, one layer per idle slice, so that the first look at the inventory costs nothing. */
 export async function warmItemArt(): Promise<void> {
   const bases = Object.keys(ITEMS);
   await Promise.all(bases.map(async (base) => {
-    const icon = await loadIcon(base);
+    const icon = await loadItemFile(base, FILE_HEIGHT);
     if (!icon) return;
     cache.set(base, icon);
     watchers.forEach((f) => f());

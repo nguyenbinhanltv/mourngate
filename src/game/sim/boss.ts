@@ -178,9 +178,9 @@ function clearGround(w: World): void {
 function stepScene(w: World, i: number): void {
   const e = w.enemies;
   const f = w.director.boss;
-  // Hits do not hurt during a scene, but stagger and status may still arrive: they do not count either.
+  // Hits do not hurt during a scene, but a status may still arrive: it does not count either. The stagger bar just rests.
   e.state[i] = EnemyState.Cutscene;
-  e.stun[i] = e.freeze[i] = e.stagger[i] = 0;
+  e.stun[i] = e.freeze[i] = 0;
   e.status[i] = e.status[i]! & ~(Status.Staggered | Status.Stun);
   const t = clamp01(e.stateT[i]! / e.stateDur[i]!);
   if (f.mode === BossMode.Intro) {

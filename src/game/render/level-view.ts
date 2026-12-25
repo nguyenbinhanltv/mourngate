@@ -275,8 +275,8 @@ function layFloors(level: LevelDef): FloorModule[] {
       if (k === 0) continue;
       const x = (i0 + i) * 2 + 1, z = (j0 + j) * 2 + 1;
       const id = (k === 1 ? `floor_tile_${letter(hash2(x, z, 1), 4)}` : k === 2 ? `floor_slab_${letter(hash2(x, z, 1), 4)}` : `floor_cobble_${letter(hash2(x, z, 1), 2)}`) as KitPieceId;
-      const dark = hash2(x, z, 5) < 0.14 ? 0.8 : 1;
-      out.push({ id, x, y: 0, z, yaw: Math.floor(hash2(x, z, 2) * 4) * (Math.PI / 2), tint: (1 + (hash2(x, z, 3) - 0.5) * 0.34) * dark, seed: hash2(x, z, 4) });
+      const dark = hash2(x, z, 5) < 0.14 ? 0.88 : 1;
+      out.push({ id, x, y: 0, z, yaw: Math.floor(hash2(x, z, 2) * 4) * (Math.PI / 2), tint: (1 + (hash2(x, z, 3) - 0.5) * 0.16) * dark, seed: hash2(x, z, 4) });
       // Strips lie on the edge between field and frame.
       const strip = (sx: number, sz: number, yaw: number): void => void out.push({ id: 'floor_border', x: sx, y: 0.012, z: sz, yaw, tint: 0.86 + hash2(sx, sz, 6) * 0.22, seed: hash2(sx, sz, 7) });
       const right = at(i + 1, j), below = at(i, j + 1);
@@ -352,8 +352,11 @@ function createWater(level: LevelDef, fields: LevelFields): { mesh: Mesh; dispos
 
 // --------------------------------------------------------------------------------------------------------- occluders
 
-/** Sight lines from the hero and his surroundings to the camera: x, y, z offsets. */
-const PROBES = [0, 0.3, 0, 0, 1.1, 0, 0, 1.95, 0, 1.3, 0.2, 0, -1.3, 0.2, 0, 0, 0.1, 1.4] as const;
+/** Sight lines from the hero and from the ground in the middle of the picture to the camera: x, y, z offsets. */
+const PROBES = [
+  0, 0.3, 0, 0, 1.1, 0, 0, 1.95, 0, 1.3, 0.2, 0, -1.3, 0.2, 0, 0, 0.1, 1.4,
+  0, 0.2, 2.7, 0, 0.2, -2, 2.7, 0.2, 0, -2.7, 0.2, 0, 2.2, 0.2, 1.7, -2.2, 0.2, 1.7, 2.2, 0.2, -1.7, -2.2, 0.2, -1.7,
+] as const;
 /** Bare branches hide less than their box. */
 const SPARSE = /^tree_/;
 

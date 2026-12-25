@@ -2,8 +2,9 @@ import { KIT, type KitPiece } from '@/contracts/kit';
 import { CellType, type LevelDef } from '@/contracts/level';
 import { CAP, CELL } from '@/game/core/constants';
 import { Tier } from '@/game/core/ids';
+import { bodyScale } from '@/game/sim/enemies';
 import { createNav, isOpen, nearestOpen, setGate, walkLine, type Nav } from '@/game/sim/nav';
-import { DIRECTOR, ENEMIES, TIER_SCALE } from '@/game/sim/tuning';
+import { DIRECTOR, ENEMIES } from '@/game/sim/tuning';
 import { BREAKABLE_PIECE } from '@/game/systems/levels/builder';
 
 /** Can a level be played? Walks it with the real colliders. Shared by the level tests and scripts/level-map.ts --review. */
@@ -228,7 +229,7 @@ export function audit(level: LevelDef): string[] {
     }
     need(free * CELL * CELL > s.members.reduce((n, m) => n + m.count, 0) * 0.8, `group ${s.id} does not fit into its circle`);
     for (const m of s.members) {
-      const body = ENEMIES[m.type]!.radius * TIER_SCALE[m.tier ?? 0]!.scale;
+      const body = ENEMIES[m.type]!.radius * bodyScale(m.type, m.tier ?? 0);
       need(m.count > 0 && nearestOpen(nav, s.x, s.z, body, at, 3), `group ${s.id}: no room for type ${m.type}`);
     }
     if (s.trigger > 0) need(Math.hypot(s.x - level.heroSpawn.x, s.z - level.heroSpawn.z) > s.trigger, `group ${s.id} attacks at the spawn point`);

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { EnemyType, Slot, Tier } from '@/game/core/ids';
+import { bodyHp } from '@/game/sim/enemies';
 import { ENEMIES, TIER_SCALE } from '@/game/sim/tuning';
 import { LEVEL_CAP, toughnessScore } from '@/game/systems/stats-compute';
 import { TIERS, applyDifficulty } from '@/game/systems/tiers';
-import { CLASSES, expectedDps, fullDps, hitsToKill, mean, measuredDps, targetOf, totalXpTo, typicalHero } from './systems-balance-model';
+import { CLASSES, CLIMB_PARAGON, expectedDps, fullDps, hitsToKill, mean, measuredDps, targetOf, totalXpTo, typicalHero } from './systems-balance-model';
 
 const LEVELS = [1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 35, 40, 45, LEVEL_CAP];
 const SEEDS = Array.from({ length: 8 }, (_, i) => i + 1);
@@ -12,7 +13,6 @@ const difficulty = (tier: number, level: number) => {
   applyDifficulty(out, tier, level, 0);
   return out;
 };
-const hpOf = (type: number, tier: number): number => ENEMIES[type]!.hp * TIER_SCALE[tier]!.hp;
 
 const RUNS = CLASSES.map((classId) =>
   LEVELS.map((level) => ({ level, d: difficulty(0, level), heroes: SEEDS.map((seed) => typicalHero(level, classId, 0, seed).stats) })),
@@ -23,7 +23,7 @@ describe.each(CLASSES)('balance of class %i', (classId) => {
 
   it('kills a husk with one or two core hits or one basic combo at every level', () => {
     for (const { level, d, heroes } of runs) {
-      const hp = hpOf(EnemyType.Husk, Tier.Normal) * d.hp;
+      const hp = bodyHp(EnemyType.Husk, Tier.Normal) * d.hp;
       const basic = mean(heroes.map((s) => hitsToKill(s, classId, hp, Slot.Basic, targetOf(EnemyType.Husk, classId))));
       const core = mean(heroes.map((s) => hitsToKill(s, classId, hp, Slot.Core, targetOf(EnemyType.Husk, classId))));
       expect(core, `core at ${level}`).toBeLessThanOrEqual(2);
@@ -37,11 +37,11 @@ describe.each(CLASSES)('balance of class %i', (classId) => {
     for (const { level, d, heroes } of runs) {
       const dps = (type: number) => mean(heroes.map((s) => expectedDps(s, classId, targetOf(type, classId))));
       for (const type of [EnemyType.Oathbound, EnemyType.Votary]) {
-        const seconds = (hpOf(type, Tier.Elite) * d.hp) / dps(type);
+        const seconds = (bodyHp(type, Tier.Elite) * d.hp) / dps(type);
         expect(seconds, `elite ${type} at ${level}`).toBeGreaterThanOrEqual(8);
         expect(seconds, `elite ${type} at ${level}`).toBeLessThanOrEqual(20);
       }
-      const boss = (hpOf(EnemyType.Boss, Tier.Boss) * d.hp) / dps(EnemyType.Boss);
+      const boss = (bodyHp(EnemyType.Boss, Tier.Boss) * d.hp) / dps(EnemyType.Boss);
       expect(boss, `boss at ${level}`).toBeGreaterThanOrEqual(90);
       expect(boss, `boss at ${level}`).toBeLessThanOrEqual(180);
     }
@@ -59,7 +59,7 @@ describe.each(CLASSES)('balance of class %i', (classId) => {
         expect(ratio, `enemy ${type} at ${level}`).toBeLessThan(1.35);
         // This hero may be luckier than most: the average one takes as long as the model says, corrected by the ratio.
         const typical = mean(heroes.map((s) => expectedDps(s, classId, target))) * ratio;
-        const time = (hpOf(type, tier) * d.hp) / typical;
+        const time = (bodyHp(type, tier) * d.hp) / typical;
         expect(time, `measured seconds, enemy ${type} at ${level}`).toBeGreaterThan(min);
         expect(time, `measured seconds, enemy ${type} at ${level}`).toBeLessThan(max);
       }
@@ -90,9 +90,8 @@ describe.each(CLASSES)('balance of class %i', (classId) => {
     let lastSlams = Infinity;
     TIERS.forEach((tier, t) => {
       const d = difficulty(t, LEVEL_CAP);
-      // A hero who climbs has earned more paragon points on the way.
-      const heroes = SEEDS.map((seed) => typicalHero(LEVEL_CAP, classId, t, seed, t * 14).stats);
-      const boss = (hpOf(EnemyType.Boss, Tier.Boss) * d.hp) / mean(heroes.map((s) => expectedDps(s, classId, targetOf(EnemyType.Boss, classId))));
+      const heroes = SEEDS.map((seed) => typicalHero(LEVEL_CAP, classId, t, seed, t * CLIMB_PARAGON).stats);
+      const boss = (bodyHp(EnemyType.Boss, Tier.Boss) * d.hp) / mean(heroes.map((s) => expectedDps(s, classId, targetOf(EnemyType.Boss, classId))));
       const slams = mean(heroes.map(toughnessScore)) / (ENEMIES[EnemyType.Boss]!.attacks[1]!.damage * d.damage);
       expect(boss, tier.name).toBeGreaterThan(lastBoss);
       expect(boss, tier.name).toBeLessThan(360);

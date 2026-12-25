@@ -39,6 +39,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     lootFilter: 0,
     bagFull: false,
     nextItemUid: 1,
+    bagRoom: Infinity,
   };
   const b = w.breakables;
   b.count = Math.min(level.breakables.length, b.cap);

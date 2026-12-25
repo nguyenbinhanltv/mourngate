@@ -1,5 +1,5 @@
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector3, Vector4 } from 'three/webgpu';
-import { uniform, uniformArray } from 'three/tsl';
+import { renderGroup, uniform, uniformArray } from 'three/tsl';
 import { Rng } from '../core/rng';
 
 /**
@@ -33,6 +33,8 @@ export const U = {
   mist: uniform(0.3),
   /** Linear ambient light (colour x intensity) for unlit things: smoke, flakes, motes. */
   ambient: uniform(new Color(0.3, 0.4, 0.42)),
+  /** Linear light (colour x intensity) that reaches the hero alone, from the side of the camera. */
+  heroFront: uniform(new Color(1.6, 1.4, 1.2)),
 };
 
 /** Real point lights: level fixtures near the hero, then short flashes. The hero light comes last in the shared arrays. */
@@ -45,8 +47,9 @@ export const FLASHES = 4;
  */
 export const POOL_POS = Array.from({ length: FIXTURES + FLASHES + 1 }, () => new Vector4(0, -100, 0, 1));
 export const POOL_COL = Array.from({ length: FIXTURES + FLASHES + 1 }, () => new Vector3());
-export const poolPos = uniformArray<'vec4'>(POOL_POS, 'vec4');
-export const poolCol = uniformArray<'vec3'>(POOL_COL, 'vec3');
+// Shared by all shaders: three does not refresh the own uniforms of a mesh whose material has no nodes.
+export const poolPos = uniformArray<'vec4'>(POOL_POS, 'vec4').setGroup(renderGroup);
+export const poolCol = uniformArray<'vec3'>(POOL_COL, 'vec3').setGroup(renderGroup);
 
 /**
  * Objects on this layer cast shadows from the hero light, which hangs 4 m above the hero. Everything under

@@ -1,16 +1,16 @@
 import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
-import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, Life, ProjectileKind, Slot, SLOT_COUNT, Status } from '../core/ids';
+import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, Life, LootKind, ProjectileKind, Slot, SLOT_COUNT, Status } from '../core/ids';
 import { clamp, clamp01, damp, dist2, turnTowards, yawOf } from '../core/math';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { breakAlong, breakInWedge } from './breakables';
 import {
   applyStatus, areaScale, attackSpeed, damageHero, endBuff, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
-  pushTaken, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, weaponDamage,
+  pushTaken, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedWeapon,
 } from './combat';
 import { freeHazard, hazardSpec, spawnHazard } from './hazards';
-import { pickup } from './loot';
+import { pickup, wanted } from './loot';
 import { findPath, lineOfSight, moveCircle, queryEnemies, walkLine, type Vec2 } from './nav';
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
 import { AI, COMBAT, ENEMIES, FROST, HERO, LEGENDARY, MODS, RANK, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
@@ -70,14 +70,14 @@ function useCharge(w: World, slot: number): void {
   if (h.cooldown[slot]! <= 0) startCooldown(w, slot);
 }
 
-/** Fills charges and follows changes of the maximum (gear, skill points). */
+/** Fills charges and follows changes of the maximum (gear, skill points). More room for potions comes empty: they would refill with every change of clothes. */
 function stepCharges(w: World, dt: number): void {
   const h = w.hero;
   for (let slot = 0; slot < SLOT_COUNT; slot++) {
     const max = maxCharges(w, slot);
     const before = h.chargesMax[slot]!;
     if (max !== before) {
-      h.charges[slot] = max > before ? h.charges[slot]! + max - before : Math.min(h.charges[slot]!, max);
+      h.charges[slot] = max > before && slot !== Slot.Potion ? h.charges[slot]! + max - before : Math.min(h.charges[slot]!, max);
       h.chargesMax[slot] = max;
     }
     if (h.cooldown[slot]! > 0) h.cooldown[slot] = Math.max(0, h.cooldown[slot]! - dt);
@@ -144,6 +144,7 @@ export function requestSkill(w: World, slot: number): boolean {
   }
   h.bufferSlot = slot + 1;
   h.bufferT = COMBAT.inputBuffer;
+  h.walkDue = 0;
   return true;
 }
 
@@ -160,7 +161,7 @@ function drinkPotion(w: World): boolean {
   return true;
 }
 
-/** Turns button edges into orders. Runs before hitstop, so nothing pressed while combat is frozen gets lost. */
+/** Turns button edges into orders. */
 export function readInput(w: World, input: HeroInput): void {
   const h = w.hero;
   if (h.dead) return;
@@ -168,12 +169,18 @@ export function readInput(w: World, input: HeroInput): void {
   for (let slot: number = Slot.Core; slot < SLOT_COUNT; slot++) if (input.pressed & (1 << slot)) requestSkill(w, slot);
   if (input.pressed & (1 << Slot.Basic)) pressLeft(w, input);
   else if (!held(input, Slot.Basic) && h.lmb === LmbMode.Walk) h.lmb = LmbMode.None;
+  if (h.lmb === LmbMode.Walk) {
+    h.walkX = input.aimX;
+    h.walkZ = input.aimZ;
+    h.walkDue = 1;
+  }
   if (input.interact) interact(w);
 }
 
 function pressLeft(w: World, input: HeroInput): void {
   const h = w.hero;
   h.targetEnemy = h.targetLoot = h.targetStation = -1;
+  h.walkDue = 0;
   h.lmb = LmbMode.Attack;
   if (input.stand || !input.clickMove) requestSkill(w, Slot.Basic);
   else if (enemyAlive(w, input.hoverEnemy)) h.targetEnemy = input.hoverEnemy;
@@ -187,7 +194,7 @@ function pressLeft(w: World, input: HeroInput): void {
   h.repathT = 0;
 }
 
-/** Interact key: the closest station in reach, else the closest item. */
+/** Interact key: the closest station in reach, else the closest item, else a globe or a flask that is needed. */
 function interact(w: World): void {
   const h = w.hero;
   const l = w.loot;
@@ -200,21 +207,24 @@ function interact(w: World): void {
     h.atStation = i;
   }
   if (h.atStation >= 0) return;
-  let item = -1;
+  let drop = -1;
+  let isItem = false;
   best = HERO.pickupRadius * HERO.pickupRadius;
   for (let i = 0; i < l.cap; i++) {
     if (!l.active[i] || l.hidden[i] || l.t[i]! < l.arc[i]!) continue;
+    const item = l.kind[i] === LootKind.Item;
     const d = dist2(h.x, h.z, l.x[i]!, l.z[i]!);
-    if (d > best) continue;
+    if (d > HERO.pickupRadius * HERO.pickupRadius || (isItem && !item) || (isItem === item && d > best) || !wanted(w, l.kind[i]!)) continue;
     best = d;
-    item = i;
+    isItem = item;
+    drop = i;
   }
-  pickup(w, item);
+  pickup(w, drop);
 }
 
 // ------------------------------------------------------------------------------------------------------------- timers
 
-/** Buffs, cooldowns, regeneration and other clocks that also run through hitstop. */
+/** Buffs, cooldowns, regeneration and other clocks that do not depend on what the hero is doing. */
 export function stepHeroTimers(w: World, dt: number): void {
   const h = w.hero;
   const s = w.stats;
@@ -250,7 +260,7 @@ export function stepHeroTimers(w: World, dt: number): void {
   }
 }
 
-/** Burning and poison on the hero. Combat time: frozen by hitstop. */
+/** Burning and poison on the hero. */
 function stepAilments(w: World, dt: number): void {
   const h = w.hero;
   if (h.buffs[BuffId.Burning]! <= 0) h.burnDps = 0;
@@ -348,7 +358,7 @@ function giveOrders(w: World, input: HeroInput): void {
   }
   if (h.lmb === LmbMode.Attack) pursue(w, input);
   // Walking cuts the tail of an attack, unless more blows are on the way.
-  const walks = steering(input) || h.lmb === LmbMode.Walk;
+  const walks = steering(input) || h.walkDue === 1;
   if (h.state === HeroState.Attack && walks && h.lmb !== LmbMode.Attack && h.bufferSlot === 0 && isFree(h, -1)) leaveAttack(h);
 }
 
@@ -524,7 +534,7 @@ function penance(w: World, def: SkillDef, step: SkillStep): void {
   if (hasMod(w, Slot.Basic, SkillMod.bleedEdge)) {
     b.status = Status.Bleed;
     b.time = MODS.bleedEdge.seconds;
-    b.power = (weaponDamage(w) * MODS.bleedEdge.coef) / MODS.bleedEdge.seconds;
+    b.power = (typedWeapon(w, DamageType.Bleed) * MODS.bleedEdge.coef) / MODS.bleedEdge.seconds;
   }
   const hits = strikeWedge(w, h.x, h.z, h.yaw, range, half, b);
   breakInWedge(w, h.x, h.z, h.yaw, range, half);
@@ -551,7 +561,7 @@ function cinderCleave(w: World, def: SkillDef, step: SkillStep): void {
   const half = (def.arcDeg / 2) * DEG;
   const blade = def.radius * areaScale(w);
   const reach = def.range * areaScale(w);
-  const burn = weaponDamage(w) * def.p.burnCoef!;
+  const burn = typedWeapon(w, DamageType.Fire) * def.p.burnCoef!;
   const b = setBlow(Slot.Core, step.coef, def.dtype, LEVEL_OF[step.weight], step.knock);
   b.status = Status.Burn;
   b.time = def.p.burnSeconds!;
@@ -769,7 +779,7 @@ function rimeShards(w: World, def: SkillDef, step: SkillStep): void {
     s.pierce = hasMod(w, Slot.Basic, SkillMod.pierce) ? MODS.pierce.targets : 0;
     s.gain = def.gain / shots;
     s.knock = step.knock;
-    // One swing, one hitstop: only the middle shard carries the weight.
+    // One swing, one shake: only the middle shard carries the weight.
     s.weight = k === shots >> 1 ? LEVEL_OF[step.weight] : 0;
     spawnProjectile(w, s);
   }
@@ -945,11 +955,13 @@ function startEvade(w: World, input: HeroInput): void {
   h.dirX = dx;
   h.dirZ = dz;
   h.yaw = yawOf(dx, dz);
-  h.iframes = HERO.evadeIframes;
+  // Never shorter than what is left of the protection after a respawn.
+  h.iframes = Math.max(h.iframes, HERO.evadeIframes);
   h.kx = h.kz = 0;
   h.pathLen = 0;
   h.targetEnemy = h.targetLoot = h.targetStation = -1;
   h.evadeHits.fill(0);
+  h.trailLead = 0;
   useCharge(w, Slot.Evade);
   w.events.push(Ev.Evade, 0, 0, h.x, h.z, dx, dz, HERO.evadeTime);
   if (h.classId !== ClassId.Rimebinder) return;
@@ -1001,7 +1013,10 @@ function phaseStrike(w: World): void {
   if (hits > 0) w.events.push(Ev.SkillImpact, Slot.Evade, 1, h.x, h.z, h.dirX, h.dirZ, MODS.phaseStrike.radius, hits);
 }
 
-/** Fire behind an evade (Ember Trail, Cinder Wake): patches at even distances. Both together burn as one. */
+/**
+ * Fire behind an evade (Ember Trail, Cinder Wake): patches at even distances that overlap, but burn an enemy as one. Both
+ * together last as long as the longer one and deal the damage of both.
+ */
 function trail(w: World, before: number, now: number): void {
   const h = w.hero;
   const ember = h.classId === ClassId.Penitent && hasMod(w, Slot.Evade, SkillMod.emberTrail);
@@ -1013,11 +1028,15 @@ function trail(w: World, before: number, now: number): void {
   const s = hazardSpec(HazardKind.FirePatch, HazardShape.Circle, 0, h.x, h.z, Math.max(ember ? MODS.emberTrail.radius : 0, wake ? LEGENDARY.cinderWake.radius : 0));
   s.dur = Math.max(ember ? MODS.emberTrail.seconds : 0, wake ? LEGENDARY.cinderWake.seconds : 0);
   s.tickEvery = ember ? MODS.emberTrail.tick : LEGENDARY.cinderWake.tick;
-  s.damage = (ember ? MODS.emberTrail.coef : 0) + (wake ? LEGENDARY.cinderWake.coef : 0);
+  s.damage = (((ember ? burnTotal(MODS.emberTrail) : 0) + (wake ? burnTotal(LEGENDARY.cinderWake) : 0)) * s.tickEvery) / s.dur;
   s.dtype = DamageType.Fire;
   s.slot = Slot.Evade;
-  spawnHazard(w, s);
+  const i = spawnHazard(w, s);
+  if (i < 0) return;
+  if (h.trailLead === 0) h.trailLead = i + 1;
+  w.hazards.lead[i] = h.trailLead;
 }
+const burnTotal = (p: { seconds: number; tick: number; coef: number }): number => (p.coef * p.seconds) / p.tick;
 const TRAIL_PATCHES = 4;
 
 // ----------------------------------------------------------------------------------------------------------- movement
@@ -1080,34 +1099,39 @@ function chooseWay(w: World, input: HeroInput): void {
     const m = Math.hypot(input.moveX, input.moveZ);
     want.x = m > 1 ? input.moveX / m : input.moveX;
     want.z = m > 1 ? input.moveZ / m : input.moveZ;
-    h.pathLen = 0;
+    h.pathLen = h.walkDue = 0;
     h.targetLoot = h.targetStation = -1;
     if (h.lmb !== LmbMode.Attack) h.lmb = LmbMode.None;
     return;
   }
   if (h.state === HeroState.Attack && skillOf(h, h.slot).moveWhile === 0) return;
-  if (h.lmb === LmbMode.Walk) goTo(w, input.aimX, input.aimZ);
-  else if (h.lmb === LmbMode.Attack) {
+  if (h.walkDue) {
+    if (goTo(w, h.walkX, h.walkZ)) h.walkDue = 0;
+  } else if (h.lmb === LmbMode.Attack) {
     if (h.targetEnemy < 0 || h.state === HeroState.Attack) return;
     goTo(w, w.enemies.x[h.targetEnemy]!, w.enemies.z[h.targetEnemy]!);
   } else if (h.lmb === LmbMode.Fetch) fetch(w);
   followPath(w);
 }
 
-/** Keeps the path pointed at a moving goal. A clear way is updated every step, a search only every HERO.repathEvery. */
-function goTo(w: World, x: number, z: number): void {
+/**
+ * Keeps the path pointed at a moving goal. A clear way is updated every step, a search only every HERO.repathEvery: false
+ * while the next one has to wait.
+ */
+function goTo(w: World, x: number, z: number): boolean {
   const h = w.hero;
   if (walkLine(w.nav, h.x, h.z, x, z, h.radius)) {
     h.path[0] = x;
     h.path[1] = z;
     h.pathLen = 1;
     h.pathAt = 0;
-    return;
+    return true;
   }
-  if (h.repathT > 0) return;
+  if (h.repathT > 0) return false;
   h.repathT = HERO.repathEvery;
   h.pathLen = findPath(w.nav, h.x, h.z, x, z, h.path);
   h.pathAt = 0;
+  return true;
 }
 
 /** Walks to clicked loot or a clicked station and takes or opens it. */
@@ -1264,7 +1288,7 @@ export function placeHero(w: World, x: number, z: number, yaw: number): void {
   h.z = h.pz = z;
   h.yaw = h.pyaw = yaw;
   h.vx = h.vz = h.kx = h.kz = 0;
-  h.pathLen = 0;
+  h.pathLen = h.walkDue = 0;
   h.moving = 0;
   h.aimX = x + Math.sin(yaw);
   h.aimZ = z + Math.cos(yaw);

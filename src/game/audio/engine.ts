@@ -337,7 +337,7 @@ interface Strip {
   pan: StereoPannerNode;
   src: AudioBufferSourceNode | null;
   bus: number;
-  /** When its ducking starts, or -1. Sounds may be scheduled seconds ahead, and a dip booked early would block the ones before it. */
+  /** When its ducking starts, or -1. Sounds may be scheduled ahead, and a dip booked early would block the ones before it. */
   duckAt: number;
   level: number;
 }
@@ -346,6 +346,9 @@ const TIER_THREAT = [1, 2.5, 5, 0] as const;
 const THREAT_RANGE = 24;
 /** A sound that decodes later than this after its event is not worth playing any more. */
 const LATE = 0.14;
+/** Sounds of a world that are still to come, and the seconds after which a missed one is dropped. */
+const LATER = 8;
+const MISSED = 0.5;
 
 class Engine implements AudioEngine {
   private readonly rng = new Rng(0x6d6f75);
@@ -373,6 +376,10 @@ class Engine implements AudioEngine {
   private nextVoice = 0;
   private readonly nextRare = new Float64Array(4);
   private rareMood: ZoneMood | null = null;
+  private readonly laterCue = new Int16Array(LATER).fill(-1);
+  private readonly laterAt = new Float64Array(LATER);
+  private readonly laterX = new Float32Array(LATER);
+  private readonly laterZ = new Float32Array(LATER);
 
   constructor(private readonly options: AudioOptions) {
     this.offline = !!options.context;
@@ -458,7 +465,29 @@ class Engine implements AudioEngine {
     return this.ctx !== null && !this.closed && !this.silent && (this.offline || this.ctx.state === 'running');
   }
 
-  /** Every one-shot goes through here. `gain` and `rate` are linear, `delay` in seconds. */
+  /**
+   * A sound that belongs to what will happen in `seconds`, such as the last words of the boss. It keeps the time of its
+   * world: it waits while the game is paused, and nobody hears it after leaving.
+   */
+  private later(w: World, cue: number, x: number, z: number, seconds: number): void {
+    const i = this.laterCue.indexOf(-1);
+    if (cue < 0 || i < 0 || !this.running) return;
+    this.laterCue[i] = cue;
+    this.laterAt[i] = w.time + seconds;
+    this.laterX[i] = x;
+    this.laterZ[i] = z;
+    this.bank.request(cue);
+  }
+  private playDue(w: World): void {
+    for (let i = 0; i < LATER; i++) {
+      const cue = this.laterCue[i]!;
+      if (cue < 0 || w.time < this.laterAt[i]!) continue;
+      this.laterCue[i] = -1;
+      if (w.time < this.laterAt[i]! + MISSED) this.emit(cue, this.laterX[i]!, this.laterZ[i]!);
+    }
+  }
+
+  /** Every one-shot goes through here. `gain` and `rate` are linear, `delay` in seconds: a fraction of one, see later(). */
   private emit(cue: number, x: number, z: number, gain = 1, rate = 1, delay = 0): void {
     if (cue < 0 || !this.running) return;
     if (this.bank.has(cue)) {
@@ -556,6 +585,7 @@ class Engine implements AudioEngine {
     this.hits = this.heavies = 0;
     const q = w.events;
     for (let i = 0; i < q.count; i++) this.react(w, q.items[i]!, mood);
+    this.playDue(w);
     this.watchBoss(w);
     this.watchHero(w, now);
     this.watchEnemies(w, now);
@@ -577,6 +607,7 @@ class Engine implements AudioEngine {
     this.bossFell = false;
     this.threat = 0;
     this.rareMood = null;
+    this.laterCue.fill(-1);
   }
 
   /** Blows of this frame, so that a cleave through eight bodies rattles instead of flanging. */
@@ -602,8 +633,8 @@ class Engine implements AudioEngine {
         if (e.w >= Tier.Elite && e.b !== EnemyType.Boss) this.emit(Q.heavy, x, z);
         if (e.b === EnemyType.Boss) {
           this.bossFell = true;
-          this.emit(Q.voiceDeath, x, z, 1, 1, 3.4);
-          this.emit(Q.victory, x, z, 1, 1, 8);
+          this.later(w, Q.voiceDeath, x, z, 3.4);
+          this.later(w, Q.victory, x, z, 8);
         }
         break;
       case Ev.EnemySpawn:
@@ -622,8 +653,8 @@ class Engine implements AudioEngine {
         break;
       case Ev.HeroDeath:
         this.emit(Q.heroDeath, x, z);
-        this.emit(Q.defeat, x, z, 1, 1, 1.4);
-        if (w.boss >= 0) this.emit(Q.voiceTriumph, x, z, 1, 1, 2.2);
+        this.later(w, Q.defeat, x, z, 1.4);
+        if (w.boss >= 0) this.later(w, Q.voiceTriumph, x, z, 2.2);
         break;
       case Ev.HeroRespawn:
         this.emit(Q.respawn, x, z);
@@ -673,7 +704,7 @@ class Engine implements AudioEngine {
         if (e.v > 0) this.emit(Q.bossRoar, x, z);
         else {
           this.emit(Q.bossPhase, x, z);
-          this.emit(e.b === 1 ? Q.voicePhase2 : Q.voicePhase3, x, z, 1, 1, 2.4);
+          this.later(w, e.b === 1 ? Q.voicePhase2 : Q.voicePhase3, x, z, 2.4);
         }
         break;
       case Ev.BossStagger:
@@ -710,7 +741,7 @@ class Engine implements AudioEngine {
       this.emit(tail, e.x, e.z, 1, 1, TAIL_DELAY);
     } else if (w.hero.classId === ClassId.Rimebinder) {
       this.emit(cue, e.x, e.z);
-      this.emit(tail, e.x, e.z, 1, 1, STORM_SECONDS);
+      this.later(w, tail, e.x, e.z, STORM_SECONDS);
     } else {
       // Three strokes of the bell, each larger and lower.
       this.emit(cue, e.x, e.z, 0.7 + 0.15 * Math.min(2, e.b), 1.12 - 0.08 * Math.min(3, e.b));
@@ -746,7 +777,7 @@ class Engine implements AudioEngine {
       const x = w.enemies.x[w.boss]!;
       const z = w.enemies.z[w.boss]!;
       this.emit(Q.bossIntro, x, z);
-      this.emit(Q.voiceIntro, x, z, 1, 1, 4.2);
+      this.later(w, Q.voiceIntro, x, z, 4.2);
       this.bossFell = false;
     }
     this.boss = w.boss;

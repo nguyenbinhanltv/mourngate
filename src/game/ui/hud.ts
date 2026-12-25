@@ -75,6 +75,16 @@ const CAMP = 9;
 const DANGER = 14;
 const SMALL = Array.from({ length: 100 }, (_, i) => String(i));
 
+/** The hero stands by the anvil or the reliquary, and no enemy is close. */
+export function isSafeCamp(w: World): boolean {
+  const { x, z } = w.hero;
+  const near = (px: number, pz: number, r: number): boolean => (px - x) ** 2 + (pz - z) ** 2 < r * r;
+  if (!w.level.stations.some((s) => (s.kind === 'smith' || s.kind === 'stash') && near(s.x, s.z, CAMP))) return false;
+  const e = w.enemies;
+  for (let i = 0; i < e.cap; i++) if (e.life[i] === Life.Alive && near(e.x[i]!, e.z[i]!, DANGER)) return false;
+  return true;
+}
+
 export function createHud(root: HTMLElement, api: GameApi): Hud {
   return new HudView(root, api);
 }
@@ -115,6 +125,8 @@ class HudView implements Hud {
     this.bar = new ActionBar(this.el, api, () => this.toggleMap());
     this.toasts = new Toasts(this.el);
     this.log = new MessageLog(this.el);
+    // Everything a canvas shows that matters is also there as text.
+    for (const c of this.el.querySelectorAll('canvas')) c.setAttribute('aria-hidden', 'true');
     root.append(this.el);
     this.cursor = new Cursor(root);
     this.watch = new ResizeObserver(() => (this.staleSince = performance.now()));
@@ -203,13 +215,10 @@ class HudView implements Hud {
   /** Looked up four times per second. */
   private inCamp(w: World, dt: number): boolean {
     this.campT -= dt;
-    if (this.campT > 0) return this.camp;
-    this.campT = 0.25;
-    const { x, z } = w.hero;
-    const near = (px: number, pz: number, r: number): boolean => (px - x) ** 2 + (pz - z) ** 2 < r * r;
-    this.camp = w.level.stations.some((s) => (s.kind === 'smith' || s.kind === 'stash') && near(s.x, s.z, CAMP));
-    const e = w.enemies;
-    for (let i = 0; i < e.used && this.camp; i++) if (e.life[i] === Life.Alive && near(e.x[i]!, e.z[i]!, DANGER)) this.camp = false;
+    if (this.campT <= 0) {
+      this.campT = 0.25;
+      this.camp = isSafeCamp(w);
+    }
     return this.camp;
   }
 
@@ -269,9 +278,42 @@ interface Tile {
   light: number;
 }
 
+/** What a globe shows, for screen readers. */
+export class Meter {
+  readonly el = document.createElement('span');
+  private value = -1;
+  private max = -1;
+  private wait = 0;
+
+  constructor() {
+    this.el.className = 'hud-sr';
+    this.el.setAttribute('role', 'meter');
+    this.el.setAttribute('aria-valuemin', '0');
+  }
+  name(label: string): void {
+    this.el.setAttribute('aria-label', label);
+  }
+  /** Every change makes the browser update its accessibility tree, so twice per second has to do. */
+  update(dt: number, value: number, max: number): void {
+    this.wait -= dt;
+    if (this.wait > 0) return;
+    const v = Math.max(0, Math.ceil(value));
+    const m = Math.round(max);
+    if (v === this.value && m === this.max) return;
+    this.wait = 0.5;
+    this.value = v;
+    this.max = m;
+    this.el.setAttribute('aria-valuemax', String(m));
+    this.el.setAttribute('aria-valuenow', String(v));
+    this.el.setAttribute('aria-valuetext', `${v} of ${m}`);
+  }
+}
+
 class ActionBar {
   private readonly life = new Globe(true);
   private readonly resource = new Globe(false);
+  private readonly lifeMeter = new Meter();
+  private readonly resourceMeter = new Meter();
   private readonly base = makeCanvas(1, 1);
   private readonly live = makeCanvas(1, 1);
   private readonly proc = document.createElement('div');
@@ -294,7 +336,8 @@ class ActionBar {
     this.live.canvas.className = 'hud-bar';
     this.proc.className = 'hud-proc';
     this.proc.setAttribute('role', 'status');
-    parent.append(this.base.canvas, this.life.canvas, this.resource.canvas, this.live.canvas, this.proc);
+    this.lifeMeter.name('Life');
+    parent.append(this.base.canvas, this.life.canvas, this.lifeMeter.el, this.resource.canvas, this.resourceMeter.el, this.live.canvas, this.proc);
     for (const [label, run] of [['Character and satchel', () => api.togglePanel('character')], ['Map', toggleMap]] as const) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -362,6 +405,8 @@ class ActionBar {
     const s = w.stats;
     this.life.update(dt, h.hp / s.maxHp, h.barrier / s.maxHp, h.buffs);
     this.resource.update(dt, h.resource / s.maxResource, 0, null);
+    this.lifeMeter.update(dt, h.hp, s.maxHp);
+    this.resourceMeter.update(dt, h.resource, s.maxResource);
     if (this.procT > 0 && (this.procT -= dt) <= 0) this.proc.classList.remove('is-on');
     if (h.classId !== this.classId) this.setClass(h.classId);
     for (let i = 0; i < ORDER.length; i++) this.drawSlot(w, i, dt, camp);
@@ -373,6 +418,7 @@ class ActionBar {
   private setClass(classId: number): void {
     this.classId = classId;
     this.resource.setClass(classId);
+    this.resourceMeter.name(RESOURCE_NAMES[classId as keyof typeof RESOURCE_NAMES]);
     this.tiles.length = 0;
     for (const slot of ORDER) this.tiles.push(paintTile(SKILLS[classId]![slot]!.id, this.d));
     this.keys.fill(-1);

@@ -337,7 +337,7 @@ function burstStar(w: World, i: number, x: number, z: number): void {
   const step = def.steps[0]!;
   // A twin star carries less damage; its burst shrinks by the same share.
   const share = w.projectiles.damage[i]! / step.coef;
-  const b = setBlow(Slot.Core, def.p.burstCoef! * share, def.dtype, 1, def.p.burstKnock!);
+  const b = setBlow(Slot.Core, def.p.burstCoef! * share, def.dtype, def.p.burstWeight!, def.p.burstKnock!);
   b.status = Status.Chill;
   b.time = def.p.chill!;
   b.power = FROST.starBurst;
@@ -346,7 +346,7 @@ function burstStar(w: World, i: number, x: number, z: number): void {
   const hits = strikeCircle(w, x, z, r, b);
   w.events.push(Ev.SkillImpact, Slot.Core, 1, x, z, Math.sin(w.projectiles.yaw[i]!), Math.cos(w.projectiles.yaw[i]!), r, hits);
   if (hits > 0) {
-    feedback(w, 1, x, z);
+    feedback(w, def.p.burstWeight!, x, z, step.shake);
     swingConnects(w, Slot.Core, x, z);
   }
 }

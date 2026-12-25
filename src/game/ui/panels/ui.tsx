@@ -132,9 +132,36 @@ export function nextFocus(root: HTMLElement, back: boolean): void {
   all[(at + (back ? (at < 0 ? 0 : -1) : 1) + all.length) % all.length]?.focus();
 }
 
-/** Focus lives inside the returned element: first control on mount, Tab wraps around, arrows move, the old focus comes back. */
-export function useFocusScope<T extends HTMLElement>(): RefObject<T | null> {
+/** Milliseconds in which a screen that the game opens by itself takes no answer. Its buttons fade in meanwhile (ui.css). */
+const STARTLE = 900;
+/**
+ * Space, A and the left button are also evade and attack. A press that was meant for the fight must not answer a
+ * screen nobody expected: neither one in its first moments, nor a key that has been down since before.
+ */
+function holdBack(root: HTMLElement): () => void {
+  const opened = performance.now();
+  const early = (): boolean => performance.now() - opened < STARTLE;
+  const swallow = (e: Event): void => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const onKey = (e: KeyboardEvent): void => { if ((e.key === ' ' || e.key === 'Enter') && (e.repeat || early())) swallow(e); };
+  const onClick = (e: MouseEvent): void => { if (early()) swallow(e); };
+  root.addEventListener('keydown', onKey, true);
+  root.addEventListener('click', onClick, true);
+  return () => {
+    root.removeEventListener('keydown', onKey, true);
+    root.removeEventListener('click', onClick, true);
+  };
+}
+
+/**
+ * Focus lives inside the returned element: first control on mount, Tab wraps around, arrows move, the old focus comes
+ * back. `sudden`: the game opened this, not the player.
+ */
+export function useFocusScope<T extends HTMLElement>(sudden = false): RefObject<T | null> {
   const ref = useRef<T>(null);
+  useEffect(() => (sudden ? holdBack(ref.current!) : undefined), [sudden]);
   useEffect(() => {
     const root = ref.current!;
     const before = document.activeElement;

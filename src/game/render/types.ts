@@ -63,7 +63,7 @@ export interface Stage {
   resize(width: number, height: number): void;
   /** Updates uniforms and lights, then draws. `dt` real seconds. */
   render(dt: number): void;
-  /** Compile everything in the scene ahead of time. */
+  /** Compiles and uploads everything in the scene ahead of time, hidden objects too. */
   precompile(): Promise<void>;
   info(): StageInfo;
   dispose(): void;

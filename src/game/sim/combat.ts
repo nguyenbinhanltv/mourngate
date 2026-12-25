@@ -5,7 +5,7 @@ import { clamp, clamp01 } from '../core/math';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { DungeonAffix } from '../systems/tiers';
-import { cancelHazards, insideWedge, spawnBurst } from './hazards';
+import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
 import { AFFIX, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, RANK, REACTION, SKILLS, STATUS, TIER_SCALE } from './tuning';
@@ -43,6 +43,9 @@ function damageBonus(w: World): number {
 /** Average weapon hit: the yardstick for damage over time and for caps. */
 export const weaponDamage = (w: World): number => ((w.stats.damageMin + w.stats.damageMax) / 2) * damageBonus(w);
 
+/** The same with the hero's bonus to `dtype`: for damage that is not rolled as a hit. */
+export const typedWeapon = (w: World, dtype: number): number => weaponDamage(w) * (1 + w.stats.typeDamage[dtype]!);
+
 /** Rolls one hit of `coef` weapon damage into `rolled`. The damage type defaults to the skill's own. */
 export function rollHit(w: World, coef: number, slot: number, dtype?: number): typeof rolled {
   const s = w.stats;
@@ -66,6 +69,9 @@ export function rollHit(w: World, coef: number, slot: number, dtype?: number): t
   rolled.flags = flags;
   return rolled;
 }
+
+/** One throw of the weapon dice with the hero's bonus to `dtype`, for explosions that are not hits of a skill. */
+const typedRoll = (w: World, dtype: number): number => w.rng.range(w.stats.damageMin, w.stats.damageMax) * (1 + w.stats.typeDamage[dtype]!) * damageBonus(w);
 
 /** Everything a skill hit carries besides its direction. One shared record, filled by setBlow right before use. */
 export interface Blow {
@@ -127,9 +133,10 @@ export function strikeEnemy(w: World, i: number, b: Blow, dx: number, dz: number
   damageEnemy(w, i, amount, b.dtype, flags, dx, dz, b.knock);
   if (s.lifeOnHit > 0) giveLife(w, s.lifeOnHit);
   if (crit && b.slot === Slot.Core && w.hero.classId === ClassId.Penitent && hasMod(w, Slot.Core, SkillMod.critDetonate)) {
-    spawnBurst(w, x, z, MODS.critDetonate.radius, w.rng.range(s.damageMin, s.damageMax) * MODS.critDetonate.coef * damageBonus(w), DamageType.Fire, REACTION.delay, REACTION.knock);
+    spawnBurst(w, x, z, MODS.critDetonate.radius, typedRoll(w, DamageType.Fire) * MODS.critDetonate.coef, DamageType.Fire, REACTION.delay, REACTION.knock);
   }
   if (e.life[i] !== Life.Alive) return;
+  e.pause[i] = Math.max(e.pause[i]!, stopOf(b.weight));
   if (b.status !== 0) applyStatus(w, i, b.status, b.time, b.power);
   if (b.weight >= 1) flinch(w, i);
 }
@@ -163,14 +170,14 @@ export function strikeWedge(w: World, x: number, z: number, yaw: number, r: numb
   return hits;
 }
 
-/** Hitstop and shake of a swing that connected. Called once per swing, however many enemies it hit. `level` replaces the shake of the weight. */
+/** How long a blow holds the enemy it struck. Everyone else, the hero included, moves on. */
+const stopOf = (weight: number): number => (weight >= 3 ? COMBAT.hitstop.boss : weight === 2 ? COMBAT.hitstop.heavy : weight === 1 ? COMBAT.hitstop.medium : COMBAT.hitstop.light);
+
+/** Reports hitstop and shake of a swing that connected: once per swing, however many enemies it hit. `level` replaces the shake of the weight. */
 export function feedback(w: World, weight: number, x: number, z: number, level?: number): void {
-  const stop = weight >= 3 ? COMBAT.hitstop.boss : weight === 2 ? COMBAT.hitstop.heavy : weight === 1 ? COMBAT.hitstop.medium : COMBAT.hitstop.light;
+  const stop = stopOf(weight);
   const shake = level ?? (weight >= 3 ? COMBAT.trauma.boss : weight === 2 ? COMBAT.trauma.heavy : weight === 1 ? COMBAT.trauma.medium : COMBAT.trauma.light);
-  if (stop > w.hitstop) {
-    w.hitstop = stop;
-    w.events.push(Ev.Hitstop, 0, 0, x, z, 0, 0, stop * 1000);
-  }
+  if (stop > 0) w.events.push(Ev.Hitstop, 0, 0, x, z, 0, 0, stop * 1000);
   if (shake > 0) w.events.push(Ev.Shake, 0, 0, x, z, 0, 0, shake);
 }
 
@@ -181,8 +188,7 @@ export function swingConnects(w: World, slot: number, x: number, z: number): voi
   const toll = LEGENDARY.tollingBlow;
   if (++h.bellCount < toll.every) return;
   h.bellCount = 0;
-  const amount = w.rng.range(w.stats.damageMin, w.stats.damageMax) * toll.coef * (1 + w.stats.typeDamage[DamageType.Holy]!) * damageBonus(w);
-  spawnBurst(w, x, z, toll.radius, amount, DamageType.Holy, REACTION.delay, REACTION.knock);
+  spawnBurst(w, x, z, toll.radius, typedRoll(w, DamageType.Holy) * toll.coef, DamageType.Holy, REACTION.delay, REACTION.knock);
 }
 
 // ------------------------------------------------------------------------------------------------- damage to enemies
@@ -312,7 +318,7 @@ function rewardKill(w: World, i: number, x: number, z: number, wasFrozen: boolea
       h.verseCut += cut;
       h.cooldown[Slot.Ultimate] = Math.max(0, h.cooldown[Slot.Ultimate]! - cut);
     }
-  } else if (h.buffs[BuffId.Requiem]! > 0 && hasMod(w, Slot.Ultimate, SkillMod.devour)) {
+  } else if (hasMod(w, Slot.Ultimate, SkillMod.devour) && inStorm(w, x, z, w.enemies.radius[i]!)) {
     giveLife(w, s.maxHp * MODS.devour.killHeal);
   }
 }
@@ -391,7 +397,7 @@ function helpless(w: World, i: number): void {
 function addStagger(w: World, i: number, amount: number): boolean {
   const e = w.enemies;
   const tier = e.tier[i]!;
-  if (tier < Tier.Elite || amount <= 0 || e.life[i] !== Life.Alive || e.status[i]! & Status.Staggered) return false;
+  if (tier < Tier.Elite || amount <= 0 || e.life[i] !== Life.Alive || e.state[i] === EnemyState.Cutscene || e.status[i]! & Status.Staggered) return false;
   const boss = tier === Tier.Boss;
   e.stagger[i] = e.stagger[i]! + (boss ? amount / BOSS.staggerPerBar : amount);
   if (e.stagger[i]! < 1) return false;
@@ -647,7 +653,7 @@ function answer(w: World, attacker: number, taken: number, dx: number, dz: numbe
   const h = w.hero;
   if (e.affix[attacker]! & Affix.Vampiric) e.hp[attacker] = Math.min(e.maxHp[attacker]!, e.hp[attacker]! + taken * AFFIX[Affix.Vampiric]!.heal!);
   let back = w.stats.thorns;
-  if (h.classId === ClassId.Penitent && h.buffs[BuffId.Aegis]! > 0 && hasMod(w, Slot.Guard, SkillMod.thornedWard)) back += weaponDamage(w) * MODS.thornedWard.coef;
+  if (h.classId === ClassId.Penitent && h.buffs[BuffId.Aegis]! > 0 && hasMod(w, Slot.Guard, SkillMod.thornedWard)) back += typedWeapon(w, DamageType.Holy) * MODS.thornedWard.coef;
   if (back > 0) damageEnemy(w, attacker, back, DamageType.Holy, 0, -dx, -dz, 0);
 }
 
@@ -663,7 +669,7 @@ function die(w: World): void {
   h.anim = Anim.Death;
   h.animT = 0;
   h.vx = h.vz = h.kx = h.kz = 0;
-  h.pathLen = 0;
+  h.pathLen = h.walkDue = 0;
   h.bufferSlot = 0;
   h.targetEnemy = h.targetLoot = h.targetStation = -1;
   h.burnDps = h.poisonDps = h.potionT = 0;

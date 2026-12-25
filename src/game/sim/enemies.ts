@@ -70,7 +70,12 @@ export const wish = { vx: 0, vz: 0, yaw: 0, turn: 1, shove: 1 };
 const CLEARED = [
   'status', 'vx', 'vz', 'kx', 'kz', 'y', 'shield', 'stagger', 'attack', 'attackCd', 'animT', 'flash', 'deathT', 'chill', 'freeze', 'burn',
   'burnDps', 'bleed', 'bleedDps', 'vulnerable', 'stun', 'ai0', 'ai1', 'ai2', 'ai3', 'phase', 'frost', 'burnT', 'bleedT', 'gait', 'stateT', 'stateDur',
+  'pause', 'held',
 ] as const satisfies readonly (keyof EnemyPool)[];
+
+/** Size of a type on a tier, and its life at level 1. */
+export const bodyScale = (type: number, tier: number): number => TIER_SCALE[tier]!.scale * (tier === Tier.Elite ? ENEMIES[type]!.elite.scale : 1);
+export const bodyHp = (type: number, tier: number): number => ENEMIES[type]!.hp * TIER_SCALE[tier]!.hp * (tier === Tier.Elite ? ENEMIES[type]!.elite.hp : 1);
 
 /**
  * Puts an enemy into the world and returns its index, or -1 when the pool is full. `ambush`: it climbs out of the ground
@@ -81,13 +86,13 @@ export function spawnEnemy(w: World, type: number, x: number, z: number, tier: n
   const i = takeSlot(w);
   if (i < 0) return -1;
   const def = ENEMIES[type]!;
-  const grade = TIER_SCALE[tier]!;
+  const scale = bodyScale(type, tier);
   for (let k = 0; k < CLEARED.length; k++) e[CLEARED[k]!][i] = 0;
   e.reactCd.fill(0, i * REACTION_COUNT, (i + 1) * REACTION_COUNT);
   e.attackCds.fill(0, i * ATTACK_SLOTS, (i + 1) * ATTACK_SLOTS);
   e.affixCds.fill(0, i * AFFIX_SLOTS, (i + 1) * AFFIX_SLOTS);
 
-  const radius = def.radius * grade.scale;
+  const radius = def.radius * scale;
   at.x = x;
   at.z = z;
   if (!isOpen(w.nav, x, z, radius)) nearestOpen(w.nav, x, z, radius, at);
@@ -102,14 +107,14 @@ export function spawnEnemy(w: World, type: number, x: number, z: number, tier: n
   e.z[i] = e.pz[i] = at.z;
   e.seed[i] = w.rng.next();
   e.radius[i] = radius;
-  e.scale[i] = grade.scale;
-  e.maxHp[i] = e.hp[i] = def.hp * grade.hp * w.tier.hp * w.director.enemyHp;
+  e.scale[i] = scale;
+  e.maxHp[i] = e.hp[i] = bodyHp(type, tier) * w.tier.hp * w.director.enemyHp;
   e.yaw[i] = ambush ? yawOf(w.hero.x - at.x, w.hero.z - at.z) : e.seed[i]! * TAU;
   e.pyaw[i] = e.yaw[i]!;
   if (ambush) {
     enter(e, i, EnemyState.Spawn, AI.spawnSeconds);
     e.anim[i] = Anim.Spawn;
-    e.y[i] = -AI.spawnDepth * grade.scale;
+    e.y[i] = -AI.spawnDepth * scale;
   } else {
     enter(e, i, EnemyState.Idle, 0);
     e.anim[i] = Anim.Idle;
@@ -157,7 +162,7 @@ export function stepEnemies(w: World, dt: number): void {
   for (let i = 0; i < e.cap; i++) {
     if (e.life[i] === Life.Free) continue;
     if (e.life[i] === Life.Dying) stepCorpse(w, i, dt);
-    else if (!w.debug.freezeAi) {
+    else if (!holdStill(e, i, dt) && !w.debug.freezeAi) {
       wish.vx = 0;
       wish.vz = 0;
       wish.yaw = e.yaw[i]!;
@@ -169,6 +174,16 @@ export function stepEnemies(w: World, dt: number): void {
     }
   }
 }
+
+/** Hitstop: true while a blow holds this enemy. */
+function holdStill(e: EnemyPool, i: number, dt: number): boolean {
+  const held = e.pause[i]! > 0;
+  if (held) e.pause[i] = e.pause[i]! - dt > PAUSE_REST ? e.pause[i]! - dt : 0;
+  e.held[i] = held ? 1 : 0;
+  return held;
+}
+/** Less than this is rounding left over from subtracting fixed steps, not another step. */
+const PAUSE_REST = 1e-3;
 
 function coolDown(e: EnemyPool, i: number, dt: number): void {
   if (e.attackCd[i]! > 0) e.attackCd[i] = e.attackCd[i]! - dt;
@@ -886,7 +901,7 @@ function stepCorpse(w: World, i: number, dt: number): void {
     moveCircle(w.nav, e.x[i]!, e.z[i]!, e.kx[i]! * dt, e.kz[i]! * dt, Math.min(e.radius[i]!, SMALL), at);
     e.x[i] = at.x;
     e.z[i] = at.z;
-    const kept = Math.exp(-(e.y[i]! > 0 ? 0.5 : 1) * AI.corpseDrag * dt);
+    const kept = Math.exp(-(e.y[i]! > 0 ? AI.corpseAirDrag : AI.corpseDrag) * dt);
     e.kx[i] = e.kx[i]! * kept;
     e.kz[i] = e.kz[i]! * kept;
   }

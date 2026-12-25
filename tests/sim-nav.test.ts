@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { PropPlacement } from '@/contracts/level';
-import { CellType, type LevelDef } from '@/contracts/level';
+import { KIT } from '@/contracts/kit';
+import { CellType, type LevelDef, type PropPlacement } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
 import { Life } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import {
   addWall, castCircle, createNav, findPath, gateOpen, hashEnemy, isOpen, lineOfSight, moveCircle, nearestOpen, queryEnemies, rebuildHash,
-  removeWall, sampleFlow, setGate, syncBreakables, updateFlow, walkLine, type Nav,
+  removeWall, sampleFlow, setGate, syncBreakables, updateFlow, walkLine, wallStands, type Nav,
 } from '@/game/sim/nav';
 import { NAV } from '@/game/sim/tuning';
 import { createBreakablePool, createEnemyPool, type World } from '@/game/sim/world';
+import { buildMourngate } from '@/game/systems/levels/mourngate';
 
 /** '#' wall, '.' floor, '~' pit, '-' low wall, ' ' void. One character = one 0.5 m cell; origin at 0, 0. */
 function levelFrom(rows: string[], extra: Partial<LevelDef> = {}): LevelDef {
@@ -128,6 +129,37 @@ describe('moveCircle', () => {
     }
   });
 
+  // A shut gate across a corridor 4 m wide, z 9.75 to 10.25, and a wall raised right behind a body that stands in front of it.
+  const lane = (): Nav => createNav(room(20, 40, { gates: [{ id: 'g', x: 5, z: 10, rotY: 0, width: 4, needs: ['x'] }] }, (x) => (x < 6 || x > 13 ? '#' : undefined)));
+
+  it('a raised wall never squeezes a body through a shut gate', () => {
+    for (let back = 0; back <= 1.2; back += 0.05) {
+      for (let turn = -0.5; turn <= 0.5; turn += 0.25) {
+        for (const x of [3.45, 4, 5, 6.55]) {
+          const nav = lane();
+          const z = 9.75 - 0.43 - back * 0.3;
+          addWall(nav, x, z - back, turn, 2.2, 0.35);
+          moveCircle(nav, x, z, 0, 0.1, 0.42, at);
+          expect(at.z, `wall ${back} m behind, turned ${turn}, x ${x}`).toBeLessThan(9.75 - 0.4);
+          expect(isOpen(nav, at.x, at.z, 0.41)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('a wall that leaves no room at all gives way', () => {
+    const nav = lane();
+    const id = addWall(nav, 5, 8.6, 0, 2.2, 1);
+    const other = addWall(nav, 5, 3, 0, 0.5, 0.2);
+    expect(wallStands(nav, id)).toBe(true);
+    // Everything between the gate and the end of the corridor is under the wall or out of a straight walk.
+    addWall(nav, 5, 4.3, 0, 2.2, 4.2);
+    moveCircle(nav, 5, 9.3, 0, 0, 0.42, at);
+    expect(at.z).toBeLessThan(9.35);
+    expect(isOpen(nav, at.x, at.z, 0.41)).toBe(true);
+    expect([wallStands(nav, id), wallStands(nav, other)]).toEqual([false, true]);
+  });
+
   it('frees a body when a gate closes on it', () => {
     const nav = createNav(room(40, 40, { gates: [{ id: 'g', x: 10, z: 10, rotY: 0, width: 4, needs: [] }] }));
     setGate(nav, 0, false);
@@ -231,6 +263,32 @@ describe('flow field', () => {
     expect(big).toBeLessThan(46);
   });
 
+  it('leads nobody into a gap between two round props that only the cell centres fit through', () => {
+    // Midway between two cell centres the pillars are closer than at the centres, a quarter of a metre to either side.
+    const touching = (KIT.pillar_slim.solid as { r: number }).r + 0.42;
+    const reach = (touching + Math.sqrt(touching ** 2 - 0.25 ** 2)) / 2;
+    const gapAt = 10.25;
+    const props: PropPlacement[] = [{ piece: 'pillar_slim', x: 10.5, z: gapAt - reach }, { piece: 'pillar_slim', x: 10.5, z: gapAt + reach }];
+    for (let z = gapAt + reach + 0.8; z < 19.8; z += 0.8) props.push({ piece: 'pillar_slim', x: 10.5, z });
+    for (let z = gapAt - reach - 0.8; z > 4; z -= 0.8) props.push({ piece: 'pillar_slim', x: 10.5, z });
+    const n = createNav(room(40, 40, { props }));
+    expect(walkLine(n, 10.25, gapAt, 10.75, gapAt, 0.42)).toBe(false);
+    expect([isOpen(n, 10.25, gapAt, 0.42), isOpen(n, 10.75, gapAt, 0.42)]).toEqual([true, true]);
+    settle(n, 14, gapAt);
+    const way = follow(n, 7, gapAt, 0.42, 14, gapAt);
+    expect(way).toBeGreaterThan(12);
+    expect(way).toBeLessThan(24);
+    const out = new Float32Array(64);
+    const legs = findPath(n, 7, gapAt, 14, gapAt, out);
+    let x = 7, z = gapAt;
+    for (let i = 0; i < legs; i++) {
+      expect(walkLine(n, x, z, out[i * 2]!, out[i * 2 + 1]!, 0.4)).toBe(true);
+      x = out[i * 2]!;
+      z = out[i * 2 + 1]!;
+    }
+    expect([x, z]).toEqual([14, gapAt]);
+  });
+
   it('works for a big body while the hero hugs a wall or a corner', () => {
     sampleFlow(nav, 25, 25, at, 1.09);
     settle(nav, 29.05, 0.95);
@@ -324,7 +382,38 @@ describe('findPath', () => {
       x = out[i * 2]!;
       z = out[i * 2 + 1]!;
     }
+    // The same way out when nobody can stand on the target itself.
+    const guarded = createNav(room(60, 60, { props: [{ piece: 'pillar', x: 25, z: 14 }] }, (x, z) => (x === 30 && z !== 19 && z !== 20 ? '#' : undefined)));
+    const m = findPath(guarded, 14, 10.1, 25, 14, out, 0.42);
+    expect(Math.hypot(out[m * 2 - 2]! - 25, out[m * 2 - 1]! - 14)).toBeLessThan(2.3);
   });
+
+  it('knows a way back from nearly every place in the campaign that the hero can squeeze into', () => {
+    const level = { ...buildMourngate(), breakables: [] };
+    const campaign = createNav(level);
+    level.gates.forEach((_, g) => setGate(campaign, g, true));
+    const { x: homeX, z: homeZ } = level.heroSpawn;
+    const step = 0.25;
+    const key = (x: number, z: number): number => Math.round(x / step) * 10_000 + Math.round(z / step);
+    const seen = new Set([key(homeX, homeZ)]);
+    const queue = [homeX, homeZ];
+    const lost: string[] = [];
+    for (let q = 0; q < queue.length; q += 2) {
+      const x = queue[q]!, z = queue[q + 1]!;
+      if (q % 26 === 0) {
+        const n = findPath(campaign, x, z, homeX, homeZ, out, 0.42);
+        if (n === 0 || out[n * 2 - 2] !== homeX || out[n * 2 - 1] !== homeZ) lost.push(`${x.toFixed(2)}, ${z.toFixed(2)}`);
+      }
+      for (let k = 0; k < 8; k++) {
+        moveCircle(campaign, x, z, Math.sin((k * Math.PI) / 4) * step, Math.cos((k * Math.PI) / 4) * step, 0.42, at);
+        if (seen.has(key(at.x, at.z))) continue;
+        seen.add(key(at.x, at.z));
+        queue.push(at.x, at.z);
+      }
+    }
+    expect(queue.length / 2).toBeGreaterThan(30_000);
+    expect(lost.length, lost.join(' | ')).toBeLessThan(4);
+  }, 20_000);
 
   it('does not start with a cell on the far side of a prop', () => {
     // A lane one metre wide between a wall and a row of pillars: a body fits, the grid does not, and the closest free cell

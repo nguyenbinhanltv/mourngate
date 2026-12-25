@@ -60,12 +60,12 @@ const RARITY: readonly RarityLook[] = [
   rarity(0xe9e1de, 0x000000, 0, 0, 0),
   rarity(0xcfe4ff, 0x3f78d8, 0, 0, 0.16),
   rarity(0xf8e092, 0x8c6e22, 2.9, 0.6, 0.3),
-  rarity(0xfdcf92, 0x96602e, 4.5, 1, 0.75),
-  rarity(0xe6d0ff, 0x6a48a8, 4.7, 0.95, 0.7),
+  rarity(0xfdcf92, 0x96602e, 4.7, 0.77, 0.75),
+  rarity(0xe6d0ff, 0x6a48a8, 4.8, 0.86, 0.7),
 ];
 const GOLD = new Color(0xffd27a);
 const LIFE = new Color(0xff2a24);
-const FLASH = new Color(0xfff3c6);
+const FLASH = new Color(0xfffaea);
 const WHITE = new Color(1, 1, 1);
 
 /* --------------------------------------------------------------------------------------------------------- models */
@@ -293,17 +293,17 @@ function beamMaterial(right: V3): MeshBasicNodeMaterial {
   const fray = (texture(NOISE, vec2(x.mul(0.9).add(a.w), h.mul(0.16).sub(rise.mul(0.35)))) as unknown as V4);
   const top = smoothstep(float(1), float(0.3), v);
   const foot = smoothstep(float(0), float(0.02), v);
-  const strandA = gauss(x.sub(wind) as F, w.mul(0.034) as F);
+  const strandA = gauss(x.sub(wind) as F, w.mul(0.027) as F);
   const strandB = gauss(x.add(wind.mul(1.7)) as F, w.mul(0.02) as F).mul(0.7);
   const core = strandA.add(strandB).mul(fray.b.mul(0.9).add(0.5)).mul(top.mul(0.8).add(0.2)).mul(smoothstep(float(1), float(0.72), v));
-  const sheath = gauss(x as F, w.mul(0.1) as F).mul(fray.r.mul(1.7).add(0.1)).mul(top).add(gauss(x as F, w.mul(0.06).add(0.2) as F).mul(0.2).mul(top.mul(top)));
+  const sheath = gauss(x as F, w.mul(0.08) as F).mul(fray.r.mul(1.7).add(0.1)).mul(top).add(gauss(x as F, w.mul(0.06).add(0.2) as F).mul(0.2).mul(top.mul(top)));
   // Sparks: one possible dot per cell of a slowly rising grid.
   const cell = vec2(x.mul(9), h.mul(3.2).sub(rise.mul(1.5)));
   const id = texture(NOISE, cell.floor().add(0.5).div(256).add(a.w)).a as unknown as F;
   const dot = cell.fract().sub(0.5).length();
   const spark = smoothstep(float(0.2), float(0), dot).mul(id.greaterThan(0.86).select(1, 0)).mul(smoothstep(float(0.6), float(0.05), v)).mul(smoothstep(float(0.42), float(0.12), x.abs()));
   const tone = mix(c.rgb.mul(1.7), b.rgb, top.mul(0.75).add(0.25));
-  const light = tone.mul(core.mul(1.25)).add(c.rgb.mul(sheath.mul(1.6))).add(b.rgb.mul(spark).mul(0.9)).mul(foot).mul(c.w);
+  const light = tone.mul(core.mul(1.25)).add(c.rgb.mul(sheath.mul(0.95))).add(b.rgb.mul(spark).mul(0.9)).mul(foot).mul(c.w);
   setGlow(m, light.toVar() as V3, 0.4);
   return m;
 }
@@ -455,7 +455,9 @@ export class LootView {
       return;
     }
     this.beams.push(x, z, k.beam, seed, k.core.r, k.core.g, k.core.b, width, k.glow.r, k.glow.g, k.glow.b, k.gain * (1 + 0.5 * surge));
-    if (burst > 0) this.flares.push(x, 0.18, z, 2, lerp(k.glow.r, FLASH.r, burst), lerp(k.glow.g, FLASH.g, burst), lerp(k.glow.b, FLASH.b, burst), FlareMode.Flash, k.gain * burst * 1.9, seed, 1 - burst, 0);
+    // White at the landing, the colour of the rarity by the time it fades.
+    const pale = clamp01(burst * 1.5);
+    if (burst > 0) this.flares.push(x, 0.18, z, 2, lerp(k.glow.r, FLASH.r, pale), lerp(k.glow.g, FLASH.g, pale), lerp(k.glow.b, FLASH.b, pale), FlareMode.Flash, k.gain * burst * 3.8, seed, 1 - burst, 0);
   }
 
   /** Streaks from picked up drops to the hero's chest. */

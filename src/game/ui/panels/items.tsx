@@ -261,6 +261,13 @@ function Tooltip({ tip, it, mode, act, close }: { tip: Tip; it: Item; mode: Item
     };
   }, [tip]);
 
+  // Set by hand: the cells do not render again for the tip under the pointer.
+  useLayoutEffect(() => {
+    if (tip.pinned) return;
+    tip.cell.setAttribute('aria-describedby', 'item-tip');
+    return () => tip.cell.removeAttribute('aria-describedby');
+  }, [tip]);
+
   const { at } = tip;
   const bag = at.where === 'inventory';
   return (

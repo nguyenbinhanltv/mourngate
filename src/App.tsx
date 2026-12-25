@@ -22,6 +22,8 @@ import './game/ui/panels/screens.css';
 type Screen = PanelId | 'loading' | 'summary' | null;
 /** Screens that only a decision ends. */
 const FINAL: ReadonlySet<Screen> = new Set<Screen>(['loading', 'title', 'death', 'summary']);
+/** Screens that the game opens in the middle of a fight. */
+const SUDDEN: ReadonlySet<Screen> = new Set<Screen>(['death', 'summary']);
 const isSheet = (s: Screen): boolean => s === 'settings' || s === 'help';
 
 function screenOf(api: GameApi): Screen {
@@ -48,7 +50,7 @@ export function App({ api }: { api: GameApi }): ReactNode {
   return (
     <GameContext value={api}>
       <div ref={root} className="mg" onContextMenu={(e) => e.preventDefault()}>
-        {screen && <Scope key={screen}>{render(api, screen, close)}</Scope>}
+        {screen && <Scope key={screen} sudden={SUDDEN.has(screen)}>{render(api, screen, close)}</Scope>}
       </div>
     </GameContext>
   );
@@ -73,9 +75,9 @@ function render(api: GameApi, screen: NonNullable<Screen>, close: () => void): R
 }
 
 /** Mounts per screen, so focus moves in when it opens and back out when it closes. */
-function Scope({ children }: { children: ReactNode }): ReactNode {
-  const ref = useFocusScope<HTMLDivElement>();
-  return <div ref={ref} className="scope" tabIndex={-1} data-scope>{children}</div>;
+function Scope({ sudden, children }: { sudden: boolean; children: ReactNode }): ReactNode {
+  const ref = useFocusScope<HTMLDivElement>(sudden);
+  return <div ref={ref} className="scope" tabIndex={-1} data-scope data-sudden={sudden || undefined}>{children}</div>;
 }
 
 /** Settings and controls go back to the menu they came from, everything else back to the game. */

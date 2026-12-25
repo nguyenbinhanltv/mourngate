@@ -6,6 +6,7 @@ import type { World } from '../sim/world';
 import { formatNumber } from './combat-text';
 import type { Cursor } from './cursor';
 import { FONT, getIcon, makeCanvas, type Ctx } from './icons';
+import { loadItemFile } from './item-files';
 import type { Overlay } from './nameplates';
 
 /** Label colours per Rarity, the same as --rarity-* in theme.css. */
@@ -310,10 +311,19 @@ const SLOT_ICON = ['weapon', 'helm', 'armor', 'ring', 'amulet'] as const;
 interface Cell { el: HTMLElement; img: HTMLImageElement; num: HTMLElement; key: number; count: number; left: number; at: number }
 
 /** What was just picked up. The same kind counts up in place. */
+/** Pictures that beat the drawn icon in a cell this small. The black sigil does not: it drowns in the colour of its rarity. */
+const TRAY_FILES = { gold: 'gold_pile', ash: 'ash_pile' } as const;
+/** Pixels, enough for a cell at 1440p on a dense screen. */
+const TRAY_PICTURE = 112;
+
 export class PickupTray {
   private readonly cells: Cell[] = [];
+  private readonly pictures = new Map<string, string>();
 
   constructor(parent: HTMLElement) {
+    for (const [icon, file] of Object.entries(TRAY_FILES)) {
+      void loadItemFile(file, TRAY_PICTURE).then((c) => c && this.pictures.set(icon, c.toDataURL()));
+    }
     for (let i = 0; i < CELLS; i++) {
       const el = document.createElement('div');
       el.className = 'hud-pick';
@@ -347,7 +357,7 @@ export class PickupTray {
     c.key = key;
     c.count = n;
     c.left = CELL_LIFE;
-    c.img.src = getIcon(icon);
+    c.img.src = this.pictures.get(icon) ?? getIcon(icon);
     c.el.dataset.rarity = String(kind === LootKind.Gold ? 0 : rarity);
     c.at = -1;
     c.el.hidden = true;

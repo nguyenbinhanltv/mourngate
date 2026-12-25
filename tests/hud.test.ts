@@ -1,23 +1,32 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Ev, HitFlag } from '@/game/core/events';
-import { Affix, LootKind, Rarity } from '@/game/core/ids';
+import { Affix, EnemyType, LootKind, Rarity } from '@/game/core/ids';
+import { freeEnemy } from '@/game/sim/enemies';
 import { SKILLS } from '@/game/sim/tuning';
 import { Notice } from '@/game/sim/director';
 import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-text';
+import { isSafeCamp, Meter } from '@/game/ui/hud';
 import { frameTint, ICON_IDS } from '@/game/ui/icons';
 import { MessageLog } from '@/game/ui/log';
 import { affixList, eliteName } from '@/game/ui/nameplates';
-import { Toast } from '@/game/ui/toasts';
+import { Toast, Toasts } from '@/game/ui/toasts';
 import type { World } from '@/game/sim/world';
+import { arena, dummy } from './sim-arena';
 
+/** Elements that somebody has put into the HUD. */
+const onScreen = new Set<HTMLElement>();
 /** Drawing is judged in dev/hud.html; here a canvas that swallows every call is enough. */
 beforeAll(() => {
   const ctx: unknown = new Proxy({ canvas: {} }, {
     get: (t, k) => (k === 'canvas' ? t.canvas : k === 'measureText' ? () => ({ width: 1 }) : () => ctx),
     set: () => true,
   });
-  const element = (): object => ({ width: 0, height: 0, getContext: () => ctx, style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {} });
+  const element = (): object => ({
+    width: 0, height: 0, getContext: () => ctx, style: {}, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, append() {}, replaceChildren() {},
+    remove(this: HTMLElement) { onScreen.delete(this); },
+  });
   vi.stubGlobal('document', { createElement: element });
+  vi.stubGlobal('Path2D', class {});
 });
 
 describe('number format', () => {
@@ -97,6 +106,84 @@ describe('message log', () => {
     find(LootKind.Item, 7);
     log.update(5);
     expect(shown()).toEqual(['Ash Heart']);
+  });
+});
+
+describe('messages', () => {
+  const event = (type: number, a = 0): World => ({
+    events: { count: 1, items: [{ type, a, b: 0, v: 0, w: 0 }] }, boss: 0, enemies: { type: [EnemyType.Boss] },
+    level: { name: 'Mourngate', zones: [{ name: 'Cloister' }, { name: 'Crypt' }, { name: 'Choir' }] },
+  }) as unknown as World;
+  const setup = (): { t: Toasts; cards: () => string[]; enter: (zone: number) => void; wait: (seconds: number) => void } => {
+    onScreen.clear();
+    const t = new Toasts({ append: (el: HTMLElement) => onScreen.add(el) } as unknown as HTMLElement);
+    return {
+      t,
+      cards: () => [...onScreen].map((el) => el.className.replace('hud-card hud-card-', '')).sort(),
+      enter: (zone) => t.onEvents(event(Ev.ZoneEnter, zone), 1),
+      wait: (seconds) => { for (let i = 0; i < seconds * 60; i++) t.update(1 / 60); },
+    };
+  };
+
+  it('never name a place the hero has left', () => {
+    const { cards, enter, wait } = setup();
+    enter(0);
+    wait(0.5);
+    expect(cards()).toEqual(['big']);
+    enter(1);
+    wait(0.3);
+    expect(cards()).toEqual(['zone']);
+  });
+
+  it('drop the title of a place that was still waiting for its turn', () => {
+    const { t, cards, enter, wait } = setup();
+    t.message('Something else first.');
+    enter(0);
+    enter(1);
+    wait(3.2);
+    expect(cards()).toEqual(['zone']);
+  });
+
+  it('leave the screen to the boss, then catch up', () => {
+    const { t, cards, enter, wait } = setup();
+    enter(0);
+    wait(0.5);
+    enter(2);
+    t.message('The gate falls shut behind you.');
+    t.toast(Toast.EliteSlain);
+    t.bossAppears(event(Ev.ZoneEnter, 2));
+    wait(0.3);
+    t.toast(Toast.ZoneCleared);
+    enter(1);
+    wait(0.3);
+    expect(cards()).toEqual(['boss']);
+    wait(3.2);
+    expect(cards()).toEqual(['line', 'side']);
+  });
+});
+
+describe('state of the hero', () => {
+  it('is not safe in the camp while an enemy is near, whatever its slot', () => {
+    const w = arena({ stations: [{ kind: 'smith', x: 2, z: 0 }] });
+    expect(isSafeCamp(w)).toBe(true);
+    const bodies = Array.from({ length: 6 }, () => dummy(w, 5, 5));
+    // The older bodies are cleared away: fewer slots in use than the number of the last one.
+    for (const i of bodies.slice(0, 5)) freeEnemy(w, i);
+    expect(w.enemies.used).toBeLessThanOrEqual(bodies[5]!);
+    expect(isSafeCamp(w)).toBe(false);
+    w.enemies.x[bodies[5]!] = 18;
+    expect(isSafeCamp(w)).toBe(true);
+  });
+
+  it('is spoken as numbers, at most twice per second', () => {
+    const attrs: Record<string, string> = {};
+    let writes = 0;
+    const m = new Meter();
+    m.el.setAttribute = (k: string, v: string): void => { attrs[k] = v; writes++; };
+    for (let i = 0; i < 120; i++) m.update(1 / 60, 500 - i, 500);
+    expect(writes).toBeLessThanOrEqual(5 * 3);
+    m.update(1, 0.4, 500);
+    expect(attrs).toEqual({ 'aria-valuemax': '500', 'aria-valuenow': '1', 'aria-valuetext': '1 of 500' });
   });
 });
 

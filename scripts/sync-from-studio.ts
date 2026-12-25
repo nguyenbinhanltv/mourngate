@@ -35,8 +35,13 @@ export interface LicenceRecord {
   /** Day on which the owner allowed the use in this game. Releases carry the studio's own two approvals instead. */
   approvedOn?: string;
 }
-/** Terms that forbid what a game build does: pass files on, change them, or keep the game's own code closed. */
-const UNFIT_TERMS = /\b(A?GPL|LGPL|NC|ND|non-?commercial|no-?deriv\w*|all rights reserved|proprietary|unknown|unrecorded)\b/i;
+/**
+ * Terms that let a closed game pass the files on and change them. A list of good names, not of bad ones: AGPLv3, GPL3
+ * and CC BY-NC4 show that those have too many spellings. SPDX names, compared without case and punctuation.
+ */
+const FREE_TERMS = /^(cc0|pddl|unlicense)(10)?$/;
+const CREDIT_TERMS = /^(ccby(10|20|25|30|40)?|mit|bsd[23]clause|apache20|ofl1[01])$/;
+const termsKey = (terms: string): string => terms.toLowerCase().replace(/\b(the|licen[cs]e)\b|[\s.-]/g, '');
 
 export function licenceProblems(record: LicenceRecord | undefined, approvedRelease: boolean): string[] {
   if (!record) return ['no licence record: say in the import sheet who made it and under which terms'];
@@ -46,9 +51,11 @@ export function licenceProblems(record: LicenceRecord | undefined, approvedRelea
   if (record.licence === 'project-made' && !approvedRelease && !/^\d{4}-\d{2}-\d{2}$/.test(record.approvedOn ?? '')) out.push('project-made, but the owner\'s approval is not recorded (approvedOn: YYYY-MM-DD)');
   if (record.licence === 'third-party') {
     const terms = record.terms?.trim() ?? '';
+    const key = termsKey(terms);
+    const credit = CREDIT_TERMS.test(key);
     if (!terms) out.push('third-party without terms');
-    else if (UNFIT_TERMS.test(terms)) out.push(`the terms "${terms}" do not allow use in this game`);
-    else if (!/^(CC0|PDDL|Unlicense)/i.test(terms) && !record.credit?.trim()) out.push(`the terms "${terms}" ask for a credit line`);
+    else if (!credit && !FREE_TERMS.test(key)) out.push(`the terms "${terms}" do not allow use in this game, or are not known to: accepted are CC0-1.0, PDDL-1.0, Unlicense, CC-BY-4.0, MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0 and OFL-1.1`);
+    else if (credit && !record.credit?.trim()) out.push(`the terms "${terms}" ask for a credit line`);
   }
   return out;
 }

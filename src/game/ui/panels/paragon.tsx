@@ -92,7 +92,7 @@ export function ParagonBoard({ onClose }: { onClose: () => void }): ReactNode {
                     <button
                       key={c.id} type="button" role="gridcell" data-cell={c.id} data-autofocus={c.id === current || undefined} tabIndex={c.id === current ? 0 : -1}
                       className={cx('pcell', `k${c.kind}`, on && 'on', state === 'ok' && 'open', glyphOn && inGlyph(c) && 'lit', joined(1) && 'jr', joined(PARAGON_SIZE) && 'jd')}
-                      aria-label={`${c.name}, ${KIND_NAME[c.kind]}${on ? ', learned' : state === 'ok' ? ', can be learned' : ''}`}
+                      aria-describedby={tip?.id === c.id ? 'cell-tip' : undefined} aria-label={`${c.name}, ${KIND_NAME[c.kind]}${on ? ', learned' : state === 'ok' ? ', can be learned' : ''}`}
                       onPointerEnter={(e) => setTip({ id: c.id, rect: e.currentTarget.getBoundingClientRect() })} onPointerLeave={() => setTip(null)}
                       onFocus={(e) => { setCurrent(c.id); if (e.relatedTarget && keyFocus(e.currentTarget)) setTip({ id: c.id, rect: e.currentTarget.getBoundingClientRect() }); }} onBlur={() => setTip(null)}
                       onClick={() => game.allocateParagon(c.id)}

@@ -6,7 +6,7 @@ import { HazardKind, HazardShape, Slot } from '../core/ids';
 import type { World } from '../sim/world';
 import { cracks } from '../vfx/presets/looks';
 import {
-  alignY, AMBER, BILE, blended, cloneGeometry, DANGER, FROST, GOLD, lift, line, litAt, noise, Order, owned, ramp, rgb, span, ss, TAU, type F, type Look, type V2, type V3, type V4,
+  alignY, AMBER, BILE, blended, cloneGeometry, DANGER, FROST, GOLD, lift, LIFT, line, litAt, noise, Order, owned, ramp, rgb, span, ss, TAU, type F, type Look, type V2, type V3, type V4,
 } from '../vfx/shared';
 import type { Stage } from './types';
 import { U } from './uniforms';
@@ -19,8 +19,6 @@ import { U } from './uniforms';
 export interface Telegraphs {
   /** Once per frame, before World.events is cleared: the flash of a hazard that ends when it fires comes from the queue. */
   update(w: World, dt: number): void;
-  /** Draws one of everything while the game warms up. */
-  warm(on: boolean): void;
   dispose(): void;
 }
 
@@ -113,7 +111,7 @@ const plot = (): { m: V2; pos: V3 } => {
   const s = spot.z.sin();
   const c = spot.z.cos();
   const pos = vec3(spot.x.add(flat.x.mul(c)).add(flat.y.mul(s)), 0.02, spot.y.sub(flat.x.mul(s)).add(flat.y.mul(c))) as unknown as V3;
-  return { m: varying(flat) as unknown as V2, pos: lift(pos, 0.12) };
+  return { m: varying(flat) as unknown as V2, pos: lift(pos, LIFT) };
 };
 const flat4 = (v: V4): V4 => varying(v) as unknown as V4;
 
@@ -161,7 +159,7 @@ function warningLook(shape: number, m: V2): Look {
   const inside = ss(0.03, -0.03, d) as F;
   const pieces = noise(vec2(around.add(time.mul(0.035)), seed) as V2);
   // The line itself is thin and dull; parts of it burn, and those wander round the area.
-  const rim = line(d, w.mul(-0.5) as F, w.mul(0.42) as F).mul(ss(0.3, 0.68, pieces.b).mul(0.72).add(0.36)) as F;
+  const rim = line(d, w.mul(-0.1) as F, w.mul(0.5) as F).mul(ss(0.3, 0.68, pieces.b).mul(0.72).add(0.36)) as F;
   const bleed = d.max(0).div(-0.13).exp().mul(ss(MARGIN, 0.12, d)).mul(inside.oneMinus()) as F;
   const halo = ss(w.mul(-6) as F, 0, d).mul(inside) as F;
 
@@ -171,37 +169,35 @@ function warningLook(shape: number, m: V2): Look {
   const reached = ss(wind.add(0.05) as F, wind.sub(0.1) as F, along) as F;
   const front = line(along, wind, 0.03).mul(ss(1, 0.9, wind)) as F;
   const wash = noise(vec2(m.x.mul(0.19).add(time.mul(0.03)), m.y.mul(0.19).sub(time.mul(0.045))).add(seed) as V2);
-  const mottled = wash.r.mul(1.1).add(wash.b.mul(0.35)).add(0.25) as F;
+  const mottled = wash.r.mul(0.6).add(wash.b.mul(0.2)).add(0.56) as F;
 
-  // The blast: the whole area hot for two frames, then only the rim glows. Orange, not white: the effect that belongs to
-  // the attack adds its own white core, and a boss attack covers half the screen.
-  const age = blast.max(0) as F;
-  const pop = age.div(-0.055).exp().mul(warns.oneMinus()) as F;
-  const cool = age.div(-0.13).exp().mul(warns.oneMinus()) as F;
+  // After the blast only the rim cools down. What happens inside belongs to the effect of the attack: the area is half the
+  // screen in a boss fight, and two layers of fire in it are a red blot.
+  const cool = blast.max(0).div(-0.09).exp().mul(warns.oneMinus()) as F;
 
   const ripples = along.mul(3).sub(time.mul(3.5)).mul(TAU).sin().mul(0.5).add(0.5).mul(travels).mul(inside) as F;
   const lane = shape === HazardShape.Ring
     ? line(m.length().mul(s.z.sub(atan(m.x, m.y).abs()).clamp(-1.5, 1.5).sin()) as F, 0, 0.035).mul(ss(s.x, s.x.add(0.15) as F, m.length() as F)).mul(ss(s.x.add(LANE) as F, s.x as F, m.length() as F)).mul(ss(0, 0.01, s.z)).mul(0.5) as F
     : null;
 
-  let heat = rim.mul(late.mul(0.1).add(beat.mul(0.16)).add(wind.mul(0.1)).add(0.53).add(travels.mul(0.3)))
-    .add(halo.mul(wind.mul(0.08).add(0.08)))
+  let heat = rim.mul(late.mul(0.1).add(beat.mul(0.16)).add(wind.mul(0.1)).add(0.71).add(travels.mul(0.3)))
+    .add(halo.mul(wind.mul(0.03).add(0.02)))
     .add(bleed.mul(beat.mul(0.12).add(0.15)))
-    .add(front.mul(inside).mul(0.17))
+    .add(front.mul(inside).mul(0.1))
     .add(inside.mul(beat).mul(ss(1.05, 0, along).mul(0.32).add(0.03)))
     .add(ripples.mul(0.3))
     .mul(warns)
-    .add(inside.mul(pop).mul(rough.b.mul(0.5).add(0.42)))
-    .add(rim.mul(cool).mul(0.75)) as F;
+    .add(rim.mul(cool).mul(0.7)) as F;
   if (lane) heat = heat.add(lane.mul(warns)) as F;
   heat = heat.mul(strength).clamp(0, 1) as F;
 
-  const fill = inside.mul(mix(0.12, 0.36, reached).add(beat.mul(0.12)).add(travels.mul(0.12))).mul(mottled).mul(warns).add(inside.mul(cool).mul(0.5)) as F;
+  // The same paint stands out twice as much on dark stone as on snow.
+  const fill = inside.mul(mix(0.5, 1, U.snow)).mul(mix(0.12, 0.39, reached).add(beat.mul(0.12)).add(travels.mul(0.12))).mul(mottled).mul(warns) as F;
   // Dark seat under the rim: it carries the shape on snow, where a light rim alone would drown.
   const seat = ss(w.mul(3.2) as F, 0, d.add(w.mul(0.5)).abs() as F).mul(warns.mul(0.42).add(cool.mul(0.4))) as F;
   const cover = fill.oneMinus().mul(seat.oneMinus()).oneMinus() as F;
   const amber = at.w.clamp(0, 1) as F;
-  const red = mix(rgb(0xc23226, 0.95), rgb(0xb8680f, 0.9), amber) as unknown as V3;
+  const red = mix(rgb(0xcc5c58, 0.95), rgb(0xb8680f, 0.9), amber) as unknown as V3;
   const paint = red.mul(fill).add(rgb(0x1c0705).mul(seat).mul(fill.oneMinus())).div(cover.max(1e-3)) as V3;
   return { glow: mix(ramp(heat, DANGER), ramp(heat, AMBER), amber) as unknown as V3, paint, alpha: cover.mul(strength) as F };
 }
@@ -393,16 +389,6 @@ export function createTelegraphs(stage: Stage): Telegraphs {
         if (g.age >= AFTER) continue;
         warnings[g.shape]!.add(g.x, g.z, g.yaw, g.tone, g.r, g.r2, g.gap, seedOf(g.x, g.z), 1, g.age, Math.min(1, ((AFTER - g.age) / AFTER) * 2.5), 0, g.shape);
         g.age += dt;
-      }
-      for (const b of warnings) b.flush();
-      soil.flush();
-      nails.flush();
-    },
-    warm(on) {
-      if (on) {
-        for (let shape = 0; shape < warnings.length; shape++) warnings[shape]!.add(0, 0, 0, 0, 1, 0.5, 0, 0, 0.5, -1, 0, 0, shape);
-        soil.add(0, 0, 0, 0, 1, 0.5, 0, 0, 1, 1, 0, 0, HazardShape.Circle);
-        nails.add(0, 0, 0, 1, 0.3, 0, 1);
       }
       for (const b of warnings) b.flush();
       soil.flush();

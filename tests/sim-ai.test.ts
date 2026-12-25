@@ -12,10 +12,10 @@ import { BossMode } from '@/game/sim/boss';
 import { applyStatus, damageEnemy, setBlow, strikeEnemy } from '@/game/sim/combat';
 import { createWorld } from '@/game/sim/create';
 import { ChestState, createDirector, Encounter, GroupState, Notice, Objective } from '@/game/sim/director';
-import { LOCO, spawnEnemy } from '@/game/sim/enemies';
+import { LOCO, bodyScale, spawnEnemy } from '@/game/sim/enemies';
 import { pointInHazard } from '@/game/sim/hazards';
 import { placeHero, respawnHero } from '@/game/sim/hero';
-import { gateOpen, isOpen, lineOfSight, walkLine } from '@/game/sim/nav';
+import { findPath, gateOpen, isOpen, lineOfSight, walkLine } from '@/game/sim/nav';
 import { AFFIX, AI, BOSS, BOSS_AI, BOSS_RUSH, COMBAT, DIRECTOR, DUNGEON, ENEMIES, HAZARD, HERO, TIER_SCALE, WAVES } from '@/game/sim/tuning';
 import { createInput, type HeroInput, type World } from '@/game/sim/world';
 import { buildArena } from '@/game/systems/levels/arena';
@@ -304,7 +304,8 @@ describe('attacks', () => {
     for (const type of [Hauler, Boss]) {
       const def = ENEMIES[type]!;
       const charge = def.attacks.find((a) => a.id === 'charge')!;
-      for (const { scale } of TIER_SCALE.slice(0, type === Boss ? 1 : 3)) {
+      for (const tier of type === Boss ? [Tier.Boss] : [Tier.Normal, Tier.Champion, Tier.Elite]) {
+        const scale = bodyScale(type, tier);
         expect(charge.radius * scale + HAZARD.heroPad).toBeGreaterThanOrEqual(def.radius * scale + HERO.radius);
       }
     }
@@ -314,7 +315,7 @@ describe('attacks', () => {
     for (const [type, id, tier] of [[Hauler, 'charge', Tier.Elite], [Husk, 'leap', Tier.Champion]] as const) {
       const { range } = ENEMIES[type]!.attacks.find((a) => a.id === id)!;
       const w = sturdy();
-      const i = dummy(w, 0, range * TIER_SCALE[tier].scale - 0.05, { type, tier });
+      const i = dummy(w, 0, range * bodyScale(type, tier) - 0.05, { type, tier });
       until(w, i, id);
       expect(heroDistance(w, i), id).toBeLessThanOrEqual(range);
     }
@@ -738,6 +739,19 @@ describe('Osmund', () => {
     expect(only(run(w, input({ stand: true }), seconds(7)), Ev.BossPhase).map((p) => p.b)).toEqual([1, 2]);
   });
 
+  it('keeps his stagger bar through a change of phase, where blows add nothing to it', () => {
+    const w = fight(0);
+    const b = boss(w);
+    w.enemies.stagger[b] = 0.6;
+    holdLife(w, 1);
+    run(w, input({ stand: true }), 1);
+    expect(w.director.boss.mode).toBe(BossMode.Change);
+    applyStatus(w, b, Status.Stun, 1, 0);
+    run(w, input({ stand: true }), seconds(BOSS_AI.changeSeconds / 2));
+    expect(w.enemies.stagger[b]).toBeCloseTo(0.6);
+    expect(w.enemies.status[b]! & Status.Stun).toBe(0);
+  });
+
   it('falls open for six seconds when the bar is full', () => {
     const w = fight(1);
     clearAdds(w);
@@ -1159,6 +1173,44 @@ describe('the campaign', () => {
   });
 });
 
+describe('the reward of the boss', () => {
+  /** Fells him at one place of the arena while the hero stands at another, both given from its centre, and waits for the chest. */
+  const fell = (w: World, bx: number, bz: number, hx: number, hz: number): void => {
+    const hall = w.level.boss!;
+    w.debug.god = true;
+    placeHero(w, hall.x, hall.z + 6, 0);
+    run(w, input({ stand: true }), seconds(DIRECTOR.bossDelay + BOSS.introSeconds) + 6);
+    w.enemies.x[w.boss] = hall.x + bx;
+    w.enemies.z[w.boss] = hall.z + bz;
+    w.enemies.group[w.boss] = -1;
+    slay(w, w.boss);
+    placeHero(w, hall.x + hx, hall.z + hz, 0);
+    run(w, input({ stand: true }), seconds(DIRECTOR.chestAfter) + 6);
+  };
+
+  it('stands clear of the corpse, on free ground the hero can walk to, on his side', () => {
+    const level = buildMourngate();
+    for (const [bx, bz, hx, hz] of [[0, 0, 0, 6], [0, 0, 1, 0], [4, -5, -3, 2], [-9, 0, 9, 0], [0, 9, 0, 6], [9, 0, 9.5, 2]] as const) {
+      const w = createWorld(level, createStats(), 3);
+      fell(w, bx, bz, hx, hz);
+      const { chest, fallen } = w.director;
+      const where = `boss ${bx}, ${bz}, hero ${hx}, ${hz}`;
+      expect(chest.state, where).toBe(ChestState.Closed);
+      expect(Math.hypot(chest.x - fallen.x, chest.z - fallen.z), where).toBeGreaterThan(5 - 1e-3);
+      expect(isOpen(w.nav, chest.x, chest.z, 0.9), where).toBe(true);
+      expect(Math.hypot(chest.x - w.hero.x, chest.z - w.hero.z), where).toBeGreaterThan(DIRECTOR.chestReach);
+      expect(findPath(w.nav, w.hero.x, w.hero.z, chest.x, chest.z, new Float32Array(128)), where).toBeGreaterThan(0);
+      expect(level.stations.every((s) => Math.hypot(s.x - chest.x, s.z - chest.z) >= DIRECTOR.chestFromStation), where).toBe(true);
+    }
+    // With open floor all around it lies exactly on the way from the corpse to the hero.
+    const w = createWorld(level, createStats(), 3);
+    fell(w, 0, -5, 0, 4);
+    const { chest, fallen } = w.director;
+    expect(chest.z - fallen.z).toBeCloseTo(DIRECTOR.chestFrom, 1);
+    expect(chest.x).toBeCloseTo(fallen.x, 1);
+  });
+});
+
 describe('wave survival', () => {
   it('grows, brings elites every third wave, and rests in between', () => {
     const w = createWorld(buildArena('snow'), createStats(), 9);
@@ -1187,7 +1239,7 @@ describe('wave survival', () => {
     expect(totals[6]!).toBeGreaterThan(totals[0]! * 2);
     expect(elites.slice(0, 6)).toEqual([0, 0, 1, 0, 0, 2]);
     for (const p of pauses.slice(1)) expect(p).toBeCloseTo(WAVES.breather, 0);
-    expect(d.enemyHp).toBeCloseTo(WAVES.hp ** 6);
+    expect(d.enemyHp).toBeCloseTo(WAVES.firstHp * WAVES.hp ** 6);
   });
 
   it('leaves globes and a potion for the hero who cleared a wave', () => {

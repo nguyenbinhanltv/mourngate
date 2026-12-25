@@ -3,7 +3,7 @@ import type { RunKind } from '../api';
 import { CELL, TAU } from '../core/constants';
 import { Ev } from '../core/events';
 import { EnemyType, Life, Tier } from '../core/ids';
-import { dist2 } from '../core/math';
+import { dist2, yawOf } from '../core/math';
 import { createWalls, rollAffixes, stepDungeonAffixes, stepWalls } from './affixes';
 import { createBossFight, startBoss, type BossFight } from './boss';
 import { createPack, freeEnemy, spawnEnemy, type Pack } from './enemies';
@@ -82,6 +82,8 @@ export interface DirectorState {
   readonly boss: BossFight;
   /** See affixes.ts. */
   readonly walls: Int16Array;
+  /** Where the last boss fell. */
+  readonly fallen: Vec2;
 }
 
 const at: Vec2 = { x: 0, z: 0 };
@@ -128,7 +130,7 @@ export function createDirector(level: LevelDef, mode: RunKind = 'campaign'): Dir
     waveLeft: new Int16Array(HUNTED_TYPES), eliteLeft: 0, waveTotal: 0, burstT: 0, stragglerT: 0,
     victory: 0, over: 0, chest: { state: ChestState.None, x: 0, z: 0, left: 0, t: 0 },
     toastT: 0, frostT: 0, stormT: 0,
-    pack: createPack(), boss: createBossFight(), walls: createWalls(),
+    pack: createPack(), boss: createBossFight(), walls: createWalls(), fallen: { x: 0, z: 0 },
   };
 }
 
@@ -177,7 +179,8 @@ export function stepDirector(w: World, dt: number): void {
     if (w.level.boss) stepEncounter(w, dt);
     else if (!d.victory && d.goal[Objective.Courtyard]! > 0 && d.progress[Objective.Courtyard] === d.goal[Objective.Courtyard]) {
       const exit = w.level.spawns[exitGuards(w.level)]!;
-      win(w, exit.x, exit.z);
+      place(w, exit.x, exit.z, exit.x, exit.z, DIRECTOR.chestRoom);
+      win(w);
     }
   }
   stepChest(w, dt);
@@ -422,6 +425,8 @@ function stepEncounter(w: World, dt: number): void {
       break;
     case Encounter.Fight:
       if (w.enemies.life[w.boss] !== Life.Alive) {
+        d.fallen.x = w.enemies.x[w.boss]!;
+        d.fallen.z = w.enemies.z[w.boss]!;
         w.boss = -1;
         turnTo(d, Encounter.Fallen);
         toast(w, Notice.BossSlain);
@@ -433,7 +438,10 @@ function stepEncounter(w: World, dt: number): void {
       if (d.mode === 'bossrush' && d.wave < BOSS_RUSH.rounds) {
         d.breather = BOSS_RUSH.breather;
         turnTo(d, Encounter.Waiting);
-      } else if (!d.victory && d.encounterT >= DIRECTOR.chestAfter) win(w, boss.x, boss.z);
+      } else if (!d.victory && d.encounterT >= DIRECTOR.chestAfter) {
+        if (!besideCorpse(w, d.fallen.x, d.fallen.z)) place(w, boss.x, boss.z, boss.x, boss.z, DIRECTOR.chestRoom);
+        win(w);
+      }
       break;
   }
 }
@@ -492,13 +500,36 @@ function comfort(w: World, globes: number, potions: number): void {
   }
 }
 
-function win(w: World, x: number, z: number): void {
+/** The run is won: the reward lands at `at`. */
+function win(w: World): void {
   const { chest } = w.director;
   w.director.victory = 1;
   chest.state = ChestState.Closed;
-  place(w, x, z, x, z, 1);
   chest.x = at.x;
   chest.z = at.z;
+}
+
+/** Room for the chest where the corpse of a boss does not hide it, on the hero's side but not on his head, into `at`. */
+function besideCorpse(w: World, x: number, z: number): boolean {
+  const h = w.hero;
+  const towards = yawOf(h.x - x, h.z - z);
+  for (let d = DIRECTOR.chestFrom; d <= DIRECTOR.chestTo; d++) {
+    for (let k = 0; k < CHEST_TURNS * 2; k++) {
+      const a = towards + ((k & 1 ? -1 : 1) * ((k + 1) >> 1) * Math.PI) / CHEST_TURNS;
+      at.x = x + Math.sin(a) * d;
+      at.z = z + Math.cos(a) * d;
+      if (dist2(at.x, at.z, h.x, h.z) < DIRECTOR.chestFromHero * DIRECTOR.chestFromHero || !isOpen(w.nav, at.x, at.z, DIRECTOR.chestRoom)) continue;
+      if (clearOfStations(w, at) && sampleFlow(w.nav, at.x, at.z, reach) >= 0) return true;
+    }
+  }
+  return false;
+}
+const CHEST_TURNS = 12;
+
+function clearOfStations(w: World, p: Vec2): boolean {
+  const { stations } = w.level;
+  for (let k = 0; k < stations.length; k++) if (dist2(p.x, p.z, stations[k]!.x, stations[k]!.z) < DIRECTOR.chestFromStation * DIRECTOR.chestFromStation) return false;
+  return true;
 }
 
 function stepChest(w: World, dt: number): void {
@@ -558,8 +589,8 @@ function beginWave(w: World): void {
   d.breather = 0;
   d.burstT = 0;
   d.stragglerT = 0;
-  d.enemyHp = WAVES.hp ** (wave - 1);
-  d.enemyDamage = WAVES.damage ** (wave - 1);
+  d.enemyHp = WAVES.firstHp * WAVES.hp ** (wave - 1);
+  d.enemyDamage = WAVES.firstDamage * WAVES.damage ** (wave - 1);
   let purse = (WAVES.purse + WAVES.purseStep * (wave - 1)) * WAVES.purseGrowth ** (wave - 1);
   d.waveLeft.fill(0);
   while (purse >= WAVES.price[EnemyType.Husk]) {

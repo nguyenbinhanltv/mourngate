@@ -1,6 +1,6 @@
 import {
   BufferAttribute, Color, DataTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, type Light, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardNodeMaterial,
-  type Node, type PointLight, Vector2,
+  type PointLight, Vector2,
 } from 'three/webgpu';
 import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, fwidth, int, lights, max, mix, mrt, positionGeometry, positionLocal, positionView, positionWorld, smoothstep, texture, uniformArray, varying,
@@ -12,8 +12,6 @@ import { Rng } from '../core/rng';
 import { pooledFloorLight } from './lights';
 import type { Stage } from './types';
 import { NOISE, U } from './uniforms';
-
-type F = Node<'float'>;
 
 /** Marks on the floor. `streak` runs along the yaw it is given; `blood` leans that way. */
 export type DecalKind = 'blood' | 'streak' | 'scorch' | 'frost' | 'crack' | 'ash' | 'slime' | 'wax';
@@ -385,7 +383,9 @@ export class DecalRing {
     const across = vec2(along.y, along.x.negate());
     const cell = clock.y.mul(GRID).add(clock.x);
     const corner = uniformArray<'vec2'>(outlines, 'vec2').element(int(cell.mul(SIDES + 1).add(positionGeometry.x).add(0.5))).toVar();
-    const flat = place.xy.add(along.mul(corner.x)).add(across.mul(corner.y));
+    // A mark that has faded stays in the ring until its slot is used again. Without an area it costs nothing.
+    const there = U.time.sub(clock.z).lessThan(clock.w).select(1, 0);
+    const flat = place.xy.add(along.mul(corner.x).add(across.mul(corner.y)).mul(there));
     material.name = 'decals';
     material.positionNode = vec3(flat.x, 0.004, flat.y);
     // Scaling the view position along the view ray changes the depth only.
@@ -403,7 +403,10 @@ export class DecalRing {
     const mask = t.r.add(grain.b.sub(0.5).mul(look.y.mul(0.5).add(0.05))).sub(spread).sub(left.oneMinus().mul(0.25)).toVar();
     const w = max(look.y, fwidth(mask).mul(0.75));
     const cover = smoothstep(w.negate(), w, mask.sub(0.5)).mul(smoothstep(float(0.02), float(0.12), t.r)).toVar();
-    material.opacityNode = cover.mul(look.x).mul(show).mul(left);
+    const opacity = cover.mul(look.x).mul(show).mul(left).toVar();
+    material.opacityNode = opacity;
+    // Half of a fan lies outside of its mark: leave before the shadows and the lighting.
+    material.maskNode = opacity.greaterThan(0.004);
     material.colorNode = paint.rgb.mul(t.a.mul(1.5).add(0.25)).mul(grain.r.mul(0.5).add(0.75));
     material.roughnessNode = mix(paint.w, float(0.75), smoothstep(float(2), float(9), age).mul(0.55).mul(look.z.oneMinus()));
     material.metalnessNode = float(0);
@@ -421,7 +424,7 @@ export class DecalRing {
       .mul(cover).mul(smoothstep(float(0.95), float(0.6), t.r)).mul(age.mul(-2.8).exp()).mul(look.z);
     const glow = mix(vec3(0.7, 0.05, 0.01), vec3(1, 0.42, 0.1), ember).mul(ember.mul(5));
     material.emissiveNode = glow;
-    material.mrtNode = mrt({ normal: vec4(0), emissive: vec4(glow, material.opacityNode as F) });
+    material.mrtNode = mrt({ normal: vec4(0), emissive: vec4(glow, opacity) });
 
     this.mesh = new Mesh(geometry, material);
     this.mesh.name = 'decals';

@@ -235,7 +235,7 @@ export const ramp = (h: F, stops: readonly Stop[]): V3 => {
  * pale gold, ice or lilac only at the edges; danger is saturated red-orange; everything else is matter lit by the zone.
  */
 export const GOLD: readonly Stop[] = [[0, 0x5a3c34, 0], [0.2, 0xa87864, 0.3], [0.45, 0xe8b27c, 0.95], [0.72, 0xffdca4, 2.6], [1, 0xfff6e4, 7]];
-export const FROST: readonly Stop[] = [[0, 0x2c4256, 0], [0.2, 0x5c86a6, 0.3], [0.45, 0x9cc8e4, 0.95], [0.72, 0xd4ecfa, 2.6], [1, 0xf8fdff, 6.5]];
+export const FROST: readonly Stop[] = [[0, 0x46545f, 0], [0.2, 0x7893a5, 0.3], [0.45, 0xa4cae0, 0.95], [0.72, 0xd4ecfa, 2.6], [1, 0xf8fdff, 6.5]];
 export const UMBRA: readonly Stop[] = [[0, 0x221a38, 0], [0.2, 0x544a7c, 0.32], [0.45, 0xa69ad0, 0.95], [0.72, 0xdcd4f6, 2.4], [1, 0xfbf8ff, 6]];
 export const RUBY: readonly Stop[] = [[0, 0x2c0a12, 0], [0.22, 0x8c2c40, 0.45], [0.5, 0xe08890, 1], [0.76, 0xffd0cc, 2.4], [1, 0xfff4f0, 6]];
 /** Enemy danger. Reserved: no hero effect may use it. */
@@ -275,6 +275,8 @@ export const alignY = (v: V3, dir: V3): V3 => {
   return side.mul(v.x).add(dir.mul(v.y)).add(cross(side, dir).mul(v.z)) as V3;
 };
 const camLocal: V3 = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz as V3;
+/** Metres that flat things on the floor are pulled towards the camera: clear of the uneven stones, below the ankles of who stands there. */
+export const LIFT = 0.055;
 /** Moves a local point towards the camera: same place on screen, but in front of bumps of the floor. */
 export const lift = (p: V3, metres: Num): V3 => p.add(normalize(camLocal.sub(p)).mul(num(metres))) as V3;
 
@@ -619,7 +621,7 @@ export class FxBuilder {
     const reach = l.reach ?? 1.2;
     this.inst.add('ground', name, () => {
       const q = uv().sub(0.5).mul(2 * reach) as V2;
-      const pos = lift(positionGeometry.mul(ctx.radius.mul(reach)) as V3, l.lift ?? 0.14);
+      const pos = lift(positionGeometry.mul(ctx.radius.mul(reach)) as V3, l.lift ?? LIFT);
       const m = blended(l.look({ ...ctx, q, r: q.length() as F, a: atan(q.x, q.y) as F }), pos);
       if (l.covered) m.depthFunc = GreaterDepth;
       return m;

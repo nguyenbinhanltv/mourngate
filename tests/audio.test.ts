@@ -8,11 +8,14 @@ import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, LAND, LOOP_GUARD
 import { createAudio, levelAt, panAt, VOICE_CAP, VoicePolicy } from '@/game/audio/engine';
 import { MusicDirector, nextOnGrid, SCORE, Section, stemLevel } from '@/game/audio/music';
 import { synthesize, synthRate } from '@/game/audio/synth';
-import { ClassId, EnemyType, Slot } from '@/game/core/ids';
+import { Ev } from '@/game/core/events';
+import { ClassId, EnemyType, Slot, Tier } from '@/game/core/ids';
+import type { World } from '@/game/sim/world';
 import { ENEMIES } from '@/game/sim/tuning';
 import { SFX_PROMPTS, VOICE_LINES } from '../scripts/audio-prompts';
 import { decode, loudness, master, SR, wav } from '../scripts/bake-audio';
 import { call, costOf, finish, hashOf, lineRequest, sfxRequest } from '../scripts/gen-elevenlabs';
+import { arena } from './sim-arena';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const AUDIO = join(ROOT, 'public/assets/audio');
@@ -200,6 +203,88 @@ describe('engine without a sound card', () => {
     audio.dispose();
     expect(audio.info.state).toBe('closed');
   });
+});
+
+describe('sounds that are still to come', () => {
+  const CUE_TIMES = { voiceDeath: 3.4, victory: 8 } as const;
+  /** Drives the real engine with an audio context that only writes down which cue starts when. */
+  const setup = async (): Promise<{ audio: ReturnType<typeof createAudio>; heard: (cue: number) => number[]; play: (w: World, seconds: number) => Promise<void> }> => {
+    const starts: { buffer: unknown; at: number }[] = [];
+    const param = { value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} };
+    const node = (): object => {
+      const n = {
+        gain: param, pan: param, threshold: param, knee: param, ratio: param, attack: param, release: param, frequency: param, playbackRate: param, buffer: null as unknown,
+        connect: (to: object) => to, disconnect() {}, stop() {}, start: (at: number) => void starts.push({ buffer: n.buffer, at }),
+      };
+      return n;
+    };
+    const ctx = { currentTime: 0, destination: {}, createGain: node, createStereoPanner: node, createDynamicsCompressor: node, createWaveShaper: node, createBiquadFilter: node, createBufferSource: node };
+    vi.stubGlobal('AudioBuffer', class {
+      readonly data: Float32Array;
+      readonly duration: number;
+      constructor(readonly o: { length: number; numberOfChannels: number; sampleRate: number }) { this.data = new Float32Array(o.length); this.duration = o.length / o.sampleRate; }
+      get length(): number { return this.o.length; }
+      get numberOfChannels(): number { return this.o.numberOfChannels; }
+      getChannelData(): Float32Array { return this.data; }
+    });
+    const audio = createAudio({ manifest: { ...manifest, cues: [] }, context: () => ctx as unknown as BaseAudioContext });
+    audio.setMix({ master: 1, sfx: 1, music: 1, ambience: 1, muted: false });
+    audio.unlock();
+    await audio.warmup(ClassId.Penitent, true);
+    const { bank } = audio as unknown as { bank: { buffers: (unknown[] | null)[] } };
+    return {
+      audio,
+      heard: (cue) => starts.filter((s) => bank.buffers[cue]?.includes(s.buffer)).map((s) => s.at),
+      play: async (w, seconds) => {
+        for (let i = 0; i < Math.round(seconds * 60); i++) {
+          ctx.currentTime += 1 / 60;
+          w.time += 1 / 60;
+          audio.onEvents(w, { x: 0, z: 0 });
+          w.events.clear();
+          // Lines of the boss are loaded on demand, between two frames.
+          await new Promise(setImmediate);
+        }
+      },
+    };
+  };
+  const killBoss = (w: World): void => w.events.push(Ev.EnemyDeath, 0, EnemyType.Boss, 0, 0, 0, 0, 0, Tier.Boss);
+
+  it('come at their time', async () => {
+    const { audio, heard, play } = await setup();
+    const w = arena();
+    await play(w, 1);
+    killBoss(w);
+    await play(w, 9);
+    for (const [name, after] of Object.entries(CUE_TIMES)) {
+      const at = heard(Q[name as keyof typeof CUE_TIMES]);
+      expect(at, name).toHaveLength(1);
+      expect(at[0]! - 1, name).toBeCloseTo(after, 1);
+    }
+    audio.dispose();
+  }, 30_000);
+
+  it('are forgotten with the place they belong to, and wait while it stands still', async () => {
+    const { audio, heard, play } = await setup();
+    const w = arena();
+    killBoss(w);
+    await play(w, 2);
+    await play(arena(), 10);
+    expect(heard(Q.voiceDeath)).toEqual([]);
+    expect(heard(Q.victory)).toEqual([]);
+
+    const paused = arena();
+    killBoss(paused);
+    await play(paused, 2);
+    const { time } = paused;
+    for (let i = 0; i < 300; i++) {
+      await play(paused, 1 / 60);
+      paused.time = time;
+    }
+    expect(heard(Q.voiceDeath)).toEqual([]);
+    await play(paused, 1.5);
+    expect(heard(Q.voiceDeath)).toHaveLength(1);
+    audio.dispose();
+  }, 30_000);
 });
 
 describe('mastering', () => {

@@ -3,7 +3,7 @@ import { Ev } from './core/events';
 import { BuffId, EnemyType, LootKind, Rarity, Slot, Tier } from './core/ids';
 import { grantBuff } from './sim/combat';
 import { ChestState } from './sim/director';
-import { dropGold, dropLoot } from './sim/loot';
+import { dropGold, dropLoot, layDown } from './sim/loot';
 import type { World } from './sim/world';
 import type { Profile } from './systems/items';
 import { addItem, gainXp, recordBossKill } from './systems/profile';
@@ -36,7 +36,10 @@ export class RunRules {
   }
 
   refreshBag(): void {
-    this.w.bagFull = !this.p.inventory.includes(null);
+    let room = 0;
+    for (const it of this.p.inventory) if (!it) room++;
+    this.w.bagRoom = room;
+    this.w.bagFull = room === 0;
     this.w.lootFilter = this.p.lootFilter;
   }
 
@@ -78,9 +81,14 @@ export class RunRules {
     }
     if (kind !== LootKind.Item) return Changed.None;
     const item = w.lootItems.get(value);
-    if (!item || !addItem(p, item)) return Changed.None;
+    if (!item) return Changed.None;
     // The HUD reads the item from the map when it shows the pickup: it is dropped from there at the end of the frame.
     this.picked.push(value);
+    if (!addItem(p, item)) {
+      // The sim counts the free slots, so this should not happen; an item is too dear to be lost if it does.
+      layDown(w, item);
+      return Changed.None;
+    }
     this.items++;
     this.refreshBag();
     if (w.bagFull) w.events.push(Ev.Toast, Toast.BagFull);

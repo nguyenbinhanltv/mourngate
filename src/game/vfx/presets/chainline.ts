@@ -1,6 +1,6 @@
 import { mix, normalize, select, vec2, vec3 } from 'three/tsl';
 import { E } from '../particles';
-import { alignY, DANGER, decal, easeOut, emit, lift, line, noise, preset, punch, ramp, rgb, rng, rotY, span, ss, type Ctx, type F, type V2, type V3 } from '../shared';
+import { alignY, DANGER, decal, easeOut, emit, lift, LIFT, line, noise, preset, punch, ramp, rgb, rng, rotY, span, ss, type Ctx, type F, type V2, type V3 } from '../shared';
 import { cracks } from './looks';
 
 const LINKS = 44;
@@ -24,7 +24,7 @@ export default preset({
   build(b) {
     b.strip('scar', {
       order: 20,
-      place: (c, u, v) => lift(vec3(v.sub(0.5).mul(2.6).mul(c.power), 0.02, u.mul(1.04).sub(0.02).mul(c.len)) as unknown as V3, 0.14),
+      place: (c, u, v) => lift(vec3(v.sub(0.5).mul(2.6).mul(c.power), 0.02, u.mul(1.04).sub(0.02).mul(c.len)) as unknown as V3, LIFT),
       look(c, u, v) {
         const m = vec2(v.sub(0.5).mul(2.6).mul(c.power), u.mul(c.len)) as unknown as V2;
         const rag = noise(m.mul(0.17).add(c.seed) as V2).r.sub(0.5) as F;

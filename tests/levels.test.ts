@@ -3,8 +3,8 @@ import { KIT, type KitPiece } from '@/contracts/kit';
 import { CellType, type LevelDef } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
 import { BreakableKind, EnemyType } from '@/game/core/ids';
-import { createNav, isOpen, setGate, type Nav } from '@/game/sim/nav';
-import { ENEMIES, TIER_SCALE } from '@/game/sim/tuning';
+import { bodyHp } from '@/game/sim/enemies';
+import { createNav, isOpen, lineOfSight, nearestOpen, setGate, type Nav } from '@/game/sim/nav';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { LevelBuilder } from '@/game/systems/levels/builder';
@@ -16,16 +16,20 @@ const PIECES: Readonly<Record<string, KitPiece>> = KIT;
 
 /** Radius of the largest disc free of walls and solid props whose centre lies within `reach` of a point. */
 function freeDisc(level: LevelDef, nav: Nav, x: number, z: number, reach: number): number {
+  const farthest = 6;
+  const near = (reach + farthest) / CELL + 1;
+  const [mx, mz] = [Math.floor((x - level.originX) / CELL), Math.floor((z - level.originZ) / CELL)];
+  const solid: [number, number][] = [];
+  for (let cz = Math.max(0, mz - near); cz < Math.min(level.h, mz + near); cz++) {
+    for (let cx = Math.max(0, mx - near); cx < Math.min(level.w, mx + near); cx++) {
+      if (nav.clear[cz * level.w + cx]! <= 0) solid.push([level.originX + (cx + 0.5) * CELL - x, level.originZ + (cz + 0.5) * CELL - z]);
+    }
+  }
   let best = 0;
   for (let oz = -reach; oz <= reach; oz += CELL) {
     for (let ox = -reach; ox <= reach; ox += CELL) {
-      let r = 6;
-      for (let c = 0; c < nav.clear.length; c++) {
-        if (nav.clear[c]! > 0) continue;
-        const dx = level.originX + ((c % level.w) + 0.5) * CELL - x - ox;
-        const dz = level.originZ + (Math.floor(c / level.w) + 0.5) * CELL - z - oz;
-        r = Math.min(r, Math.sqrt(dx * dx + dz * dz) - CELL / 2);
-      }
+      let r = farthest;
+      for (const [dx, dz] of solid) r = Math.min(r, Math.hypot(dx - ox, dz - oz) - CELL / 2);
       best = Math.max(best, r);
     }
   }
@@ -33,7 +37,7 @@ function freeDisc(level: LevelDef, nav: Nav, x: number, z: number, reach: number
 }
 
 const threat = (l: LevelDef, id: string): number =>
-  l.spawns.find((s) => s.id === id)!.members.reduce((sum, m) => sum + m.count * ENEMIES[m.type]!.hp * TIER_SCALE[m.tier ?? 0]!.hp, 0);
+  l.spawns.find((s) => s.id === id)!.members.reduce((sum, m) => sum + m.count * bodyHp(m.type, m.tier ?? 0), 0);
 
 describe('builder', () => {
   const room = (): LevelBuilder => {
@@ -179,8 +183,20 @@ describe('Mourngate', () => {
 
   it('gives every fight a space at least 9 m wide', () => {
     const nav = openNav(level);
-    for (const s of level.spawns) if (s.id !== 'treasury') expect(freeDisc(level, nav, s.x, s.z, 0.5), s.id).toBeGreaterThanOrEqual(4.25);
+    for (const s of level.spawns) expect(freeDisc(level, nav, s.x, s.z, 0.5), s.id).toBeGreaterThanOrEqual(4.25);
     expect(freeDisc(level, nav, level.boss!.x, level.boss!.z, 0)).toBe(6);
+  });
+
+  it('lays a rug in sight of every place in the crypt where the hero fights or stops', () => {
+    const nav = openNav(level);
+    const rugs = level.props.filter((p) => p.piece.startsWith('rug'));
+    const at = { x: 0, z: 0 };
+    for (const [name, x, z] of [...level.spawns.map((s) => [s.id, s.x, s.z] as const), ...level.stations.map((s) => [s.kind, s.x, s.z] as const)]) {
+      if (level.zones[level.zone[cellOf(level, x, z)]!]!.mood !== 'crypt') continue;
+      // From the ground beside a station: it blocks the view from its own middle.
+      nearestOpen(nav, x, z, HERO_RADIUS, at);
+      expect(rugs.some((r) => Math.hypot(r.x - x, r.z - z) < 12 && lineOfSight(nav, at.x, at.z, r.x, r.z)), name).toBe(true);
+    }
   });
 
   it('gets harder along the way', () => {
@@ -282,6 +298,19 @@ describe('dungeon generator', () => {
     expect(spacings[0]!).toBeGreaterThan(4.5);
     expect(spacings[12]!).toBeLessThan(5.8);
     expect(spacings[23]!).toBeLessThan(8);
+  });
+
+  it('gives every fight, treasure rooms included, a space 9 m wide', () => {
+    let guarded = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const level = generateDungeon(seed, seed % 6);
+      const nav = openNav(level);
+      for (const s of level.spawns) {
+        if (level.stations.some((o) => o.kind === 'chest' && Math.hypot(o.x - s.x, o.z - s.z) < 8)) guarded++;
+        expect(freeDisc(level, nav, s.x, s.z, 1), `seed ${seed} ${s.id}`).toBeGreaterThanOrEqual(4.25);
+      }
+    }
+    expect(guarded).toBeGreaterThan(15);
   });
 
   it('fills rooms by area and gets harder with the tier', () => {

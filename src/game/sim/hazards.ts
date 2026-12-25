@@ -128,6 +128,7 @@ export function spawnHazard(w: World, spec: HazardSpec): number {
   h.knock[i] = spec.knock ?? 0;
   h.weight[i] = spec.weight ?? 0;
   h.keep[i] = spec.keep ? 1 : 0;
+  h.lead[i] = 0;
   w.events.push(Ev.HazardSpawn, i, spec.kind, spec.x, spec.z, Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), h.windup[i], h.r[i]);
   return i;
 }
@@ -212,6 +213,8 @@ export function stepHazards(w: World, dt: number): void {
   if (h.used === 0) return;
   for (let i = 0; i < h.cap; i++) {
     if (!h.active[i]) continue;
+    // The warning of an enemy that a blow holds waits with it, or the blow would land before the arm.
+    if (!h.fired[i] && h.owner[i]! >= 0 && w.enemies.held[h.owner[i]!]) continue;
     h.t[i] = h.t[i]! + dt;
     if (!h.fired[i]) {
       if (h.t[i]! < h.windup[i]! - 1e-6) continue;
@@ -236,6 +239,7 @@ export function stepHazards(w: World, dt: number): void {
       h.tick[i] = h.tick[i]! - dt;
       if (h.tick[i]! <= 1e-6) {
         h.tick[i] = h.tick[i]! + h.tickEvery[i]!;
+        if (h.lead[i] === i + 1) h.hits.fill(0, i * HIT_WORDS, (i + 1) * HIT_WORDS);
         strike(w, i);
       }
     } else {
@@ -253,6 +257,13 @@ function strike(w: World, i: number): void {
 /** Starless Winter: falls from above, so walls between its centre and a target do not matter. */
 const isStorm = (h: HazardPool, i: number): boolean => h.kind[i] === HazardKind.HeroFrostField && h.slot[i] === Slot.Ultimate;
 
+/** True when a body of radius `pad` at (x, z) stands in a Starless Winter that is still raging. */
+export function inStorm(w: World, x: number, z: number, pad: number): boolean {
+  const h = w.hazards;
+  for (let i = 0; i < h.cap; i++) if (h.active[i] && isStorm(h, i) && pointInHazard(w, i, x, z, pad)) return true;
+  return false;
+}
+
 function strikeEnemies(w: World, i: number): void {
   const h = w.hazards;
   const e = w.enemies;
@@ -261,6 +272,10 @@ function strikeEnemies(w: World, i: number): void {
   const x = h.x[i]!;
   const z = h.z[i]!;
   const once = h.tickEvery[i] === 0;
+  // Areas that share a mask strike everybody once per tick of the first one.
+  const lead = h.lead[i]!;
+  const masked = once || lead > 0;
+  const mask = (lead > 0 ? lead - 1 : i) * HIT_WORDS;
   const storm = isStorm(h, i);
   const slot = h.slot[i]!;
   const n = queryEnemies(w, x, z, h.r[i]!, near);
@@ -268,12 +283,12 @@ function strikeEnemies(w: World, i: number): void {
   let kills = 0;
   for (let k = 0; k < n; k++) {
     const t = near[k]!;
-    const word = i * HIT_WORDS + (t >> 5);
+    const word = mask + (t >> 5);
     const bit = 1 << (t & 31);
-    if (once && h.hits[word]! & bit) continue;
+    if (masked && h.hits[word]! & bit) continue;
     if (e.life[t] !== Life.Alive || !pointInHazard(w, i, e.x[t]!, e.z[t]!, e.radius[t]!)) continue;
     if (!storm && !lineOfSight(w.nav, x, z, e.x[t]!, e.z[t]!)) continue;
-    if (once) h.hits[word] = h.hits[word]! | bit;
+    if (masked) h.hits[word] = h.hits[word]! | bit;
     const dx = e.x[t]! - x;
     const dz = e.z[t]! - z;
     const d = Math.sqrt(dx * dx + dz * dz);

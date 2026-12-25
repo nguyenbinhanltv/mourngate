@@ -4,8 +4,8 @@ import { dist2, yawOf } from '../core/math';
 import type { Rng } from '../core/rng';
 import { DungeonAffix } from '../systems/tiers';
 import { blowDamage, spawnEnemy } from './enemies';
-import { hazardSpec, spawnHazard } from './hazards';
-import { addWall, lineOfSight, nearestOpen, removeWall, type Vec2 } from './nav';
+import { freeHazard, hazardSpec, spawnHazard } from './hazards';
+import { addWall, lineOfSight, nearestOpen, removeWall, wallStands, type Vec2 } from './nav';
 import { AFFIX, AFFIX_RULES, DUNGEON, NAV } from './tuning';
 import { AFFIX_SLOTS, type EnemyPool, type World } from './world';
 
@@ -168,7 +168,12 @@ export function stepWalls(w: World): void {
   const { walls } = w.director;
   for (let k = 0; k < walls.length; k++) {
     const at = walls[k]!;
-    if (at < 0 || (h.active[at] && h.kind[at] === HazardKind.WardWall && h.fired[at])) continue;
+    if (at < 0) continue;
+    if (h.active[at] && h.kind[at] === HazardKind.WardWall && h.fired[at]) {
+      if (wallStands(w.nav, k)) continue;
+      // It left a body no room and gave way.
+      freeHazard(w, at);
+    }
     removeWall(w.nav, k);
     walls[k] = -1;
   }

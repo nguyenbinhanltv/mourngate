@@ -9,9 +9,6 @@ import { stepLoot } from './loot';
 import { stepProjectiles } from './projectiles';
 import type { HeroInput, World } from './world';
 
-/** Less than this is rounding left over from subtracting fixed steps, not another frozen step. */
-const HITSTOP_REST = 1e-3;
-
 /** Advances the world by one fixed step. */
 export function stepWorld(w: World, input: HeroInput, dt: number): void {
   keepPrevious(w);
@@ -20,12 +17,6 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   w.run.time += dt;
   readInput(w, input);
   stepHeroTimers(w, dt);
-  if (w.hitstop > 0) {
-    // Bodies, missiles, telegraphs and ailments hold still; loot in the air does not.
-    w.hitstop = w.hitstop - dt > HITSTOP_REST ? w.hitstop - dt : 0;
-    stepLoot(w, dt);
-    return;
-  }
   stepHero(w, input, dt);
   stepEnemies(w, dt);
   stepProjectiles(w, dt);
@@ -42,7 +33,7 @@ export function idleWorld(w: World, dt: number): void {
   w.tick++;
 }
 
-/** Views interpolate between the previous and the current transform; a frozen step makes both the same. */
+/** Views interpolate between the previous and the current transform. */
 function keepPrevious(w: World): void {
   const h = w.hero;
   h.px = h.x;

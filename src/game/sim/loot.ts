@@ -18,6 +18,16 @@ import type { World } from './world';
 const spot: Vec2 = { x: 0, z: 0 };
 const from: Vec2 = { x: 0, z: 0 };
 
+/** What goes first when the ground is full. An item in sight adds its rarity to Item. */
+const Worth = { Globe: 0, Potion: 1, Hidden: 2, Gold: 3, Material: 4, Item: 5 } as const;
+
+function worthOf(kind: number, rarity: number, hidden: boolean): number {
+  if (kind === LootKind.Item) return hidden ? Worth.Hidden : Worth.Item + rarity;
+  if (kind === LootKind.HealthGlobe) return Worth.Globe;
+  if (kind === LootKind.Potion) return Worth.Potion;
+  return kind === LootKind.Gold ? Worth.Gold : Worth.Material;
+}
+
 /** Everything a dead enemy of `tier` leaves behind. `luck` = the hero's magic find. */
 export function dropLoot(w: World, x: number, z: number, tier: number, luck: number): void {
   const table = LOOT.tier[tier]!;
@@ -65,20 +75,26 @@ export function dropItem(w: World, x: number, z: number, item: Item, order = 0):
   w.nextItemUid++;
   item.uid = uid;
   w.lootItems.set(uid, item);
-  w.loot.hidden[i] = item.rarity < w.lootFilter ? 1 : 0;
+  return i;
+}
+
+/** The player puts an item down: it does not jump back into the bag of a hero who stays next to it. Drop index or -1. */
+export function layDown(w: World, item: Item): number {
+  const i = dropItem(w, w.hero.x, w.hero.z, item);
+  if (i >= 0) w.loot.laid[i] = 1;
   return i;
 }
 
 function addDrop(w: World, kind: number, rarity: number, x: number, z: number, amount: number, uid: number, order: number): number {
   const l = w.loot;
+  const hidden = kind === LootKind.Item && rarity < w.lootFilter;
   let i = 0;
   while (i < l.cap && l.active[i]) i++;
   if (i === l.cap) {
-    // Items matter more than coins: a full ground pays its oldest gold out to the hero.
-    i = kind === LootKind.Item ? oldestGold(w) : -1;
-    if (!pickup(w, i)) return -1;
+    i = clearSlot(w, worthOf(kind, rarity, hidden));
+    if (i < 0) return -1;
   }
-  findSpot(w, x, z);
+  findSpot(w, x, z, kind === LootKind.Item ? LOOT.heroGap : 0);
   l.active[i] = 1;
   l.used++;
   l.kind[i] = kind;
@@ -92,7 +108,8 @@ function addDrop(w: World, kind: number, rarity: number, x: number, z: number, a
   l.amount[i] = amount;
   l.item[i] = uid;
   l.magnet[i] = 0;
-  l.hidden[i] = 0;
+  l.hidden[i] = hidden ? 1 : 0;
+  l.laid[i] = 0;
   if (order === 0) launch(w, i);
   return i;
 }
@@ -102,27 +119,56 @@ const launch = (w: World, i: number): void => {
   w.events.push(Ev.LootDrop, i, l.rarity[i]!, l.x[i]!, l.z[i]!, 0, 0, l.amount[i]!, l.kind[i]!);
 };
 
-function oldestGold(w: World): number {
+/**
+ * Frees a slot of the full pool for a drop of `worth`: the oldest landed one of least worth goes, and gold and materials
+ * are paid out to the hero. Common and magic items in sight make way for anything, rarer ones only for a better item.
+ */
+function clearSlot(w: World, worth: number): number {
   const l = w.loot;
+  let least = Math.max(worth - 1, Worth.Item + Rarity.Magic);
   let best = -1;
-  for (let i = 0; i < l.cap; i++) if (l.active[i] && l.kind[i] === LootKind.Gold && l.t[i]! >= l.arc[i]! && (best < 0 || l.t[i]! > l.t[best]!)) best = i;
+  for (let i = 0; i < l.cap; i++) {
+    if (l.t[i]! < l.arc[i]!) continue;
+    const v = worthOf(l.kind[i]!, l.rarity[i]!, l.hidden[i] === 1);
+    if (v > least || (v === least && best >= 0 && l.t[i]! <= l.t[best]!)) continue;
+    best = i;
+    least = v;
+  }
+  if (best < 0) return -1;
+  if (least === Worth.Gold || least === Worth.Material) return pickup(w, best) ? best : -1;
+  discard(w, best);
   return best;
 }
 
-/** Spiral search around the source for open floor that no other drop has taken. Result in `spot`. */
-function findSpot(w: World, x: number, z: number): void {
+function discard(w: World, i: number): void {
+  const l = w.loot;
+  l.active[i] = 0;
+  l.used--;
+  if (l.kind[i] === LootKind.Item) w.lootItems.delete(l.item[i]!);
+  if (w.hero.targetLoot === i) w.hero.targetLoot = -1;
+}
+
+/**
+ * Looks for open floor around the source that no other drop has taken: on a ring of random size first, then farther out
+ * and farther in by turns, never closer than `heroGap` to the hero. Result in `spot`.
+ */
+function findSpot(w: World, x: number, z: number, heroGap: number): void {
   // Something may die half inside a prop: search from the closest place one can stand.
   if (!isOpen(w.nav, x, z, LOOT.clearance) && nearestOpen(w.nav, x, z, LOOT.clearance, from)) {
     x = from.x;
     z = from.z;
   }
   const turn = w.rng.next() * TAU;
-  for (let r: number = LOOT.ringFrom; r <= LOOT.ringTo; r += LOOT.ringStep) {
+  const usual = w.rng.range(LOOT.ringFrom, LOOT.ringUntil);
+  for (let n = 0; n < SEARCH_RINGS; n++) {
+    const r = usual + (n & 1 ? (n + 1) / 2 : -n / 2) * LOOT.ringStep;
+    if (r < LOOT.ringMin || r > LOOT.ringTo) continue;
     const count = Math.floor((TAU * r) / (LOOT.spacing * 1.1));
     for (let k = 0; k < count; k++) {
       const a = turn + (k / count) * TAU;
       const px = x + Math.sin(a) * r;
       const pz = z + Math.cos(a) * r;
+      if (dist2(px, pz, w.hero.x, w.hero.z) < heroGap * heroGap) continue;
       if (taken(w, px, pz) || !walkLine(w.nav, x, z, px, pz, LOOT.clearance)) continue;
       spot.x = px;
       spot.z = pz;
@@ -132,6 +178,8 @@ function findSpot(w: World, x: number, z: number): void {
   spot.x = x;
   spot.z = z;
 }
+/** Enough turns to reach the innermost and the outermost ring from any start. */
+const SEARCH_RINGS = 2 * Math.ceil((LOOT.ringTo - LOOT.ringMin) / LOOT.ringStep) + 1;
 
 function taken(w: World, x: number, z: number): boolean {
   const l = w.loot;
@@ -146,8 +194,11 @@ export function pickup(w: World, i: number): boolean {
   if (i < 0 || i >= l.cap || !l.active[i] || l.t[i]! < l.arc[i]! || h.dead) return false;
   const kind = l.kind[i]!;
   const amount = l.amount[i]!;
-  if (kind === LootKind.Item && w.bagFull) return false;
-  if (kind === LootKind.Gold) w.run.gold += amount;
+  if (kind === LootKind.Item) {
+    if (w.bagFull || w.bagRoom <= 0) return false;
+    // Counted here: several items may be taken before the game layer looks at the bag again.
+    w.bagRoom--;
+  } else if (kind === LootKind.Gold) w.run.gold += amount;
   else if (kind === LootKind.HealthGlobe) giveLife(w, w.stats.maxHp * amount);
   else if (kind === LootKind.Potion) h.charges[Slot.Potion] = Math.min(h.chargesMax[Slot.Potion]!, h.charges[Slot.Potion]! + LOOT.potionRefill);
   l.active[i] = 0;
@@ -157,7 +208,7 @@ export function pickup(w: World, i: number): boolean {
   return true;
 }
 
-/** Flies drops to their landing spot, pulls coins and globes to the hero and picks up what he walks over. */
+/** Flies drops to their landing spot, pulls coins and globes to the hero, picks up what he walks over and clears old leftovers. */
 export function stepLoot(w: World, dt: number): void {
   const l = w.loot;
   if (l.used === 0) return;
@@ -167,12 +218,18 @@ export function stepLoot(w: World, dt: number): void {
     const before = l.t[i]!;
     l.t[i] = before + dt;
     if (before < 0 && l.t[i]! >= 0) launch(w, i);
-    if (l.t[i]! < l.arc[i]! || h.dead) continue;
+    if (l.t[i]! < l.arc[i]!) continue;
+    if (l.t[i]! > LOOT.fadeAfter && worthOf(l.kind[i]!, l.rarity[i]!, l.hidden[i] === 1) <= Worth.Hidden) {
+      discard(w, i);
+      continue;
+    }
+    if (h.dead) continue;
     const dx = h.x - l.x[i]!;
     const dz = h.z - l.z[i]!;
     const d = Math.sqrt(dx * dx + dz * dz);
     if (l.kind[i] === LootKind.Item) {
-      if (d < HERO.walkPickup && !l.hidden[i] && l.t[i]! > l.arc[i]! + LOOT.settle) pickup(w, i);
+      if (d >= HERO.walkPickup) l.laid[i] = 0;
+      else if (!l.hidden[i] && !l.laid[i] && l.t[i]! > l.arc[i]! + LOOT.settle) pickup(w, i);
       continue;
     }
     if (!l.magnet[i]) {
@@ -190,7 +247,7 @@ export function stepLoot(w: World, dt: number): void {
 }
 
 /** Globes and potions stay on the ground while they would be wasted. */
-function wanted(w: World, kind: number): boolean {
+export function wanted(w: World, kind: number): boolean {
   if (kind === LootKind.HealthGlobe) return w.hero.hp < w.stats.maxHp;
   if (kind === LootKind.Potion) return w.hero.charges[Slot.Potion]! < w.hero.chargesMax[Slot.Potion]!;
   return true;

@@ -7,6 +7,7 @@ import { Rng } from '@/game/core/rng';
 import { createBot, type BotKit } from '@/game/sim/bot';
 import { Encounter } from '@/game/sim/director';
 import { hazardSpec, pointInHazard, spawnHazard } from '@/game/sim/hazards';
+import { dropItem } from '@/game/sim/loot';
 import { isOpen } from '@/game/sim/nav';
 import { stepWorld } from '@/game/sim/step';
 import { BOT } from '@/game/sim/tuning';
@@ -64,8 +65,9 @@ class Inspector {
     }
     for (let i = 0; i < p.cap; i++) if (p.active[i] && !Number.isFinite(p.x[i]! + p.z[i]! + p.vx[i]! + p.vz[i]! + p.damage[i]!)) this.fault(w, `projectile ${i} has a bad number`);
     for (let i = 0; i < z.cap; i++) if (z.active[i] && !Number.isFinite(z.x[i]! + z.z[i]! + z.r[i]! + z.yaw[i]! + z.damage[i]!)) this.fault(w, `hazard ${i} has a bad number`);
-    // Coins on their way to the hero fly over props.
-    for (let i = 0; i < l.cap; i++) if (l.active[i] && !l.magnet[i] && !isOpen(w.nav, l.x[i]!, l.z[i]!, 0.05)) this.fault(w, `drop ${i} of kind ${l.kind[i]} in a wall at ${l.x[i]}, ${l.z[i]}`);
+    // Looked at once, after the landing: coins on their way to the hero fly over props, and a Waller may raise his wall over a drop.
+    const fresh = (i: number): boolean => l.t[i]! >= l.arc[i]! && l.t[i]! < l.arc[i]! + SWEEP * FIXED_DT;
+    for (let i = 0; i < l.cap; i++) if (l.active[i] && fresh(i) && !l.magnet[i] && !isOpen(w.nav, l.x[i]!, l.z[i]!, 0.05)) this.fault(w, `drop ${i} of kind ${l.kind[i]} in a wall at ${l.x[i]}, ${l.z[i]}`);
     if (alive !== e.alive || e.used !== count(e.life)) this.fault(w, 'enemy counters are wrong');
     if (p.used !== count(p.active) || z.used !== count(z.active) || l.used !== count(l.active)) this.fault(w, 'pool counters are wrong');
   }
@@ -160,11 +162,34 @@ describe('other runs', () => {
     expect(early(2)).not.toBe(one);
   });
 
-  it('holds out for five waves', () => {
-    const r = inspect('waves', ClassId.Rimebinder, 2, (w) => w.director.wave > 5 || w.director.over > 0, 400);
-    expect(r.won).toBe(true);
-    expect(r.w.director.over).toBe(0);
-    expectClean(r);
+  // The pace of the reference: 60 to 100 kills a minute with six to nine enemies around the hero.
+  it('has a horde that keeps coming without burying the hero', () => {
+    let kills = 0;
+    let steps = 0;
+    let alive = 0;
+    let peak = 0;
+    for (const classId of [ClassId.Penitent, ClassId.Rimebinder]) {
+      const run = new Play({ kind: 'waves', classId, seed: 1 });
+      const seen = new Inspector();
+      const { w } = run;
+      run.until(() => w.time >= 60, 61, seen.watch);
+      const before = w.run.kills;
+      run.until(() => w.time >= 180 || w.director.over > 0, 121, (world) => {
+        seen.watch(world);
+        steps++;
+        alive += w.enemies.alive;
+        peak = Math.max(peak, w.enemies.alive);
+      });
+      expect(w.director.over).toBe(0);
+      expect(w.director.wave).toBeGreaterThanOrEqual(5);
+      kills += w.run.kills - before;
+      expectClean({ run, seen, w, won: true });
+    }
+    expect(kills / 4).toBeGreaterThan(55);
+    expect(kills / 4).toBeLessThan(110);
+    expect(alive / steps).toBeGreaterThan(5);
+    expect(alive / steps).toBeLessThan(10);
+    expect(peak).toBeLessThan(18);
   });
 });
 
@@ -210,6 +235,27 @@ describe('the bot', () => {
     w.hero.hp = w.stats.maxHp * 0.3;
     play(w, 60);
     expect(w.hero.charges[Slot.Potion]).toBe(2);
+  });
+
+  it('breaks its way out of a room that is closed off by pots, even if the doorway faces away from its goal', () => {
+    const w = arena({
+      walls: [[3, -6, 4, 6], [3, -6, 14, -5], [3, 5, 14, 6], [13, -6, 14, -1.4], [13, 1.4, 14, 6]],
+      breakables: [-0.9, 0, 0.9].map((z) => ({ kind: 0, x: 13.5, z, rotY: 0 })),
+    });
+    // Where the bot goes when nothing else is left to do.
+    w.level.boss = { x: -10, z: 0, arenaRadius: 4 };
+    w.hero.x = w.hero.px = 6;
+    expect(w.breakables.alive[1]).toBe(1);
+    expect(isOpen(w.nav, 13.5, 0.45, w.hero.radius)).toBe(false);
+    play(w, 60 * 20);
+    expect(w.hero.x).toBeLessThan(3);
+  });
+
+  it('fetches a drop although the way there leads out of its sight', () => {
+    const w = arena({ walls: [[3, -18, 4, 18]], stations: [{ kind: 'chest', x: -15, z: 0 }] });
+    expect(dropItem(w, 9, 0, generateItem(new Rng(1), 5, Rarity.Rare, EquipSlot.Helm, 0, 0))).toBeGreaterThanOrEqual(0);
+    play(w, 60 * 14);
+    expect(w.loot.used).toBe(0);
   });
 
   it('puts on what is better, leaves what is worse, and does not ask again', () => {

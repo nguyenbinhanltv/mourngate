@@ -161,20 +161,29 @@ describe('legendary powers', () => {
     expect(Object.keys(LEGENDARY)).toEqual(order);
   });
 
-  it('can roll every power somewhere and sets its bit when worn', () => {
-    const rng = new Rng(11);
-    const p = createProfile();
-    const out = createStats();
-    let bits = 0;
-    for (let i = 0; i < 600; i++) {
-      const it = generateItem(rng, 20, Rarity.Legendary as RarityT, undefined, i, p.classId);
-      p.equipped[p.classId] = [null, null, null, null, null];
-      p.equipped[p.classId]![it.slot] = it;
-      computeStats(p, out);
-      expect(out.powers).toBe(1 << it.power);
-      bits |= out.powers;
+  it('can roll every power a class can use, and only those, and sets its bit when worn', () => {
+    const all = (1 << POWERS.length) - 1;
+    for (const [classId, useful] of [[ClassId.Penitent, all & ~LegendaryPower.winterHeart], [ClassId.Rimebinder, all]] as const) {
+      const rng = new Rng(11);
+      const p = createProfile();
+      p.classId = classId;
+      const out = createStats();
+      let bits = 0;
+      for (let i = 0; i < 600; i++) {
+        const it = generateItem(rng, 20, Rarity.Legendary as RarityT, undefined, i, classId);
+        p.equipped[classId] = [null, null, null, null, null];
+        p.equipped[classId]![it.slot] = it;
+        computeStats(p, out);
+        expect(out.powers).toBe(1 << it.power);
+        bits |= out.powers;
+      }
+      expect(bits, `class ${classId}`).toBe(useful);
     }
-    expect(bits).toBe((1 << POWERS.length) - 1);
+    // A weapon that only the Penitent can wear follows the same rule, whoever finds it.
+    const rng = new Rng(4);
+    const maces = Array.from({ length: 400 }, (_, i) => generateItem(rng, 20, Rarity.Legendary as RarityT, 0, i)).filter((it) => baseOf(it.base)!.classId === ClassId.Penitent);
+    expect(maces.length).toBeGreaterThan(50);
+    expect(maces.some((it) => POWERS[it.power]!.id === 'winterHeart')).toBe(false);
   });
 });
 

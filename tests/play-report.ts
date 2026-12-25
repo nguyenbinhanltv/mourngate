@@ -1,5 +1,5 @@
 // Lets the bot play and prints the numbers the balance is judged by.
-// pnpm exec tsx tests/play-report.ts [--kind campaign|dungeon|waves|bossrush] [--class 0|1] [--tier 0] [--level 1] [--seeds 1,2,3] [--limit 900] [--waves 8]
+// pnpm exec tsx tests/play-report.ts [--kind campaign|dungeon|waves|bossrush] [--class 0|1] [--tier 0] [--level 1] [--seeds 1,2,3] [--limit 900] [--waves 8] [--paragon 0]
 import type { RunKind } from '@/game/api';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
@@ -36,16 +36,20 @@ export interface Report {
   /** Damage taken as a share of the maximum life, per source. */
   sources: Map<string, number>;
   phases: number[];
+  /** Seconds into the boss fight at which his stagger bar was full. */
+  staggers: number[];
 }
 
 /** One run of the bot, measured. */
-export function report(kind: RunKind, classId: number, tier: number, level: number, seed: number, limit: number, waves: number): Report {
-  const profile = level > 1 ? typicalHero(level, classId, tier, seed).profile : undefined;
+export function report(kind: RunKind, classId: number, tier: number, level: number, seed: number, limit: number, waves: number, paragon = 0): Report {
+  const profile = level > 1 ? typicalHero(level, classId, tier, seed, paragon).profile : undefined;
   const p = new Play({ kind, classId, tier, seed, profile });
   const zones = new Map<string, number>();
   const kills: Report['kills'] = new Map();
   const sources = new Map<string, number>();
   const phases = [0, 0, 0];
+  const staggers: number[] = [];
+  const bossSeconds = (): number => phases.reduce((a, b) => a + b, 0);
   const first = new Map<number, { t: number; hits: number }>();
   const alive: number[] = [];
   let fighting = 0;
@@ -74,7 +78,8 @@ export function report(kind: RunKind, classId: number, tier: number, level: numb
       if (ev.type === Ev.HeroHit) {
         taken += ev.v / w.stats.maxHp;
         add(sources, ev.a >= 0 ? `${ENEMIES[e.type[ev.a]!]!.id}/${TIERS[e.tier[ev.a]!]!}` : 'other', ev.v / w.stats.maxHp);
-      } else if (ev.type === Ev.Potion) potions++;
+      } else if (ev.type === Ev.BossStagger) staggers.push(bossSeconds());
+      else if (ev.type === Ev.Potion) potions++;
       else if (ev.type === Ev.HeroDeath) deaths++;
       else if (ev.type === Ev.EnemySpawn) first.delete(ev.a);
       else if (ev.type === Ev.EnemyHit) {
@@ -100,9 +105,9 @@ export function report(kind: RunKind, classId: number, tier: number, level: numb
   const crowd = { mean: mean(alive), p90: share(alive, 0.9), max: share(alive, 1) };
   return {
     won: won && w.director.over === 0, seconds: w.time, perMinute, crowd, lives: taken, potions, deaths, lowest,
-    zones, kills, sources, phases,
+    zones, kills, sources, phases, staggers,
     line: `${kind} class ${classId} tier ${tier} seed ${seed}: ${won ? (w.director.over ? 'FELL' : 'won') : 'OUT OF TIME'} ${f(w.time, 0)} s, level ${p.profile.level}, ${w.run.kills} kills, ${f(perMinute, 0)}/min in fights, `
-      + `awake mean ${f(crowd.mean)} p90 ${crowd.p90} max ${crowd.max}, lives lost ${f(taken)}, potions ${potions}, deaths ${deaths}, lowest ${f(lowest * 100, 0)}%, ${f(below)} s below 35%, boss ${phases.map((s) => f(s, 0)).join('+')} = ${f(phases.reduce((a, b) => a + b, 0), 0)} s${kind === 'waves' ? `, wave ${w.director.wave}` : ''}`,
+      + `awake mean ${f(crowd.mean)} p90 ${crowd.p90} max ${crowd.max}, lives lost ${f(taken)}, potions ${potions}, deaths ${deaths}, lowest ${f(lowest * 100, 0)}%, ${f(below)} s below 35%, boss ${phases.map((s) => f(s, 0)).join('+')} = ${f(bossSeconds(), 0)} s, open at ${staggers.map((s) => f(s, 0)).join(', ') || '-'}${kind === 'waves' ? `, wave ${w.director.wave}` : ''}`,
   };
 }
 
@@ -111,7 +116,7 @@ function main(): void {
   const classes = opt('class', '0,1').split(',').map(Number);
   const seeds = opt('seeds', '1,2,3').split(',').map(Number);
   for (const classId of classes) {
-    const reports = seeds.map((seed) => report(kind, classId, Number(opt('tier', '0')), Number(opt('level', '1')), seed, Number(opt('limit', '900')), Number(opt('waves', '8'))));
+    const reports = seeds.map((seed) => report(kind, classId, Number(opt('tier', '0')), Number(opt('level', '1')), seed, Number(opt('limit', '900')), Number(opt('waves', '8')), Number(opt('paragon', '0'))));
     for (const r of reports) console.log(r.line);
     const merged = (pick: (r: Report) => Map<string, number>): string => {
       const all = new Map<string, number>();

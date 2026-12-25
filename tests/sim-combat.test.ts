@@ -9,7 +9,7 @@ import { Rng } from '@/game/core/rng';
 import { applyStatus, damageEnemy, damageHero, giveBarrier, giveLife, grantBuff, rollHit, setBlow, strikeCircle, strikeEnemy } from '@/game/sim/combat';
 import { hazardSpec, pointInHazard, spawnBurst, spawnHazard } from '@/game/sim/hazards';
 import { respawnHero } from '@/game/sim/hero';
-import { dropGold, dropItem, dropLoot, pickup } from '@/game/sim/loot';
+import { dropGlobe, dropGold, dropItem, dropLoot, dropPotion, layDown, pickup } from '@/game/sim/loot';
 import { isOpen } from '@/game/sim/nav';
 import { PIERCE_ALL, projectileSpec, spawnProjectile } from '@/game/sim/projectiles';
 import { AFFIX, BOSS, COMBAT, HAZARD, HERO, LEGENDARY, LOOT, MODS, REACTION, STATUS } from '@/game/sim/tuning';
@@ -115,6 +115,26 @@ describe('hero hits', () => {
     expect(w.enemies.alive).toBe(0);
     expect(w.enemies.life[i]).toBe(Life.Dying);
   });
+
+  // docs/reference-manifest.json, death-fall: a body comes to rest 0.2 to 0.45 s after the blow.
+  it.each([0, 1])('a body that stays on the ground slides a little and lies still soon, swing %i', (swing) => {
+    const w = arena();
+    const i = dummy(w, 0, 1.8);
+    for (let k = 0; k < swing; k++) run(w, press(Slot.Basic, { stand: true }), 34);
+    w.enemies.hp[i] = 1;
+    const from = w.enemies.z[i]!;
+    let still = 0;
+    let died = 0;
+    run(w, press(Slot.Basic, { stand: true }), seconds(1.5), (step) => {
+      const e = w.enemies;
+      if (e.life[i] !== Life.Dying) return;
+      died ||= step;
+      if (Math.hypot(e.x[i]! - e.px[i]!, e.z[i]! - e.pz[i]!) / FIXED_DT >= 0.1) still = step + 1 - died;
+    });
+    expect(still).toBeGreaterThanOrEqual(seconds(0.2));
+    expect(still).toBeLessThanOrEqual(seconds(0.45));
+    expect(w.enemies.z[i]! - from).toBeGreaterThan(0.1);
+  });
 });
 
 describe('statuses', () => {
@@ -171,6 +191,23 @@ describe('statuses', () => {
     expect(w.enemies.status[burning]).toBe(0);
   });
 
+  it('a bonus to a damage type counts for everything of that type, not for direct hits alone', () => {
+    const lossOver = (type: number, mods: Partial<Record<number, number>>, slot: number, bonus: number): number => {
+      const w = arena({ mods, stats: { critChance: slot === Slot.Core ? 1 : 0, critDamage: 0 } });
+      w.stats.typeDamage[type] = bonus;
+      const i = dummy(w, 0, 1.6);
+      const log = run(w, press(slot, { stand: true }), seconds(6));
+      return only(log, Ev.EnemyHit, i).filter((e) => e.b === type).reduce((sum, e) => sum + e.v, 0);
+    };
+    const bleed = lossOver(DamageType.Bleed, { [Slot.Basic]: SkillMod.bleedEdge }, Slot.Basic, 0);
+    expect(bleed).toBeCloseTo(20 * MODS.bleedEdge.coef, 1);
+    expect(lossOver(DamageType.Bleed, { [Slot.Basic]: SkillMod.bleedEdge }, Slot.Basic, 1)).toBeCloseTo(2 * bleed, 1);
+    // The cut, its burn and the spark of a critical hit.
+    const fire = lossOver(DamageType.Fire, { [Slot.Core]: SkillMod.critDetonate }, Slot.Core, 0);
+    expect(fire).toBeCloseTo(20 * (1.9 + 3 * 0.18 + MODS.critDetonate.coef), 1);
+    expect(lossOver(DamageType.Fire, { [Slot.Core]: SkillMod.critDetonate }, Slot.Core, 1)).toBeCloseTo(2 * fire, 1);
+  });
+
   it('an interrupted wind-up takes its telegraph with it, affix areas stay', () => {
     const w = arena();
     const i = dummy(w, 0, 3, { type: EnemyType.Votary });
@@ -203,6 +240,16 @@ describe('reactions', () => {
     expect(w.enemies.freeze[i]).toBe(0);
     expect(reactions(w)).toEqual([Reaction.Shatter]);
     expect(lost(w, j)).toBeCloseTo(20 * REACTION.shatter.share, 1);
+  });
+
+  it('Shatter happens in play: the burst of a Hollow Star breaks whom the shards have frozen', () => {
+    const w = arena({ classId: ClassId.Rimebinder });
+    const i = dummy(w, 0, 5);
+    const shards = input({ held: bit(Slot.Basic), pressed: bit(Slot.Basic), stand: true, hoverEnemy: i });
+    for (let k = 0; k < seconds(6) && w.enemies.freeze[i]! <= 0; k++) expect(only(run(w, shards, 1), Ev.Reaction)).toHaveLength(0);
+    expect(w.enemies.freeze[i]).toBeGreaterThan(1.5);
+    const log = run(w, input({ held: bit(Slot.Core), stand: true, hoverEnemy: i }), seconds(1.8));
+    expect(only(log, Ev.Reaction, i).map((e) => e.b)).toContain(Reaction.Shatter);
   });
 
   it('Thermal: fire on chill, and only fire', () => {
@@ -279,7 +326,7 @@ describe('swings', () => {
     expect(only(log, Ev.EnemyHit, j)).toHaveLength(0);
   });
 
-  it('stops time and shakes once per swing, however many it hits', () => {
+  it('reports hitstop and shakes once per swing, however many it hits', () => {
     const w = arena();
     for (let k = 0; k < 10; k++) dummy(w, -1.5 + k * 0.33, 1.6);
     const log = run(w, press(Slot.Core), 30);
@@ -288,24 +335,33 @@ describe('swings', () => {
     expect(only(log, Ev.Shake)).toHaveLength(1);
   });
 
-  it('hitstop freezes bodies, missiles and telegraphs but not buffs', () => {
+  it('hitstop holds the struck enemy and its warning for as long as the blow says, and nobody else', () => {
     const w = arena({ ai: true });
-    const i = dummy(w, 0, 6);
-    w.enemies.vx[i] = 3;
-    const shot = spawnProjectile(w, projectileSpec(ProjectileKind.WaxOrb, 1, 8, 8, 1, 0, 5, 0.2, 1));
-    const s = hazardSpec(HazardKind.SlamRed, HazardShape.Circle, 1, 8, 8, 1);
+    const i = dummy(w, 0, 6, { tier: Tier.Elite });
+    const j = dummy(w, 4, 6);
+    for (const k of [i, j]) {
+      w.enemies.state[k] = EnemyState.Windup;
+      w.enemies.stateDur[k] = 9;
+    }
+    const s = hazardSpec(HazardKind.SlamRed, HazardShape.Circle, 1, 0, 6, 1);
     s.windup = 9;
+    s.owner = i;
     const area = spawnHazard(w, s);
-    grantBuff(w, BuffId.Haste, 5);
-    w.hitstop = COMBAT.hitstop.boss;
-    const before = [w.enemies.x[i], w.projectiles.x[shot], w.hazards.t[area]];
-    run(w, input({ moveX: 1 }), 3);
-    expect([w.enemies.x[i], w.projectiles.x[shot], w.hazards.t[area]]).toEqual(before);
-    expect(w.hero.x).toBe(0);
-    expect(w.hero.buffs[BuffId.Haste]).toBeCloseTo(5 - 3 * FIXED_DT, 4);
-    run(w, input({ moveX: 1 }), 1);
-    expect(w.projectiles.x[shot]).toBeGreaterThan(before[1]!);
-    expect(w.hero.x).toBeGreaterThan(0);
+    const shot = spawnProjectile(w, projectileSpec(ProjectileKind.WaxOrb, 1, 8, 8, 1, 0, 5, 0.2, 1));
+    strike(w, i, 1, DamageType.Physical, 2);
+    const clocks = (): number[] => [w.enemies.stateT[i]!, w.hazards.t[area]!, w.enemies.stateT[j]!, w.projectiles.x[shot]!, w.hero.x];
+    const before = clocks();
+    const steps = Math.round(COMBAT.hitstop.heavy / FIXED_DT);
+    for (let k = 1; k <= steps; k++) {
+      const was = clocks();
+      run(w, input({ moveX: 1 }), 1);
+      const now = clocks();
+      expect(now.slice(0, 2), `step ${k}`).toEqual(before.slice(0, 2));
+      for (let n = 2; n < 5; n++) expect(now[n], `clock ${n} in step ${k}`).toBeGreaterThan(was[n]!);
+    }
+    run(w, input(), 1);
+    expect(w.enemies.stateT[i]).toBeCloseTo(before[0]! + FIXED_DT, 5);
+    expect(w.hazards.t[area]).toBeCloseTo(FIXED_DT, 5);
   });
 
   it('Tolling Blow rings on every fifth swing', () => {
@@ -654,10 +710,128 @@ describe('loot and breakables', () => {
     for (let k = 0; k < w.loot.cap; k++) dropGold(w, 8, 8, 1);
     run(w, input(), 30);
     expect(w.loot.used).toBe(w.loot.cap);
-    dropGold(w, 8, 8, 1);
     expect(dropItem(w, 8, 8, generateItem(new Rng(1), 1, Rarity.Magic, undefined, 0))).toBeGreaterThanOrEqual(0);
     expect(w.loot.used).toBe(w.loot.cap);
     expect(w.run.gold).toBe(1);
+  });
+
+  const kinds = (w: World, kind: number): number => w.loot.kind.reduce((n, k, i) => n + (w.loot.active[i] && k === kind ? 1 : 0), 0);
+  const thing = (rarity: number, seed = 1) => generateItem(new Rng(seed), 1, rarity as 0, undefined, 0);
+  /** Fills the ground far away from a hero who needs nothing. */
+  const litter = (w: World, drop: (k: number) => void): void => {
+    for (let k = 0; w.loot.used < w.loot.cap; k++) drop(k);
+    run(w, input(), 60);
+    expect(w.loot.used).toBe(w.loot.cap);
+  };
+
+  it('a ground full of leftovers still takes everything new, and gives up the least first', () => {
+    const w = arena();
+    w.lootFilter = Rarity.Rare;
+    litter(w, (k) => {
+      if (k % 4 === 0) dropGlobe(w, 12, 12);
+      else if (k % 4 === 1) dropPotion(w, 12, 12);
+      else if (k % 4 === 2) dropItem(w, 12, 12, thing(Rarity.Common, k));
+      else dropGold(w, 12, 12, 1);
+    });
+    const [globes, potions, gold] = [kinds(w, LootKind.HealthGlobe), kinds(w, LootKind.Potion), kinds(w, LootKind.Gold)];
+    for (let k = 0; k < 5; k++) expect(dropItem(w, 0, 6, thing(Rarity.Legendary, k))).toBeGreaterThanOrEqual(0);
+    expect(kinds(w, LootKind.HealthGlobe)).toBe(globes - 5);
+    dropPotion(w, 0, 6);
+    dropGold(w, 0, 6, 1);
+    expect([kinds(w, LootKind.HealthGlobe), kinds(w, LootKind.Potion), kinds(w, LootKind.Gold)]).toEqual([globes - 7, potions + 1, gold + 1]);
+    expect(w.lootItems.size).toBe(kinds(w, LootKind.Item));
+    expect([...w.lootItems.values()].filter((it) => it.rarity === Rarity.Legendary)).toHaveLength(5);
+  });
+
+  it('never gives up a rare find for anything but a better one', () => {
+    const w = arena();
+    litter(w, (k) => void dropItem(w, 12, 12, thing(Rarity.Rare, k)));
+    dropGlobe(w, 0, 6);
+    expect(kinds(w, LootKind.HealthGlobe)).toBe(0);
+    expect(dropItem(w, 0, 6, thing(Rarity.Rare))).toBe(-1);
+    expect(dropItem(w, 0, 6, thing(Rarity.Legendary))).toBeGreaterThanOrEqual(0);
+    expect(w.lootItems.size).toBe(w.loot.cap);
+  });
+
+  it('old globes, flasks and hidden items vanish, gold and items in sight stay', () => {
+    const w = arena();
+    dropGlobe(w, 12, 12);
+    dropPotion(w, 12, 12);
+    dropGold(w, 12, 12, 1);
+    dropItem(w, 12, 12, thing(Rarity.Common));
+    w.lootFilter = Rarity.Rare;
+    dropItem(w, 12, 12, thing(Rarity.Magic));
+    run(w, input(), seconds(LOOT.fadeAfter - 1));
+    expect(w.loot.used).toBe(5);
+    run(w, input(), seconds(2));
+    expect([w.loot.used, kinds(w, LootKind.Gold), w.lootItems.size]).toEqual([2, 1, 1]);
+  });
+
+  it('never picks up more than the bag has room for, even within one frame', () => {
+    const w = arena();
+    const a = dropItem(w, 0, 0, thing(Rarity.Rare));
+    const b = dropItem(w, 0, 0, thing(Rarity.Legendary));
+    w.loot.x.fill(0);
+    w.loot.z.fill(0);
+    w.bagRoom = 1;
+    const picks = only(run(w, input(), 120), Ev.LootPickup);
+    expect(picks).toHaveLength(1);
+    expect(w.loot.active[a]! + w.loot.active[b]!).toBe(1);
+  });
+
+  it('an item that was put down stays down until the hero has left it, unless he reaches for it', () => {
+    const w = arena();
+    const i = layDown(w, thing(Rarity.Rare));
+    w.loot.x[i] = 0;
+    w.loot.z[i] = 0.3;
+    expect(only(run(w, input(), 120), Ev.LootPickup)).toHaveLength(0);
+    run(w, input({ moveX: 1 }), 20);
+    expect(only(run(w, input({ moveX: -1 }), 40), Ev.LootPickup)).toHaveLength(1);
+    const j = layDown(w, thing(Rarity.Rare));
+    w.loot.x[j] = w.hero.x;
+    w.loot.z[j] = w.hero.z;
+    run(w, input(), 60);
+    expect(only(run(w, input({ interact: true }), 1), Ev.LootPickup)).toHaveLength(1);
+  });
+
+  it('the interact key takes items first and leaves what would be wasted', () => {
+    const w = arena();
+    dropPotion(w, 0, 0);
+    dropGlobe(w, 0, 0);
+    const i = dropItem(w, 0, 0, thing(Rarity.Rare));
+    w.loot.x.fill(0.2);
+    w.loot.z.fill(0);
+    w.loot.x[i] = HERO.pickupRadius * 0.9;
+    run(w, input(), seconds(LOOT.arc) + 1);
+    const reach = (): number[] => only(run(w, input({ interact: true }), 2), Ev.LootPickup).map((e) => e.w);
+    expect(reach()).toEqual([LootKind.Item]);
+    expect(reach()).toEqual([]);
+    expect([kinds(w, LootKind.Potion), kinds(w, LootKind.HealthGlobe)]).toEqual([1, 1]);
+  });
+
+  it('throws drops 2 to 3.4 m from the corpse in the open, and closer where there is no room', () => {
+    const w = arena({ walls: [[-19, 10, 10, 19], [12, 10, 19, 19]] });
+    const lands = (x: number, z: number): number => {
+      const i = dropItem(w, x, z, thing(Rarity.Common));
+      const d = Math.hypot(w.loot.x[i]! - x, w.loot.z[i]! - z);
+      expect(isOpen(w.nav, w.loot.x[i]!, w.loot.z[i]!, LOOT.clearance)).toBe(true);
+      w.loot.active[i] = 0;
+      w.loot.used--;
+      return d;
+    };
+    const open = Array.from({ length: 200 }, () => lands(-6, -6));
+    expect(Math.min(...open)).toBeGreaterThanOrEqual(LOOT.ringFrom - 1e-3);
+    expect(Math.max(...open)).toBeLessThanOrEqual(LOOT.ringUntil + 1e-3);
+    expect(open.reduce((a, b) => a + b) / open.length).toBeCloseTo((LOOT.ringFrom + LOOT.ringUntil) / 2, 0);
+    // The dead end of a corridor two metres wide.
+    for (let k = 0; k < 50; k++) expect(lands(11, 18.4)).toBeLessThanOrEqual(LOOT.ringTo);
+  });
+
+  it('never lands an item at the feet of the hero, who would have it in the bag before he sees it', () => {
+    const w = arena();
+    for (let k = 0; k < 40; k++) dropItem(w, 1.9, 1.9, thing(Rarity.Legendary, k), k % 4);
+    expect(only(run(w, input(), seconds(3)), Ev.LootPickup)).toHaveLength(0);
+    expect(w.lootItems.size).toBe(40);
   });
 
   it('refills flasks: a boss always leaves a potion, and more husks have to die for one than champions', () => {
@@ -684,7 +858,9 @@ describe('loot and breakables', () => {
 
   it('health globes wait until they are needed', () => {
     const w = arena({ stats: { maxHp: 100 } });
-    dropLoot(w, 1.5, 0, Tier.Boss, 0);
+    dropGlobe(w, 1.5, 0);
+    w.loot.x[0] = 1.5;
+    w.loot.z[0] = 0;
     run(w, input(), 120);
     const globes = (): number => w.loot.kind.reduce((n, k, i) => n + (w.loot.active[i] && k === LootKind.HealthGlobe ? 1 : 0), 0);
     expect(globes()).toBe(1);

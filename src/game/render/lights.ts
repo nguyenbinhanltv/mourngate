@@ -1,5 +1,5 @@
-import { type Color, type Node, PointLight, type Scene, SpotLight } from 'three/webgpu';
-import { vec3 } from 'three/tsl';
+import { type Color, type Light, Lighting, type LightingNode, LightsNode, type Node, type NodeBuilder, PointLight, type Scene, SpotLight } from 'three/webgpu';
+import { cameraViewMatrix, Fn, If, Loop, positionWorld, vec3, vec4 } from 'three/tsl';
 import type { LightDef, LightKind } from '@/contracts/level';
 import { clamp01 } from '../core/math';
 import type { LightPool } from './types';
@@ -8,8 +8,8 @@ import { FIXTURES, FLASHES, HERO_SHADOW_LAYER, POOL_COL, POOL_POS, U, poolCol, p
 /** intensity in candela, radius in metres (hard cut-off), flicker as a fraction of the intensity. */
 export const LIGHT_DEFAULTS: Readonly<Record<LightKind, { color: number; intensity: number; radius: number; flicker: number }>> = {
   brazier: { color: 0xffc294, intensity: 16, radius: 9, flicker: 0.14 },
-  torch: { color: 0xffc496, intensity: 14, radius: 9, flicker: 0.12 },
-  candles: { color: 0xffca98, intensity: 4.5, radius: 4, flicker: 0.08 },
+  torch: { color: 0xffa860, intensity: 6, radius: 9, flicker: 0.12 },
+  candles: { color: 0xffca98, intensity: 3.4, radius: 4, flicker: 0.08 },
   fire: { color: 0xff7a30, intensity: 24, radius: 8.5, flicker: 0.32 },
   moonshaft: { color: 0xd5d8a8, intensity: 15, radius: 6, flicker: 0 },
   crystal: { color: 0x7fb0a6, intensity: 9, radius: 7, flicker: 0.05 },
@@ -200,8 +200,56 @@ export class PooledLights implements LightPool {
   }
 
   private share(i: number, l: PointLight): void {
-    POOL_POS[i]!.set(l.position.x, l.position.y, l.position.z, 1 / l.distance);
+    // A dark light reaches nothing, so that PooledLightsNode skips it.
+    POOL_POS[i]!.set(l.position.x, l.position.y, l.position.z, l.intensity > 0 ? 1 / l.distance : 1);
     POOL_COL[i]!.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity);
+  }
+}
+
+/**
+ * Fixtures and flashes as one loop that skips every light out of reach. For WebGL2, which has no compute shader to sort
+ * them into clusters: a full shader term for each of the twelve costs a third of the frame there. Same result as
+ * three's point light.
+ */
+class PooledLightsNode extends LightsNode {
+  static get type(): string {
+    return 'PooledLightsNode';
+  }
+  private readonly others: Light[] = [];
+
+  override setLights(lights: Light[]): this {
+    this.others.length = 0;
+    for (const l of lights) if (!(l as PointLight).isPointLight) this.others.push(l);
+    return super.setLights(lights);
+  }
+
+  override getBuiltinLights(): Light[] {
+    return this.others;
+  }
+
+  override setupLights(builder: NodeBuilder, lightNodes: LightingNode[]): void {
+    const { reflectedLight } = builder.context as unknown as { reflectedLight: Record<'directDiffuse' | 'directSpecular', Node<'vec3'>> };
+    // Declared outside of the loop, or its results would stay in there.
+    reflectedLight.directDiffuse.toStack();
+    reflectedLight.directSpecular.toStack();
+    super.setupLights(builder, lightNodes);
+    Fn(() => {
+      Loop(FIXTURES + FLASHES, ({ i }) => {
+        const l = poolPos.element(i).toVar();
+        const to = l.xyz.sub(positionWorld).toVar();
+        const d = to.length().toVar();
+        If(d.mul(l.w).lessThan(1), () => {
+          const fall = d.mul(l.w).pow(4).oneMinus().pow(2).div(d.mul(d).max(0.01));
+          this.setupDirectLight(builder, this, { lightDirection: cameraViewMatrix.mul(vec4(to.div(d), 0)).xyz, lightColor: poolCol.element(i).mul(fall) });
+        });
+      });
+    }, 'void')();
+  }
+}
+
+export class PooledLighting extends Lighting {
+  override createNode(lights: Light[] = []): LightsNode {
+    return new PooledLightsNode().setLights(lights);
   }
 }
 

@@ -68,7 +68,7 @@ const KINDS: Readonly<Record<WeatherKind, Kind>> = {
 const MOOD_AMOUNT: Readonly<Record<'snow' | 'crypt' | 'boss', Readonly<Partial<Record<WeatherKind, number>>>>> = {
   snow: { snow: 1 },
   crypt: { dust: 1, embers: 0.35 },
-  boss: { dust: 0.8, ash: 0.5 },
+  boss: { dust: 1, ash: 0.5 },
 };
 const BOSS_PHASE_EMBERS = 0.55;
 

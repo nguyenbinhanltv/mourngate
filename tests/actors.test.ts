@@ -1,13 +1,13 @@
-import { InterleavedBufferAttribute, Group, Mesh, Vector3, type InstancedBufferGeometry } from 'three/webgpu';
+import { InterleavedBufferAttribute, Group, Mesh, Vector3, type InstancedBufferGeometry, type Object3D, type Quaternion } from 'three/webgpu';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validateAnimEvents, validateCharacter } from '@/contracts/asset-manifest.schema';
 import { CAP, FIXED_DT } from '@/game/core/constants';
 import { Ev, EventQueue } from '@/game/core/events';
-import { Anim, ANIM_COUNT, ANIM_NAMES, ENEMY_ASSET, HeroState, Life, LootKind, Rarity, Status } from '@/game/core/ids';
+import { Anim, ANIM_COUNT, ANIM_NAMES, ENEMY_ASSET, EnemyType, HeroState, Life, LootKind, Rarity, Status, Tier } from '@/game/core/ids';
 import { createActors, type ActorsView } from '@/game/render/actors';
 import { buildStandIn, HERO_ASSET, loadCharacter, loadWeapon, resolveClips, standInEvents, WEAPON_BASES, type ActorAssets, type ClipInfo } from '@/game/render/character-loader';
-import { bakeClips, CORPSES, dissolveAt, flashCurve, stridePhase, warpStrike } from '@/game/render/crowd';
+import { bakeClips, CORPSES, dissolveAt, flashCurve, keepPose, stridePhase, warpStrike, type KeptPose } from '@/game/render/crowd';
 import { GEAR_LOOKS } from '@/game/render/hero-view';
 import { BEAM_START, beamWidth, dropHeight, SETTLE } from '@/game/render/loot-view';
 import { TRAIL_LIFE, WeaponTrail } from '@/game/render/weapon-trail';
@@ -155,6 +155,38 @@ describe('clips', () => {
   });
 });
 
+describe('cross-fades of the crowd', () => {
+  /** Row -> share of the picture. */
+  const shares = (p: KeptPose): Map<number, number> => {
+    const old = p.fade * p.fade * (3 - 2 * p.fade);
+    return new Map([[p.row, 1 - old], [p.oldRow, old * (1 - p.olderShare)], [p.olderRow, old * p.olderShare]]);
+  };
+  /** How much of the picture changes when a new clip starts now. */
+  const lost = (p: KeptPose): number => {
+    const before = shares(p);
+    const after = { ...p };
+    keepPose(after);
+    after.row = 99;
+    const now = shares(after);
+    return [...before].reduce((sum, [row, share]) => sum + Math.max(0, share - (now.get(row) ?? 0)), 0);
+  };
+
+  it('keep the whole picture when a clip interrupts a fade', () => {
+    for (let fade = 0; fade <= 1; fade += 0.05) expect(lost({ row: 10, oldRow: 20, olderRow: 30, olderShare: 0, fade })).toBeLessThan(1e-9);
+  });
+
+  it('give up the faintest of three poses when it happens again at once', () => {
+    let most = 0;
+    for (let fade = 0; fade <= 1; fade += 0.05) for (let olderShare = 0; olderShare <= 1; olderShare += 0.05) {
+      const p = { row: 10, oldRow: 20, olderRow: 30, olderShare, fade };
+      const drop = lost(p);
+      expect(drop).toBeLessThanOrEqual(Math.min(...shares(p).values()) + 1e-9);
+      most = Math.max(most, drop);
+    }
+    expect(most).toBeLessThan(0.34);
+  });
+});
+
 describe('timing against the reference', () => {
   it('flash is over after three to four frames', () => {
     const at = (frame: number): number => flashCurve(Math.max(0, 1 - COMBAT.flashDecay * FIXED_DT * frame));
@@ -232,8 +264,8 @@ function setup(): Setup {
   return { w, view, layers, dispose: () => view.dispose() };
 }
 /** First instance of the draw with this name: floats of the instance buffer. */
-function instances(g: Group, name: string): { count: number; data: Float32Array } {
-  const mesh = g.getObjectByName(name) as Mesh;
+const instances = (g: Group, name: string): { count: number; data: Float32Array } => rowsOf(g.getObjectByName(name) as Mesh);
+function rowsOf(mesh: Mesh): { count: number; data: Float32Array } {
   const geometry = mesh.geometry as InstancedBufferGeometry;
   const attr = Object.values(geometry.attributes).find((a) => a instanceof InterleavedBufferAttribute) as InterleavedBufferAttribute;
   return { count: geometry.instanceCount, data: attr.data.array as Float32Array };
@@ -264,6 +296,58 @@ const kill = (w: World, i: number): void => {
 };
 
 describe('actors view', () => {
+  /** Angle about the body axis between a bone and its bind pose. */
+  const turnOf = (o: Object3D, rest: Quaternion): number => {
+    const q = rest.clone().invert().multiply(o.quaternion);
+    return 2 * Math.atan2(q.y, q.w);
+  };
+
+  it.each([0, 1])('turns the legs of class %i towards the way it runs and holds them there, also in a pause', (classId) => {
+    const s = setup();
+    const { hero } = s.w;
+    const hips = s.layers.actors.children.filter((c) => c.getObjectByName('hips'))[classId]!.getObjectByName('hips')!;
+    const rest = hips.quaternion.clone();
+    Object.assign(hero, { classId, state: HeroState.Move, anim: Anim.Idle, yaw: 0, pyaw: 0 });
+    tick(s, 30);
+    const straight = turnOf(hips, rest);
+    // The stand-in never turns its hips in a run by itself: whatever is there comes from the view.
+    Object.assign(hero, { anim: Anim.Run, vx: Math.sin(0.8) * 6, vz: Math.cos(0.8) * 6 });
+    tick(s, 60);
+    expect(turnOf(hips, rest) - straight).toBeCloseTo(0.8, 1);
+    tick(s, 120);
+    expect(turnOf(hips, rest) - straight).toBeCloseTo(0.8, 1);
+    const held = hips.quaternion.clone();
+    for (let k = 0; k < 60; k++) s.view.sync(s.w, 0, 0);
+    expect(hips.quaternion.angleTo(held)).toBeLessThan(1e-3);
+    Object.assign(hero, { anim: Anim.Idle, vx: 0, vz: 0 });
+    tick(s, 90);
+    expect(turnOf(hips, rest)).toBeCloseTo(straight, 2);
+    s.dispose();
+  });
+
+  it('starts every cross-fade from the pose on the screen, also in the middle of another one', () => {
+    const s = setup();
+    const { hero } = s.w;
+    tick(s, 30);
+    const at = { x: 0, y: 0, z: 0 };
+    const hand = (): Vector3 => {
+      s.view.heroSocket('right', at);
+      return new Vector3(at.x, at.y, at.z);
+    };
+    let jump = 0;
+    for (const [k, anim] of [Anim.Death, Anim.Walk, Anim.Attack2, Anim.Run, Anim.Attack1, Anim.Idle, Anim.Attack3].entries()) {
+      const before = hand();
+      hero.anim = anim;
+      hero.animT = 0.45;
+      // No time passes: the change alone must not move anything.
+      s.view.sync(s.w, 0, 0);
+      jump = Math.max(jump, hand().distanceTo(before));
+      tick(s, 1 + (k % 4));
+    }
+    expect(jump).toBeLessThan(1e-3);
+    s.dispose();
+  });
+
   it('interpolates the hero and every enemy', () => {
     const s = setup();
     const { hero, enemies } = s.w;
@@ -276,6 +360,40 @@ describe('actors view', () => {
     expect(s.view.hero.x).toBeCloseTo(1.25);
     expect(s.view.drawn).toBe(1);
     expect(instances(s.layers.actors, s.layers.actors.children.find((c) => c.name.startsWith('crowd'))!.name).data[0]).toBeCloseTo(3.25);
+    s.dispose();
+  });
+
+  it('shares out the light of the hit flashes when a whole pack is struck at once', () => {
+    const light = (n: number): number => {
+      const s = setup();
+      for (let i = 0; i < n; i++) {
+        spawn(s.w, i, i * 0.5);
+        s.w.enemies.flash[i] = 1;
+      }
+      tick(s);
+      const { data } = instances(s.layers.actors, s.layers.actors.children.find((c) => c.name.startsWith('crowd'))!.name);
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += data[i * 24 + 8]!;
+      s.dispose();
+      return sum;
+    };
+    expect(light(1)).toBeCloseTo(1);
+    expect(light(3)).toBeCloseTo(3);
+    expect(light(16)).toBeCloseTo(3);
+  });
+
+  it('hardly flashes the boss, who is hit all the time and fills a fifth of the picture', () => {
+    const s = setup();
+    spawn(s.w, 0, 0);
+    spawn(s.w, 1, 3);
+    s.w.enemies.type[1] = EnemyType.Boss;
+    s.w.enemies.tier[1] = Tier.Boss;
+    s.w.enemies.flash[0] = s.w.enemies.flash[1] = 1;
+    tick(s);
+    const drawn = s.layers.actors.children.filter((c) => c.name.startsWith('crowd')).map((c) => rowsOf(c as Mesh)).filter((r) => r.count > 0);
+    const [husk, boss] = drawn.map((r) => r.data[8]!);
+    expect(husk).toBeCloseTo(1);
+    expect(boss).toBeLessThan(0.4);
     s.dispose();
   });
 

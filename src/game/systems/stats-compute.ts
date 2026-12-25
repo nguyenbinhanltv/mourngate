@@ -15,7 +15,7 @@ export const createTotals = (): StatTotals => Object.fromEntries(AFFIXES.map((a)
 /** What a hero has before gear. Growth constants are shared with items so that neither side falls behind. */
 const HERO_BASE = {
   [ClassId.Penitent]: { hp: 300, damage: 8, armorPerLevel: 4, critChance: 0.05, regen: 2, resourceRegen: 3 },
-  [ClassId.Rimebinder]: { hp: 260, damage: 6, armorPerLevel: 2.5, critChance: 0.06, regen: 1.6, resourceRegen: 4 },
+  [ClassId.Rimebinder]: { hp: 220, damage: 6, armorPerLevel: 1.6, critChance: 0.06, regen: 1.2, resourceRegen: 4 },
 } as const;
 const COMMON = {
   /** Weapon damage spread around the average. */

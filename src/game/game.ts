@@ -6,7 +6,7 @@ import { Rng } from './core/rng';
 import { createWorld } from './sim/create';
 import { createDirector } from './sim/director';
 import { changeClass, resetHero, respawnHero } from './sim/hero';
-import { dropItem } from './sim/loot';
+import { layDown } from './sim/loot';
 import { idleWorld, stepWorld } from './sim/step';
 import { HERO } from './sim/tuning';
 import { createInput, type HeroInput, type World } from './sim/world';
@@ -345,9 +345,12 @@ export class Game implements GameApi {
   unequip(slot: EquipSlotT): boolean { return this.command(prof.unequipItem(this.profile, slot), 'ui.unequip'); }
   drop(index: number): boolean {
     const w = this.world;
-    const it = w && !w.hero.dead ? prof.takeItem(this.profile, index) : null;
-    if (it) dropItem(w!, w!.hero.x, w!.hero.z, it);
-    return this.command(it !== null, 'ui.move', false);
+    if (!w || w.hero.dead) return this.command(false, 'ui.move');
+    const it = prof.takeItem(this.profile, index);
+    const down = it !== null && layDown(w, it) >= 0;
+    // No room on the ground: it stays where it was.
+    if (it && !down) this.profile.inventory[index] = it;
+    return this.command(down, 'ui.move', false);
   }
   sort(): void {
     prof.sortItems(this.profile.inventory);

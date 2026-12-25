@@ -77,11 +77,9 @@ export class Views {
   async warm(w: World): Promise<void> {
     this.actors.sync(w, 0, 0);
     this.level?.update(w, 0);
-    this.telegraphs.warm(true);
     this.weather.update(0);
     this.stage.cam.update(w.hero.x, w.hero.z, 0, 0, 0);
     await this.stage.precompile();
-    this.telegraphs.warm(false);
     await this.vfx.warmup();
   }
 

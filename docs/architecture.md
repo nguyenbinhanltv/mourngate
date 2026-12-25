@@ -14,7 +14,7 @@ Original dark-gothic isometric action RPG. Vite, strict TypeScript, Three.js r18
 ## Frame
 
 `core/loop.ts`: clamp dt to 0.1 s, run 0..6 fixed steps of 1/60 s, compute `alpha`, then views once: actors, level, camera, VFX, audio, HUD. Then `events.clear()`.
-Hitstop freezes combat inside the sim (`world.hitstop`), while VFX and camera keep running on real time.
+Hitstop holds only the enemy that was struck: `EnemyPool.pause` counts the seconds left, `EnemyPool.held` is 1 in a step in which it stood still. The hero, the other enemies, missiles and areas go on, so `world.hitstop` is always 0. `Ev.Hitstop` reports the length once per blow.
 
 ## Module contracts
 
@@ -27,17 +27,20 @@ Signatures are fixed; add helpers freely inside your own files.
 | `sim/step.ts` | `stepWorld(w: World, input: HeroInput, dt: number): void` calls hero, enemies, director, projectiles, hazards, loot, breakables |
 | `sim/tuning.ts` | `SKILLS`, `HERO`, `ENEMIES`, `COMBAT` tables (given) |
 | `sim/hero.ts` | `stepHero(w, input, dt)`, `requestSkill(w, slot)` |
-| `sim/combat.ts` | `damageEnemy(w, i, amount, dtype, flags, dx, dz, knock)`, `damageHero(w, amount, attacker, flags)`, `applyStatus(w, i, status, seconds, power)`, `rollHit(w, coef, slot)` returning into scratch |
+| `sim/combat.ts` | `damageEnemy(w, i, amount, dtype, flags, dx, dz, knock)`, `damageHero(w, amount, attacker, flags)`, `applyStatus(w, i, status, seconds, power)`, `rollHit(w, coef, slot)` returning into scratch, `typedWeapon(w, dtype)` the weapon damage that burns, bleeds and other effects without a roll of their own start from |
 | `sim/projectiles.ts` | `spawnProjectile(w, spec)`, `stepProjectiles(w, dt)` |
-| `sim/hazards.ts` | `spawnHazard(w, spec)`, `stepHazards(w, dt)`, `pointInHazard(w, i, x, z, pad)` |
-| `sim/nav.ts` | `Nav`, `createNav(level)`, `updateFlow(nav, x, z)`, `sampleFlow(nav, x, z, out)`, `moveCircle(nav, x, z, dx, dz, r, out)`, `lineOfSight(nav, ax, az, bx, bz)`, `findPath(nav, ax, az, bx, bz, out: Float32Array): number`, `setGate(nav, gateIndex, open)`, `queryEnemies(w, x, z, r, out: Int16Array): number` (spatial hash) |
-| `sim/enemies.ts` | `spawnEnemy(w, type, x, z, tier, affix, group, ambush): number`, `stepEnemies(w, dt)` |
+| `sim/hazards.ts` | `spawnHazard(w, spec)`, `stepHazards(w, dt)`, `pointInHazard(w, i, x, z, pad)`, `inStorm(w, x, z, pad)`. Areas with the same `HazardPool.lead` are one trail: a victim takes one tick, however many of them it stands in |
+| `sim/nav.ts` | `Nav`, `createNav(level)`, `updateFlow(nav, x, z)`, `sampleFlow(nav, x, z, out)`, `moveCircle(nav, x, z, dx, dz, r, out)`, `lineOfSight(nav, ax, az, bx, bz)`, `findPath(nav, ax, az, bx, bz, out: Float32Array): number`, `setGate(nav, gateIndex, open)`, `queryEnemies(w, x, z, r, out: Int16Array): number` (spatial hash), `nearestOpen(nav, x, z, r, out, reach?, sameSide?)`, `addWall` / `removeWall` / `wallStands` for the walls elites raise. Such a wall gives way before it pushes a body through a gate or a level wall |
+| `sim/enemies.ts` | `spawnEnemy(w, type, x, z, tier, affix, group, ambush): number`, `stepEnemies(w, dt)`, `bodyScale(type, tier)`, `bodyHp(type, tier)`: size and life of a tier, `EnemyDef.elite` included |
 | `sim/boss.ts` | `stepBoss(w, i, dt)`, phases |
-| `sim/director.ts` | `DirectorState`, `createDirector(level)`, `stepDirector(w, dt)` |
-| `sim/loot.ts` | `dropLoot(w, x, z, tier, luck)`, `stepLoot(w, dt)`, `pickup(w, i)`; the item goes to `w.lootItems` until `GameApi` moves it to the inventory |
+| `sim/director.ts` | `DirectorState`, `createDirector(level, mode?)`, `stepDirector(w, dt)`: packs, gates, the boss and his reward, waves, boss rush |
+| `sim/loot.ts` | `dropLoot(w, x, z, tier, luck)`, `stepLoot(w, dt)`, `pickup(w, i)`; the item goes to `w.lootItems` until `GameApi` moves it to the inventory. `dropItem(w, x, z, item)` and `layDown(w, item)` (the player's own drop, not picked up again until he has walked away) return the drop index or -1 when the ground is full. `World.bagRoom` counts the free slots of the bag: `pickup` lowers it, `RunRules` sets it |
+| `sim/bot.ts` | `createBot(kit?: BotKit): Bot`: plays a run like a careful player, through `HeroInput` alone; `bot(w, input)` before every `stepWorld`. `BotKit` lets it wear items, learn skills and salvage. Its habits (reaction time, spacing, patience) are the table `BOT` in `sim/tuning.ts`. In the game only the debug tools use it (autopilot); it is also the measure of balance in `tests/play-report.ts`, `tests/sim-run.test.ts` and `scripts/parity/rules.mjs` |
 | `systems/stats.ts` | `HeroStats`, `createStats()` (given) |
 | `systems/stats-compute.ts` | `computeStats(p: Profile, out: HeroStats): void`, `xpForLevel(l)`, `itemPower(it)` |
 | `systems/item-gen.ts` | `BASES`, `AFFIXES`, `POWERS`, `generateItem(rng, ilvl, rarity, slot?, uid)`, `rollRarity(rng, luck)` |
+| `systems/items-powers.ts` | `LegendaryPower`, `powersFor(slot, classId)`: the powers an item may roll; `PowerDef.notFor` names a class that cannot use one |
+| `systems/tiers.ts` | `TIERS`, `applyDifficulty(out, tier, heroLevel, affixes)`, `unlockNextTier(p, tier)`. Life and damage are set so that a hero of the level and gear a tier is meant for needs 90 to 160 s for the boss |
 | `systems/profile.ts` | `createProfile()`, inventory operations (pure functions on Profile returning success) |
 | `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |

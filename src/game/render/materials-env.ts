@@ -415,6 +415,9 @@ export interface EnvSource {
 /** Height below which an occluder never fades. */
 export const OCCLUDER_KEEP = 1.27;
 
+/** Mean linear luminance of the painted paving. */
+const FLOOR_TONE = 0.12;
+
 /** Linear 0.55: the lights are fitted to that (docs/reference/raw/light.md). */
 const SNOW_COLOR = new Color(0xc4c6c1);
 const OLD_SNOW = new Color(0xafb7b7);
@@ -445,12 +448,19 @@ export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFi
   const mask = fields.maskAt(p.xz as V2);
   const baked = fields.glowAt(p.xz as V2).rgb;
   const st = uv() as V2;
+  // The air takes fine detail before it takes light: from the hero to the top of the picture, textures blur and relief flattens.
+  const far = smoothstep(float(1), float(7.5), U.hero.z.sub(p.z)) as F;
+  const softer = far.mul(2.6) as F;
 
   let albedo = attribute('color', 'vec3').mul(vec3(src.color.r, src.color.g, src.color.b)) as V3;
   let rough = float(src.roughness) as F;
   let metal = float(src.metalness) as F;
   let ao = float(1) as F;
-  if (src.map) albedo = albedo.mul(texture(src.map, st).rgb) as V3;
+  if (src.map) {
+    const paint = texture(src.map, st).bias(softer).rgb as V3;
+    // Paving is what everybody stands on: its stones differ by half of what is painted, or bodies drown in the pattern.
+    albedo = albedo.mul(role === 'floor' ? paint.mul(paint.dot(vec3(0.2126, 0.7152, 0.0722)).max(0.004).div(FLOOR_TONE).pow(-0.4)) : paint) as V3;
+  }
   // Occlusion, roughness and metalness usually share one image: read it once.
   const reads = new Map<Texture, V4>();
   const read = (t: Texture): V4 => {
@@ -543,7 +553,7 @@ export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFi
   m.shadowSide = BackSide;
 
   let normal: V3;
-  if (src.normalMap) normal = normalMap(texture(src.normalMap, st), vec2(1.15, 1.15)) as unknown as V3;
+  if (src.normalMap) normal = normalMap(texture(src.normalMap, st).bias(softer), vec2(1, 1).mul(far.mul(-0.6).add(1)).mul(role === 'floor' ? 0.85 : 1.15)) as unknown as V3;
   else if (src.procedural) {
     const r = fields.reliefAt(flat.mul(0.43) as V2);
     normal = cameraViewMatrix.mul(vec4(normalWorldGeometry.sub(vec3(r.x, r.x.add(r.y).mul(0.5), r.y).mul(0.5)), 0)).xyz.normalize() as V3;

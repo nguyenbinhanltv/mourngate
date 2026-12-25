@@ -12,7 +12,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { ZoneMood } from '@/contracts/level';
 import { lerp } from '../core/math';
 import { IsoCamera } from './camera';
-import { HeroLight, PooledLights } from './lights';
+import { HeroLight, PooledLighting, PooledLights } from './lights';
 import type { Quality, Stage, StageInfo } from './types';
 import { FIXTURES, FLASHES, HERO_SHADOW_LAYER, NOISE, U } from './uniforms';
 import { atmosphere, stillFog } from './weather';
@@ -34,6 +34,8 @@ export interface Mood {
   sky: Color; ground: Color; hemiI: number;
   /** Candela, metres above the ground, metres behind the hero (away from the camera). */
   hero: Color; heroI: number; heroY: number; heroBack: number;
+  /** Paler light of that colour on the hero alone, from the side of the camera (see FrontLight in hero-view). */
+  frontI: number;
   /** Factor on lamps and fires: snow returns three times the light that dark stone does. */
   lamps: number;
   /** fogStart: metres of view depth from the hero, negative = in front of him. */
@@ -57,27 +59,29 @@ const tint = (r: number, g: number, b: number): Color => new Color().setRGB(r, g
 export const MOODS: Readonly<Record<ZoneMood, Mood>> = {
   snow: {
     // `ground` is what the snow gives back: about half the sky, so whatever stands in it is lit from below as well.
-    key: rgb(0xa9c4dc), keyI: 0.12, fill: rgb(0xd8e4e8), fillI: 1.3, sky: rgb(0xb2e4fc), ground: rgb(0xaac2cc), hemiI: 0.4,
-    hero: rgb(0xffd6b8), heroI: 25, heroY: 4.6, heroBack: 1.1, lamps: 0.68,
-    fog: rgb(0x7b888b), void: rgb(0x485154), fogD: 0.032, fogStart: -1.8, mist: 0.13, wet: 0.2,
-    exposure: 1, bloom: 0.1, saturation: 1, contrast: 1, shadowTint: tint(0, 0, 0), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.37,
+    key: rgb(0xa9c4dc), keyI: 0.12, fill: rgb(0xd8e4e8), fillI: 1.02, sky: rgb(0xb2e4fc), ground: rgb(0xaac2cc), hemiI: 0.37,
+    hero: rgb(0xffd6b8), heroI: 26, heroY: 4.6, heroBack: 1.1, frontI: 1.9, lamps: 0.68,
+    fog: rgb(0x778487), void: rgb(0x485154), fogD: 0.032, fogStart: -1.8, mist: 0.13, wet: 0.2,
+    exposure: 1, bloom: 0.085, saturation: 1, contrast: 1, shadowTint: tint(0.045, 0.049, 0.05), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.37,
   },
   crypt: {
     key: rgb(0xa8c8c6), keyI: 0.14, fill: rgb(0xccd2cc), fillI: 0.32, sky: rgb(0x98c4cc), ground: rgb(0x1a1814), hemiI: 0.4,
-    hero: rgb(0xffe8d0), heroI: 19, heroY: 4.4, heroBack: 0.9, lamps: 1,
-    fog: rgb(0x2c3634), void: rgb(0x131a1a), fogD: 0.043, fogStart: -2.4, mist: 0.15, wet: 0.35,
-    exposure: 1, bloom: 0.1, saturation: 1, contrast: 1, shadowTint: tint(0, 0, 0), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.36,
+    hero: rgb(0xffe8d0), heroI: 19, heroY: 4.4, heroBack: 0.9, frontI: 3.1, lamps: 0.96,
+    fog: rgb(0x2c3634), void: rgb(0x212b2a), fogD: 0.043, fogStart: -2.4, mist: 0.15, wet: 0.35,
+    exposure: 1, bloom: 0.085, saturation: 1, contrast: 1, shadowTint: tint(0.018, 0.022, 0.021), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.36,
   },
   boss: {
-    key: rgb(0xc8e0d8), keyI: 0.24, fill: rgb(0xd8e6dc), fillI: 0.55, sky: rgb(0xe7fff8), ground: rgb(0x0a1210), hemiI: 0.62,
-    hero: rgb(0xffe8cc), heroI: 14, heroY: 3.4, heroBack: 0.5, lamps: 1,
-    fog: rgb(0x646555), void: rgb(0x2a2e28), fogD: 0.064, fogStart: -3.5, mist: 0.12, wet: 0.7,
-    exposure: 1, bloom: 0.1, saturation: 1, contrast: 1, shadowTint: tint(0, 0, 0), lightTint: tint(0, 0, 0), vignette: 0.28, floor: 0.5,
+    key: rgb(0xc8e0d8), keyI: 0.24, fill: rgb(0xd8e6dc), fillI: 0.48, sky: rgb(0xe2fff4), ground: rgb(0x0a1210), hemiI: 0.55,
+    hero: rgb(0xffe8cc), heroI: 14, heroY: 3.4, heroBack: 0.5, frontI: 4, lamps: 1,
+    fog: rgb(0x646555), void: rgb(0x3b453b), fogD: 0.064, fogStart: -3.5, mist: 0.12, wet: 0.7,
+    exposure: 1, bloom: 0.085, saturation: 1, contrast: 1, shadowTint: tint(0, 0.004, 0.007), lightTint: tint(0, 0, 0), vignette: 0.28, floor: 0.5,
   },
 };
 const COLOURS = ['key', 'fill', 'sky', 'ground', 'hero', 'fog', 'void', 'shadowTint', 'lightTint'] as const;
-const SCALARS = ['keyI', 'fillI', 'hemiI', 'heroI', 'heroY', 'heroBack', 'lamps', 'fogD', 'fogStart', 'mist', 'wet', 'exposure', 'bloom', 'saturation', 'contrast', 'vignette', 'floor'] as const;
+const SCALARS = ['keyI', 'fillI', 'hemiI', 'heroI', 'heroY', 'heroBack', 'frontI', 'lamps', 'fogD', 'fogStart', 'mist', 'wet', 'exposure', 'bloom', 'saturation', 'contrast', 'vignette', 'floor'] as const;
 const ZONES = ['snow', 'crypt', 'boss'] as const;
+
+const WHITE = rgb(0xffffff);
 
 const cloneMood = (m: Mood): Mood => {
   const out = { ...m };
@@ -94,11 +98,24 @@ interface Level {
   heroMap: number;
   bloomScale: number;
 }
-export const QUALITY: Readonly<Record<Quality, Level>> = {
-  low: { scale: 0.75, maxPixelRatio: 1, ao: 0, keyMap: 1024, heroMap: 512, bloomScale: 0.25 },
-  medium: { scale: 1, maxPixelRatio: 1, ao: 9, keyMap: 1536, heroMap: 768, bloomScale: 0.5 },
-  high: { scale: 1, maxPixelRatio: 1.5, ao: 16, keyMap: 2048, heroMap: 1024, bloomScale: 0.5 },
+/**
+ * The same picture costs about three times as much on WebGL2, so its levels save where it is hardest to see. Its medium
+ * level is what "automatic" takes there: 13.5 ms of the 18 at full size, under the load of the 60 fps check (1080p, M4).
+ */
+export const QUALITY: Readonly<Record<Stage['backend'], Readonly<Record<Quality, Level>>>> = {
+  webgpu: {
+    low: { scale: 0.75, maxPixelRatio: 1, ao: 0, keyMap: 1024, heroMap: 512, bloomScale: 0.25 },
+    medium: { scale: 1, maxPixelRatio: 1, ao: 9, keyMap: 1536, heroMap: 768, bloomScale: 0.5 },
+    high: { scale: 1, maxPixelRatio: 1.5, ao: 16, keyMap: 2048, heroMap: 1024, bloomScale: 0.5 },
+  },
+  webgl2: {
+    low: { scale: 0.7, maxPixelRatio: 1, ao: 0, keyMap: 1024, heroMap: 512, bloomScale: 0.25 },
+    medium: { scale: 0.85, maxPixelRatio: 1, ao: 9, keyMap: 1536, heroMap: 768, bloomScale: 0.5 },
+    high: { scale: 1, maxPixelRatio: 1.5, ao: 16, keyMap: 2048, heroMap: 1024, bloomScale: 0.5 },
+  },
 };
+/** Samples per pixel. On WebGL2 the step from two to four costs 3 to 5 ms. */
+const SAMPLES: Readonly<Record<Stage['backend'], number>> = { webgpu: 4, webgl2: 2 };
 
 /** Steps of the automatic resolution, relative to the scale of the quality level. */
 const STEPS = [1, 0.88, 0.77, 0.67, 0.58] as const;
@@ -154,6 +171,25 @@ export class ResolutionGovernor {
   }
 }
 
+/**
+ * Puts everything below `root` into the picture, also what is hidden, out of view or an empty pool right now, so that a
+ * draw behind the loading screen creates every pipeline, buffer and texture. Returns the way back.
+ */
+export function reveal(root: Object3D): () => void {
+  const hidden: Object3D[] = [];
+  const culled: Object3D[] = [];
+  root.traverse((o) => {
+    if (!o.visible) hidden.push(o);
+    if (o.frustumCulled) culled.push(o);
+    o.visible = true;
+    o.frustumCulled = false;
+  });
+  return () => {
+    for (const o of hidden) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+  };
+}
+
 /** What createStage returns on top of the shared Stage contract. */
 export interface StageHandle extends Stage {
   /** Lets the governor lower the render resolution when frames are late. Default on. */
@@ -185,9 +221,8 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
   await renderer.init();
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
 
-  // Forward+ on WebGPU: 1.2 ms less than one shader term per light (1080p, M4), and shorter shaders. The fallback keeps the
-  // plain loop, because it would have to emulate the light lists.
-  if (backend === 'webgpu') renderer.lighting = new ClusteredLighting(16, 64, 24, FIXTURES + FLASHES);
+  // Forward+ on WebGPU: 1.2 ms less than one shader term per light (1080p, M4), and shorter shaders.
+  renderer.lighting = backend === 'webgpu' ? new ClusteredLighting(16, 64, 24, FIXTURES + FLASHES) : new PooledLighting();
 
   const scene = new Scene();
   scene.background = U.voidColor.value;
@@ -226,7 +261,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
   scene.fogNode = Fn((_: unknown, builder: NodeBuilder) => vec4(mix(output.rgb, isLight(builder) ? vec3(0) : air.rgb, air.a), output.a))();
 
   // ---- scene pass -------------------------------------------------------------------------------------------------
-  const scenePass = pass(scene, camera, { samples: 4 });
+  const scenePass = pass(scene, camera, { samples: SAMPLES[backend] });
   // All three carry the alpha of the surface and blend like it. Otherwise every transparent sprite without an mrtNode of
   // its own would stamp its whole quad into the occlusion and glow inputs.
   const facing = Fn((_: unknown, builder: NodeBuilder) => (isLight(builder) ? vec4(0) : vec4(packNormalToRGB(normalView), output.a)));
@@ -338,7 +373,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
 
     const grey = e.dot(LUMA);
     const rim = smoothstep(float(0.3), float(1.05), edge.add(n.y.abs().mul(0.15)));
-    e.assign(mix(e, vec3(0.42, 0.015, 0.01).mul(grey.mul(0.8).add(0.35)), rim.mul(uHurt).mul(0.85)));
+    e.assign(mix(e, vec3(0.42, 0.015, 0.01).mul(grey.mul(0.6).add(0.9)), rim.mul(uHurt).mul(0.85)));
     e.assign(mix(e, vec3(grey).mul(vec3(0.82, 0.84, 0.88)).mul(0.7), uDeath.mul(0.9)));
 
     const grain = texture(NOISE, floor(screenCoordinate.xy).add(0.5).div(256).add(uGrainShift)).a.sub(0.5);
@@ -427,6 +462,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     hemi.groundColor.copy(cur.ground);
     hemi.intensity = cur.hemiI;
     U.ambient.value.copy(cur.sky).multiplyScalar(cur.hemiI);
+    U.heroFront.value.copy(cur.hero).lerp(WHITE, 0.6).multiplyScalar(cur.frontI);
     lights.power = cur.lamps;
     U.fogColor.value.copy(cur.fog);
     U.voidColor.value.copy(cur.void);
@@ -451,7 +487,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
   // ---- quality and resolution -------------------------------------------------------------------------------------
   const governor = new ResolutionGovernor();
   const applyResolution = (): void => {
-    const level = QUALITY[stage.quality];
+    const level = QUALITY[backend][stage.quality];
     const scale = level.scale * governor.scale;
     scenePass.setResolutionScale(scale);
     occlusion.resolutionScale = scale * 0.5;
@@ -465,7 +501,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     uHalfTexel.value.set(1 / Math.floor(w * scale * 0.5), 1 / Math.floor(h * scale * 0.5));
   };
   const applyQuality = (): void => {
-    const level = QUALITY[stage.quality];
+    const level = QUALITY[backend][stage.quality];
     key.shadow.mapSize.set(level.keyMap, level.keyMap);
     heroLight.light.shadow.mapSize.set(level.heroMap, level.heroMap);
     for (const f of updateFilters) f();
@@ -519,7 +555,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     autoResolution: true,
     onLost: null,
     get lost() { return isLost; },
-    get resolution() { return QUALITY[stage.quality].scale * governor.scale; },
+    get resolution() { return QUALITY[backend][stage.quality].scale * governor.scale; },
     width: 1, height: 1,
     setMood(mood, seconds) {
       const cut = seconds < 0.02;
@@ -544,7 +580,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     resize(width, height) {
       stage.width = Math.max(1, width);
       stage.height = Math.max(1, height);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[stage.quality].maxPixelRatio));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[backend][stage.quality].maxPixelRatio));
       renderer.setSize(stage.width, stage.height, false);
       cam.setSize(stage.width, stage.height);
       applyResolution();
@@ -559,9 +595,14 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     async precompile() {
       if (isLost) return;
       updateFrame(0);
-      await scenePass.compileAsync(renderer);
-      // The shadow and post passes compile on first use: draw once behind the loading screen.
-      pipeline.render();
+      const restore = reveal(scene);
+      try {
+        await scenePass.compileAsync(renderer);
+        // The shadow and post passes compile on first use: draw once behind the loading screen.
+        pipeline.render();
+      } finally {
+        restore();
+      }
     },
     info(): StageInfo {
       const m = renderer.info.memory;

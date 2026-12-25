@@ -29,6 +29,8 @@ const { Urn, Crate, Barrel } = BreakableKind;
 
 /** Centre and radius of the boss floor. */
 const ARENA = { x: 43, z: -38, r: 13 } as const;
+/** Outline of the ringers' garth, clockwise from the north-west. */
+const GARTH = [19, 13, 29, 13, 34, 18, 34, 29, 29, 34, 21, 34, 16, 29, 16, 16] as const;
 
 export function buildMourngate(): LevelDef {
   const b = new LevelBuilder(
@@ -65,9 +67,9 @@ export function buildMourngate(): LevelDef {
 
 function layFloors(b: LevelBuilder): void {
   // Cloister yard with its collapsed south edge and the stub of the causeway.
-  b.polygon([-28, 8, 12, 8, 12, 36, 9, 40, 3, 42, -2, 40, -8, 42, -14, 39.5, -19, 42, -23, 42, -23, 47, -29, 47, -29, 41.5, -32, 34, -32, 12], CLOISTER);
+  b.polygon([-27, 8, 12, 8, 12, 36, 9, 40, 3, 42, -2, 40, -8, 42, -14, 39.5, -19, 42, -23, 42, -23, 47, -29, 47, -29, 41.5, -32, 34, -32, 13], CLOISTER);
   b.rect(12, 20, 16, 24, CLOISTER);
-  b.polygon([19, 13, 30, 13, 34, 17, 34, 29, 29, 34, 20, 34, 16, 30, 16, 16], CLOISTER);
+  b.polygon(GARTH, CLOISTER);
 
   b.rect(-3, -8, 3, 8, UNDERCROFT);
   b.rect(3, -4, 15, 6, UNDERCROFT);
@@ -78,7 +80,7 @@ function layFloors(b: LevelBuilder): void {
   b.rect(-14, -40, -10, -36, UNDERCROFT);
   b.rect(-28, -46, -14, -32, UNDERCROFT);
   b.rect(-20, -32, -16, -28, UNDERCROFT);
-  b.rect(-38, -44, -28, -34, UNDERCROFT);
+  b.polygon([-35, -46, -28, -46, -28, -34, -40, -34, -40, -41], UNDERCROFT);
 
   b.rect(10, -40, 16, -36, CHOIR);
   b.rect(16, -44, 28, -32, CHOIR);
@@ -89,20 +91,20 @@ function layFloors(b: LevelBuilder): void {
 
 function raiseCloisterWalls(b: LevelBuilder): void {
   // North: facade with the sealed great door, and beside it the way down.
-  b.wall(-32, 12, -28, 8, 'tall');
-  b.wall(-28, 8, -20, 8, 'tall');
+  b.wall(-32, 13, -27, 8, 'tall');
+  b.wall(-27, 8, -20, 8, 'tall');
   b.prop('buttress', -19.6, 8.2);
   b.prop('facade', -13, 7.2);
   b.prop('buttress', -6.4, 8.2);
   b.wall(-6, 8, 6, 8, 'tall', [{ x: 0, z: 8, kind: 'gate' }]);
   b.wall(6, 8, 12, 8, 'ruin');
-  b.prop('wall_corner', -28, 8);
-  b.prop('wall_corner', -32, 12);
+  b.prop('wall_corner', -27, 8);
+  b.prop('wall_corner', -32, 13);
   b.prop('wall_corner', 12, 8);
 
   b.wall(12, 8, 12, 26, 'tall', [{ x: 12, z: 22, kind: 'broken' }]);
   b.wall(12, 26, 12, 36, 'ruin');
-  b.wall(-32, 34, -32, 12, 'tall');
+  b.wall(-32, 34, -32, 13, 'tall');
 
   // South: everything fell into the fog.
   const edge = [12, 36, 9, 40, 3, 42, -2, 40, -8, 42, -14, 39.5, -19, 42, -23, 42, -23, 47, -29, 47, -29, 41.5, -32, 34];
@@ -118,7 +120,7 @@ function raiseCloisterWalls(b: LevelBuilder): void {
   // Ringers' garth behind the east wall.
   b.wall(12, 20, 16, 20, 'ruin');
   b.wall(16, 24, 12, 24, 'low');
-  b.outline([19, 13, 30, 13, 34, 17, 34, 29, 29, 34, 20, 34, 16, 30, 16, 16], [
+  b.outline(GARTH, [
     {}, {}, {}, { style: 'drop' }, { style: 'drop' }, { style: 'low' }, { style: 'ruin', doors: [{ x: 16, z: 22, kind: 'gap' }] }, { style: 'ruin' },
   ]);
 }
@@ -165,16 +167,18 @@ function raiseUndercroftWalls(b: LevelBuilder): void {
 
   b.wall(-28, -46, -14, -46, 'tall');
   b.wall(-14, -46, -14, -32, 'tall', [{ x: -14, z: -38, kind: 'arch' }]);
-  b.wall(-14, -32, -28, -32, 'ledge', [{ x: -18, z: -32, kind: 'broken' }]);
+  b.wall(-14, -32, -28, -32, 'ledge', [{ x: -18, z: -32, kind: 'gap' }]);
   b.wall(-28, -32, -28, -46, 'tall', [{ x: -28, z: -39, kind: 'broken' }]);
-  b.wall(-20, -28, -20, -32, 'tall');
-  b.wall(-16, -32, -16, -28, 'tall');
+  // Low, and no arch at the inner end: this passage lies between the camera and the ossuary, and nothing lights its near side.
+  b.wall(-20, -28, -20, -32, 'low');
+  b.wall(-16, -32, -16, -28, 'low');
   for (const [x, z] of [[-28, -46], [-14, -46]] as const) b.prop('wall_corner', x, z);
 
-  b.wall(-38, -44, -28, -44, 'tall');
-  b.wall(-28, -34, -38, -34, 'ledge');
-  b.wall(-38, -34, -38, -44, 'tall');
-  b.prop('wall_corner', -38, -44);
+  b.wall(-35, -46, -28, -46, 'tall');
+  b.wall(-28, -34, -40, -34, 'ledge');
+  b.wall(-40, -34, -40, -41, 'tall');
+  b.wall(-40, -41, -35, -46, 'tall');
+  for (const [x, z] of [[-40, -41], [-35, -46]] as const) b.prop('wall_corner', x, z);
 }
 
 function raiseChoirWalls(b: LevelBuilder): void {
@@ -199,7 +203,7 @@ function placeEncounters(b: LevelBuilder): void {
   b.lane([0, 1, 9, 1], 1.5);
   b.lane([-14, -21, 14, -21], 1.5);
   b.lane([-18, -21, -18, -38, 0, -38], 1.5);
-  b.lane([-18, -39, -33, -39], 1.5);
+  b.lane([-18, -39, -33.2, -39], 1.5);
 
   // Zone 1: husks alone, then with votaries, then soldiers at the way down.
   b.spawn('causeway', -18.5, 33, 'ambient', [{ type: Husk, count: 4 }], { trigger: 10 });
@@ -218,13 +222,13 @@ function placeEncounters(b: LevelBuilder): void {
   b.spawn('tallow', 13.6, -19.6, 'ambient', [{ type: Votary, count: 3 }, { type: Oathbound, count: 2 }], { trigger: 9.5 });
   b.spawn('nave-north', 0, -26.5, 'ambient', [{ type: Hauler, count: 1 }, { type: Husk, count: 4 }], { trigger: 10, room: 4.5 });
   b.spawn('ossuary', -20.5, -39, 'ambient', [{ type: Husk, count: 3, tier: Tier.Champion }, { type: Oathbound, count: 3 }, { type: Votary, count: 1 }], { trigger: 9 });
-  b.spawn('treasury', -33, -39, 'ambush', [{ type: Oathbound, count: 2, tier: Tier.Champion }, { type: Husk, count: 3 }], { trigger: 4.5, spread: 2.6, room: 3.3 });
+  b.spawn('treasury', -33.2, -39.6, 'ambush', [{ type: Oathbound, count: 2, tier: Tier.Champion }, { type: Husk, count: 3 }], { trigger: 4.5, spread: 2.6, room: 4.7 });
   b.spawn('altar', 0, -37.4, 'ambient', [{ type: Oathbound, count: 1, tier: Tier.Elite }, { type: Hauler, count: 1 }, { type: Oathbound, count: 4 }, { type: Votary, count: 1 }], { trigger: 9.5 });
   b.gate({ id: 'altar', x: 10, z: -38, rotY: WEST, needs: ['altar'] });
   b.station('waypoint', 6.4, -1.6);
   b.station('smith', 12.6, -2.2, SOUTH);
   b.station('stash', 9.6, -3, SOUTH);
-  b.station('chest', -36.6, -39, EAST);
+  b.station('chest', -38.6, -39, EAST);
   b.station('shrine', 18.6, -25.8, SOUTH);
 
   // Zone 3.
@@ -278,7 +282,7 @@ function dressCloister(b: LevelBuilder): void {
   b.prop('stair_side', -2.4, 5.9);
   b.prop('stair_side', 2.4, 5.9);
   b.prop('statue_ringer', -5.1, 12.6, 0.5);
-  b.prop('statue_headless', 9.6, 10.6, -0.5);
+  b.prop('statue_headless', 10.7, 9.5, -0.5);
   for (const [x, z] of [[-1.6, 9], [1.9, 9.2]] as const) b.candles(x, z, 2);
 
   // North-west graves, where the second ambush climbs out.
@@ -300,7 +304,7 @@ function dressCloister(b: LevelBuilder): void {
   // A column that fell towards the edge, drum by drum.
   b.prop('pillar_broken_a', -12.4, 34.2, 0.3);
   for (const [x, z, yaw] of [[-10.6, 35.8, 0.6], [-8.8, 37.6, 1.1], [-6.6, 39.2, 0.2]] as const) b.prop('pillar_drum', x, z, yaw);
-  b.prop('rubble_l', -13.6, 37.4, 0.6);
+  b.prop('rubble_l', -13.2, 39.2, 0.6);
   b.prop('statue_headless', 5, 24.8, -0.9);
   b.prop('pillar_drum', 3, 25.7, 0.4);
   b.prop('tree_dead_a', 1.8, 27.2, 2.6);
@@ -448,6 +452,7 @@ function dressChapels(b: LevelBuilder): void {
   b.brazier(-9.2, -23.8);
   b.light('candles', -13.4, 1.4, -23.8, { intensity: 24, radius: 5 });
   kneelingRing(b, -13.4, -25, 2.7, 11);
+  b.inlay('rug_round', -13.6, -21.6);
   kneelingRing(b, -13.6, -21.6, 1.6, 5);
   b.moonshaft(-14, -22.5, 'crypt');
   b.torch(-21, -21, EAST);
@@ -538,6 +543,10 @@ function dressOssuary(b: LevelBuilder): void {
   b.candelabra(-21.8, -33.1);
   b.candelabra(-15.3, -35.2);
   b.inlay('floor_medallion', -21, -39);
+  // The carpet of the altar runs on through the passage.
+  b.inlay('rug_end', -17.1, -38, EAST);
+  for (const x of [-15.1, -13.1]) b.inlay('rug_runner', x, -38, EAST);
+  b.inlay('rug_end', -11.1, -38, WEST);
   for (const [x, z] of [[-25, -37.4], [-24.4, -42.6], [-17, -42], [-16.4, -35.2], [-22, -43.2], [-20, -33.4]] as const) b.prop('bones_pile', x, z, b.rng.range(-3, 3), { scale: b.rng.range(1, 1.5) });
   // Pots bar the way to the treasury until they are smashed.
   for (const [kind, z] of [[Urn, -40.1], [Crate, -39.35], [Barrel, -38.6], [Urn, -37.9]] as const) b.breakable(kind, -28, z, true);
@@ -549,16 +558,17 @@ function dressOssuary(b: LevelBuilder): void {
   b.scatter(-20, -32, -16, -28, { pieces: DRESSING.crypt.litter, count: 5, hug: 1.2 });
   b.scatter(-14, -40, -10, -36, { pieces: DRESSING.crypt.litter, count: 4, hug: 1.2 });
 
-  b.candelabra(-36.8, -42.6, false);
-  b.candelabra(-36.8, -35.4, false);
-  for (const z of [-41.4, -36.6]) b.torch(-38, z, EAST);
+  b.candelabra(-38.7, -41, false);
+  b.candelabra(-39.1, -35, false);
+  b.torch(-37.5, -43.5, Math.PI / 4);
+  b.torch(-40, -36.6, EAST);
   b.torch(-28, -36.2, WEST);
-  b.inlay('rug_round', -33.6, -39);
-  b.prop('weapon_rack', -31, -43.2, SOUTH);
-  b.prop('table', -34.8, -35, NORTH);
-  b.breakableCluster(-30.2, -35.6, 5, 1.4, [Urn, Crate, Barrel]);
-  b.breakableCluster(-29.6, -42.6, 3, 1, [Urn, Barrel]);
-  b.scatter(-38, -44, -28, -34, { pieces: DRESSING.crypt.litter, count: 14 });
+  b.inlay('rug_round', -33.6, -39.4);
+  b.prop('weapon_rack', -32.6, -45.2, SOUTH);
+  b.prop('table', -36.8, -35, NORTH);
+  b.breakableCluster(-29.3, -35.2, 5, 1.4, [Urn, Crate, Barrel]);
+  b.breakableCluster(-29.4, -44.7, 3, 1, [Urn, Barrel]);
+  b.scatter(-40, -46, -28, -34, { pieces: DRESSING.crypt.litter, count: 18 });
 }
 
 // ---- zone 3 -----------------------------------------------------------------------------------------------------------

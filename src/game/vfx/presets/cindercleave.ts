@@ -1,6 +1,6 @@
 import { mix, vec2 } from 'three/tsl';
 import { E } from '../particles';
-import { arcPoint, decal, easeOut, emit, GOLD, line, noise, preset, punch, ramp, rgb, rng, rnd, span, ss, type F, type V2 } from '../shared';
+import { arcPoint, decal, easeOut, emit, GOLD, line, noise, preset, punch, ramp, rgb, rng, rnd, span, ss, type F, type V2, type V3 } from '../shared';
 import { cracks, flame, smear } from './looks';
 
 const HALF = (55 * Math.PI) / 180;
@@ -39,17 +39,19 @@ export default preset({
       },
     });
     b.strip('wave', {
-      count: 3,
+      count: 2,
       place(c, u, v) {
         const lag = c.i.mul(0.055);
         const r = front(c.p).sub(lag).mul(c.radius);
         const a = u.sub(0.5).mul(2 * HALF).mul(c.i.mul(-0.05).add(1));
         const tall = ss(HIT, HIT + 0.06, c.p).mul(rnd(c.i, 3).mul(0.4).add(1.15)).mul(ss(0, 0.1, u)).mul(ss(1, 0.9, u));
-        return arcPoint(a as F, r.sub(v.mul(tall).mul(0.35)) as F, v.mul(tall).mul(1.25) as F, 0);
+        return arcPoint(a as F, r.sub(v.mul(tall).mul(0.35)) as F, v.mul(tall) as F, 0);
       },
       look(c, u, v) {
-        const heat = ss(HIT, HIT + 0.03, c.p).mul(span(c.p, HIT + RUN * 0.85, HIT + RUN + 0.26).oneMinus()) as F;
-        return flame(u.mul(2.4).add(c.i.mul(0.31)) as F, v, c.t, c.seed.add(c.i.mul(0.37)) as F, heat, GOLD, 0x3a2f2a);
+        const heat = ss(HIT, HIT + 0.02, c.p).mul(span(c.p, HIT + RUN * 0.6, HIT + RUN + 0.12).oneMinus()).mul(0.86) as F;
+        const fire = flame(u.mul(2.4).add(c.i.mul(0.31)) as F, v, c.t, c.seed.add(c.i.mul(0.37)) as F, heat, GOLD, 0x3a2f2a);
+        // White for three frames, then pale gold: it crosses half the picture, and the pack inside has to stay readable.
+        return { ...fire, glow: fire.glow!.mul(mix(1, 0.2, ss(HIT + 0.025, HIT + 0.07, c.p))) as V3 };
       },
     });
     b.ground('front', {
@@ -59,7 +61,7 @@ export default preset({
         const wedge = ss(HALF + 0.05, HALF - 0.15, g.a.abs() as F);
         const on = ss(HIT, HIT + 0.02, g.p).mul(span(g.p, HIT + RUN * 0.8, HIT + RUN + 0.1).oneMinus());
         const n = noise(vec2(g.a.mul(0.4), g.r.mul(0.6).add(g.seed)) as V2).b;
-        return { glow: ramp(line(g.r, f, 0.05).mul(n.mul(0.6).add(0.4)).mul(wedge).mul(on) as F, GOLD) };
+        return { glow: ramp(line(g.r, f, 0.022).mul(n.mul(0.7).add(0.15)).mul(wedge).mul(on) as F, GOLD) };
       },
     });
     b.cue(HIT, (i) => {

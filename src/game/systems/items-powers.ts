@@ -1,3 +1,4 @@
+import { ClassId, type ClassIdT } from '../core/ids';
 import { LEGENDARY } from '../sim/tuning';
 import { EquipSlot, type EquipSlotT } from './items';
 
@@ -24,6 +25,8 @@ export interface PowerDef {
   title: string;
   text: string;
   slots: readonly EquipSlotT[];
+  /** Class that has no use for it: never generated for that class. */
+  notFor?: ClassIdT;
 }
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
@@ -65,7 +68,7 @@ export const POWERS: readonly PowerDef[] = [
     text: `Swapping your vow makes your core skill cost nothing for ${L.brokenVow.seconds} seconds.`,
   },
   {
-    id: 'winterHeart', name: 'Winter Heart', title: 'Rimehearted', slots: [Weapon, Helm, Amulet],
+    id: 'winterHeart', name: 'Winter Heart', title: 'Rimehearted', slots: [Weapon, Helm, Amulet], notFor: ClassId.Penitent,
     text: `Frozen enemies shatter when slain, dealing up to ${pct(L.winterHeart.life)} of their maximum life to everything around them.`,
   },
   {
@@ -74,7 +77,5 @@ export const POWERS: readonly PowerDef[] = [
   },
 ];
 
-/** Indices into POWERS that may appear on a slot. */
-export const POWERS_BY_SLOT: readonly (readonly number[])[] = [Weapon, Helm, Armor, Ring, Amulet].map((slot) =>
-  POWERS.flatMap((p, i) => (p.slots.includes(slot) ? [i] : [])),
-);
+/** Indices into POWERS that may appear on a slot for a class, or for any class (-1). */
+export const powersFor = (slot: EquipSlotT, classId: number): number[] => POWERS.flatMap((p, i) => (p.slots.includes(slot) && p.notFor !== classId ? [i] : []));

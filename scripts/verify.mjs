@@ -15,7 +15,7 @@ if (!process.env.IN_SLOT) {
     const newer = ['src', 'public'].flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, f))).find((f) => { const s = statSync(f); return s.isFile() && s.mtimeMs > built; });
     if (newer) { console.error(`dist/ is older than ${newer}: run pnpm build first, or use --dev`); process.exit(65); }
   }
-  const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '2', '--max', '170', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
+  const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '1', '--max', '170', '--tied', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
   process.exit(r.status ?? 1);
 }
 const args = process.argv.slice(2);
@@ -49,6 +49,32 @@ const hero = (page) => page.evaluate(() => { const h = __game.world.hero; return
 const near = (page, dx, dz) => page.evaluate(([dx, dz]) => { const o = {}; const h = __game.world.hero; __game.views.stage.cam.worldToScreen(h.x + dx, 0, h.z + dz, o); return [o.x, o.y]; }, [dx, dz]);
 /** Places the hero in front of spawn group `id`, or at a point. */
 const go = (page, x, z, yaw = Math.PI) => page.evaluate(async ([x, z, yaw]) => { const { placeHero } = window.__sim; placeHero(__game.world, x, z, yaw); __game.views.stage.cam.snap(x, z); }, [x, z, yaw]);
+
+/** Walks to the nearest item with the movement keys, as a player does, until one is in the bag or 8 s have passed. */
+async function walkToItem(page) {
+  const down = new Set();
+  const hold = async (want) => {
+    for (const k of [...down]) if (!want.includes(k)) { await page.keyboard.up(k); down.delete(k); }
+    for (const k of want) if (!down.has(k)) { await page.keyboard.down(k); down.add(k); }
+  };
+  for (const end = Date.now() + 8000; Date.now() < end;) {
+    const way = await page.evaluate(() => {
+      if (__game.profile.inventory.some(Boolean)) return null;
+      const { loot: l, hero: h } = __game.world;
+      let best = null;
+      for (let i = 0; i < l.cap; i++) {
+        if (!l.active[i] || l.kind[i] !== 2) continue; // LootKind.Item
+        const way = [l.x[i] - h.x, l.z[i] - h.z];
+        if (!best || Math.hypot(...way) < Math.hypot(...best)) best = way;
+      }
+      return best;
+    });
+    if (!way) break;
+    await hold([way[0] > 0.3 ? 'KeyD' : way[0] < -0.3 ? 'KeyA' : '', way[1] > 0.3 ? 'KeyS' : way[1] < -0.3 ? 'KeyW' : ''].filter(Boolean));
+    await page.waitForTimeout(40);
+  }
+  await hold([]);
+}
 
 const CHECKS = {
   async title(page, note) {
@@ -139,9 +165,7 @@ const CHECKS = {
     const onGround = await page.evaluate(() => __game.world.lootItems.size);
     note('on ground', onGround);
     ensure(onGround >= 4, 'the drops did not land out of reach');
-    for (const [key, ms] of [['KeyA', 550], ['KeyW', 500], ['KeyD', 300], ['KeyS', 500], ['KeyA', 500], ['KeyW', 400]]) {
-      await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key);
-    }
+    await walkToItem(page);
     const bag = await page.evaluate(() => __game.profile.inventory.filter(Boolean).length);
     note('in bag', bag);
     ensure(bag > 0, 'walking over items does not pick them up');
@@ -178,7 +202,8 @@ const CHECKS = {
     await page.evaluate(() => { const w = __game.world; for (let i = 0; i < 3; i++) __cmd.spawnPack(); w.hero.hp = 1; });
     await page.waitForFunction('__game.world.hero.dead', null, { timeout: 20000 });
     await page.waitForFunction('__game.panel === "death"', null, { timeout: 10000 });
-    await page.waitForTimeout(800);
+    // The buttons take no answer in their first moments (STARTLE in ui.tsx).
+    await page.waitForTimeout(1100);
     await shot(page, '06-death');
     await page.getByRole('button', { name: 'Rise again' }).click();
     await page.waitForTimeout(500);

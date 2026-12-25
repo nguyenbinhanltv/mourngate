@@ -4,11 +4,11 @@ import {
   type BufferGeometry, type MeshStandardMaterial, type Node, type Object3D, type SkinnedMesh, type Texture,
 } from 'three/webgpu';
 import {
-  Fn, If, attribute, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalWorld, normalize, positionGeometry, positionLocal, positionViewDirection, smoothstep,
+  Fn, If, attribute, emissive, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalWorld, normalize, output, positionGeometry, positionLocal, positionViewDirection, smoothstep,
   texture, textureLoad, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { CAP } from '../core/constants';
-import { Affix, Anim, ANIM_COUNT, ENEMY_TYPE_COUNT, EnemyState, Life, Status, Tier } from '../core/ids';
+import { Affix, Anim, ANIM_COUNT, ENEMY_TYPE_COUNT, EnemyState, EnemyType, Life, Status, Tier } from '../core/ids';
 import { clamp01, lerp, lerpAngle, smoothstep as smooth } from '../core/math';
 import { COMBAT, ENEMIES } from '../sim/tuning';
 import type { World } from '../sim/world';
@@ -21,6 +21,9 @@ type V3 = Node<'vec3'>;
 type V4 = Node<'vec4'>;
 
 const SAMPLE_FPS = 30;
+/** Light that a body gives back is linear up to KNEE and never exceeds KNEE + SHOULDER, about 194 of 255 on the screen. */
+const KNEE = 0.15;
+const SHOULDER = 0.32;
 
 /* ------------------------------------------------------------------------------------------------ baked animation */
 
@@ -109,7 +112,30 @@ export function stridePhase(dx: number, dz: number, yaw: number, stride: number)
   return ((dx * Math.sin(yaw) + dz * Math.cos(yaw) < -0.3 * d ? -1 : 1) * d) / stride;
 }
 
-/** 0..1: near white for two frames, gone after the third. */
+/** What is left of the old pose when a cross-fade has run from 1 down to `fade`. */
+const easeFade = (fade: number): number => fade * fade * (3 - 2 * fade);
+
+/** The pose that a cross-fade starts from: two rows of the animation texture and the share of the second. */
+export interface KeptPose { row: number; oldRow: number; olderRow: number; olderShare: number; fade: number }
+/**
+ * A clip change in the middle of a cross-fade: three rows can be on the screen, two can be kept. The one that shows
+ * least goes, which is none at all unless this fade had interrupted another one.
+ */
+export function keepPose(p: KeptPose): void {
+  const old = easeFade(p.fade);
+  const a = 1 - old;
+  const b = old * (1 - p.olderShare);
+  const c = old * p.olderShare;
+  if (a >= b || a >= c) {
+    const second = b >= c;
+    if (second) p.olderRow = p.oldRow;
+    p.oldRow = p.row;
+    p.olderShare = Math.max(b, c) / (a + Math.max(b, c));
+  }
+  p.fade = 1;
+}
+
+/** 0..1: brightest for two frames, gone after the third. */
 export const flashCurve = (flash: number): number => smooth(0.05, 0.6, flash);
 
 const FROZEN_START = 0.04;
@@ -184,10 +210,19 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     const r1 = now[1].toVar();
     const r2 = now[2].toVar();
     If(anim.w.greaterThan(0), () => {
-      const old = sample(anim.z as F);
-      r0.assign(mix(r0, old[0], anim.w));
-      r1.assign(mix(r1, old[1], anim.w));
-      r2.assign(mix(r2, old[2], anim.w));
+      const kept = sample(anim.z as F);
+      const o0 = kept[0].toVar();
+      const o1 = kept[1].toVar();
+      const o2 = kept[2].toVar();
+      If(more.w.greaterThan(0), () => {
+        const older = sample(more.z as F);
+        o0.assign(mix(o0, older[0], more.w));
+        o1.assign(mix(o1, older[1], more.w));
+        o2.assign(mix(o2, older[2], more.w));
+      });
+      r0.assign(mix(r0, o0, anim.w));
+      r1.assign(mix(r1, o1, anim.w));
+      r2.assign(mix(r2, o2, anim.w));
     });
     const rows = [r0, r1, r2] as unknown as [V4, V4, V4];
     const s = pose.w.sin().toVar() as F;
@@ -223,7 +258,8 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     c.assign(mix(c, vec3(0.012, 0.009, 0.008), burn.mul(smoothF(0.35, 0.75, noise.r as F)).mul(0.7)));
     const ice = mix(vec3(0.1, 0.24, 0.36), vec3(0.62, 0.8, 0.9), smoothF(0.42, 0.7, grain)).mul(luma.mul(1.4).add(0.55));
     c.assign(mix(c, ice, frozen.mul(0.86)));
-    return vec4(mix(c, vec3(1, 0.93, 0.78), flash.mul(0.7)), 1);
+    // A struck body takes a warm tint. The white of the blow is the spark in front of it (vfx/presets/hitspark).
+    return vec4(mix(c, vec3(1, 0.8, 0.52), flash.mul(0.22)), 1);
   })();
   m.colorNode = skin;
   m.roughnessNode = mix(mix(surface.rough, 0.14, frozen.mul(0.8)), 0.4, chill.mul(0.4));
@@ -248,8 +284,15 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
       const burnLine = smoothF(0.1, 0, grain.sub(dissolve) as F).mul(smoothF(0, 0.02, dissolve));
       e.addAssign(mix(vec3(1.6, 0.5, 0.1), vec3(0.45, 0.95, 1.6), frostEdge).mul(burnLine).mul(1.6));
     }
-    e.addAssign(mix(vec3(0.8, 0.36, 0.1), vec3(1, 0.86, 0.6), flash).mul(flash).mul(facing.mul(0.75).add(0.2)));
+    e.addAssign(mix(vec3(0.8, 0.36, 0.1), vec3(1, 0.8, 0.5), flash).mul(flash).mul(facing.pow(2).mul(0.6).add(0.06)));
     return e;
+  })();
+  // Moon shafts and the hero light hang at the height of a giant's back, where the inverse square burns him white.
+  m.outputNode = Fn(() => {
+    const own = output.rgb.sub(emissive).max(0).toVar() as V3;
+    const bright = own.dot(vec3(0.2126, 0.7152, 0.0722)).toVar();
+    const over = bright.sub(KNEE).max(0);
+    return vec4(own.mul(bright.sub(over).add(over.div(over.div(SHOULDER).add(1))).div(bright.max(0.001))).add(emissive), output.a);
   })();
   copyNormalMap(src, m);
   return m;
@@ -401,6 +444,11 @@ const FADE_LOCO = 0.15;
 const FADE_ACTION = 0.1;
 const FADE_HIT = 0.08;
 
+/** Bodies of one frame that flash at full strength when they are struck together. */
+const FULL_FLASHES = 3;
+/** The boss is hit all the time and fills a fifth of the picture. */
+const BOSS_FLASH = 0.3;
+
 const ease = (a: Float32Array, i: number, to: number, up: number, down: number): void => {
   a[i] = a[i]! + (to - a[i]!) * (to > a[i]! ? up : down);
 };
@@ -412,8 +460,8 @@ function createMemory(n: number) {
     life: new Uint8Array(n), type: new Uint8Array(n), anim: new Uint8Array(n), frozenDeath: new Uint8Array(n), seed: f(),
     /** Last drawn transform: also what a corpse inherits. */
     x: f(), y: f(), z: f(), yaw: f(), scale: f(),
-    /** Fractional texture rows: current clip, and the frozen pose that fades out with `fade` 1..0. */
-    row: f(), oldRow: f(), fade: f(), fadeRate: f(),
+    /** Fractional texture rows: current clip, and the frozen pose (see keepPose) that fades out with `fade` 1..0. */
+    row: f(), oldRow: f(), olderRow: f(), olderShare: f(), fade: f(), fadeRate: f(),
     phase: f(), animT: f(), step: f(), age: f(),
     chill: f(), frozen: f(), burn: f(), venom: f(), glow: f(),
   };
@@ -434,9 +482,12 @@ export class Crowd {
   private readonly m = createMemory(CAP.enemies);
   private readonly c = createMemory(CORPSE_SLOTS);
   private readonly aura: EliteAura;
+  private readonly kept: KeptPose = { row: 0, oldRow: 0, olderRow: 0, olderShare: 0, fade: 0 };
   private world: World | null = null;
   private tick = 0;
   private hover = -1;
+  /** Strength of all flashes: a swing through a whole pack lights up as much picture as one through three bodies. */
+  private glare = 1;
 
   constructor(parent: Object3D, fx: Object3D, assets: readonly CharacterAsset[]) {
     this.clips = assets.map((a) => a.clips);
@@ -464,6 +515,9 @@ export class Crowd {
     this.drawn = 0;
     const e = w.enemies;
     const m = this.m;
+    let struck = 0;
+    for (let i = 0; i < e.cap; i++) if (e.life[i] !== Life.Free) struck += flashCurve(e.flash[i]!);
+    this.glare = Math.min(1, FULL_FLASHES / Math.max(1, struck));
     for (let i = 0; i < e.cap; i++) {
       const life = e.life[i]!;
       if (m.life[i] === Life.Dying && (life !== Life.Dying || e.seed[i] !== m.seed[i])) this.bury(i);
@@ -505,14 +559,22 @@ export class Crowd {
     if (fresh) {
       m.seed[i] = seed;
       m.type[i] = type;
-      m.fade[i] = 0;
+      m.fade[i] = m.olderShare[i] = 0;
       m.step[i] = 0;
       m.phase[i] = seed;
       m.chill[i] = m.frozen[i] = m.burn[i] = m.venom[i] = m.glow[i] = 0;
       m.frozenDeath[i] = 0;
     } else if (anim !== m.anim[i] || (!clip.loop && simT < m.animT[i]! - 0.2)) {
-      // Mid-fade the older pose is still the visible one: keep it instead of popping to a pose nobody saw.
-      if (m.fade[i]! < 0.5) m.oldRow[i] = m.row[i]!;
+      const { kept } = this;
+      kept.row = m.row[i]!;
+      kept.oldRow = m.oldRow[i]!;
+      kept.olderRow = m.olderRow[i]!;
+      kept.olderShare = m.olderShare[i]!;
+      kept.fade = m.fade[i]!;
+      keepPose(kept);
+      m.oldRow[i] = kept.oldRow;
+      m.olderRow[i] = kept.olderRow;
+      m.olderShare[i] = kept.olderShare;
       m.fade[i] = 1;
       m.fadeRate[i] = 1 / (anim === Anim.Hit || anim === Anim.Death || anim === Anim.Death2 ? FADE_HIT : anim <= Anim.Run ? FADE_LOCO : FADE_ACTION);
       m.step[i] = 0;
@@ -557,11 +619,11 @@ export class Crowd {
     const e = w.enemies;
     const m = this.m;
     const dying = m.life[i] === Life.Dying;
-    const flash = flashCurve(e.flash[i]!);
-    // A killed body keeps a warm afterglow for about ten frames.
-    const heat = dying ? Math.max(flash, 0.34 * (1 - clamp01(m.age[i]! / 0.18))) : flash;
-    const type = m.type[i]!;
     const boss = e.tier[i] === Tier.Boss;
+    const flash = flashCurve(e.flash[i]!) * this.glare * (boss ? BOSS_FLASH : 1);
+    // A killed body keeps a warm afterglow for about ten frames.
+    const heat = dying ? Math.max(flash, 0.34 * this.glare * (1 - clamp01(m.age[i]! / 0.18))) : flash;
+    const type = m.type[i]!;
     if (!this.emit(w, m, i, heat, boss ? 0.35 + 0.65 * e.phase[i]! : 1, i === this.hover && !dying ? 1 : 0)) return;
     const tier = e.tier[i]!;
     if (dying || (tier !== Tier.Elite && tier !== Tier.Champion && e.shield[i]! <= 0)) return;
@@ -583,7 +645,7 @@ export class Crowd {
     const dz = s.z[i]! - w.hero.z;
     const gone = s.life[i] === Life.Dying ? dissolveAt(s.age[i]!, s.frozenDeath[i] === 1) : 0;
     if (gone >= 1 || dx * dx + dz * dz > DRAW_RADIUS * DRAW_RADIUS) return false;
-    const fade = s.fade[i]!;
+    const old = easeFade(s.fade[i]!);
     for (const mesh of (gone > 0 ? this.dissolving : this.solid)[s.type[i]!]!) {
       const d = mesh.data;
       const o = mesh.count++ * STRIDE;
@@ -594,20 +656,22 @@ export class Crowd {
       d[o + 4] = s.scale[i]!;
       d[o + 5] = s.row[i]!;
       d[o + 6] = s.oldRow[i]!;
-      d[o + 7] = fade * fade * (3 - 2 * fade);
+      d[o + 7] = old;
       d[o + 8] = flash;
       d[o + 9] = gone;
       d[o + 10] = s.frozenDeath[i]!;
       d[o + 11] = s.glow[i]!;
       d[o + 12] = s.chill[i]!;
       d[o + 13] = s.frozen[i]!;
-      d[o + 14] = s.burn[i]!;
+      // On the boss the flames are as large as he is: they may not cover what his arms announce.
+      d[o + 14] = s.burn[i]! * (s.type[i] === EnemyType.Boss ? 0.45 : 1);
       d[o + 15] = s.venom[i]!;
       d[o + 16] = d[o + 17] = d[o + 18] = 0;
       d[o + 19] = s.seed[i]!;
       d[o + 20] = s.life[i] === Life.Dying ? glow * Math.max(0, 1 - s.age[i]! * 1.5) : glow;
       d[o + 21] = hover;
-      d[o + 22] = d[o + 23] = 0;
+      d[o + 22] = s.olderRow[i]!;
+      d[o + 23] = s.olderShare[i]!;
     }
     this.drawn++;
     return true;

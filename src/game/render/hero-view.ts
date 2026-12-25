@@ -1,9 +1,9 @@
 import {
-  AdditiveBlending, AnimationClip, AnimationMixer, Color, DynamicDrawUsage, InstancedBufferAttribute, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial,
-  SphereGeometry, Vector3,
-  type AnimationAction, type Bone, type DataTexture, type InstancedBufferGeometry, type MeshStandardMaterial, type Node, type Object3D, type SkinnedMesh,
+  AdditiveBlending, AnimationClip, AnimationMixer, Color, DynamicDrawUsage, InstancedBufferAttribute, LightingNode, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial,
+  Quaternion, SphereGeometry, Vector3,
+  type AnimationAction, type Bone, type DataTexture, type InstancedBufferGeometry, type MeshStandardMaterial, type Node, type NodeBuilder, type Object3D, type SkinnedMesh,
 } from 'three/webgpu';
-import { Fn, attribute, float, instanceIndex, int, mix, mrt, normalLocal, normalize, positionGeometry, positionLocal, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, float, instanceIndex, int, mix, mrt, normalLocal, normalize, normalWorld, positionGeometry, positionLocal, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { Anim, ANIM_COUNT, ClassId, DamageType, HeroState } from '../core/ids';
 import { angleDelta, clamp, clamp01, damp, lerp, lerpAngle } from '../core/math';
 import { SKILLS } from '../sim/tuning';
@@ -72,33 +72,38 @@ function splitTracks(c: CharacterAsset): (track: string) => boolean {
   return (track) => upper.has(track.slice(0, track.lastIndexOf('.')));
 }
 
-const BANKS = 2;
+/** One bone that clips move: what the mixer wrote, and the pose that a cross-fade starts from. */
+interface Joint { bone: Object3D; p: Vector3; q: Quaternion; s: Vector3; fromP: Vector3; fromQ: Quaternion; fromS: Vector3 }
 
-/** Plays one clip per Anim id on its half of the skeleton and cross-fades from a frozen last pose. */
+/** Plays one clip per Anim id on its half of the skeleton. A change fades from the pose that is on screen, whatever mix that was. */
 class BodyHalf {
-  anim = -1;
-  phase = 0;
-  /** Two copies of every clip, so a clip can fade into itself. */
-  private readonly banks: AnimationAction[][] = [];
-  private bank = 0;
-  private old: AnimationAction | null = null;
+  private readonly actions: AnimationAction[];
+  private readonly joints: Joint[] = [];
   private now: AnimationAction | null = null;
+  private anim = -1;
+  /** Runs 1..0; `held` is the eased share of the old pose in the picture. */
   private fade = 0;
+  private held = 0;
   private rate = 1;
 
-  constructor(mixer: AnimationMixer, clips: readonly ClipInfo[], half: string, keep: (track: string) => boolean) {
-    for (let b = 0; b < BANKS; b++) {
-      const made = new Map<ClipInfo, AnimationAction>();
-      this.banks.push(clips.map((c) => {
-        let a = made.get(c);
-        if (!a) {
-          a = mixer.clipAction(new AnimationClip(`${c.clip.name}/${half}${b}`, c.clip.duration, c.clip.tracks.filter((t) => keep(t.name))));
-          a.play();
-          a.enabled = false;
-          made.set(c, a);
-        }
-        return a;
-      }));
+  constructor(root: Object3D, mixer: AnimationMixer, clips: readonly ClipInfo[], half: string, keep: (track: string) => boolean) {
+    const made = new Map<ClipInfo, AnimationAction>();
+    const moved = new Set<string>();
+    this.actions = clips.map((c) => {
+      let a = made.get(c);
+      if (!a) {
+        const tracks = c.clip.tracks.filter((t) => keep(t.name));
+        for (const t of tracks) moved.add(t.name.slice(0, t.name.lastIndexOf('.')));
+        a = mixer.clipAction(new AnimationClip(`${c.clip.name}/${half}`, c.clip.duration, tracks));
+        a.play();
+        a.enabled = false;
+        made.set(c, a);
+      }
+      return a;
+    });
+    for (const name of moved) {
+      const bone = root.getObjectByName(name);
+      if (bone) this.joints.push({ bone, p: bone.position.clone(), q: bone.quaternion.clone(), s: bone.scale.clone(), fromP: new Vector3(), fromQ: new Quaternion(), fromS: new Vector3() });
     }
   }
 
@@ -106,31 +111,45 @@ class BodyHalf {
     if (anim === this.anim && !restart) return;
     this.anim = anim;
     if (this.now) {
-      if (this.fade < 0.5) {
-        if (this.old) this.old.enabled = false;
-        this.old = this.now;
-        this.bank = 1 - this.bank;
-      } else this.now.enabled = false;
+      this.now.enabled = false;
+      for (const j of this.joints) {
+        j.fromP.lerp(j.p, 1 - this.held);
+        j.fromQ.slerp(j.q, 1 - this.held);
+        j.fromS.lerp(j.s, 1 - this.held);
+      }
       this.fade = 1;
       this.rate = 1 / seconds;
     }
-    this.now = this.banks[this.bank]![anim]!;
+    this.now = this.actions[anim]!;
     this.now.enabled = true;
   }
 
   apply(phase: number, dt: number): void {
-    this.phase = phase;
     this.fade = Math.max(0, this.fade - dt * this.rate);
-    const f = this.fade * this.fade * (3 - 2 * this.fade);
-    if (this.now) {
-      this.now.time = phase * this.now.getClip().duration;
-      this.now.setEffectiveWeight(1 - f);
+    this.held = this.fade * this.fade * (3 - 2 * this.fade);
+    if (this.now) this.now.time = phase * this.now.getClip().duration;
+  }
+
+  /** Before the mixer runs: it writes a bone only when the value of the clip has changed, so it must find its own last value there. */
+  restore(): void {
+    for (const { bone, p, q, s } of this.joints) {
+      bone.position.copy(p);
+      bone.quaternion.copy(q);
+      bone.scale.copy(s);
     }
-    if (!this.old) return;
-    this.old.setEffectiveWeight(f);
-    if (f === 0) {
-      this.old.enabled = false;
-      this.old = null;
+  }
+
+  /** After the mixer ran: keeps the pure pose of the clip and puts the cross-fade into the bones. */
+  blend(): void {
+    const k = this.held;
+    for (const j of this.joints) {
+      j.p.copy(j.bone.position);
+      j.q.copy(j.bone.quaternion);
+      j.s.copy(j.bone.scale);
+      if (k === 0) continue;
+      j.bone.position.lerp(j.fromP, k);
+      j.bone.quaternion.slerp(j.fromQ, k);
+      j.bone.scale.lerp(j.fromS, k);
     }
   }
 }
@@ -231,6 +250,29 @@ class MaterialSwap {
   }
 }
 
+/** Towards the soft light in front of the hero: above the left shoulder of the camera. */
+const FRONT = new Vector3(-0.36, 0.7, 0.62).normalize();
+/**
+ * Light that only the hero gets. The lamp above him (HeroLight) brightens the floor as much as his head, and leaves the
+ * side that we look at in the dark; this one lifts him off the floor. Part of the material, so no other one pays for it.
+ */
+class FrontLight extends LightingNode {
+  override setup({ context }: NodeBuilder): null {
+    const { irradiance, radiance } = context as unknown as Record<'irradiance' | 'radiance', V3>;
+    const facing = (dir: Node<'vec3'>): F => dir.dot(vec3(FRONT.x, FRONT.y, FRONT.z)).add(0.4).div(1.4).max(0) as F;
+    irradiance.addAssign(U.heroFront.rgb.mul(facing(normalWorld)));
+    // Plate has no diffuse part: it mirrors the same source.
+    radiance.addAssign(U.heroFront.rgb.mul(facing(reflectVector).pow(2).mul(0.4)));
+    return null;
+  }
+}
+/** Material of the hero and of what he carries. */
+class HeroMaterial extends MeshStandardNodeMaterial {
+  override setupLightMap(): LightingNode {
+    return new FrontLight();
+  }
+}
+
 const CLASS_TINT: readonly Color[] = [new Color(1, 0.62, 0.3), new Color(0.36, 0.72, 1)];
 
 /** One hero class: skinned mesh, its materials and both body halves. */
@@ -253,8 +295,8 @@ class Figure {
     this.clips = asset.clips;
     this.mixer = new AnimationMixer(root);
     const isUpper = splitTracks(asset);
-    this.lower = new BodyHalf(this.mixer, asset.clips, 'lower', (t) => !isUpper(t));
-    this.upper = new BodyHalf(this.mixer, asset.clips, 'upper', isUpper);
+    this.lower = new BodyHalf(root, this.mixer, asset.clips, 'lower', (t) => !isUpper(t));
+    this.upper = new BodyHalf(root, this.mixer, asset.clips, 'upper', isUpper);
     const at = (n: string): Object3D => root.getObjectByName(n) ?? root;
     this.sockets = { right: at('Socket_RightHand'), left: at('Socket_LeftHand'), chest: at('Socket_Chest'), head: at('Socket_Head') };
     this.hips = root.getObjectByName('hips') as Bone | undefined;
@@ -271,7 +313,7 @@ class Figure {
   }
 
   private skin(src: MeshStandardMaterial, neckY: number, tint: Color): MeshStandardNodeMaterial {
-    const m = new MeshStandardNodeMaterial();
+    const m = new HeroMaterial();
     m.name = `hero ${src.name}`;
     m.side = src.side;
     const s = surfaceOf(src);
@@ -298,7 +340,11 @@ class Figure {
 
   /** `twist` turns the legs towards the direction of travel while the chest keeps facing the target. */
   pose(twist: number): void {
+    this.lower.restore();
+    this.upper.restore();
     this.mixer.update(0);
+    this.lower.blend();
+    this.upper.blend();
     if (Math.abs(twist) > 0.01 && this.hips && this.spine) {
       this.hips.rotateY(twist);
       this.spine.rotateY(-twist);
@@ -427,7 +473,7 @@ export class HeroView {
 
   /** Metal that heats up along the blade while a strong skill winds up. */
   private weaponMaterial(src: MeshStandardMaterial, w: WeaponAsset): MeshStandardNodeMaterial {
-    const m = new MeshStandardNodeMaterial();
+    const m = new HeroMaterial();
     m.name = `weapon ${w.base}`;
     m.side = src.side;
     const s = surfaceOf(src);

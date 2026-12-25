@@ -70,6 +70,8 @@ class Mind {
   private lastZ = 0;
   /** Decisions in a row that did not move the hero although it wanted to walk. */
   private stuck = 0;
+  /** Pot on its way out of a place that only pots close off, or -1. */
+  private pot = -1;
 
   private tidyAt = 0;
   private seenUid = 0;
@@ -108,7 +110,7 @@ class Mind {
     this.planAt = this.repathAt = this.kiteUntil = this.kiteAgainAt = this.tidyAt = this.stuck = 0;
     this.badLoot.fill(0);
     this.usedStations.fill(0);
-    this.openGates = -1;
+    this.openGates = this.pot = -1;
     this.pathLen = 0;
   }
 
@@ -250,7 +252,17 @@ class Mind {
       return;
     }
     if (this.goal === Goal.Point && arrived) return;
-    this.walkTo(w, this.goalX, this.goalZ, out);
+    if (this.pot >= 0) this.toPot(w, out);
+    else this.walkTo(w, this.goalX, this.goalZ, out);
+  }
+
+  private toPot(w: World, out: HeroInput): void {
+    const b = w.breakables;
+    const x = b.x[this.pot]!;
+    const z = b.z[this.pot]!;
+    if (!b.alive[this.pot]) this.pot = -1;
+    else if (dist2(w.hero.x, w.hero.z, x, z) < (BOT.potReach + 0.4) ** 2) this.breakThrough(w, out);
+    else this.walkTo(w, x, z, out);
   }
 
   private goalHolds(w: World): boolean {
@@ -307,7 +319,8 @@ class Mind {
     for (let i = 0; i < loot.cap; i++) if (!loot.active[i]) this.badLoot[i] = 0;
     for (;;) {
       const i = closestDrop(w, this.badLoot, BOT.lootSight, false);
-      if (i < 0) return false;
+      // The way to a drop may lead out of its sight for a while: whoever has set out for it goes on.
+      if (i < 0) return this.goal === Goal.Loot && this.goalHolds(w) && !this.badLoot[this.goalAt];
       const chosen = this.goal === Goal.Loot && this.goalAt === i;
       if (chosen || this.reaches(w, loot.x[i]!, loot.z[i]!)) {
         this.aimFor(w, Goal.Loot, i, loot.x[i]!, loot.z[i]!);
@@ -420,12 +433,36 @@ class Mind {
     const h = w.hero;
     const b = w.breakables;
     const pot = potNear(w, h.x, h.z);
-    if (pot >= 0) {
+    if (pot < 0) this.pot = this.reachablePot(w);
+    else {
       const d = Math.max(0.01, Math.sqrt(dist2(h.x, h.z, b.x[pot]!, b.z[pot]!)));
       this.go((b.x[pot]! - h.x) / d, (b.z[pot]! - h.z) / d);
     }
     out.pressed |= bit(Slot.Basic);
     this.repathAt = 0;
+  }
+
+  /** The closest unbroken pot that can be walked up to, or -1. */
+  private reachablePot(w: World): number {
+    const b = w.breakables;
+    const h = w.hero;
+    let tried = 0;
+    for (;;) {
+      let best = -1;
+      let bestD = Infinity;
+      for (let i = 0; i < b.count; i++) {
+        if (!b.alive[i]) continue;
+        const d = dist2(h.x, h.z, b.x[i]!, b.z[i]!);
+        if (d <= tried || d >= bestD) continue;
+        bestD = d;
+        best = i;
+      }
+      if (best < 0) return -1;
+      tried = bestD;
+      this.search(w, b.x[best]!, b.z[best]!);
+      const end = (this.pathLen - 1) * 2;
+      if (this.pathLen > 0 && dist2(this.path[end]!, this.path[end + 1]!, b.x[best]!, b.z[best]!) < BOT.potReach * BOT.potReach) return best;
+    }
   }
 
   // ----------------------------------------------------------------------------------------------------------- gear

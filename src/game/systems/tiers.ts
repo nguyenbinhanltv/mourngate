@@ -22,11 +22,11 @@ export interface TierDef {
 /** Killing a boss on a tier unlocks the next one. */
 export const TIERS: readonly TierDef[] = [
   { id: 'pilgrim', name: 'Pilgrim', text: 'The road as the old maps describe it.', hp: 1, damage: 1, xp: 1, loot: 1, levels: 0, affixes: 1 },
-  { id: 'penance', name: 'Penance', text: 'The dead remember your name.', hp: 2, damage: 1.35, xp: 1.4, loot: 1.3, levels: 4, affixes: 2 },
-  { id: 'torment1', name: 'Torment I', text: 'The bells no longer stop.', hp: 3.6, damage: 1.9, xp: 1.9, loot: 1.7, levels: 9, affixes: 2 },
-  { id: 'torment2', name: 'Torment II', text: 'No candle stays lit for long.', hp: 6.6, damage: 2.6, xp: 2.5, loot: 2.2, levels: 14, affixes: 3 },
-  { id: 'torment3', name: 'Torment III', text: 'What drowned has learned to walk.', hp: 12, damage: 3.6, xp: 3.2, loot: 2.8, levels: 19, affixes: 3 },
-  { id: 'torment4', name: 'Torment IV', text: 'Nobody has come back to describe it.', hp: 22, damage: 5, xp: 4, loot: 3.5, levels: 25, affixes: 4 },
+  { id: 'penance', name: 'Penance', text: 'The dead remember your name.', hp: 1.8, damage: 1.35, xp: 1.4, loot: 1.3, levels: 4, affixes: 2 },
+  { id: 'torment1', name: 'Torment I', text: 'The bells no longer stop.', hp: 2.75, damage: 1.9, xp: 1.9, loot: 1.7, levels: 9, affixes: 2 },
+  { id: 'torment2', name: 'Torment II', text: 'No candle stays lit for long.', hp: 4.8, damage: 2.6, xp: 2.5, loot: 2.2, levels: 14, affixes: 3 },
+  { id: 'torment3', name: 'Torment III', text: 'What drowned has learned to walk.', hp: 8.4, damage: 3.6, xp: 3.2, loot: 2.8, levels: 19, affixes: 3 },
+  { id: 'torment4', name: 'Torment IV', text: 'Nobody has come back to describe it.', hp: 14, damage: 5, xp: 4, loot: 3.5, levels: 25, affixes: 4 },
 ];
 export const TIER_COUNT = TIERS.length;
 

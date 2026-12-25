@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
 import { BuffId, ClassId, HeroState, LootKind, Slot, Status } from '@/game/core/ids';
-import { damageHero, debuffHero, feedback, giveBarrier } from '@/game/sim/combat';
+import { damageEnemy, damageHero, debuffHero, giveBarrier } from '@/game/sim/combat';
 import { Denied, LmbMode, respawnHero } from '@/game/sim/hero';
 import { isOpen } from '@/game/sim/nav';
 import { COMBAT, HERO, MODS, SKILLS } from '@/game/sim/tuning';
-import type { World } from '@/game/sim/world';
+import type { HeroInput, World } from '@/game/sim/world';
 import { LegendaryPower } from '@/game/systems/items-powers';
 import { SkillMod } from '@/game/systems/skill-tree';
 import { arena, bit, dummy, hold, input, only, press, run, seconds } from './sim-arena';
@@ -36,6 +36,36 @@ describe('walking', () => {
     inp.held = 0;
     run(w, inp, seconds(2.5));
     expect(Math.hypot(w.hero.x, w.hero.z + 6)).toBeLessThan(0.25);
+  });
+
+  /** The hero is busy for `lead` steps when somebody clicks on the ground 5 m to the right, for 100 ms. */
+  const clickWhile = (busy: number, lead: number, during: Partial<HeroInput> = {}): World => {
+    const w = arena();
+    run(w, press(busy, { stand: true, aimX: 0, aimZ: 5 }), lead);
+    run(w, hold({ aimX: 5, aimZ: 0, ...during }), 6);
+    return w;
+  };
+
+  it.each([
+    ['wind-up', Slot.Basic, 2], ['hit frames', Slot.Basic, 9], ['recovery', Slot.Basic, 13], ['evade', Slot.Evade, 3], ['ultimate', Slot.Ultimate, 30],
+  ])('a short click on the ground during %s is an order for afterwards', (_, busy, lead) => {
+    const w = clickWhile(busy, lead);
+    const from = w.hero.x;
+    run(w, input({ aimX: -9, aimZ: -9 }), 1);
+    expect(Math.abs(w.hero.x - from)).toBeLessThan(0.1);
+    run(w, input({ aimX: -9, aimZ: -9 }), seconds(3.5));
+    expect(w.hero.x).toBeCloseTo(5, 0);
+    expect(w.hero.walkDue).toBe(0);
+  });
+
+  it('a newer order replaces a click that is still waiting', () => {
+    const cast = clickWhile(Slot.Basic, 2);
+    run(cast, press(Slot.Core, { aimX: 0, aimZ: 5 }), seconds(3));
+    expect(cast.hero.x).toBeLessThan(0.5);
+    const steered = clickWhile(Slot.Basic, 2);
+    run(steered, input({ moveX: -1 }), seconds(1));
+    run(steered, input(), seconds(1));
+    expect(steered.hero.x).toBeLessThan(-1);
   });
 
   it('reaches run speed within 120 ms and keeps it on the diagonal', () => {
@@ -237,12 +267,16 @@ describe('cancel windows and buffering', () => {
     expect(pressedBefore(COMBAT.inputBuffer + 0.05)).toBe(0);
   });
 
-  it('keeps a press made during hitstop', () => {
-    const w = arena();
-    feedback(w, 3, 0, 0);
-    w.events.clear();
-    const log = run(w, press(Slot.Core), 20);
-    expect(only(log, Ev.SkillCast, Slot.Core)[0]!.step).toBe(4);
+  it('a heavy blow never stops the hero: the clock of the swing runs on', () => {
+    const clock = (targets: number): number[] => {
+      const w = arena();
+      for (let k = 0; k < targets; k++) dummy(w, k - 1, 1.6);
+      const times: number[] = [];
+      run(w, press(Slot.Core), seconds(0.6), () => times.push(w.hero.stateT));
+      expect(w.run.damage > 0).toBe(targets > 0);
+      return times;
+    };
+    expect(clock(3)).toEqual(clock(0));
   });
 
   it('says why a skill is refused', () => {
@@ -333,6 +367,17 @@ describe('evade', () => {
     expect(w.hero.charges[Slot.Evade]).toBe(3);
   });
 
+  it('more room for flasks comes empty: a change of clothes refills nothing', () => {
+    const w = arena();
+    const { potionMax } = w.stats;
+    w.hero.charges[Slot.Potion] = 1;
+    for (let k = 0; k < 4; k++) {
+      w.stats.potionMax = potionMax + 1 - (k % 2);
+      run(w, input(), 1);
+    }
+    expect([w.hero.charges[Slot.Potion], w.hero.chargesMax[Slot.Potion]]).toEqual([1, potionMax]);
+  });
+
   it('Passing Blade cuts everyone on the way once', () => {
     const w = arena({ mods: { [Slot.Evade]: SkillMod.phaseStrike } });
     const on = dummy(w, 0.4, 2);
@@ -342,12 +387,25 @@ describe('evade', () => {
     expect(only(log, Ev.EnemyHit, off)).toHaveLength(0);
   });
 
-  it('Ember Trail and Cinder Wake share one trail that burns', () => {
-    const w = arena({ mods: { [Slot.Evade]: SkillMod.emberTrail }, stats: { powers: LegendaryPower.cinderWake } });
-    const i = dummy(w, 0.3, 2);
-    const log = run(w, press(Slot.Evade, { aimZ: 9 }), 90);
+  it.each([
+    ['Ember Trail', SkillMod.emberTrail, 0, 1],
+    ['Cinder Wake', 0, LegendaryPower.cinderWake, 1.8],
+    ['both', SkillMod.emberTrail, LegendaryPower.cinderWake, 2.8],
+  ])('%s burns for what its text says, however many patches overlap', (_, mod, powers, coef) => {
+    const w = arena({ mods: { [Slot.Evade]: mod }, stats: { powers } });
+    const on = [1, 1.8, 2, 2.5, 3.4].map((z) => dummy(w, 0.3, z));
+    const off = dummy(w, 3, 2);
+    const log = run(w, press(Slot.Evade, { aimZ: 9 }), seconds(5));
     expect(only(log, Ev.HazardSpawn)).toHaveLength(4);
-    expect(only(log, Ev.EnemyHit, i).length).toBeGreaterThanOrEqual(2);
+    for (const i of on) expect(only(log, Ev.EnemyHit, i).reduce((sum, e) => sum + e.v, 0), `enemy ${i}`).toBeCloseTo(20 * coef, 1);
+    expect(only(log, Ev.EnemyHit, off)).toHaveLength(0);
+  });
+
+  it('a second evade burns on its own', () => {
+    const w = arena({ mods: { [Slot.Evade]: SkillMod.emberTrail } });
+    const i = dummy(w, 0.3, 2);
+    const log = [...run(w, press(Slot.Evade, { aimZ: 9 }), 30), ...run(w, press(Slot.Evade, { aimZ: -9 }), seconds(5))];
+    expect(only(log, Ev.EnemyHit, i).reduce((sum, e) => sum + e.v, 0)).toBeCloseTo(20 * 2, 1);
   });
 
   it('Rime Decoy stands where the hero left', () => {
@@ -752,6 +810,22 @@ describe('modifiers', () => {
     expect(b).toBeGreaterThanOrEqual(10 + 5 * 100 * MODS.devour.killHeal - 0.01);
   });
 
+  it('devour: the heal lasts as long as the storm and reaches no farther', () => {
+    const w = arena({ classId: RIME, mods: { [Slot.Ultimate]: SkillMod.devour | SkillMod.longWinter }, stats: { maxHp: 300 } });
+    const fed = (x: number): number => {
+      const i = dummy(w, x, 5);
+      w.hero.hp = 100;
+      damageEnemy(w, i, 1e6, 0, 0, 0, 1, 0);
+      return w.hero.hp - 100;
+    };
+    run(w, press(Slot.Ultimate), seconds(7.2));
+    expect(w.hero.buffs[BuffId.Requiem]).toBe(0);
+    expect(fed(0)).toBeCloseTo(300 * MODS.devour.killHeal, 3);
+    expect(fed(12)).toBe(0);
+    run(w, input(), seconds(3));
+    expect(fed(0)).toBe(0);
+  });
+
   it('frostStep: leaves cold where the evade began', () => {
     const [a, b] = both(RIME, Slot.Evade, SkillMod.frostStep, (w) => {
       const i = dummy(w, 0, -1.5);
@@ -792,6 +866,10 @@ describe('life and death', () => {
     expect(respawnHero(w)).toBe(true);
     expect([w.hero.x, w.hero.z, w.hero.hp, w.hero.state]).toEqual([0, 0, w.stats.maxHp, HeroState.Idle]);
     expect(damageHero(w, 10, -1, 0)).toBe(-1);
+    run(w, press(Slot.Evade), seconds(HERO.respawnIframes) - 6);
+    expect(damageHero(w, 10, -1, 0)).toBe(-1);
+    run(w, input(), 12);
+    expect(damageHero(w, 10, -1, 0)).toBe(10);
   });
 
   it('Last Rites raises one barrier per cooldown', () => {

@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { RunKind } from '@/game/api';
+import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
 import { BuffId, EnemyType, LootKind, Rarity, Tier } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import { Changed, RunRules } from '@/game/run-rules';
 import { createWorld } from '@/game/sim/create';
 import { ChestState, createDirector } from '@/game/sim/director';
+import { dropItem } from '@/game/sim/loot';
+import { stepWorld } from '@/game/sim/step';
+import { createInput } from '@/game/sim/world';
 import { generateItem } from '@/game/systems/item-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
@@ -57,6 +61,43 @@ describe('RunRules', () => {
     rules.settle();
     expect(w.bagFull).toBe(true);
     expect(has(w, Ev.Toast, Toast.BagFull)).toBe(true);
+  });
+
+  it('with one free slot, two finds at the feet of the hero end up in the bag and on the ground, never nowhere', () => {
+    const { p, w, rules } = start();
+    for (let i = 1; i < p.inventory.length; i++) p.inventory[i] = generateItem(new Rng(i), 1, Rarity.Common, undefined, i);
+    rules.refreshBag();
+    const names = [Rarity.Rare, Rarity.Legendary].map((r, k) => {
+      const it = generateItem(new Rng(9 + k), 5, r, undefined, 0);
+      dropItem(w, w.hero.x, w.hero.z, it);
+      return it.name;
+    });
+    w.loot.x.fill(w.hero.x);
+    w.loot.z.fill(w.hero.z);
+    // Several steps per frame, as after a hitch.
+    for (let frame = 0; frame < 12; frame++) {
+      for (let k = 0; k < 8; k++) stepWorld(w, createInput(), FIXED_DT);
+      rules.settle();
+      w.events.clear();
+      rules.sweep();
+    }
+    const bagged = p.inventory.filter((it) => it && names.includes(it.name)).map((it) => it!.name);
+    const lying = [...w.lootItems.values()].map((it) => it.name);
+    expect(bagged).toHaveLength(1);
+    expect([...bagged, ...lying].sort()).toEqual([...names].sort());
+    expect(w.loot.used).toBe(1);
+  });
+
+  it('lays a find back on the ground when the bag refuses it', () => {
+    const { p, w, rules } = start();
+    const find = generateItem(new Rng(3), 5, Rarity.Legendary, undefined, 9);
+    w.lootItems.set(9, find);
+    p.inventory.forEach((_, i) => (p.inventory[i] = generateItem(new Rng(i), 1, Rarity.Common, undefined, i)));
+    w.events.push(Ev.LootPickup, 0, Rarity.Legendary, 0, 0, 0, 0, 9, LootKind.Item);
+    rules.settle();
+    rules.sweep();
+    expect([...w.lootItems.values()]).toEqual([find]);
+    expect([w.loot.used, rules.items]).toEqual([1, 0]);
   });
 
   it('counts ash and sigils apart', () => {

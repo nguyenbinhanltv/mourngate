@@ -79,6 +79,8 @@ export function createEnemyPool(n: number = CAP.enemies) {
     attackCds: f32(n * ATTACK_SLOTS), affixCds: f32(n * AFFIX_SLOTS),
     /** Smoothed speed over ground, m/s: picks idle, walk or run. */
     gait: f32(n),
+    /** Hitstop: seconds a blow still holds this enemy, and 1 in a step that it held. Nobody else stops. */
+    pause: f32(n), held: u8(n),
   };
 }
 export type EnemyPool = ReturnType<typeof createEnemyPool>;
@@ -145,6 +147,8 @@ export function createHazardPool(n: number = CAP.hazards) {
     keep: u8(n),
     /** Shake and hitstop level of the first hit, 0..3 like COMBAT.trauma. */
     weight: u8(n),
+    /** 1 + the area whose hit mask this one shares, itself included, or 0: overlapping patches of one evade strike an enemy once per tick. */
+    lead: new Int16Array(n),
   };
 }
 export type HazardPool = ReturnType<typeof createHazardPool>;
@@ -165,6 +169,8 @@ export function createLootPool(n: number = CAP.loot) {
     magnet: u8(n),
     /** 1 when the loot filter hides it. */
     hidden: u8(n),
+    /** 1 = put down by the player: walking over it does not take it until the hero has been away from it. */
+    laid: u8(n),
   };
 }
 export type LootPool = ReturnType<typeof createLootPool>;
@@ -232,6 +238,10 @@ export interface HeroSim {
   atStation: number;
   /** Metres run since the last footstep, and which foot is next. */
   footDist: number; foot: number;
+  /** Point clicked on the ground, and 1 until the walk there has begun: a click during a swing or an evade waits for its end. */
+  walkX: number; walkZ: number; walkDue: number;
+  /** 1 + the first fire patch of the running evade (HazardPool.lead), or 0. */
+  trailLead: number;
 }
 
 /** One frame of player intent. The input layer fills it, the sim only reads. */
@@ -258,7 +268,7 @@ export interface World {
   events: EventQueue;
   /** Sim seconds and step count. */
   time: number; tick: number;
-  /** Seconds of frozen combat left (hitstop); timeScale for slow motion. */
+  /** A stop of the whole world, seconds: always 0, because hits hold only the enemy they strike (EnemyPool.pause). timeScale for slow motion. */
   hitstop: number; timeScale: number;
   hero: HeroSim;
   /** Recomputed by systems/stats.ts whenever gear, level, skills or paragon change. */
@@ -288,6 +298,8 @@ export interface World {
   lootFilter: number; bagFull: boolean;
   /** Next uid for items that drop. */
   nextItemUid: number;
+  /** Free slots of the bag. The game layer sets it with bagFull, every item picked up in between counts it down. */
+  bagRoom: number;
 }
 
 export function createHeroSim(): HeroSim {
@@ -303,6 +315,7 @@ export function createHeroSim(): HeroSim {
     dirX: 0, dirZ: 1, barrierT: 0, potionT: 0, poise: 0, burnDps: 0, poisonDps: 0, dotT: 0, lmb: 0, repathT: 0, stuckT: 0,
     bellCount: 0, stride: 0, freeCoreT: 0, lastRitesCd: 0, verseCut: 0, crowd: 0,
     evadeHits: new Uint32Array(HIT_WORDS), decoyX: 0, decoyZ: 0, decoyT: 0, atStation: -1, footDist: 0, foot: 0,
+    walkX: 0, walkZ: 0, walkDue: 0, trailLead: 0,
   };
 }
 

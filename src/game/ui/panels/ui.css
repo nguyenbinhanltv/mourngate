@@ -28,6 +28,8 @@
 .dock-left { left: calc(0.7 * var(--u)); --from: -2%; }
 @keyframes dock-in { from { opacity: 0; transform: translateX(var(--from)); } }
 @keyframes fade-in { from { opacity: 0; } }
+/* As long as STARTLE in ui.tsx: what cannot be pressed yet does not look ready. */
+.scope[data-sudden] .actions { animation: fade-in 900ms ease-in both; }
 
 /* ---- header bar and tabs */
 .headbar { position: relative; display: flex; align-items: center; height: calc(4.3 * var(--u)); margin: calc(0.7 * var(--u)) calc(1.6 * var(--u)) 0; padding: 0 calc(0.6 * var(--u)) 0 calc(1.8 * var(--u)); background: linear-gradient(90deg, rgb(12 15 16 / 0.9) 30%, rgb(12 15 16 / 0.35)), var(--knot-tile) 0 50% / auto 118%; border: 1px solid #2a3437; border-bottom-color: #0a0c0d; box-shadow: 0 0 0 2px #050607, inset 0 1px 0 #3a484c; }

@@ -1,7 +1,7 @@
 import { ClassId, Rarity, type RarityT } from '../core/ids';
 import type { Rng } from '../core/rng';
 import { EquipSlot, type EquipSlotT, type Item, type ItemAffix, type StatId } from './items';
-import { POWERS, POWERS_BY_SLOT } from './items-powers';
+import { POWERS, powersFor } from './items-powers';
 
 export { POWERS };
 
@@ -308,7 +308,7 @@ export function generateItem(rng: Rng, ilvl: number, rarity: RarityT, slot: Equi
   const [lo, hi] = GEN.affixCount[rarity];
   const count = rng.int(lo, hi);
   for (let i = 0; i < count; i++) it.affixes.push(rollAffix(rng, it, affixClass));
-  if (rarity === Rarity.Legendary) it.power = rng.pick(POWERS_BY_SLOT[b.slot]!);
+  if (rarity === Rarity.Legendary) it.power = rng.pick(powersFor(b.slot, affixClass));
   it.name = itemName(rng, b, it);
   return it;
 }

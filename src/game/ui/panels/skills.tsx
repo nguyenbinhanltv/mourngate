@@ -240,6 +240,8 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
   const onMove = (e: PointerEvent): void => {
     const g = grab.current;
     if (!g) return;
+    // Let go over a bar that lies on the tree: the port never heard of it.
+    if (e.buttons === 0) return onUp();
     if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return;
     if (!g.moved) { g.moved = true; port.current!.setPointerCapture(e.pointerId); port.current!.classList.add('dragging'); setTip(null); }
     view.current.x += e.clientX - g.x;
@@ -277,7 +279,7 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
                 <button
                   key={n.id} type="button" className={cx('node', n.kind, rank > 0 && !closed && 'on', state === 'ok' && 'open', closed && 'closed', shaken === n.id && 'no')}
                   style={{ left: `calc(${wx(n)} * var(--u))`, top: `calc(${wy(n)} * var(--u))` }}
-                  aria-label={`${n.name}, rank ${rank} of ${n.maxRank}${reason(classId, skills, n, state) && `. ${reason(classId, skills, n, state)}`}`}
+                  aria-describedby={tip?.id === n.id ? 'node-tip' : undefined} aria-label={`${n.name}, rank ${rank} of ${n.maxRank}${reason(classId, skills, n, state) && `. ${reason(classId, skills, n, state)}`}`}
                   onPointerEnter={(e) => { if (!grab.current?.moved) setTip({ id: n.id, rect: e.currentTarget.getBoundingClientRect() }); }} onPointerLeave={() => setTip(null)}
                   onFocus={(e) => { if (keyFocus(e.currentTarget)) reveal(e.currentTarget, n); }} onBlur={() => setTip(null)}
                   onClick={() => learn(n)} onContextMenu={(e) => { e.preventDefault(); game.refundSkill(n.id); }}

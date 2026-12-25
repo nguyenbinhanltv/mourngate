@@ -318,6 +318,13 @@ describe('licence', () => {
   ])('refuses: %s', (_, record, text) => {
     expect(licenceProblems(record, false).join()).toContain(text);
   });
+  it('takes only terms it knows, whatever the spelling', () => {
+    const problems = (terms: string): string => licenceProblems({ licence: 'third-party', origin: 'them', terms, credit: 'Them' }, false).join();
+    for (const terms of ['CC0', 'CC0 1.0', 'PDDL-1.0', 'The Unlicense', 'CC BY 4.0', 'CC-BY-3.0', 'MIT', 'MIT License', 'BSD-3-Clause', 'Apache-2.0', 'Apache License 2.0', 'OFL-1.1']) expect(problems(terms), terms).toBe('');
+    for (const terms of ['AGPLv3', 'GPLv3', 'GPL3', 'GPL-3.0-or-later', 'LGPLv2.1', 'CC BY-NC4', 'CC-BY-NC-SA-4.0', 'CC-BY-ND-4.0', 'CC-BY-SA-4.0', 'CC-BY-4.0, not for games', 'MIT or GPLv3', 'MPL-2.0', 'free for personal use', 'ask me']) {
+      expect(problems(terms), terms).toContain('do not allow');
+    }
+  });
   it('believes the VRM over the record', () => {
     expect(vrmProblems(figure({ rig: 'vrm' }).json)).toEqual([]);
     expect(vrmProblems(figure({ rig: 'vrm', meta: { allowRedistribution: false } }).json).join()).toContain('forbids redistribution');

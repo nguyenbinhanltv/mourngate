@@ -28,6 +28,11 @@ interface FlowField {
   /** Steps since the last build, and since anybody asked for a direction. */
   age: number;
   idle: number;
+  /**
+   * What is known about the steps between neighbouring cells for a body of this radius. Per cell and LINK direction: bit k = the
+   * step was looked at, bit k + 4 = something reaches in between the two centres.
+   */
+  links: Uint8Array;
 }
 
 export interface Nav {
@@ -94,10 +99,18 @@ const DIAGONAL = 14;
 const BUCKETS = 32;
 const NX = [1, -1, 0, 0, 1, 1, -1, -1] as const;
 const NZ = [0, 0, 1, -1, 1, -1, 1, -1] as const;
+/** A step and its way back share one entry in FlowField.links: offset of the cell that keeps it, and the bit, per direction. */
+const LINK_X = [0, -1, 0, 0, 0, 0, -1, -1] as const;
+const LINK_Z = [0, 0, 0, -1, 0, 0, 1, -1] as const;
+const LINK_BIT = [0, 0, 1, 1, 2, 3, 3, 2] as const;
 const EPS = 1e-4;
 const SKIN = 1e-3;
+/** How far nearestOpen looks unless told otherwise, in cells. */
+const OPEN_REACH = 16;
 /** Cells around a walker that are tried as the start of its path when the closest one is no good. */
 const START_REACH = 10;
+/** Six cells: a path that ends this close to a solid target has got there. */
+const NEXT_TO = 6 * STRAIGHT;
 /** Widest enemy body plus what one can move between two hash builds. */
 const HASH_PAD = 2.4;
 
@@ -186,7 +199,7 @@ export function createNav(level: LevelDef): Nav {
     solid, clear: new Float32Array(n), clearCells: new Float32Array(n),
     colX, colZ, colHx, colHz, colSin, colCos, colOn, colSight, colCount, gateFrom, breakFrom, breakCount, wallFrom,
     start, items: new Uint16Array(0),
-    fields: NAV.radii.map((radius, k) => ({ radius, cost: new Int32Array(n).fill(FAR), next: new Int32Array(n).fill(-1), goal: -1, age: NAV.flowEvery, idle: k === 0 ? 0 : NAV.flowIdle })),
+    fields: NAV.radii.map((radius, k) => ({ radius, cost: new Int32Array(n).fill(FAR), next: new Int32Array(n).fill(-1), goal: -1, age: NAV.flowEvery, idle: k === 0 ? 0 : NAV.flowIdle, links: new Uint8Array(n) })),
     goalX: 0, goalZ: 0,
     qNext: new Int32Array(n), qPrev: new Int32Array(n), qHead: new Int32Array(BUCKETS),
     g: new Int32Array(n), f: new Int32Array(n), parent: new Int32Array(n), mark: new Uint32Array(n),
@@ -257,6 +270,7 @@ function refreshClearance(nav: Nav, x0: number, z0: number, x1: number, z1: numb
   const { w, clear, clearCells } = nav;
   for (let cz = z0; cz <= z1; cz++) {
     for (let cx = x0; cx <= x1; cx++) clear[cz * w + cx] = clearCells[cz * w + cx]!;
+    for (let k = 0; k < nav.fields.length; k++) nav.fields[k]!.links.fill(0, cz * w + x0, cz * w + x1 + 1);
   }
   for (let i = 0; i < nav.colCount; i++) {
     if (!nav.colOn[i]) continue;
@@ -434,10 +448,7 @@ export function moveCircle(nav: Nav, x: number, z: number, dx: number, dz: numbe
   if (freeAround(nav, cx, cz) < r && deepestOverlap(nav, cx, cz, r) > SKIN * 4) {
     // Something closed on top of it (a gate, a raised wall): step out first.
     hit = true;
-    if (pushOut(nav, cx, cz, r)) {
-      cx = spot.x;
-      cz = spot.z;
-    } else if (nearestOpen(nav, cx, cz, r, spot)) {
+    if (stepOut(nav, cx, cz, r) || (dropWalls(nav, cx, cz, r) && stepOut(nav, cx, cz, r))) {
       cx = spot.x;
       cz = spot.z;
     }
@@ -470,6 +481,22 @@ export function moveCircle(nav: Nav, x: number, z: number, dx: number, dz: numbe
   return finish(out, cx, cz, hit);
 }
 
+/** Finds a place next to a stuck body in `spot`, but never on the other side of a gate, a prop or a level wall. */
+function stepOut(nav: Nav, x: number, z: number, r: number): boolean {
+  return (pushOut(nav, x, z, r) && !separated(nav, x, z, spot.x, spot.z)) || nearestOpen(nav, x, z, r, spot, OPEN_REACH, true);
+}
+
+/** Takes down the raised walls that touch a body. False when there are none. */
+function dropWalls(nav: Nav, x: number, z: number, r: number): boolean {
+  let any = false;
+  for (let i = nav.wallFrom; i < nav.colCount; i++) {
+    if (!nav.colOn[i] || colliderDistance(nav, i, x, z) >= r) continue;
+    toggleCollider(nav, i, false);
+    any = true;
+  }
+  return any;
+}
+
 function finish(out: Vec2, x: number, z: number, hit: boolean): boolean {
   out.x = x;
   out.z = z;
@@ -481,8 +508,8 @@ export function isOpen(nav: Nav, x: number, z: number, r: number): boolean {
   return freeAround(nav, x, z) >= r || deepestOverlap(nav, x, z, r) <= SKIN * 4;
 }
 
-/** Centre of the closest cell where a circle fits, at most `reach` cells away. */
-export function nearestOpen(nav: Nav, x: number, z: number, r: number, out: Vec2, reach = 16): boolean {
+/** Centre of the closest cell where a circle fits, at most `reach` cells away; with `sameSide` only one with nothing but raised walls in between. */
+export function nearestOpen(nav: Nav, x: number, z: number, r: number, out: Vec2, reach = OPEN_REACH, sameSide = false): boolean {
   const cx = clampCell(cellX(nav, x), nav.w);
   const cz = clampCell(cellZ(nav, z), nav.h);
   let best = Infinity;
@@ -498,7 +525,7 @@ export function nearestOpen(nav: Nav, x: number, z: number, r: number, out: Vec2
         const px = centerX(nav, tx);
         const pz = centerZ(nav, tz);
         const d = (px - x) * (px - x) + (pz - z) * (pz - z);
-        if (d < best) {
+        if (d < best && !(sameSide && separated(nav, x, z, px, pz))) {
           best = d;
           out.x = px;
           out.z = pz;
@@ -540,6 +567,17 @@ export function castCircle(nav: Nav, x: number, z: number, ux: number, uz: numbe
 
 /** True when nothing tall stands between two points: walls, closed gates and tall props block, low walls and pits do not. */
 export function lineOfSight(nav: Nav, ax: number, az: number, bx: number, bz: number): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  for (let i = nav.wallFrom; i < nav.colCount; i++) if (nav.colOn[i] && segmentHits(nav, i, ax, az, dx, dz)) return false;
+  return segmentClear(nav, ax, az, bx, bz, false);
+}
+
+/** True when anything that stays, tall or low, lies between two points. Raised walls and what the first point is already inside of do not count. */
+const separated = (nav: Nav, ax: number, az: number, bx: number, bz: number): boolean => !segmentClear(nav, ax, az, bx, bz, true);
+
+/** Looks along a segment through level cells and colliders other than raised walls: at tall ones, or at everything `solidToo`. */
+function segmentClear(nav: Nav, ax: number, az: number, bx: number, bz: number, solidToo: boolean): boolean {
   const { w, h, solid, start, items, colOn, colSight } = nav;
   let cx = cellX(nav, ax);
   let cz = cellZ(nav, az);
@@ -553,14 +591,15 @@ export function lineOfSight(nav: Nav, ax: number, az: number, bx: number, bz: nu
   const stepZ = dz !== 0 ? CELL / Math.abs(dz) : Infinity;
   let nextX = dx !== 0 ? Math.abs((nav.originX + (cx + (sx > 0 ? 1 : 0)) * CELL - ax) / dx) : Infinity;
   let nextZ = dz !== 0 ? Math.abs((nav.originZ + (cz + (sz > 0 ? 1 : 0)) * CELL - az) / dz) : Infinity;
-  for (let i = nav.wallFrom; i < nav.colCount; i++) if (colOn[i] && segmentHits(nav, i, ax, az, dx, dz)) return false;
+  const blocks = solidToo ? 3 : 2;
   for (let left = Math.abs(ex - cx) + Math.abs(ez - cz); ; left--) {
     if (cx < 0 || cz < 0 || cx >= w || cz >= h) return false;
     const c = cz * w + cx;
-    if (solid[c]! & 2) return false;
+    if (solid[c]! & blocks) return false;
     for (let k = start[c]!; k < start[c + 1]!; k++) {
       const i = items[k]!;
-      if (colOn[i] && colSight[i] && segmentHits(nav, i, ax, az, dx, dz)) return false;
+      if (!colOn[i] || !(colSight[i] || solidToo) || !segmentHits(nav, i, ax, az, dx, dz)) continue;
+      if (!solidToo || colliderDistance(nav, i, ax, az) >= 0) return false;
     }
     if (left <= 0) return true;
     if (nextX < nextZ) {
@@ -649,12 +688,36 @@ export function removeWall(nav: Nav, wall: number): void {
   if (wall >= 0 && wall < nav.colCount - nav.wallFrom) toggleCollider(nav, nav.wallFrom + wall, false);
 }
 
+/** False for a wall that was taken down, or that gave way because it left a body no room. */
+export const wallStands = (nav: Nav, wall: number): boolean => nav.colOn[nav.wallFrom + wall] === 1;
+
 // ----------------------------------------------------------------------------------------------------- flow fields
 
 function fieldFor(nav: Nav, r: number): FlowField {
   // Elites are a little wider than their class; sliding covers the difference.
   for (let k = 0; k < nav.fields.length; k++) if (r <= nav.fields[k]!.radius + 0.06) return nav.fields[k]!;
   return nav.fields[nav.fields.length - 1]!;
+}
+
+/**
+ * True when a body of the field's radius that fits at the centres of cell c and its neighbour in direction k also fits in between.
+ * Level walls follow the grid, so only props can reach in there. Looked up once, until something nearby moves.
+ */
+function connected(nav: Nav, field: FlowField, c: number, t: number, k: number): boolean {
+  const { clear, clearCells } = nav;
+  const { radius, links } = field;
+  const a = clear[c]!;
+  const b = clear[t]!;
+  if (a + b - (k < 4 ? CELL : CELL * Math.SQRT2) >= radius * 2 || a < radius || b < radius || (a === clearCells[c] && b === clearCells[t])) return true;
+  const at = c + LINK_X[k]! + LINK_Z[k]! * nav.w;
+  const bit = 1 << LINK_BIT[k]!;
+  if (!(links[at]! & bit)) {
+    const cx = c % nav.w;
+    const cz = (c - cx) / nav.w;
+    const open = walkLine(nav, centerX(nav, cx), centerZ(nav, cz), centerX(nav, cx + NX[k]!), centerZ(nav, cz + NZ[k]!), radius - SKIN * 10);
+    links[at] = links[at]! | bit | (open ? 0 : bit << 4);
+  }
+  return !(links[at]! & (bit << 4));
 }
 
 /** Call once per step with the hero position. Rebuilds at most one field, the one that waited longest. */
@@ -718,6 +781,7 @@ function buildFlow(nav: Nav, field: FlowField, goal: number): void {
         const room = clear[t]!;
         const close = Math.abs(tx - goalCx) <= halo && Math.abs(tz - goalCz) <= halo;
         if (room < radius && (!close || solid[t] || room <= 0)) continue;
+        if (!connected(nav, field, c, t, k)) continue;
         if (k < 4) open |= 1 << k;
         const total = at + (k < 4 ? STRAIGHT : DIAGONAL) + (room < nearWall ? NAV.wallCost : 0);
         const old = cost[t]!;
@@ -828,7 +892,8 @@ export function findPath(nav: Nav, ax: number, az: number, bx: number, bz: numbe
   const near = walkLine(nav, ax, az, spot.x, spot.z, r - SKIN * 10);
   if (near || !startAround(nav, ax, az, goalCx, goalCz, r)) startFrom(nav, from, 0, goalCx, goalCz);
   let end = searchPath(nav, goalCx, goalCz, r);
-  if (near && end !== goal && targetOpen && startAround(nav, ax, az, goalCx, goalCz, r)) {
+  // A target nobody can stand on counts as reached from next to it.
+  if (near && leftFrom(nav, end, goalCx, goalCz) > (targetOpen ? 0 : NEXT_TO) && startAround(nav, ax, az, goalCx, goalCz, r)) {
     const other = searchPath(nav, goalCx, goalCz, r);
     if (leftFrom(nav, other, goalCx, goalCz) < leftFrom(nav, end, goalCx, goalCz)) end = other;
   }
@@ -891,6 +956,7 @@ function startAround(nav: Nav, x: number, z: number, goalCx: number, goalCz: num
 function searchPath(nav: Nav, goalCx: number, goalCz: number, r: number): number {
   const { w, h, clear, g, f, parent, mark } = nav;
   const { search } = nav;
+  const field = fieldFor(nav, r);
   const goal = goalCz * w + goalCx;
   const nearWall = r + NAV.wallMargin;
   let best = nav.heap[0]!;
@@ -916,7 +982,7 @@ function searchPath(nav: Nav, goalCx: number, goalCz: number, r: number): number
       if (k === 7 && (open & 10) !== 10) continue;
       const t = tz * w + tx;
       const room = clear[t]!;
-      if (room < r) continue;
+      if (room < r || !connected(nav, field, c, t, k)) continue;
       if (k < 4) open |= 1 << k;
       const total = g[c]! + (k < 4 ? STRAIGHT : DIAGONAL) + (room < nearWall ? NAV.wallCost : 0);
       const seen = mark[t] === search;

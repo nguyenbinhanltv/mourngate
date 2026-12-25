@@ -54,6 +54,10 @@ const PHASES = [
 /** Seconds on screen. ref: hud.md toast-timing, zone-reveal, top-banner, big-banner, levelup-text, subtitle. */
 const LIFE = { side: 5.75, big: 5.6, line: 2.8, zone: 3.75, level: 3.5, boss: 3.6, speech: 4.6 } as const;
 type Kind = keyof typeof LIFE;
+/** Fade of a card that something else replaces (hud.css). */
+const CUT = 0.2;
+/** A message that had to go sooner than this was not read and comes back. */
+const UNREAD = 1.2;
 
 /** One reusable card. Its build-up is plain CSS animation, restarted by putting the element back into the document. */
 class Card {
@@ -83,7 +87,15 @@ class Card {
   }
   show(): void {
     this.left = LIFE[this.kind];
+    this.el.classList.remove('is-cut');
     this.parent.append(this.el);
+  }
+  /** Ends early, but not from one frame to the next, unless nobody has seen it yet. */
+  cut(): void {
+    if (this.age === 0) this.hide();
+    if (this.left <= CUT) return;
+    this.left = CUT;
+    this.el.classList.add('is-cut');
   }
   hide(): void {
     this.left = 0;
@@ -91,6 +103,10 @@ class Card {
   }
   get busy(): boolean {
     return this.left > 0;
+  }
+  /** Seconds since show(). */
+  get age(): number {
+    return LIFE[this.kind] - this.left;
   }
   update(dt: number): void {
     if (this.left <= 0) return;
@@ -100,8 +116,8 @@ class Card {
 }
 
 interface SideJob { text: ToastText; title: string; xp: number; gold: number }
-/** A message for the place at the top; `key` keeps the same one from standing in line twice. */
-interface TopJob { card: Card; key: string; fill: () => void }
+/** A message for the spot at the top; `key` keeps the same one from standing in line twice. `where`: it names a zone. */
+interface TopJob { card: Card; key: string; where: boolean; fill: () => void }
 const QUEUE = 4;
 
 /** Every short message: completion toast, banners, zone name, level up, boss intro. */
@@ -116,7 +132,8 @@ export class Toasts {
   private readonly cards: Card[];
   private readonly queue: SideJob[] = [];
   private readonly topQueue: TopJob[] = [];
-  private topKey = '';
+  /** The message at the top now, or the last one. */
+  private top: TopJob | null = null;
   private sawTitle = false;
 
   constructor(parent: HTMLElement) {
@@ -151,22 +168,26 @@ export class Toasts {
     else if (this.queue.length < QUEUE) this.queue.push({ text: t, title: t.title, xp, gold });
   }
 
-  /** Banner, level up and event line share one place: one after the other. */
-  private atTop(card: Card, key: string, fill: () => void): void {
-    if (this.big.busy || this.level.busy || this.line.busy) {
-      if (key !== this.topKey && this.topQueue.length < QUEUE && !this.topQueue.some((j) => j.key === key)) this.topQueue.push({ card, key, fill });
-      return;
-    }
-    this.topKey = key;
-    fill();
-    card.show();
+  /** Banner, level up and event line share one spot, one after the other, and none of them talks over the boss card. */
+  private atTop(card: Card, key: string, fill: () => void, where = false): void {
+    const job: TopJob = { card, key, where, fill };
+    if (!this.topBusy && !this.boss.busy) this.showTop(job);
+    else if ((!this.topBusy || key !== this.top!.key) && this.topQueue.length < QUEUE && !this.topQueue.some((j) => j.key === key)) this.topQueue.push(job);
+  }
+  private showTop(job: TopJob): void {
+    this.top = job;
+    job.fill();
+    job.card.show();
+  }
+  private get topBusy(): boolean {
+    return this.big.busy || this.level.busy || this.line.busy;
   }
 
   message(text: string): void {
     this.atTop(this.line, text, () => this.line.text('title', text));
   }
-  banner(kicker: string, title: string, icon: string, sub = ''): void {
-    this.atTop(this.big, kicker + title, () => this.big.text('kicker', kicker).text('title', title).text('xp', sub).art('medal', paintMedallion(this.unit, 5.4, icon, true)));
+  banner(kicker: string, title: string, icon: string, sub = '', where = false): void {
+    this.atTop(this.big, kicker + title, () => this.big.text('kicker', kicker).text('title', title).text('xp', sub).art('medal', paintMedallion(this.unit, 5.4, icon, true)), where);
   }
   /** Somebody speaks: a line above the buffs. */
   say(speaker: string, words: string): void {
@@ -179,7 +200,13 @@ export class Toasts {
   levelUp(level: number, sub: string): void {
     this.atTop(this.level, `level ${level}`, () => this.level.text('title', `Level ${level}`).text('sub', sub));
   }
+  /** The boss has the screen for himself: names of places go, and what nobody could read yet waits until he is done. */
   bossIntro(name: string): void {
+    this.leaveZone();
+    if (this.topBusy && !this.top!.where) {
+      if (this.top!.card.age < UNREAD) this.topQueue.unshift(this.top!);
+      this.top!.card.cut();
+    }
     const cut = name.indexOf(',');
     this.boss
       .text('kicker', 'The water remembers its choir')
@@ -207,13 +234,22 @@ export class Toasts {
     this.say(shortName(w, boss), p.said);
   }
 
-  /** The first zone of a level gets the title card, later ones only their quiet name. */
+  /** The first zone of a level gets the title card, later ones only their quiet name, and that not beside the boss. */
   private enterZone(w: World, zone: number): void {
     const z = w.level.zones[zone];
     if (!z) return;
-    if (this.sawTitle) this.zoneName(z.name);
-    else this.banner(z.name, w.level.name, 'gate');
+    this.leaveZone();
+    if (this.sawTitle) {
+      if (!this.boss.busy) this.zoneName(z.name);
+    } else this.banner(z.name, w.level.name, 'gate', '', true);
     this.sawTitle = true;
+  }
+
+  /** The hero is somewhere else now: no card may still name the old place, nor do so later. */
+  private leaveZone(): void {
+    this.zone.cut();
+    if (this.topBusy && this.top!.where) this.top!.card.cut();
+    for (let i = this.topQueue.length - 1; i >= 0; i--) if (this.topQueue[i]!.where) this.topQueue.splice(i, 1);
   }
 
   /** The wide banner covers the place of the enemy bar. */
@@ -234,10 +270,8 @@ export class Toasts {
 
   update(dt: number): void {
     for (const c of this.cards) c.update(dt);
-    if (this.topQueue.length > 0 && !this.big.busy && !this.level.busy && !this.line.busy) {
-      const j = this.topQueue.shift()!;
-      this.atTop(j.card, j.key, j.fill);
-    }
+    if (this.boss.busy) return;
+    if (this.topQueue.length > 0 && !this.topBusy) this.showTop(this.topQueue.shift()!);
     if (this.queue.length > 0 && !this.side.busy) {
       const j = this.queue.shift()!;
       this.side

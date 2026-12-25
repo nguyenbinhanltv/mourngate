@@ -1,7 +1,7 @@
 // Screenshot any page of the project through its own throwaway vite server.
 // node scripts/shot.mjs <path?query> <out.png> [--wait ms] [--size 1280x720] [--eval "js"] [--ready "js expr"] [--clip x,y,w,h] [--times ms,ms,...]
 // --ready polls until the expression is truthy (max 20 s). --times takes several shots: out-<ms>.png.
-// Prints console problems and the value of --eval. Exits 1 on page errors. Runs in the shared "chromium" queue (2 slots, 90 s limit).
+// Prints console problems and the value of --eval. Exits 1 on page errors. Runs in the shared "chromium" queue (one job at a time, 90 s limit).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -9,7 +9,7 @@ import { createServer } from 'vite';
 import { launch, watch } from './browser.mjs';
 
 if (!process.env.IN_SLOT) {
-  const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '2', '--max', '90', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
+  const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '1', '--max', '90', '--tied', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
   process.exit(r.status ?? 1);
 }
 const [path, out, ...rest] = process.argv.slice(2);
