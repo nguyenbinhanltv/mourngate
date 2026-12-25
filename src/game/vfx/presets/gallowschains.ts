@@ -49,6 +49,7 @@ export default preset({
       },
     });
     b.solid('chains', {
+      rooted: true,
       geometry: 'link', count: CHAINS * LINKS, shadow: true,
       place(c, p, n) {
         const chain = c.i.div(LINKS).floor() as F;
@@ -69,6 +70,7 @@ export default preset({
       },
     });
     b.solid('nail', {
+      rooted: true,
       geometry: 'nail', shadow: true,
       place(c, p, n) {
         const drop = easeIn(c.p, HIT, SNAP, 2);

@@ -40,7 +40,7 @@ export default preset({
       emitRing(E.ice, i.x, 0.9, i.z, 0.4, 22, 1, 0.4, 1.2);
       emitRing(E.mist, i.x, 0.4, i.z, i.radius * 0.4, 12, 1, 0.15, 1.4);
       emitRing(E.frostSpark, i.x, 0.9, i.z, 0.4, 18, 1, 0.3, 1.2);
-      decal('frost', i.x, i.z, i.yaw, i.radius, 6);
+      decal('frost', i.x, i.z, i.yaw, i.radius);
     });
   },
 });

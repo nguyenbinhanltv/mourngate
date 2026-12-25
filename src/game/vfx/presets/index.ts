@@ -15,6 +15,7 @@ import frostbomb from './frostbomb';
 import frostnova from './frostnova';
 import frostshell from './frostshell';
 import gallowschains from './gallowschains';
+import gravering from './gravering';
 import gravespawn from './gravespawn';
 import hemorrhage from './hemorrhage';
 import herodeath from './herodeath';
@@ -22,6 +23,7 @@ import hitspark from './hitspark';
 import hollowstar from './hollowstar';
 import impactring from './impactring';
 import levelup from './levelup';
+import liftoff from './liftoff';
 import lightningmark from './lightningmark';
 import lootflare from './lootflare';
 import penance from './penance';
@@ -45,10 +47,10 @@ import wintersgrasp from './wintersgrasp';
 
 /** Every effect that plays once, grouped for the bench page: hero, hits and deaths, enemy danger, world. */
 export const PRESETS: readonly VfxPreset[] = [
-  penance, cindercleave, gallowschains, reliquaryward, wardshell, requiem, changeofvow,
+  penance, cindercleave, gallowschains, reliquaryward, wardshell, liftoff, requiem, changeofvow,
   rimeshards, hollowstar, wintersgrasp, shroudoffrost, frostshell, starlesswinter, umbralveil,
   impactring, hitspark, critburst, frostnova, umbralburst, shatter, thermal, hemorrhage, detonate,
   bloodburst, emberdeath, boneburst, waxsplash,
-  slamcrack, chainline, cindermeteor, bosstoll, frostbomb, volatileorb, lightningmark, poisonpool, gravespawn,
+  slamcrack, chainline, cindermeteor, bosstoll, frostbomb, volatileorb, lightningmark, poisonpool, gravering, gravespawn,
   levelup, potion, evade, lootflare, breakage, portal, herodeath,
 ];

@@ -21,7 +21,7 @@ export default preset({
         const big = ss(0.4, 0.9, g.variant);
         const f = easeOut(g.p, 0, 0.4, 3);
         const rag = noise(vec2(g.a.div(TAU).mul(4), g.seed) as V2).b;
-        const waves = line(g.r, f, 0.02).add(line(g.r, f.mul(0.82) as F, 0.014).mul(0.6)).add(line(g.r, f.mul(0.66) as F, 0.01).mul(0.4)).mul(rag.mul(0.6).add(0.5)).mul(span(g.p, 0.05, 0.5).oneMinus()).mul(0.75);
+        const waves = line(g.r, f, 0.02).add(line(g.r, f.mul(0.82) as F, 0.014).mul(0.6)).add(line(g.r, f.mul(0.66) as F, 0.01).mul(0.4)).mul(rag.mul(0.6).add(0.5)).mul(span(g.p, 0.05, 0.5).oneMinus()).mul(big.mul(0.4).add(0.35));
         const cool = span(g.p, 0.04, 0.95).oneMinus() as F;
         const area = ss(f, f.sub(0.3) as F, g.r).mul(ss(1, 0.6, g.r)).mul(big) as F;
         const heat = waves.add(cracks(m, g.seed, cool).mul(area).mul(cool.pow(1.3)).mul(0.8)).add(punch(g.p, 0.008, 0.008, 0.2, 2).mul(ss(0.6, 0, g.r)).mul(big.mul(0.5).add(0.5)));
@@ -44,10 +44,10 @@ export default preset({
     });
     b.cue(0, (i) => {
       const big = i.variant > 0;
-      ring(R.dangerShock, i.x, 0.06, i.z, big ? i.radius : 3.4, big ? 0.7 : 0.4);
       emitRing(E.dust, i.x, 0.15, i.z, 1.8, big ? 24 : 12, 1, 0.15, big ? 1.9 : 1.3);
       emitRing(E.dangerSpark, i.x, 0.4, i.z, 1.6, big ? 30 : 12, 1, 0.6, 1.3);
       if (!big) return;
+      ring(R.dangerShock, i.x, 0.06, i.z, i.radius, 0.7);
       emitRing(E.stone, i.x, 0.1, i.z, 2, 26, 0.8, 1, 1.5);
       emitRing(E.dangerFire, i.x, 0.6, i.z, 1.2, 14, 1, 0.7, 2);
       emitRing(E.soot, i.x, 1, i.z, 1.4, 14, 0.8, 0.9, 2);

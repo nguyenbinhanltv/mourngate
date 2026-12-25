@@ -4,7 +4,7 @@ import {
   type BufferGeometry, type MeshStandardMaterial, type Node, type Object3D, type SkinnedMesh, type Texture,
 } from 'three/webgpu';
 import {
-  Fn, If, attribute, emissive, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalWorld, normalize, output, positionGeometry, positionLocal, positionViewDirection, smoothstep,
+  Fn, If, attribute, diffuseColor, emissive, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalWorld, normalize, output, positionGeometry, positionLocal, positionViewDirection, positionWorld, smoothstep,
   texture, textureLoad, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { CAP } from '../core/constants';
@@ -13,6 +13,7 @@ import { clamp01, lerp, lerpAngle, smoothstep as smooth } from '../core/math';
 import { COMBAT, ENEMIES } from '../sim/tuning';
 import type { World } from '../sim/world';
 import type { CharacterAsset, ClipInfo } from './character-loader';
+import { groundHolds, groundUnder } from './ground-field';
 import { NOISE, U } from './uniforms';
 
 type F = Node<'float'>;
@@ -24,6 +25,20 @@ const SAMPLE_FPS = 30;
 /** Light that a body gives back is linear up to KNEE and never exceeds KNEE + SHOULDER, about 194 of 255 on the screen. */
 const KNEE = 0.15;
 const SHOULDER = 0.32;
+
+const brightness = (c: V3): F => c.dot(vec3(0.2126, 0.7152, 0.0722)) as F;
+/**
+ * Output of a lit material whose own colour stays linear up to `knee` and never exceeds knee + shoulder. Its glow is not
+ * limited. With `per`, the brightness of the surface, it is the light that is limited, and the pattern keeps its contrast.
+ */
+export const limited = (knee: number, shoulder: number, per: F = float(1) as F): V4 => Fn(() => {
+  const own = output.rgb.sub(emissive).max(0).toVar() as V3;
+  const bright = brightness(own).div(per).toVar();
+  const over = bright.sub(knee).max(0);
+  return vec4(own.mul(bright.sub(over).add(over.div(over.div(shoulder).add(1))).div(bright.max(0.001))).add(emissive), output.a);
+})() as unknown as V4;
+/** Brightness of the painted surface: the measure of the light that falls on it. Dark iron counts as more than it is, or it would lose its highlights. */
+export const surfaceBrightness = (): F => brightness(diffuseColor.rgb as unknown as V3).max(0.12) as F;
 
 /* ------------------------------------------------------------------------------------------------ baked animation */
 
@@ -288,12 +303,7 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     return e;
   })();
   // Moon shafts and the hero light hang at the height of a giant's back, where the inverse square burns him white.
-  m.outputNode = Fn(() => {
-    const own = output.rgb.sub(emissive).max(0).toVar() as V3;
-    const bright = own.dot(vec3(0.2126, 0.7152, 0.0722)).toVar();
-    const over = bright.sub(KNEE).max(0);
-    return vec4(own.mul(bright.sub(over).add(over.div(over.div(SHOULDER).add(1))).div(bright.max(0.001))).add(emissive), output.a);
-  })();
+  m.outputNode = limited(KNEE, SHOULDER);
   copyNormalMap(src, m);
   return m;
 }
@@ -373,7 +383,7 @@ class EliteAura {
   private count = 0;
 
   constructor(parent: Object3D) {
-    const quad = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    const quad = new PlaneGeometry(2, 2, 8, 8).rotateX(-Math.PI / 2);
     this.geometry.setIndex(quad.index);
     this.geometry.setAttribute('position', quad.getAttribute('position'));
     this.geometry.setAttribute('uv', quad.getAttribute('uv'));
@@ -386,7 +396,8 @@ class EliteAura {
     const m = this.material;
     m.name = 'elite aura';
     m.fog = false;
-    m.positionNode = positionLocal.mul(vec3(place.w, 1, place.w)).add(vec3(place.x, float(0.035).add(instanceIndex.toFloat().mul(0.0008)), place.y));
+    const at = positionLocal.xz.mul(place.w).add(place.xy).toVar() as V2;
+    m.positionNode = vec3(at.x, groundUnder(at).add(0.035).add(instanceIndex.toFloat().mul(0.0008)), at.y);
     const p = uv().sub(0.5).mul(2).toVar() as V2;
     const r = p.length().toVar() as F;
     const a = p.y.atan(p.x) as F;
@@ -397,7 +408,7 @@ class EliteAura {
     const wear = (texture(NOISE, p.mul(0.35).add(place.z)) as unknown as V4).b.mul(0.7).add(0.55);
     const crimson = vec3(0.86, 0.035, 0.05).mul(line(0.93, 0.028).add(line(0.93, 0.12).mul(0.22)));
     const accent = tint.rgb.mul(line(0.84, 0.03).mul(arcs).add(nails).add(smoothF(1, 0.35, r).mul(smoothF(0.2, 0.9, r)).mul(0.05)));
-    const glow = crimson.add(accent).mul(wear).mul(tint.w).toVar() as V3;
+    const glow = crimson.add(accent).mul(wear).mul(tint.w).mul(groundHolds(positionWorld.xz as V2)).toVar() as V3;
     m.colorNode = vec4(glow.mul(1.1), 1);
     m.mrtNode = mrt({ normal: vec4(0), emissive: vec4(glow.mul(0.8), 1) });
     this.mesh = new Mesh(this.geometry, m);
@@ -620,7 +631,7 @@ export class Crowd {
     const m = this.m;
     const dying = m.life[i] === Life.Dying;
     const boss = e.tier[i] === Tier.Boss;
-    const flash = flashCurve(e.flash[i]!) * this.glare * (boss ? BOSS_FLASH : 1);
+    const flash = flashCurve(e.flash[i]!) * this.glare * U.flashes.value * (boss ? BOSS_FLASH : 1);
     // A killed body keeps a warm afterglow for about ten frames.
     const heat = dying ? Math.max(flash, 0.34 * this.glare * (1 - clamp01(m.age[i]! / 0.18))) : flash;
     const type = m.type[i]!;

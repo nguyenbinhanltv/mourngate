@@ -12,6 +12,7 @@ export default preset({
   light: { color: 0xffb8a0, intensity: 45, radius: 8 },
   build(b) {
     b.solid('cluster', {
+      rooted: true,
       geometry: 'spike', count: SPIKES, shadow: true,
       place(c, p, n) {
         const a = c.i.mul(2.4).add(c.seed.mul(6)) as F;
@@ -48,7 +49,7 @@ export default preset({
       emitRing(E.mist, i.x, 0.3, i.z, i.radius * 0.4, 10, 1, 0.15, 1.4);
       emitRing(E.dangerSpark, i.x, 0.4, i.z, 0.3, 10, 1, 0.6, 0.9);
       light(i.x, 1, i.z, 0xffd0c0, 24, 6, 0.3);
-      decal('frost', i.x, i.z, i.yaw, i.radius, 6);
+      decal('frost', i.x, i.z, i.yaw, i.radius);
     });
     b.stream(HIT + 0.02, 1, 0.8 * TAU, (i) => emitRing(E.mist, i.x, 0.15, i.z, i.radius * 0.6, 1, 0.4, 0.05, 1));
   },

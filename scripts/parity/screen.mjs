@@ -1,8 +1,7 @@
 // Compares the pictures of the game with every "screenshot-metric" target of docs/reference-manifest.json.
 // node scripts/parity/screen.mjs [--all] [--gl] [--only zones,dangers] [--json artifacts/parity/screen.json] [--pictures <dir>] [--eval js]
 //   --all       also prints the details that pass
-//   --only      runs these parts and judges only what they measure: loading, camera, labs, zones, depths, fixtures, blows, dangers,
-//               interfaceLook, lootLook, worldLook, fight, panelLook, floorLook
+//   --only      runs these parts (PARTS below) and judges only what they measure
 //   --pictures  keeps the measured pictures as JPEG, to look at a miss
 //   --eval      runs in the page before anything is measured (P = helpers, P.stage, P.w ...): break the game in memory and
 //               see whether the check notices
@@ -16,13 +15,19 @@ import { createServer } from 'vite';
 import { launch, watch } from '../browser.mjs';
 import { measure as statistics, pool } from '../histogram.mjs';
 
-if (!process.env.IN_SLOT) {
-  const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '1', '--max', '170', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
-  process.exit(r.status ?? 1);
-}
 const args = process.argv.slice(2);
 const opt = (k, d) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : d);
-const only = opt('only')?.split(',');
+const PARTS = ['loading', 'camera', 'labs', 'zones', 'depths', 'fixtures', 'blows', 'dangers', 'interfaceLook', 'lootLook', 'worldLook', 'fight', 'panelLook', 'floorLook'];
+const only = opt('only')?.split(',') ?? (args.includes('--only') ? [''] : undefined);
+const unknown = only?.filter((name) => !PARTS.includes(name)) ?? [];
+if (unknown.length) {
+  console.error(`--only: there is no part "${unknown.join('", "')}". Parts: ${PARTS.join(', ')}`);
+  process.exit(64);
+}
+if (!process.env.IN_SLOT) {
+  const r = spawnSync(process.execPath, ['scripts/slot.mjs', 'chromium', '1', '--max', '170', '--tied', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, IN_SLOT: '1' } });
+  process.exit(r.status ?? 1);
+}
 const wanted = (part) => !only || only.includes(part.name);
 
 const manifest = JSON.parse(readFileSync('docs/reference-manifest.json', 'utf8'));
@@ -50,6 +55,7 @@ async function setup({ hudMask, ranges }) {
     '/@parity/three', '/@parity/tsl', ...['core/events', 'core/ids', 'sim/tuning', 'sim/enemies', 'sim/nav', 'sim/combat', 'sim/hazards', 'sim/loot', 'systems/item-gen', 'core/rng', 'render/stage', 'sim/bot'].map((m) => `/src/game/${m}.ts`),
   ].map((m) => import(m)));
   const { U } = await import('/src/game/render/uniforms.ts');
+  const { setGround } = await import('/src/game/render/ground-field.ts');
   const { MOODS } = moods;
   const { EnemyState, EnemyType, Tier } = ids;
   const game = window.__game;
@@ -289,9 +295,12 @@ async function setup({ hudMask, ranges }) {
     U.hero.value.set(FAR, 0, FAR);
     cam.setFraming(1);
     cam.snap(FAR, FAR);
+    // The level ends long before the test floor: without this, nothing could lie on it.
+    const ground = setGround(null);
     try {
       return await f(group);
     } finally {
+      setGround(ground);
       group.removeFromParent();
       group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
       for (const g of hidden) g.visible = true;

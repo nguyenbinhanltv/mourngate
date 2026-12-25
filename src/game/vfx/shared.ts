@@ -4,11 +4,13 @@ import {
   Vector2, Vector4, type Node, type Texture,
 } from 'three/webgpu';
 import {
-  atan, cameraPosition, cross, float, Fn, instanceIndex, mix, modelWorldMatrix, modelWorldMatrixInverse, mrt, normalLocal, normalize, positionGeometry, smoothstep,
+  atan, cameraPosition, cross, float, Fn, instanceIndex, mix, modelWorldMatrix, modelWorldMatrixInverse, mrt, normalLocal, normalize, positionGeometry, positionWorld, smoothstep,
   texture, uniform, uv, varying, vec3, vec4,
 } from 'three/tsl';
 import type { VfxInstance, VfxParams, VfxPreset } from '@/contracts/vfx-preset';
 import { Rng } from '../core/rng';
+import { groundHolds, groundUnder } from '../render/ground-field';
+import { U } from '../render/uniforms';
 import { pooledLight } from '../render/weather';
 import type { EmitSpec, RingSpec } from './particles';
 
@@ -48,7 +50,9 @@ export const setFxHost = (h: FxHost | null): void => void (host = h);
 export const emit = (spec: EmitSpec, x: number, y: number, z: number, n: number, dx = 0, dy = 1, dz = 0, scale = 1): void => host?.emit(spec, x, y, z, n, dx, dy, dz, scale);
 export const ring = (spec: RingSpec, x: number, y: number, z: number, radius: number, life: number, yaw = 0): void => host?.ring(spec, x, y, z, radius, life, yaw);
 export const light = (x: number, y: number, z: number, color: number, intensity: number, radius: number, life: number): void => host?.light(x, y, z, color, intensity, radius, life);
-export const decal = (kind: FxDecalKind, x: number, z: number, yaw: number, size: number, life: number): void => host?.decal(kind, x, z, yaw, size, life);
+/** Seconds every mark on the ground stays, its fade included. */
+export const MARK_LIFE = 7.5;
+export const decal = (kind: FxDecalKind, x: number, z: number, yaw: number, size: number): void => host?.decal(kind, x, z, yaw, size, MARK_LIFE);
 
 /** `n` particles from random points of a circle, moving outwards (`out` 1) or inwards (-1), with `up` of vertical aim. */
 export function emitRing(spec: EmitSpec, x: number, y: number, z: number, radius: number, n: number, out = 1, up = 0.2, scale = 1): void {
@@ -223,13 +227,28 @@ export const easeIn = (p: F, a: Num, b: Num, k = 2): F => span(p, a, b).pow(k) a
 /** Cheap per-instance random 0..1. */
 export const rnd = (i: F, salt: number): F => i.mul(12.9898).add(salt * 78.233 + 0.37).sin().mul(43758.5453).fract();
 
-type Stop = readonly [at: number, hex: number, gain: number];
-/** Heat 0..1 to colour. Gains above 1 end up near white after tone mapping. */
-export const ramp = (h: F, stops: readonly Stop[]): V3 => {
-  let c = rgb(stops[0]![1], stops[0]![2]);
-  for (let i = 1; i < stops.length; i++) c = mix(c, rgb(stops[i]![1], stops[i]![2]), smoothstep(float(stops[i - 1]![0]), float(stops[i]![0]), h)) as V3;
+export type Stop = readonly [at: number, hex: number, gain: number];
+const blend = (h: F, stops: readonly Stop[], colour: (i: number) => V3): V3 => {
+  let c = colour(0);
+  for (let i = 1; i < stops.length; i++) c = mix(c, colour(i), smoothstep(float(stops[i - 1]![0]), float(stops[i]![0]), h)) as V3;
   return c;
 };
+/** Heat 0..1 to colour. Gains above 1 end up near white after tone mapping. */
+export const ramp = (h: F, stops: readonly Stop[]): V3 => blend(h, stops, (i) => rgb(stops[i]![1], stops[i]![2]));
+/** A ramp whose colours can be exchanged while the game runs. All sets share the positions of the first one. */
+export class LiveRamp {
+  private readonly colours;
+  constructor(private readonly stops: readonly Stop[]) {
+    this.colours = stops.map(() => uniform(new Color()));
+    this.use(stops);
+  }
+  use(stops: readonly Stop[]): void {
+    stops.forEach(([, hex, gain], i) => this.colours[i]!.value.setHex(hex).multiplyScalar(gain));
+  }
+  at(h: F): V3 {
+    return blend(h, this.stops, (i) => this.colours[i]!.rgb as unknown as V3);
+  }
+}
 /**
  * Three families that never mix (docs/reference-manifest.json, vfx-family-separation): the hero's power is near-white with
  * pale gold, ice or lilac only at the edges; danger is saturated red-orange; everything else is matter lit by the zone.
@@ -279,6 +298,12 @@ const camLocal: V3 = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz as
 export const LIFT = 0.055;
 /** Moves a local point towards the camera: same place on screen, but in front of bumps of the floor. */
 export const lift = (p: V3, metres: Num): V3 => p.add(normalize(camLocal.sub(p)).mul(num(metres))) as V3;
+
+/** Puts a local point that is meant for flat ground at y = 0 on the ground that is there. */
+export const grounded = (p: V3): V3 => {
+  const world = modelWorldMatrix.mul(vec4(p, 1)).xyz;
+  return p.add(vec3(0, groundUnder(world.xz as V2), 0)) as V3;
+};
 
 /** 1 where a surface faces the camera, 0 at its silhouette. Local space. */
 export const facing = (p: V3, n: V3): F => normalize(camLocal.sub(p)).dot(normalize(n)).abs() as F;
@@ -399,10 +424,11 @@ function mergeFlat(parts: BufferGeometry[]): BufferGeometry {
 }
 const v2 = (x: number, y: number): Vector2 => new Vector2(x, y);
 
+const GROUND_CELLS = 32;
 const GEOMETRY = {
-  /** Unit square on the ground, -1..1, uv follows x and z. */
+  /** Unit square on the ground, -1..1, uv follows x and z. Fine enough to ride over the bumps of the level. */
   ground: () => {
-    const g = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    const g = new PlaneGeometry(2, 2, GROUND_CELLS, GROUND_CELLS).rotateX(-Math.PI / 2);
     const p = g.getAttribute('position');
     const t = g.getAttribute('uv');
     for (let i = 0; i < p.count; i++) t.setXY(i, p.getX(i) * 0.5 + 0.5, p.getZ(i) * 0.5 + 0.5);
@@ -431,12 +457,32 @@ export const cloneGeometry = (k: GeometryKey): BufferGeometry => GEOMETRY[k]();
 
 // ---------------------------------------------------------------- materials
 
-/** Premultiplied blended material that keeps normals intact and sends only `glow` to bloom. */
-export function blended(look: Look, position: V3 | null, vertex: V4 | null = null): MeshBasicNodeMaterial {
+/** Light above this level is what flashes: near white on the screen, and the food of the bloom. */
+const FLASH_FROM = 0.6;
+/**
+ * Keeps the shape and colour of an effect, and takes the share of the setting off its glare. The glare of a blast is ten
+ * times what the screen can show: a share of it alone would still be white, so the lower the setting, the lower its ceiling.
+ */
+const soften = (glow: V3): V3 => {
+  const own = glow.toVar() as V3;
+  const peak = own.x.max(own.y).max(own.z).toVar() as F;
+  const over = peak.sub(FLASH_FROM).max(0).mul(U.flashes);
+  const left = over.div(over.mul(U.flashes.oneMinus()).mul(2.5).add(1));
+  return own.mul(peak.min(FLASH_FROM).add(left).div(peak.max(1e-3))) as V3;
+};
+
+/**
+ * Premultiplied blended material that keeps normals intact and sends only `glow` to bloom. `lies` is the place on the ground
+ * (world x, z) of what is painted on it: it ends where the ground ends. `warns`: it has to be seen, whatever the settings say.
+ */
+export function blended(look: Look, position: V3 | null, vertex: V4 | null = null, lies: V2 | null = null, warns = false): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, fog: false });
   m.premultipliedAlpha = true;
-  const alpha = look.alpha ? (look.alpha.clamp(0, 1) as F) : float(0);
-  const glow = look.glow ?? vec3(0);
+  const holds = lies ? groundHolds(lies).toVar() : null;
+  const cover = look.alpha ? (look.alpha.clamp(0, 1) as F) : float(0);
+  const light = look.glow ? (warns ? look.glow : soften(look.glow)) : vec3(0);
+  const alpha = holds && look.alpha ? cover.mul(holds) : cover;
+  const glow = holds ? light.mul(holds) : light;
   const lit = look.body ? look.body.mul(look.light ?? litAt(modelWorldMatrix.mul(vec4(0, 0.7, 0, 1)).xyz as V3)).mul(alpha) : look.paint?.mul(alpha);
   const colour = lit ? lit.add(glow) : glow;
   if (position) m.positionNode = position;
@@ -579,6 +625,8 @@ export interface GroundLayer {
 }
 export interface StripLayer {
   order?: number;
+  /** Stands or lies on the ground: follows its bumps and ends at its edge. */
+  rooted?: boolean;
   /** Local position from u (0..1 along) and v (0..1 across). */
   place(c: Ctx, u: F, v: F): V3;
   look(c: Ctx, u: F, v: F): Look;
@@ -587,7 +635,7 @@ export interface StripLayer {
 export interface CardLayer {
   order?: number;
   count?: number;
-  /** Foot of the card, local metres. */
+  /** Foot of the card on the ground, local metres. */
   at?(c: Ctx): V3;
   /** Metres. */
   width: (c: Ctx) => F;
@@ -607,6 +655,8 @@ export interface SolidLayer {
   geometry: GeometryKey;
   count?: number;
   shadow?: boolean;
+  /** Stands or lies on the ground: follows its bumps and ends at its edge. */
+  rooted?: boolean;
   /** Vertex and normal of instance `c.i` to local space. */
   place(c: Ctx, p: V3, n: V3): Placed;
   look(c: Ctx, p: V3): SolidLook;
@@ -621,8 +671,8 @@ export class FxBuilder {
     const reach = l.reach ?? 1.2;
     this.inst.add('ground', name, () => {
       const q = uv().sub(0.5).mul(2 * reach) as V2;
-      const pos = lift(positionGeometry.mul(ctx.radius.mul(reach)) as V3, l.lift ?? LIFT);
-      const m = blended(l.look({ ...ctx, q, r: q.length() as F, a: atan(q.x, q.y) as F }), pos);
+      const pos = lift(grounded(positionGeometry.mul(ctx.radius.mul(reach)) as V3), l.lift ?? LIFT);
+      const m = blended(l.look({ ...ctx, q, r: q.length() as F, a: atan(q.x, q.y) as F }), pos, null, positionWorld.xz as V2);
       if (l.covered) m.depthFunc = GreaterDepth;
       return m;
     }, l.order ?? Order.ground, 1);
@@ -633,7 +683,8 @@ export class FxBuilder {
   strip(name: string, l: StripLayer): this {
     this.inst.add('strip', name, () => {
       const c = l.count ? { ...ctx, i: varying(ctx.i) as unknown as F } : ctx;
-      return blended(l.look(c, uv().x as F, uv().y as F), l.place(ctx, positionGeometry.x as F, positionGeometry.y as F));
+      const pos = l.place(ctx, positionGeometry.x as F, positionGeometry.y as F);
+      return blended(l.look(c, uv().x as F, uv().y as F), l.rooted ? grounded(pos) : pos, null, l.rooted ? (positionWorld.xz as V2) : null);
     }, l.order ?? Order.light, l.count ?? 1);
     return this;
   }
@@ -641,12 +692,13 @@ export class FxBuilder {
   /** Upright quad that turns around Y to face the camera: pillars, beams, flames. */
   card(name: string, l: CardLayer): this {
     this.inst.add('card', name, () => {
-      const foot = l.at ? l.at(ctx) : vec3(0);
+      // It stands on the ground that is there; without any there is no light.
+      const foot = grounded(l.at ? l.at(ctx) : (vec3(0) as V3));
       const to = camLocal.sub(foot);
       const right = normalize(vec3(to.z, 0, to.x.negate()));
       const pos = foot.add(right.mul(positionGeometry.x.sub(0.5).mul(l.width(ctx)))).add(vec3(0, positionGeometry.y.mul(l.height(ctx)), 0)) as V3;
       const c = l.count ? { ...ctx, i: varying(ctx.i) as unknown as F } : ctx;
-      return blended(l.look(c, uv().x.sub(0.5).mul(2) as F, uv().y as F), pos);
+      return blended(l.look(c, uv().x.sub(0.5).mul(2) as F, uv().y as F), pos, null, varying(modelWorldMatrix.mul(vec4(foot, 1)).xz) as unknown as V2);
     }, l.order ?? Order.light, l.count ?? 1);
     return this;
   }
@@ -670,8 +722,9 @@ export class FxBuilder {
       m.positionNode = Fn(() => {
         const o = l.place(ctx, positionGeometry as unknown as V3, normalLocal);
         normalLocal.assign(normalize(o.n));
-        return o.p;
+        return l.rooted ? grounded(o.p) : o.p;
       })();
+      if (l.rooted) m.maskNode = groundHolds(positionWorld.xz as V2).greaterThan(0.5);
       m.colorNode = look.color;
       if (look.emissive) m.emissiveNode = look.emissive;
       m.roughnessNode = num(look.roughness ?? 0.6);

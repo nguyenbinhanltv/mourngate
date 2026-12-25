@@ -132,7 +132,6 @@ export function createProjectileView(): LiveView {
     sync(w, dt) {
       const p = w.projectiles;
       ahead = w.tick === tick ? Math.min(1 / 60, ahead + dt) : 0;
-      if (w.hitstop > 0) ahead = 0;
       tick = w.tick;
       debt = Math.min(3, debt + dt * 45);
       const puff = debt >= 1;

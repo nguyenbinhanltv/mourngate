@@ -1,13 +1,16 @@
-import { DynamicDrawUsage, Group, InstancedBufferAttribute, Mesh, MeshStandardNodeMaterial, type BufferGeometry, type MeshBasicNodeMaterial } from 'three/webgpu';
-import { atan, attribute, Fn, mix, normalize, normalLocal, positionGeometry, varying, vec2, vec3 } from 'three/tsl';
+import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, Mesh, MeshStandardNodeMaterial, type BufferGeometry, type MeshBasicNodeMaterial } from 'three/webgpu';
+import { atan, attribute, Fn, mix, normalize, normalLocal, positionGeometry, uniform, varying, vec2, vec3 } from 'three/tsl';
 import { CAP } from '../core/constants';
 import { Ev } from '../core/events';
 import { HazardKind, HazardShape, Slot } from '../core/ids';
+import type { GameSettings } from '../api';
 import type { World } from '../sim/world';
 import { cracks } from '../vfx/presets/looks';
 import {
-  alignY, AMBER, BILE, blended, cloneGeometry, DANGER, FROST, GOLD, lift, LIFT, line, litAt, noise, Order, owned, ramp, rgb, span, ss, TAU, type F, type Look, type V2, type V3, type V4,
+  alignY, AMBER, BILE, blended, cloneGeometry, DANGER, FROST, GOLD, lift, LIFT, line, litAt, LiveRamp, noise, Order, owned, ramp, rgb, span, ss, TAU, type F, type Look, type Stop, type V2, type V3,
+  type V4,
 } from '../vfx/shared';
+import { groundHolds, groundUnder } from './ground-field';
 import type { Stage } from './types';
 import { U } from './uniforms';
 
@@ -19,6 +22,8 @@ import { U } from './uniforms';
 export interface Telegraphs {
   /** Once per frame, before World.events is cleared: the flash of a hazard that ends when it fires comes from the queue. */
   update(w: World, dt: number): void;
+  /** Setting: the red of the game, or a set that reads without telling red from green. */
+  setColours(set: GameSettings['warnings']): void;
   dispose(): void;
 }
 
@@ -47,9 +52,34 @@ const drawnElsewhere = (w: World, i: number): boolean => {
 const soilOf = (kind: number, team: number): number =>
   kind === HazardKind.FirePatch ? (team === 0 ? Soil.Ember : Soil.Fire) : kind === HazardKind.PoisonPool ? Soil.Poison : kind === HazardKind.HeroFrostField ? Soil.Frost : kind === HazardKind.HeroSanctuary ? Soil.Holy : -1;
 
+export interface WarningColours { danger: readonly Stop[]; amber: readonly Stop[]; fill: number; amberFill: number; seat: number }
+/**
+ * 'clear' sets blue against yellow, the one pair that every kind of colour vision keeps apart. A danger is a blue field in a
+ * yellow line and an affix bomb the other way round; no skill of a hero uses both, or a blue as deep.
+ */
+export const WARNING_COLOURS: Readonly<Record<GameSettings['warnings'], WarningColours>> = {
+  ember: { danger: DANGER, amber: AMBER, fill: 0xcc5c58, amberFill: 0xb8680f, seat: 0x1c0705 },
+  clear: {
+    danger: [[0, 0x020616, 0], [0.2, 0x0f33a8, 0.55], [0.48, 0xf0b800, 1.7], [0.76, 0xffd83c, 3.6], [1, 0xfff6c0, 8]],
+    amber: [[0, 0x020616, 0], [0.2, 0x0f33a8, 0.5], [0.48, 0x3c78ff, 1.5], [0.76, 0x9cc0ff, 3.2], [1, 0xf4f8ff, 7]],
+    fill: 0x2450dc, amberFill: 0xd0a000, seat: 0x040a26,
+  },
+};
+const danger = new LiveRamp(DANGER);
+const amber = new LiveRamp(AMBER);
+const paints = { fill: uniform(new Color()), amberFill: uniform(new Color()), seat: uniform(new Color()) };
+function wear(set: WarningColours): void {
+  danger.use(set.danger);
+  amber.use(set.amber);
+  paints.fill.value.setHex(set.fill).multiplyScalar(0.95);
+  paints.amberFill.value.setHex(set.amberFill).multiplyScalar(0.9);
+  paints.seat.value.setHex(set.seat);
+}
+wear(WARNING_COLOURS.ember);
+
 const time = U.time as unknown as F;
 const NAMES = ['aSpot', 'aSize', 'aState', 'aBox'] as const;
-/** x, z, yaw, tone | r, r2, gap, seed | wind-up 0..1, seconds since the blast or -1, strength, travelling 0/1 | box centre and half size. */
+/** x, z, yaw, tone | r, r2, gap, seed | wind-up 0..1, seconds since the blast or -1, strength, thin 0/1 | box centre and half size. */
 const spot = attribute('aSpot', 'vec4') as unknown as V4;
 const size = attribute('aSize', 'vec4') as unknown as V4;
 const state = attribute('aState', 'vec4') as unknown as V4;
@@ -73,13 +103,13 @@ class Batch {
     this.mesh.frustumCulled = false;
     this.show(0);
   }
-  add(x: number, z: number, yaw: number, code: number, r: number, r2: number, gap: number, seed: number, wind: number, blast: number, strength: number, travels: number, shape: number): void {
+  add(x: number, z: number, yaw: number, code: number, r: number, r2: number, gap: number, seed: number, wind: number, blast: number, strength: number, thin: number, shape: number): void {
     if (this.n >= this.cap) return;
     const k = this.n++;
     const [a, b, c, d] = this.rows as [InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute];
     a.setXYZW(k, x, z, yaw, code);
     b.setXYZW(k, r, r2, gap, seed);
-    c.setXYZW(k, wind, blast, strength, travels);
+    c.setXYZW(k, wind, blast, strength, thin);
     if (shape === HazardShape.Rect) d.setXYZW(k, 0, r / 2, r2 + MARGIN, r / 2 + MARGIN);
     else if (shape === HazardShape.Cone) {
       const low = Math.min(0, Math.cos(r2)) * r - MARGIN;
@@ -105,13 +135,14 @@ class Batch {
   }
 }
 
-/** Local metres of the pixel (x right, y forward), and the world position of the corner. */
-const plot = (): { m: V2; pos: V3 } => {
+/** Local metres of the pixel (x right, y forward), and the world position of the vertex on the ground. */
+const plot = (): { m: V2; pos: V3; lies: V2 } => {
   const flat = vec2(positionGeometry.x.mul(box.z).add(box.x), positionGeometry.z.mul(box.w).add(box.y));
   const s = spot.z.sin();
   const c = spot.z.cos();
-  const pos = vec3(spot.x.add(flat.x.mul(c)).add(flat.y.mul(s)), 0.02, spot.y.sub(flat.x.mul(s)).add(flat.y.mul(c))) as unknown as V3;
-  return { m: varying(flat) as unknown as V2, pos: lift(pos, LIFT) };
+  const at = vec2(spot.x.add(flat.x.mul(c)).add(flat.y.mul(s)), spot.y.sub(flat.x.mul(s)).add(flat.y.mul(c))) as unknown as V2;
+  const pos = vec3(at.x, groundUnder(at).add(0.02), at.y) as unknown as V3;
+  return { m: varying(flat) as unknown as V2, pos: lift(pos, LIFT), lies: varying(at) as unknown as V2 };
 };
 const flat4 = (v: V4): V4 => varying(v) as unknown as V4;
 
@@ -148,14 +179,14 @@ function warningLook(shape: number, m: V2): Look {
   const wind = st.x as F;
   const blast = st.y as F;
   const strength = st.z as F;
-  const travels = st.w as F;
+  const thin = st.w as F;
   const seed = s.w as F;
 
   const rough = noise(m.mul(0.23).add(seed) as V2);
   const d = exact.add(rough.a.sub(0.5).mul(0.07)) as F;
   // 9 % of the radius (telegraph-rim-width), but never thinner than two pixels at 720p.
   const span9 = shape === HazardShape.Rect ? s.y.mul(0.13) : shape === HazardShape.Ring ? s.x.sub(s.y).mul(0.12) : s.x.mul(0.05);
-  const w = span9.clamp(0.06, 0.16) as F;
+  const w = mix(span9.clamp(0.06, 0.16), 0.07, thin) as F;
   const inside = ss(0.03, -0.03, d) as F;
   const pieces = noise(vec2(around.add(time.mul(0.035)), seed) as V2);
   // The line itself is thin and dull; parts of it burn, and those wander round the area.
@@ -166,6 +197,8 @@ function warningLook(shape: number, m: V2): Look {
   const late = span(wind, 0.8, 1) as F;
   const beat = late.mul(Math.PI * 5).sin().abs().mul(ss(0, 0.05, late)) as F;
   const warns = ss(-0.02, -0.2, blast) as F;
+  // A ring on its way is dimmer than its announcement: it crosses the whole picture.
+  const travels = thin.mul(ss(0.98, 1, wind)) as F;
   const reached = ss(wind.add(0.05) as F, wind.sub(0.1) as F, along) as F;
   const front = line(along, wind, 0.03).mul(ss(1, 0.9, wind)) as F;
   const wash = noise(vec2(m.x.mul(0.19).add(time.mul(0.03)), m.y.mul(0.19).sub(time.mul(0.045))).add(seed) as V2);
@@ -180,26 +213,26 @@ function warningLook(shape: number, m: V2): Look {
     ? line(m.length().mul(s.z.sub(atan(m.x, m.y).abs()).clamp(-1.5, 1.5).sin()) as F, 0, 0.035).mul(ss(s.x, s.x.add(0.15) as F, m.length() as F)).mul(ss(s.x.add(LANE) as F, s.x as F, m.length() as F)).mul(ss(0, 0.01, s.z)).mul(0.5) as F
     : null;
 
-  let heat = rim.mul(late.mul(0.1).add(beat.mul(0.16)).add(wind.mul(0.1)).add(0.71).add(travels.mul(0.3)))
+  let heat = rim.mul(late.mul(0.1).add(beat.mul(0.16)).add(wind.mul(0.1)).add(0.665).sub(travels.mul(0.22)))
     .add(halo.mul(wind.mul(0.03).add(0.02)))
     .add(bleed.mul(beat.mul(0.12).add(0.15)))
     .add(front.mul(inside).mul(0.1))
     .add(inside.mul(beat).mul(ss(1.05, 0, along).mul(0.32).add(0.03)))
-    .add(ripples.mul(0.3))
+    .add(ripples.mul(0.1))
     .mul(warns)
     .add(rim.mul(cool).mul(0.7)) as F;
   if (lane) heat = heat.add(lane.mul(warns)) as F;
   heat = heat.mul(strength).clamp(0, 1) as F;
 
   // The same paint stands out twice as much on dark stone as on snow.
-  const fill = inside.mul(mix(0.5, 1, U.snow)).mul(mix(0.12, 0.39, reached).add(beat.mul(0.12)).add(travels.mul(0.12))).mul(mottled).mul(warns) as F;
+  const fill = inside.mul(mix(0.5, 1, U.snow)).mul(mix(0.12, 0.39, reached).add(beat.mul(0.12)).sub(thin.mul(0.24)).max(0)).mul(mottled).mul(warns) as F;
   // Dark seat under the rim: it carries the shape on snow, where a light rim alone would drown.
   const seat = ss(w.mul(3.2) as F, 0, d.add(w.mul(0.5)).abs() as F).mul(warns.mul(0.42).add(cool.mul(0.4))) as F;
   const cover = fill.oneMinus().mul(seat.oneMinus()).oneMinus() as F;
-  const amber = at.w.clamp(0, 1) as F;
-  const red = mix(rgb(0xcc5c58, 0.95), rgb(0xb8680f, 0.9), amber) as unknown as V3;
-  const paint = red.mul(fill).add(rgb(0x1c0705).mul(seat).mul(fill.oneMinus())).div(cover.max(1e-3)) as V3;
-  return { glow: mix(ramp(heat, DANGER), ramp(heat, AMBER), amber) as unknown as V3, paint, alpha: cover.mul(strength) as F };
+  const bomb = at.w.clamp(0, 1) as F;
+  const field = mix(paints.fill.rgb, paints.amberFill.rgb, bomb) as unknown as V3;
+  const paint = field.mul(fill).add(paints.seat.rgb.mul(seat).mul(fill.oneMinus())).div(cover.max(1e-3)) as V3;
+  return { glow: mix(danger.at(heat), amber.at(heat), bomb) as unknown as V3, paint, alpha: cover.mul(strength) as F };
 }
 
 /** Ground that stays: `aSpot.w` = Soil, `aState` = seconds since it went off, seconds left, strength, 1 for cones. */
@@ -230,13 +263,13 @@ function soilLook(m: V2, world: V3): Look {
   const flames = ss(0.62, 0.9, noise(vec2(m.x.mul(0.3), m.y.mul(0.3).add(time.mul(0.28))).add(seed) as V2).b).mul(ss(0.35, 0.75, drift.r)) as F;
   const lava = net.mul(breathe).mul(0.62).add(fresh.mul(0.3)).add(flames.mul(0.3)) as F;
   const lavaRim = line(d, -0.12, 0.13).mul(rough.b.mul(0.6).add(0.3)).mul(0.62) as F;
-  const fire = ramp(lava.add(lavaRim).mul(area).mul(live).clamp(0, 1) as F, DANGER);
+  const fire = danger.at(lava.add(lavaRim).mul(area).mul(live).clamp(0, 1) as F);
   const ember = ramp(lava.mul(0.8).add(fresh.mul(0.15)).mul(area).mul(live).clamp(0, 1) as F, GOLD);
 
   const bubbles = ss(0.8, 0.95, noise(vec2(m.x.mul(0.55), m.y.mul(0.55)).add(time.mul(0.03)) as V2).b).mul(ss(0.4, 0.7, drift.r)) as F;
   const slick = ss(0.36, 0.8, drift.b.add(rough.r.sub(0.5).mul(0.5)) as F) as F;
-  // The bile itself is dull; what warns is the same red-orange rim that every danger has.
-  const poison = ramp(slick.mul(0.36).add(bubbles.mul(0.3)).mul(area).mul(live) as F, BILE).add(ramp(line(edge, -0.07, 0.055).mul(rough.b.mul(0.4).add(0.5)).mul(live).mul(0.62) as F, DANGER)) as V3;
+  // The bile itself is dull; what warns is the same rim that every danger has.
+  const poison = ramp(slick.mul(0.36).add(bubbles.mul(0.3)).mul(area).mul(live) as F, BILE).add(danger.at(line(edge, -0.07, 0.055).mul(rough.b.mul(0.4).add(0.5)).mul(live).mul(0.62) as F)) as V3;
 
   const veins = cracks(m.mul(0.8) as V2, seed.add(0.4) as F, 0.62) as F;
   const glint = ss(0.86, 0.97, noise(m.mul(0.9).add(seed) as V2).b).mul(ss(0.45, 0.8, drift.b)) as F;
@@ -271,8 +304,9 @@ class NailWalls {
     const dir = normalize(vec3(form.x, 1, form.y)) as unknown as V3;
     this.material.positionNode = Fn(() => {
       normalLocal.assign(normalize(alignY(normalLocal as unknown as V3, dir)));
-      return alignY(positionGeometry.mul(vec3(1.05, 1, 1.05)).mul(form.w) as V3, dir).add(vec3(foot.x, foot.z, foot.y));
+      return alignY(positionGeometry.mul(vec3(1.05, 1, 1.05)).mul(form.w) as V3, dir).add(vec3(foot.x, foot.z.add(groundUnder(foot.xy as V2)), foot.y));
     })();
+    this.material.maskNode = groundHolds(varying(foot.xy) as unknown as V2).greaterThan(0.5);
     const y = varying(positionGeometry.y) as unknown as F;
     this.material.colorNode = rgb(0x5c564e);
     this.material.emissiveNode = ramp(ss(0.55, 0, y).mul(varying(form.z) as unknown as F) as F, DANGER);
@@ -315,23 +349,25 @@ class NailWalls {
   }
 }
 
-interface Ghost { age: number; shape: number; x: number; z: number; yaw: number; r: number; r2: number; gap: number; tone: number }
+interface Ghost { age: number; shape: number; x: number; z: number; yaw: number; r: number; r2: number; gap: number; tone: number; thin: number }
+/** The toll of the bell, and the ring at the feet of an elite: thin lines round a hint of a field. */
+const isThin = (kind: number, shape: number): number => (shape === HazardShape.Ring || kind === HazardKind.RingRed ? 1 : 0);
 
 export function createTelegraphs(stage: Stage): Telegraphs {
   const group = new Group();
   group.name = 'telegraphs';
   const [{ warnings, soil }, free] = owned(() => {
-    const { m, pos } = plot();
+    const { m, pos, lies } = plot();
     return {
-      warnings: [HazardShape.Circle, HazardShape.Ring, HazardShape.Cone, HazardShape.Rect].map((shape) => new Batch(`warning ${shape}`, WARNINGS, Order.telegraph + 1, blended(warningLook(shape, m), pos))),
-      soil: new Batch('burning ground', CAP.hazards, Order.telegraph, blended(soilLook(m, pos), pos)),
+      warnings: [HazardShape.Circle, HazardShape.Ring, HazardShape.Cone, HazardShape.Rect].map((shape) => new Batch(`warning ${shape}`, WARNINGS, Order.telegraph + 1, blended(warningLook(shape, m), pos, null, lies, true))),
+      soil: new Batch('burning ground', CAP.hazards, Order.telegraph, blended(soilLook(m, pos), pos, null, lies, true)),
     };
   });
   const nails = new NailWalls();
   group.add(soil.mesh, ...warnings.map((b) => b.mesh), nails.mesh);
   stage.layers.fx.add(group);
 
-  const ghosts: Ghost[] = Array.from({ length: GHOSTS }, () => ({ age: AFTER, shape: 0, x: 0, z: 0, yaw: 0, r: 1, r2: 0, gap: 0, tone: 0 }));
+  const ghosts: Ghost[] = Array.from({ length: GHOSTS }, () => ({ age: AFTER, shape: 0, x: 0, z: 0, yaw: 0, r: 1, r2: 0, gap: 0, tone: 0, thin: 0 }));
   let next = 0;
   const seedOf = (x: number, z: number): number => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
 
@@ -352,10 +388,14 @@ export function createTelegraphs(stage: Stage): Telegraphs {
       g.r2 = h.r2[e.a]!;
       g.gap = h.gap[e.a]!;
       g.tone = AFFIX_BOMB.has(e.b) ? Tone.Amber : Tone.Danger;
+      g.thin = isThin(e.b, g.shape);
     }
   };
 
   return {
+    setColours(set) {
+      wear(WARNING_COLOURS[set]);
+    },
     update(w, dt) {
       const h = w.hazards;
       catchBlasts(w);
@@ -370,7 +410,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
         if (!h.fired[i]) {
           if (team === 1) {
             const tone = AFFIX_BOMB.has(kind) ? Tone.Amber : Tone.Danger;
-            warnings[shape]!.add(h.x[i]!, h.z[i]!, h.yaw[i]!, tone, h.r[i]!, h.r2[i]!, h.gap[i]!, seed, windup > 0 ? Math.min(1, t / windup) : 1, -1, Math.min(1, t / 0.08), 0, shape);
+            warnings[shape]!.add(h.x[i]!, h.z[i]!, h.yaw[i]!, tone, h.r[i]!, h.r2[i]!, h.gap[i]!, seed, windup > 0 ? Math.min(1, t / windup) : 1, -1, Math.min(1, t / 0.08), isThin(kind, shape), shape);
           }
           continue;
         }
@@ -387,7 +427,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
       }
       for (const g of ghosts) {
         if (g.age >= AFTER) continue;
-        warnings[g.shape]!.add(g.x, g.z, g.yaw, g.tone, g.r, g.r2, g.gap, seedOf(g.x, g.z), 1, g.age, Math.min(1, ((AFTER - g.age) / AFTER) * 2.5), 0, g.shape);
+        warnings[g.shape]!.add(g.x, g.z, g.yaw, g.tone, g.r, g.r2, g.gap, seedOf(g.x, g.z), 1, g.age, Math.min(1, ((AFTER - g.age) / AFTER) * 2.5), g.thin, g.shape);
         g.age += dt;
       }
       for (const b of warnings) b.flush();

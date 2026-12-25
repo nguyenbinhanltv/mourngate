@@ -60,7 +60,7 @@ const KINDS: Readonly<Record<WeatherKind, Kind>> = {
   snow: { count: 540, box: [32, 8.5, 21], velocity: [0.3, -1.15, 0.25], wind: 1.25, size: [0.026, 0.062], alpha: 0.95, blending: NormalBlending },
   ash: { count: 220, box: [32, 7, 21], velocity: [0.05, -0.38, 0.05], wind: 0.35, size: [0.03, 0.075], alpha: 0.85, blending: NormalBlending },
   embers: { count: 90, box: [30, 5, 20], velocity: [0, 0.75, 0], wind: 0.45, size: [0.022, 0.042], alpha: 1, blending: AdditiveBlending },
-  dust: { count: 260, box: [30, 5, 20], velocity: [0.05, -0.04, 0.03], wind: 0.22, size: [0.012, 0.026], alpha: 0.75, blending: AdditiveBlending },
+  dust: { count: 340, box: [30, 5, 20], velocity: [0.05, -0.04, 0.03], wind: 0.22, size: [0.012, 0.026], alpha: 0.75, blending: AdditiveBlending },
   rain: { count: 520, box: [30, 10, 20], velocity: [0.4, -15, 0.4], wind: 0.8, size: [0.015, 0.024], alpha: 0.4, blending: NormalBlending },
 };
 
@@ -68,7 +68,7 @@ const KINDS: Readonly<Record<WeatherKind, Kind>> = {
 const MOOD_AMOUNT: Readonly<Record<'snow' | 'crypt' | 'boss', Readonly<Partial<Record<WeatherKind, number>>>>> = {
   snow: { snow: 1 },
   crypt: { dust: 1, embers: 0.35 },
-  boss: { dust: 1, ash: 0.5 },
+  boss: { dust: 1.15, ash: 0.5 },
 };
 const BOSS_PHASE_EMBERS = 0.55;
 

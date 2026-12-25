@@ -23,6 +23,7 @@ export default preset({
   light: { color: 0xff7a3a, intensity: 40, radius: 10 },
   build(b) {
     b.strip('scar', {
+      rooted: true,
       order: 20,
       place: (c, u, v) => lift(vec3(v.sub(0.5).mul(2.6).mul(c.power), 0.02, u.mul(1.04).sub(0.02).mul(c.len)) as unknown as V3, LIFT),
       look(c, u, v) {
@@ -39,6 +40,7 @@ export default preset({
       },
     });
     b.solid('chain', {
+      rooted: true,
       geometry: 'link', count: LINKS, shadow: true,
       place(c, p, n) {
         const s = c.i.add(0.5).div(LINKS) as F;
@@ -51,6 +53,7 @@ export default preset({
       look: (c) => ({ color: rgb(0x2a2624), roughness: 0.45, metalness: 0.7, emissive: ramp(punch(c.p, 0.05, 0.04, 0.55, 1.3).mul(0.52) as F, DANGER) }),
     });
     b.strip('blaze', {
+      rooted: true,
       count: 2,
       place(c, u, v) {
         const tall = easeOut(c.p, 0, 0.06, 2).mul(span(c.p, 0.06, 0.42).oneMinus()).mul(1.5) as F;
@@ -75,7 +78,7 @@ export default preset({
         emit(E.stone, x, 0.1, z, 2, 0, 1, 0, 0.9);
         if (i.variant !== 1) emit(E.dangerSpark, x, 0.2, z, 2, 0, 1, 0, 1);
       }
-      for (let d = i.power; d < len; d += 2.6) decal('crack', i.x + i.dx * d, i.z + i.dz * d, i.yaw, i.power * 1.3, 9);
+      for (let d = i.power; d < len; d += 2.6) decal('crack', i.x + i.dx * d, i.z + i.dz * d, i.yaw, i.power * 1.3);
     });
     b.stream(0.02, 0.6, 30, (i) => {
       const d = rng.next() * i.fx2.y;

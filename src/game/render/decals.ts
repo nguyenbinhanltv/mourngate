@@ -9,6 +9,7 @@ import {
 import { CAP } from '../core/constants';
 import { clamp01, smoothstep as ease } from '../core/math';
 import { Rng } from '../core/rng';
+import { groundHolds, groundUnder } from './ground-field';
 import { pooledFloorLight } from './lights';
 import type { Stage } from './types';
 import { NOISE, U } from './uniforms';
@@ -263,7 +264,7 @@ const PAINT: Readonly<Record<'blood' | 'streak' | 'scorch' | 'frost' | 'crack' |
 };
 const ORDER: readonly (keyof typeof PAINT)[] = ['blood', 'blood', 'blood', 'blood', 'streak', 'streak', 'scorch', 'scorch', 'frost', 'frost', 'crack', 'crack', 'ash', 'ash', 'slime', 'slime'];
 
-/** Corners of the outline of a picture; the element after them is the middle. */
+/** Corners of the outline of a picture; the element after them is its middle. */
 const SIDES = 12;
 
 /** Smallest polygon with fixed side directions around everything visible in `c`: a decal shades few empty pixels. */
@@ -320,12 +321,20 @@ function createAtlas(): { map: DataTexture; outlines: Vector2[] } {
   return { map: t, outlines };
 }
 
-/** A fan around the middle. x holds the index of the point in its cell's outline. */
+/**
+ * A fan around the middle with one more ring half way, so that it bends over bumps. x holds the index of the point in its
+ * cell's outline, y the share of the way from the middle to it.
+ */
 function createFan(geometry: InstancedBufferGeometry): void {
-  const points = new Float32Array((SIDES + 1) * 3);
+  const points = new Float32Array((SIDES * 2 + 1) * 3);
   const index: number[] = [];
-  for (let k = 0; k <= SIDES; k++) points[k * 3] = k;
-  for (let k = 0; k < SIDES; k++) index.push(SIDES, k, (k + 1) % SIDES);
+  const middle = SIDES * 2;
+  for (let k = 0; k < SIDES; k++) {
+    const next = (k + 1) % SIDES;
+    points.set([k, 1, 0], k * 3);
+    points.set([k, 0.5, 0], (SIDES + k) * 3);
+    index.push(middle, SIDES + k, SIDES + next, SIDES + k, k, next, SIDES + k, next, SIDES + next);
+  }
   geometry.setAttribute('position', new BufferAttribute(points, 3));
   geometry.setIndex(index);
 }
@@ -382,12 +391,13 @@ export class DecalRing {
     const along = place.zw;
     const across = vec2(along.y, along.x.negate());
     const cell = clock.y.mul(GRID).add(clock.x);
-    const corner = uniformArray<'vec2'>(outlines, 'vec2').element(int(cell.mul(SIDES + 1).add(positionGeometry.x).add(0.5))).toVar();
+    const outline = uniformArray<'vec2'>(outlines, 'vec2'), first = cell.mul(SIDES + 1).add(0.5);
+    const corner = mix(outline.element(int(first.add(SIDES))), outline.element(int(first.add(positionGeometry.x))), positionGeometry.y).toVar();
     // A mark that has faded stays in the ring until its slot is used again. Without an area it costs nothing.
     const there = U.time.sub(clock.z).lessThan(clock.w).select(1, 0);
     const flat = place.xy.add(along.mul(corner.x).add(across.mul(corner.y)).mul(there));
     material.name = 'decals';
-    material.positionNode = vec3(flat.x, 0.004, flat.y);
+    material.positionNode = vec3(flat.x, groundUnder(flat).add(0.004), flat.y);
     // Scaling the view position along the view ray changes the depth only.
     const pull = float(LIFT).div(positionView.length()).oneMinus();
     material.vertexNode = cameraProjectionMatrix.mul(vec4(positionView.mul(pull), 1));
@@ -403,7 +413,7 @@ export class DecalRing {
     const mask = t.r.add(grain.b.sub(0.5).mul(look.y.mul(0.5).add(0.05))).sub(spread).sub(left.oneMinus().mul(0.25)).toVar();
     const w = max(look.y, fwidth(mask).mul(0.75));
     const cover = smoothstep(w.negate(), w, mask.sub(0.5)).mul(smoothstep(float(0.02), float(0.12), t.r)).toVar();
-    const opacity = cover.mul(look.x).mul(show).mul(left).toVar();
+    const opacity = cover.mul(look.x).mul(show).mul(left).mul(groundHolds(positionWorld.xz)).toVar();
     material.opacityNode = opacity;
     // Half of a fan lies outside of its mark: leave before the shadows and the lighting.
     material.maskNode = opacity.greaterThan(0.004);

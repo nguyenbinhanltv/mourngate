@@ -17,7 +17,7 @@ export default preset({
       }
       emit(E.fire, x, y + 0.5, z, 3, 0, 1, 0, 0.8);
       emit(E.ember, x, y + 0.5, z, 8, dx, 1, dz, 1);
-      decal('wax', x + dx * 0.3, z + dz * 0.3, i.yaw, 1.3 * power, 14);
+      decal('wax', x + dx * 0.3, z + dz * 0.3, i.yaw, 1.3 * power);
     });
   },
 });

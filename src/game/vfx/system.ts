@@ -3,7 +3,7 @@ import { Ev, HitFlag, type GameEvent } from '../core/events';
 import { BreakableKind, BuffId, ClassId, DamageType, EnemyType, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
 import type { Stage, Vfx } from '../render/types';
 import { U } from '../render/uniforms';
-import { BOSS, BOSS_AI, ENEMIES, SKILLS } from '../sim/tuning';
+import { BOSS, BOSS_AI, ENEMIES, LEAP, SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { Particles } from './particles';
 import { PRESETS } from './presets';
@@ -28,6 +28,8 @@ const HOLD = 1e-4;
 const STAR_CAST = 3;
 /** Metres above the floor where missiles burst. */
 const SHOT_HEIGHT = 1.05;
+/** Reach of the ring that a leaping hero leaves behind, metres. */
+const LIFTOFF = 2.1;
 
 export interface VfxOptions {
   /** Marks on the floor. Wire it to DecalRing.add. */
@@ -102,6 +104,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   let hits = 0;
   let empowered = 0;
   let covered = 0;
+  let aloft = false;
   /** Hazard index -> 1 once its meteor is in the air. */
   const falling = new Uint8Array(256);
 
@@ -389,6 +392,8 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         start('cindermeteor', p, 0.36);
         break;
       case HazardKind.RingRed:
+        start('gravering', p);
+        break;
       case HazardKind.BellToll:
         start('bosstoll', p);
         break;
@@ -533,6 +538,21 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     return Math.min(1, sum);
   };
 
+  /** Requiem is announced where he takes off, but it belongs to the place where he will land. That is known once he is in the air. */
+  const followLeap = (w: World): void => {
+    const h = w.hero;
+    const up = h.y > 0;
+    if (up && !aloft) start('liftoff', fill(h.leapX, h.leapZ, h.dirX, h.dirZ, LIFTOFF));
+    aloft = up;
+    if (!up) return;
+    for (let i = 0; i < running.length; i++) {
+      const s = running[i]!;
+      if (s.skill !== Slot.Ultimate) continue;
+      s.inst.aim(h.aimX, h.aimZ, Math.atan2(h.dirX, h.dirZ), 0);
+      s.inst.fx2.y = Math.hypot(h.aimX - h.leapX, h.aimZ - h.leapZ);
+    }
+  };
+
   const system: VfxSystem = {
     particles,
     get active() {
@@ -552,6 +572,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     },
     update(w, dt) {
       watchMortars(w);
+      followLeap(w);
       for (let i = running.length - 1; i >= 0; i--) {
         const s = running[i]!;
         place(w, s);
@@ -560,10 +581,13 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       const want = w.hero.dead ? 0 : w.hero.buffs[BuffId.Requiem]! > 0 ? 1 : 0.35;
       empowered += (want - empowered) * Math.min(1, dt * 5);
       aura.object.position.set(U.hero.value.x, 0, U.hero.value.z);
+      // The ring stays on the ground under a leaping hero: wider and weaker, like a shadow.
+      const height = w.hero.y / LEAP.height;
+      aura.object.scale.setScalar(1 + 0.5 * height);
       const crowd = hidden(w);
       covered += (crowd - covered) * Math.min(1, dt * 6);
       aura.fx.x = covered;
-      aura.fx.z = empowered;
+      aura.fx.z = empowered * (1 - 0.4 * height);
       aura.fx.w = w.hero.classId;
       aura.object.visible = empowered > 0.02;
       bolts.sync(w, dt);
@@ -572,6 +596,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     },
     clear() {
       while (running.length > 0) stop(running[running.length - 1]!);
+      aloft = false;
       falling.fill(0);
       particles.clear();
     },

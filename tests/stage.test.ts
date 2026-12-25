@@ -1,16 +1,21 @@
+import { spawnSync } from 'node:child_process';
 import { deflateSync } from 'node:zlib';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DirectionalLight, Group, HemisphereLight, Mesh, PointLight, Scene, SpotLight } from 'three/webgpu';
+import { Color, DirectionalLight, Group, HemisphereLight, Mesh, PointLight, Scene, SpotLight } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import type { LightDef } from '@/contracts/level';
+import type { GameSettings } from '@/game/api';
 import { CAP } from '@/game/core/constants';
+import { CAMERA } from '@/game/render/camera';
 import { DecalRing } from '@/game/render/decals';
 import { flicker, LIGHT_DEFAULTS, pickFixtures, PooledLighting, PooledLights } from '@/game/render/lights';
 import { MOODS, QUALITY, ResolutionGovernor, reveal } from '@/game/render/stage';
 import type { Stage } from '@/game/render/types';
 import { FIXTURES, FLASHES, POOL_COL, POOL_POS, U } from '@/game/render/uniforms';
+import { Views } from '@/game/views';
+import { arena } from './sim-arena';
 // @ts-expect-error plain JavaScript tool without types
 import { LOOKS, decode, measure } from '../scripts/histogram.mjs';
 
@@ -114,6 +119,24 @@ describe('PooledLighting', () => {
     expect(node.getBuiltinLights()).toEqual([others[1]]);
   });
 
+  it('dims flashes with the setting, and no lamp', () => {
+    const peak = (flashes: number): [flash: number, lamp: number] => {
+      U.flashes.value = flashes;
+      const pool = new PooledLights(new Scene());
+      pool.setStatic([{ kind: 'brazier', x: 1, y: 1, z: 0 }]);
+      pool.flash(0, 1, 0, 0xffffff, 40, 6, 0.4);
+      pool.update(0, 0, 0, 1 / 60);
+      const sum = (from: number, to: number): number => POOL_COL.slice(from, to).reduce((a, c) => a + c.x, 0);
+      const seen: [number, number] = [sum(FIXTURES, FIXTURES + FLASHES), sum(0, FIXTURES)];
+      U.flashes.value = 1;
+      pool.dispose();
+      return seen;
+    };
+    const [full, soft] = [peak(1), peak(0.25)];
+    expect(soft[0] / full[0]).toBeCloseTo(0.25);
+    expect(soft[1]).toBeCloseTo(full[1]);
+  });
+
   it('gives dark lights no reach, so that the loop skips them', () => {
     const scene = new Scene();
     const pool = new PooledLights(scene);
@@ -176,6 +199,25 @@ describe('looks', () => {
     expect(Object.keys(MOODS.boss).sort()).toEqual(keys);
   });
 
+  it('light the sky as the recipes of the reference do', () => {
+    const recipes = new Map<string, { target: { color: string; intensity: number }; tolerance: string }>();
+    (function collect(node: unknown): void {
+      if (node === null || typeof node !== 'object') return;
+      const { id } = node as { id?: string };
+      if (id?.endsWith('-hemisphere')) recipes.set(id, node as never);
+      Object.values(node).forEach(collect);
+    })(JSON.parse(readFileSync('docs/reference-manifest.json', 'utf8')));
+    for (const zone of ['snow', 'crypt', 'boss'] as const) {
+      const { target, tolerance } = recipes.get(`${zone}-hemisphere`)!;
+      const { sky, hemiI, key, keyI } = MOODS[zone];
+      const have = sky.clone().multiplyScalar(hemiI);
+      // Only the snow recipe lets a weak light from one side stand for a part of the sky.
+      if (zone === 'snow') have.add(key.clone().multiplyScalar(keyI));
+      const want = new Color(target.color).multiplyScalar(target.intensity);
+      for (const c of ['r', 'g', 'b'] as const) expect(Math.abs(have[c] / want[c] - 1) * 100, `${zone} ${c}`).toBeLessThanOrEqual(parseFloat(tolerance));
+    }
+  });
+
   it('have histogram targets in the reference manifest', () => {
     for (const look of ['snow', 'crypt', 'boss']) for (const k of ['p5', 'p50', 'p95', 'satMean']) expect(LOOKS[look][k]).toHaveLength(2);
   });
@@ -220,5 +262,52 @@ describe('histogram.mjs', () => {
     } finally {
       rmSync(dir, { recursive: true });
     }
+  });
+});
+
+describe('screen.mjs', () => {
+  it.each(['zones,nonsense', ''])('stops at an unknown part before it asks for a browser: "%s"', (parts) => {
+    const r = spawnSync(process.execPath, ['scripts/parity/screen.mjs', '--only', parts], { encoding: 'utf8' });
+    expect(r.status).toBe(64);
+    expect(r.stderr).toContain(`no part "${parts.replace('zones,', '')}"`);
+  });
+});
+
+describe('Views', () => {
+  interface Bench { views: Views; framing: number[]; sets: string[] }
+  const bench = (): Bench => {
+    const framing: number[] = [];
+    const sets: string[] = [];
+    const quiet = { update() {}, onEvents() {}, sync() {}, setHover() {}, setMix() {}, setColours: (s: string) => sets.push(s), hero: { x: 0, z: 0 }, cursor: { hoverEnemy: -1 } };
+    const cam = { setFraming: (v: number) => framing.push(v), update() {}, shake() {}, snap() {}, setShakeScale() {} };
+    const stage = { cam, backend: 'webgpu', quality: 'high', render() {}, setHurt() {}, setDeath() {}, setMood() {}, setQuality() {} };
+    const make = Views as unknown as new (...parts: unknown[]) => Views;
+    return { views: new make(stage, null, null, quiet, quiet, quiet, quiet, quiet, quiet, quiet), framing, sets };
+  };
+
+  it('steps back for the boss in the frame in which he appears, and comes closer when he is gone', () => {
+    const { views, framing } = bench();
+    const w = arena();
+    for (let k = 0; k < 20; k++) views.frame(w, 1, 1 / 60, 1, false);
+    expect(framing.at(-1)).toBe(CAMERA.framing.normal);
+    // Whatever is left of the quarter second between two looks around.
+    for (let wait = 0; wait < 15; wait += 4) {
+      for (let k = 0; k < wait; k++) views.frame(w, 1, 1 / 60, 1, false);
+      w.boss = 0;
+      views.frame(w, 1, 1 / 60, 1, false);
+      expect(framing.at(-1)).toBe(CAMERA.framing.boss);
+      w.boss = -1;
+      views.frame(w, 1, 1 / 60, 1, false);
+      expect(framing.at(-1)).toBe(CAMERA.framing.normal);
+    }
+  });
+
+  it('hands the settings of the picture on at once', () => {
+    const { views, sets } = bench();
+    const settings = { shake: 1, quality: 'high', warnings: 'clear', flashes: 0.3 } as GameSettings;
+    views.settings(settings);
+    expect([sets.at(-1), U.flashes.value]).toEqual(['clear', 0.3]);
+    views.settings({ ...settings, warnings: 'ember', flashes: 1 });
+    expect([sets.at(-1), U.flashes.value]).toEqual(['ember', 1]);
   });
 });

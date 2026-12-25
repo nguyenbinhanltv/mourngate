@@ -6,6 +6,7 @@ import { attribute, cameraViewMatrix, float, mix, mrt, normalWorldGeometry, posi
 import { CellType, type LevelDef } from '@/contracts/level';
 import { CELL } from '../core/constants';
 import { clamp, clamp01, smoothstep as ramp } from '../core/math';
+import { groundUnder } from './ground-field';
 import type { GroundLayer, GroundSet } from './kit-loader';
 import { cellAt, distanceField, fbm, flicker, skyBounce, snowTone, type LevelFields } from './materials-env';
 import { U } from './uniforms';
@@ -298,7 +299,7 @@ function createPrints(fields: LevelFields): Prints {
   const print = attribute('print', 'vec4') as V4;
   const c = print.z.cos(), s = print.z.sin();
   const local = positionLocal.xz.mul(vec2(0.26, 0.46));
-  m.positionNode = vec3(local.x.mul(c).add(local.y.mul(s)).add(print.x), 0.035, local.y.mul(c).sub(local.x.mul(s)).add(print.y));
+  m.positionNode = vec3(local.x.mul(c).add(local.y.mul(s)).add(print.x), groundUnder(print.xy as V2).add(0.035), local.y.mul(c).sub(local.x.mul(s)).add(print.y));
   const age = varying(U.time.sub(print.w)) as F;
   const q = uv().sub(0.5).mul(2);
   // Sole and heel, with a pressed-up rim.

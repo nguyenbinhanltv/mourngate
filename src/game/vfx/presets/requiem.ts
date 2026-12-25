@@ -1,11 +1,15 @@
 import { mix, select, vec2, vec3 } from 'three/tsl';
+import { LEAP } from '../../sim/tuning';
 import { E, R } from '../particles';
-import { decal, easeOut, emit, emitRing, GOLD, light, line, noise, preset, ramp, rgb, ring, rotZ, span, sq, ss, TAU, type Ctx, type F, type FxInstance, type V2, type V3 } from '../shared';
+import { decal, easeOut, emit, emitRing, GOLD, light, line, noise, preset, ramp, rgb, ribbon, ring, rotZ, span, sq, ss, TAU, type Ctx, type F, type FxInstance, type V2, type V3 } from '../shared';
 import { cracks, pillar } from './looks';
 
 const DURATION = 2.6;
 /** 0.61 s of wind-up, then the tolls of the sim: seconds after impact, and radius over the largest. */
 const HIT = 0.61 / DURATION;
+/** Before he leaves the ground nobody knows where he will land; the last part of the way is the dive. */
+const LIFT = LEAP.liftOff / DURATION;
+const DIVE = LEAP.dive / DURATION;
 const TOLLS = [[0, 4.5 / 8.5], [0.35, 6.5 / 8.5], [0.8, 1]] as const;
 const at = (n: number): number => HIT + TOLLS[n]![0] / DURATION;
 const PILLARS = 9;
@@ -25,6 +29,8 @@ const swing = (c: Ctx): F => {
   const s = c.t.sub(0.61);
   return s.mul(TAU / 0.8).cos().mul(0.5).mul(ss(HIT - 0.12, HIT, c.p)).mul(span(c.p, 0.5, 0.95).oneMinus().mul(0.8).add(0.2)) as F;
 };
+/** Metres to the crest of the ring where his blade comes down. */
+const BLOW = 2.9;
 const HANG = 3.3;
 const SIZE = 2.7;
 
@@ -40,7 +46,7 @@ function toll(n: number): (i: FxInstance) => void {
   };
 }
 
-/** A bell of light swings above the hero; each of its three tolls drops pillars and drives a ring further out. */
+/** A bell of light swings above the place where the hero comes down; each of its three tolls drops pillars and drives a ring further out. */
 export default preset({
   id: 'requiem', duration: DURATION, impactAt: HIT, pool: 1,
   build(b) {
@@ -48,8 +54,8 @@ export default preset({
       reach: 1.06,
       look(g) {
         const m = g.q.mul(g.radius) as V2;
-        const charge = ss(0, HIT * 0.8, g.p).mul(ss(HIT + 0.03, HIT, g.p));
-        const draw = easeOut(g.p, 0, HIT, 2);
+        const charge = ss(LIFT, HIT * 0.8, g.p).mul(ss(HIT + 0.03, HIT, g.p));
+        const draw = easeOut(g.p, LIFT, HIT, 2);
         const arc = ss(draw, draw.sub(0.05) as F, g.a.div(TAU).add(0.5) as F);
         const thin = line(g.r, 0.5, 0.006).add(line(g.r, 0.53, 0.003)).add(line(g.r, 0.2, 0.005)).mul(arc).mul(charge).mul(0.62);
         const gather = line(g.r, draw.oneMinus().mul(0.95) as F, 0.05).mul(charge).mul(0.24);
@@ -81,8 +87,8 @@ export default preset({
       look(c, x, y) {
         const s = strike(c.i);
         const k = c.p.sub(s).mul(DURATION);
-        const core = ss(-0.02, 0.01, k as F).mul(ss(0.34, 0.12, k as F)) as F;
-        const ghost = ss(0.06, 0.16, k as F).mul(ss(0.85, 0.3, k as F)) as F;
+        const core = ss(-0.02, 0.01, k as F).mul(ss(0.19, 0.07, k as F)) as F;
+        const ghost = ss(0.06, 0.14, k as F).mul(ss(0.56, 0.2, k as F)) as F;
         return pillar(x, y, c.t, c.seed.add(c.i.mul(0.217)) as F, core, ghost, GOLD);
       },
     });
@@ -94,7 +100,7 @@ export default preset({
         return { p: rotZ(hung, a).mul(SIZE).add(vec3(0, HANG + SIZE * 0.95, 0)) as V3, n: rotZ(n, a) };
       },
       look(c, p, f) {
-        const here = ss(0.02, HIT * 0.8, c.p).mul(ss(0.95, 0.6, c.p));
+        const here = ss(LIFT, HIT * 0.8, c.p).mul(ss(0.95, 0.6, c.p));
         const bands = line(p.y, 0.12, 0.02).add(line(p.y, 0.62, 0.014)).mul(0.35);
         const rim = f.oneMinus().pow(1.8);
         const ringing = tollNow(c.p, 0.3);
@@ -103,9 +109,27 @@ export default preset({
         return { glow: ramp(heat.clamp(0, 1) as F, GOLD), body: rgb(0x6e5a34), alpha: here.mul(0.24) as F };
       },
     });
-    b.stream(0, HIT, 42, (i) => emitRing(E.holyMote, i.x, 0.1, i.z, i.radius * 0.5, 1, -0.7, 0.7, 1));
+    b.strip('dive', {
+      place(c, u, v) {
+        // The last stretch of his path: he comes from behind and above.
+        const back = c.len.mul(-(HIT - DIVE) / (HIT - LIFT)) as F;
+        return ribbon(vec3(0, LEAP.height + 1.2, back) as V3, vec3(0, 0.3, 0) as V3, u, v, u.mul(0.5).add(0.12) as F);
+      },
+      look(c, u, v) {
+        const head = span(c.p, DIVE, HIT);
+        const drawn = ss(head.add(0.02) as F, head.sub(0.06) as F, u).mul(ss(head.sub(1.1) as F, head.sub(0.1) as F, u));
+        const heat = line(v, 0.5, 0.16).add(line(v, 0.5, 0.34).mul(0.3)).mul(drawn).mul(ss(DIVE, DIVE + 0.006, c.p)).mul(ss(HIT + 0.05, HIT, c.p)).mul(0.8);
+        return { glow: ramp(heat.clamp(0, 1) as F, GOLD) };
+      },
+    });
+    b.stream(LIFT, HIT, 42, (i) => emitRing(E.holyMote, i.x, 0.1, i.z, i.radius * 0.5, 1, -0.7, 0.7, 1));
     TOLLS.forEach((_, n) => b.cue(at(n), toll(n)));
     b.stream(HIT, 0.8, 24, (i) => emitRing(E.holyMote, i.x, 0.1, i.z, i.radius * 0.55, 1, 0.1, 1, 1.1));
-    b.cue(at(2), (i) => decal('scorch', i.x, i.z, i.yaw, i.radius * 0.6, 7));
+    b.cue(HIT, (i) => {
+      ring(R.gold, i.x, 0.05, i.z, BLOW, 0.26);
+      emitRing(E.stone, i.x, 0.1, i.z, 0.8, 16, 0.8, 1, 1.2);
+      decal('crack', i.x, i.z, i.yaw, BLOW * 1.25);
+    });
+    b.cue(at(2), (i) => decal('scorch', i.x, i.z, i.yaw, i.radius * 0.6));
   },
 });

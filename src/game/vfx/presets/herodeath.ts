@@ -34,7 +34,7 @@ export default preset({
       ring(R.shock, i.x, 0.05, i.z, i.radius * 1.6, 0.6);
       emitRing(E.dust, i.x, 0.1, i.z, 0.8, 12, 1, 0.1, 1.2);
       emitRing(E.gore, i.x, 0.6, i.z, 0.2, 5, 0.6, 0.3, 0.8);
-      decal('blood', i.x, i.z, i.yaw, 1.4, 14);
+      decal('blood', i.x, i.z, i.yaw, 1.4);
       light(i.x, 2, i.z, 0xffe6c0, 14, 8, 1.2);
     });
     b.stream(HIT, 0.8, 20, (i) => emitRing(E.holyMote, i.x, 0.3, i.z, 0.5, 1, 0.2, 1, 1.1));

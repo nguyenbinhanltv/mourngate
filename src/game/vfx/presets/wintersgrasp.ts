@@ -29,6 +29,7 @@ export default preset({
       },
     });
     b.solid('spikes', {
+      rooted: true,
       geometry: 'spike', count: SPIKES, shadow: true,
       place(c, p, n) {
         const a = c.i.mul(GOLDEN).add(c.seed.mul(6)) as F;
@@ -55,7 +56,7 @@ export default preset({
       emitRing(E.ice, i.x, 0.3, i.z, i.radius * 0.45, 24, 0.7, 1, 1.1);
       emitRing(E.mist, i.x, 0.2, i.z, i.radius * 0.6, 14, 1, 0.15, 1.5);
       emitRing(E.frostSpark, i.x, 0.4, i.z, i.radius * 0.5, 14, 0.7, 0.9, 1);
-      decal('frost', i.x, i.z, i.yaw, i.radius * 1.05, 6);
+      decal('frost', i.x, i.z, i.yaw, i.radius * 1.05);
     });
     b.stream(HIT, GONE, 12, (i) => emitRing(E.mist, i.x, 0.15, i.z, i.radius * rng.range(0.2, 0.9), 1, 0.4, 0.1, 1.1));
     b.cue(GONE, (i) => {

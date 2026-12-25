@@ -135,8 +135,8 @@ export class PooledLights implements LightPool {
     f.light.distance = radius;
     f.t = 0;
     f.life = Math.max(life, RISE * 2);
-    f.peak = intensity;
-    f.light.intensity = intensity * 0.5;
+    f.peak = intensity * U.flashes.value;
+    f.light.intensity = f.peak * 0.5;
   }
 
   update(hx: number, hz: number, time: number, dt: number): void {

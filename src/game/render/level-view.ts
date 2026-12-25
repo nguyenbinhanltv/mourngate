@@ -13,6 +13,7 @@ import { ChestState } from '../sim/director';
 import { gateOpen } from '../sim/nav';
 import type { World } from '../sim/world';
 import { createFixtures, GlyphKind, type Fixtures, type FlameSize, type FlameSpec, type GlyphSpec, type MistSpec, type ShaftSpec } from './fixtures';
+import { GroundBaker, setGround } from './ground-field';
 import type { Kit, KitAsset } from './kit-loader';
 import { bakeGlow, bakeMask, cellAt, distanceField, fbm, OCCLUDER_KEEP, SHAFT_RADIUS, type EnvRole, type LevelFields } from './materials-env';
 import { createTerrain } from './terrain';
@@ -26,6 +27,8 @@ const BREAKABLE_PIECE: readonly KitPieceId[] = ['urn', 'crate', 'barrel'];
 
 /** Black water of the arena, below the floor. */
 const WATER_LEVEL = -0.35;
+/** The ground field reaches this far past the level, metres: the hill behind the walls. */
+const GROUND_MARGIN = 4;
 /** Extra radius for culling, so that casters just outside the picture keep their shadow in it. */
 const CULL_MARGIN = 3.4;
 /** The visible sets are rebuilt when the camera has moved this far, metres. */
@@ -220,6 +223,10 @@ const roleOf = (id: KitPieceId, y: number, scale: number, forced: boolean | unde
   const hangs = kit.solid === 0 && y > 0.5;
   return forced ?? (kit.occluder || hangs || (kit.solid !== 0 && y + kit.size[2] * scale > 1.6 && !NEVER_FADES.has(id))) ? 'occluder' : 'prop';
 };
+/** Low things that people walk over: what is painted on the ground climbs them. */
+const STEPS = /^(dais|waypoint|grave_mound|snow_drift)/;
+/** Pieces whose upper side is ground. */
+const CARRIES = /^(floor_|rug_|cliff_|dais|waypoint|grave_mound|snow_drift)/;
 const NEVER_FADES: ReadonlySet<string> = new Set<KitPieceId>(['facade', 'cliff_a', 'cliff_b', 'stair_2', 'stair_4', 'stair_side', 'portal_frame']);
 /** Fell after the last snow. */
 const FRESH = /^(corpse|bones|skull|bell)/;
@@ -549,6 +556,11 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   for (const id of SHARD_PIECES) batches.want(id, 'clip', SHARDS_PER_PIECE);
 
   const terrain = createTerrain(level, kit.fields, kit.ground);
+  const field = new GroundBaker(level.originX - GROUND_MARGIN, level.originZ - GROUND_MARGIN, level.w * CELL + GROUND_MARGIN * 2, level.h * CELL + GROUND_MARGIN * 2);
+  if (terrain) field.surface(terrain.heightAt);
+  for (const f of floors) if (!f.id.startsWith('floor_border')) field.slab(f.x - 1, f.z - 1, f.x + 1, f.z + 1);
+  // One disc, because paint would show the joints between the wedges.
+  if (level.boss && known.some((p) => p.piece.startsWith('arena_wedge'))) field.disc(level.boss.x, level.boss.z, level.boss.arenaRadius);
   const occluders = new Occluders();
   const flames: FlameSpec[] = [];
   const clusterLights: LightDef[] = [];
@@ -558,7 +570,8 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     const role = roleOf(id, y, scale, occluder);
     const batch = batches.get(id, role);
     const i = batch.add(x, y, z, yaw, scale, rng.range(0.88, 1.12), rng.next(), FRESH.test(id) ? 0.3 : 1);
-    const { flames: anchors } = kit.get(id);
+    const { flames: anchors, parts } = kit.get(id);
+    if (CARRIES.test(id)) for (const { geometry } of parts) field.mesh(geometry, x, y, z, yaw, scale, STEPS.test(id));
     if (role === 'occluder') occluders.add(batch, i, x, y, z, yaw, scale, flames.length, flames.length + anchors.length / 3);
     if (anchors.length === 0) return;
     const size = FLAME_OF[id] ?? 'candle';
@@ -635,6 +648,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
 
   const mask = bakeMask(level), glow = bakeGlow(level, clusterLights);
   kit.fields.setLevel(mask, glow, level.originX, level.originZ, level.w * CELL, level.h * CELL);
+  setGround(field.finish());
   stage.lights.setStatic(level.lights);
   occluders.link();
 
@@ -811,6 +825,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
       terrain?.dispose();
       water?.dispose();
       kit.fields.clear();
+      setGround(null);
       mask.dispose();
       glow.dispose();
     },

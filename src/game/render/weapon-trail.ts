@@ -11,10 +11,8 @@ type F = Node<'float'>;
 const HISTORY = 14;
 const SUB = 5;
 const RINGS = (HISTORY - 1) * SUB + 1;
-/** Vertices from grip side to beyond the tip. */
+/** Vertices from the grip side to the tip. */
 const ACROSS = 3;
-/** The ribbon reaches beyond the tip: the edge of the cut, not of the steel. */
-const REACH = 1.28;
 /** Seconds a blade position stays visible (reference: 0.1-0.2 s after the active window). */
 export const TRAIL_LIFE = 0.16;
 
@@ -95,9 +93,9 @@ export class WeaponTrail {
     this.uSmoke.value.copy(l.smoke);
   }
 
-  /** Once per frame. `on` during the strike; base and tip are the blade ends in world space. */
+  /** Once per frame. `on` during the strike; base and tip are the ends of what cuts, in world space. */
   update(base: Vector3, tip: Vector3, on: boolean, strength: number, dt: number): void {
-    // Frozen time (hitstop, pause) holds the ribbon instead of piling up equal samples.
+    // Frozen time holds the ribbon instead of piling up equal samples.
     if (dt <= 0) return;
     const h = this.hist;
     let keep = 0;
@@ -114,7 +112,7 @@ export class WeaponTrail {
       }
       h.copyWithin(8, 0, (HISTORY - 1) * 8);
       h[0] = base.x; h[1] = base.y; h[2] = base.z;
-      h[3] = base.x + (tip.x - base.x) * REACH; h[4] = base.y + (tip.y - base.y) * REACH; h[5] = base.z + (tip.z - base.z) * REACH;
+      h[3] = tip.x; h[4] = tip.y; h[5] = tip.z;
       h[6] = 0;
       // The ribbon starts from nothing, or its old end would be a hard straight cut.
       h[7] = strength * Math.min(1, this.used / 2);

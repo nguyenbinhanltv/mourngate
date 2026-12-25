@@ -13,7 +13,7 @@ export default preset({
       emitRing(strand, x, 0.8, z, 0.15, 26, 1, 0.35, k);
       emitRing(E.gore, x, 0.8, z, 0.2, 14, 1, 0.3, 1.5 * k);
       emit(E.blood, x, 0.9, z, 26, 0, 1, 0, k);
-      decal('blood', x, z, i.yaw, radius * 1.3, 14);
+      decal('blood', x, z, i.yaw, radius * 1.3);
     });
   },
 });

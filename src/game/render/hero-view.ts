@@ -9,7 +9,8 @@ import { angleDelta, clamp, clamp01, damp, lerp, lerpAngle } from '../core/math'
 import { SKILLS } from '../sim/tuning';
 import type { HeroSim, World } from '../sim/world';
 import { DEFAULT_WEAPON, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
-import { applyRows, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, stridePhase, surfaceOf, warpStrike, writeRows } from './crowd';
+import { applyRows, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
+import { Silhouette } from './silhouette';
 import { NOISE, U } from './uniforms';
 import { WeaponTrail, type TrailLook } from './weapon-trail';
 
@@ -266,8 +267,13 @@ class FrontLight extends LightingNode {
     return null;
   }
 }
+/** The hero may be the brightest body in the picture, but a moon shaft or a brazier must not bleach the pattern off his cloth. */
+const KNEE = 1;
+const SHOULDER = 0.7;
 /** Material of the hero and of what he carries. */
 class HeroMaterial extends MeshStandardNodeMaterial {
+  override outputNode: Node = limited(KNEE, SHOULDER, surfaceBrightness());
+
   override setupLightMap(): LightingNode {
     return new FrontLight();
   }
@@ -281,6 +287,7 @@ class Figure {
   readonly lower: BodyHalf;
   readonly upper: BodyHalf;
   readonly ghosts: Afterimages[];
+  private readonly behind: Silhouette;
   readonly helm = gearUniforms();
   readonly armor = gearUniforms();
   readonly flash = uniform(0);
@@ -303,6 +310,7 @@ class Figure {
     this.spine = root.getObjectByName('spine') as Bone | undefined;
     const neckY = root.getObjectByName('head')?.getWorldPosition(new Vector3()).y ?? asset.height * 0.84;
     const tint = CLASS_TINT[classId] ?? CLASS_TINT[0]!;
+    this.behind = new Silhouette(asset.meshes, tint);
     for (const mesh of asset.meshes) {
       this.swaps.push(new MaterialSwap(mesh, this.skin(mesh.material as MeshStandardMaterial, neckY, tint)));
       mesh.frustumCulled = false;
@@ -356,6 +364,7 @@ class Figure {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.asset.root);
     this.asset.root.removeFromParent();
+    this.behind.dispose();
     for (const m of this.swaps) m.restore();
     for (const g of this.ghosts) g.dispose();
   }
@@ -394,7 +403,7 @@ class BarrierShell {
     parent.add(this.mesh);
   }
 
-  update(h: HeroSim, maxHp: number, x: number, z: number, dt: number): void {
+  update(h: HeroSim, maxHp: number, x: number, y: number, z: number, dt: number): void {
     const share = h.dead ? 0 : clamp01(h.barrier / Math.max(1, maxHp * 0.3));
     if (h.barrier !== this.last) this.kick.value = Math.max(this.kick.value, h.barrier > this.last ? 1 : 0.6);
     this.last = h.barrier;
@@ -403,7 +412,7 @@ class BarrierShell {
     this.tint.value.copy(h.classId === ClassId.Rimebinder ? SHELL_FROST : SHELL_HOLY);
     // Shrunk to a point instead of hidden, so its pipeline is compiled with the rest of the scene.
     const on = this.power.value > 0.01 ? 1 : 0;
-    this.mesh.position.set(x, 0.98, z);
+    this.mesh.position.set(x, y + 0.98, z);
     this.mesh.scale.set(0.86 * on, 1.22 * on, 0.86 * on);
   }
 
@@ -426,13 +435,15 @@ const TRAIL_STRENGTH = { light: 0.72, medium: 0.9, heavy: 1.1 } as const;
 /** Clip share by which the trail starts before the first and ends after the last damage frame. */
 const TRAIL_LEAD = 0.07;
 const TRAIL_TAIL = 0.05;
+/** Metres from the hero to the end of the trail, however long his blade is. The bright edge runs just inside (weapon-sweep). */
+const SWEEP = 2.04;
 
 const FADE: Readonly<Record<number, number>> = { [Anim.Idle]: 0.16, [Anim.Walk]: 0.12, [Anim.Run]: 0.1, [Anim.Evade]: 0.05, [Anim.Hit]: 0.05, [Anim.Death]: 0.1 };
 const FADE_SKILL = 0.06;
 
 export class HeroView {
   /** Interpolated transform of this frame. */
-  readonly at = { x: 0, z: 0, yaw: 0 };
+  readonly at = { x: 0, y: 0, z: 0, yaw: 0 };
   private readonly figures: Figure[];
   private readonly shell: BarrierShell;
   private readonly trail: WeaponTrail;
@@ -461,7 +472,9 @@ export class HeroView {
       w.root.visible = false;
       w.root.traverse((o) => {
         const mesh = o as Mesh;
-        if (mesh.isMesh) this.weaponSwaps.push(new MaterialSwap(mesh, this.weaponMaterial(mesh.material as MeshStandardMaterial, w)));
+        if (!mesh.isMesh) return;
+        this.weaponSwaps.push(new MaterialSwap(mesh, this.weaponMaterial(mesh.material as MeshStandardMaterial, w)));
+        mesh.userData.shadowless = true;
       });
       this.figures[0]!.sockets.right.add(w.root);
     }
@@ -526,6 +539,8 @@ export class HeroView {
     const dz = fresh ? 0 : z - at.z;
     at.x = x;
     at.z = z;
+    // Above the ground in a leap. (x, z) stays the place under him, which camera and foot ring follow.
+    at.y = lerp(h.py, h.y, alpha);
     at.yaw = lerpAngle(h.pyaw, h.yaw, alpha);
     if (fresh) {
       this.world = w;
@@ -534,15 +549,15 @@ export class HeroView {
       this.trail.clear();
     }
     const { root } = f.asset;
-    root.position.set(x, 0, z);
+    root.position.set(x, at.y, z);
     root.rotation.y = at.yaw;
 
     const phase = this.animate(w, h, f, dx, dz, alpha, dt);
     f.pose(this.twist);
-    f.flash.value = flashCurve(h.flash);
-    this.swing(h, f, phase, w.hitstop > 0 ? 0 : dt);
+    f.flash.value = flashCurve(h.flash) * U.flashes.value;
+    this.swing(h, f, phase, dt);
     this.ghost(h, f, dt);
-    this.shell.update(h, w.stats.maxHp, x, z, dt);
+    this.shell.update(h, w.stats.maxHp, x, at.y, z, dt);
   }
 
   /** Chooses clips for both halves and returns the clip phase of the upper one. */
@@ -610,6 +625,9 @@ export class HeroView {
     if (!blade) return;
     this.base.set(0, blade.bladeFrom, 0).applyMatrix4(blade.root.matrixWorld);
     this.tip.set(0, blade.bladeTo, 0).applyMatrix4(blade.root.matrixWorld);
+    const inner = Math.hypot(this.base.x - this.at.x, this.base.z - this.at.z);
+    const outer = Math.hypot(this.tip.x - this.at.x, this.tip.z - this.at.z);
+    if (outer > SWEEP && inner < SWEEP) this.tip.lerpVectors(this.base, this.tip, (SWEEP - inner) / (outer - inner));
     this.trail.update(this.base, this.tip, on, strength, dt);
   }
 

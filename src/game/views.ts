@@ -36,6 +36,7 @@ export class Views {
   private death = 0;
   private phase = 0;
   private lookT = 0;
+  private bossShot = false;
 
   private constructor(
     readonly stage: StageHandle, readonly kit: Kit, readonly assets: ActorAssets, readonly actors: ActorsView, readonly decals: DecalRing,
@@ -120,13 +121,16 @@ export class Views {
   /** How far the camera stands: closer in camp and on the title, wider for elites and the boss. */
   private frameShot(w: World, dt: number, menu: boolean): void {
     this.lookT -= dt;
-    if (this.lookT > 0) return;
+    const boss = w.boss >= 0;
+    // The way out to the boss begins with him, not with the next look around.
+    if (this.lookT > 0 && boss === this.bossShot) return;
+    this.bossShot = boss;
     this.lookT = 0.25;
     const { framing } = CAMERA;
     const { x, z } = w.hero;
     let want: number = framing.normal;
     if (menu) want = framing.camp;
-    else if (w.boss >= 0) want = framing.boss;
+    else if (boss) want = framing.boss;
     else {
       const e = w.enemies;
       for (let i = 0; i < e.cap; i++) {
@@ -140,7 +144,7 @@ export class Views {
   private screen(w: World, dt: number): void {
     const life = w.hero.hp / w.stats.maxHp;
     const low = w.hero.dead ? 0 : clamp01((LOW_LIFE - life) / LOW_LIFE);
-    const pulse = low > 0 ? 0.32 + 0.38 * low + 0.1 * Math.sin(U.time.value * 6.4) : 0;
+    const pulse = low > 0 ? 0.32 + 0.38 * low + 0.1 * U.flashes.value * Math.sin(U.time.value * 6.4) : 0;
     this.hurt = Math.max(0, this.hurt - dt * 1.9);
     this.stage.setHurt(Math.min(1, Math.max(pulse, this.hurt)));
     this.death = damp(this.death, w.hero.dead ? 1 : 0, w.hero.dead ? 1.8 : 6, dt);
@@ -157,6 +161,8 @@ export class Views {
     const { stage } = this;
     this.audio.setMix(s);
     stage.cam.setShakeScale(s.shake);
+    this.telegraphs.setColours(s.warnings);
+    U.flashes.value = s.flashes;
     const quality = s.quality === 'auto' ? (stage.backend === 'webgpu' ? 'high' : 'medium') : s.quality;
     stage.autoResolution = s.quality === 'auto';
     if (stage.quality !== quality) stage.setQuality(quality);

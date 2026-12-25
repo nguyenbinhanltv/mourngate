@@ -41,7 +41,7 @@ export default preset({
       emitRing(E.dangerSpark, i.x, 0.4, i.z, 0.2, 20, 1, 0.7, 1.1 * k);
       emitRing(E.gore, i.x, 0.5, i.z, 0.2, 6, 1, 0.4, 1.2 * k);
       emitRing(E.stone, i.x, 0.1, i.z, 0.4, 8, 1, 1, 0.9);
-      decal('scorch', i.x, i.z, i.yaw, i.radius * 1.1, 7);
+      decal('scorch', i.x, i.z, i.yaw, i.radius * 1.1);
     });
     b.cue(HIT + 0.03, (i) => emitRing(E.soot, i.x, 0.6, i.z, i.radius * 0.35, 9, 0.8, 0.9, 1.3));
   },

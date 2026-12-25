@@ -295,7 +295,7 @@ function beamMaterial(right: V3): MeshBasicNodeMaterial {
   const foot = smoothstep(float(0), float(0.02), v);
   const strandA = gauss(x.sub(wind) as F, w.mul(0.027) as F);
   const strandB = gauss(x.add(wind.mul(1.7)) as F, w.mul(0.02) as F).mul(0.7);
-  const core = strandA.add(strandB).mul(fray.b.mul(0.9).add(0.5)).mul(top.mul(0.8).add(0.2)).mul(smoothstep(float(1), float(0.72), v));
+  const core = strandA.add(strandB).mul(fray.b.mul(0.82).add(0.46)).mul(top.mul(0.8).add(0.2)).mul(smoothstep(float(1), float(0.72), v));
   const sheath = gauss(x as F, w.mul(0.08) as F).mul(fray.r.mul(1.7).add(0.1)).mul(top).add(gauss(x as F, w.mul(0.06).add(0.2) as F).mul(0.2).mul(top.mul(top)));
   // Sparks: one possible dot per cell of a slowly rising grid.
   const cell = vec2(x.mul(9), h.mul(3.2).sub(rise.mul(1.5)));
@@ -457,7 +457,7 @@ export class LootView {
     this.beams.push(x, z, k.beam, seed, k.core.r, k.core.g, k.core.b, width, k.glow.r, k.glow.g, k.glow.b, k.gain * (1 + 0.5 * surge));
     // White at the landing, the colour of the rarity by the time it fades.
     const pale = clamp01(burst * 1.5);
-    if (burst > 0) this.flares.push(x, 0.18, z, 2, lerp(k.glow.r, FLASH.r, pale), lerp(k.glow.g, FLASH.g, pale), lerp(k.glow.b, FLASH.b, pale), FlareMode.Flash, k.gain * burst * 3.8, seed, 1 - burst, 0);
+    if (burst > 0) this.flares.push(x, 0.18, z, 2, lerp(k.glow.r, FLASH.r, pale), lerp(k.glow.g, FLASH.g, pale), lerp(k.glow.b, FLASH.b, pale), FlareMode.Flash, k.gain * burst * 3.8 * U.flashes.value, seed, 1 - burst, 0);
   }
 
   /** Streaks from picked up drops to the hero's chest. */

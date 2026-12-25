@@ -7,7 +7,7 @@ import { Rng } from '../core/rng';
  * update reaches the whole scene without touching materials.
  */
 export const U = {
-  /** Real seconds since start (keeps running in hitstop). */
+  /** Real seconds since start (keeps running while the world stands still). */
   time: uniform(0),
   /** Interpolated hero position on the ground. */
   hero: uniform(new Vector3()),
@@ -35,6 +35,8 @@ export const U = {
   ambient: uniform(new Color(0.3, 0.4, 0.42)),
   /** Linear light (colour x intensity) that reaches the hero alone, from the side of the camera. */
   heroFront: uniform(new Color(1.6, 1.4, 1.2)),
+  /** Setting: strength of everything that flashes, 0.15 to 1. Warnings never read it. */
+  flashes: uniform(1),
 };
 
 /** Real point lights: level fixtures near the hero, then short flashes. The hero light comes last in the shared arrays. */
@@ -55,7 +57,8 @@ export const poolCol = uniformArray<'vec3'>(POOL_COL, 'vec3').setGroup(renderGro
  * Objects on this layer cast shadows from the hero light, which hangs 4 m above the hero. Everything under
  * layers.actors gets it automatically. Props may opt in, but only when they are lower than about 2.5 m: the light can
  * end up inside taller ones. `layers.enable(...)`: shadows from the key light too. `layers.set(...)`: from the hero
- * light alone, which saves a draw. The view shows both.
+ * light alone, which saves a draw. The view shows both. `userData.shadowless` keeps an actor out of it: a blade held under
+ * the lamp would cut a black bar into the pool of light that the hero stands in.
  */
 export const HERO_SHADOW_LAYER = 1;
 

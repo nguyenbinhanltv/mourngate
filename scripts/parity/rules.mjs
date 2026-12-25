@@ -60,7 +60,7 @@ const SOURCES = {
   '/src/game/core/events.ts': ['Ev'],
   '/src/game/core/loop.ts': ['Loop'],
   '/src/game/core/constants.ts': ['CELL', 'CAP'],
-  '/src/game/sim/tuning.ts': ['HERO', 'COMBAT', 'SKILLS', 'ENEMIES', 'BOSS', 'BOSS_AI', 'AFFIX', 'LOOT', 'TIER_SCALE'],
+  '/src/game/sim/tuning.ts': ['HERO', 'LEAP', 'COMBAT', 'SKILLS', 'ENEMIES', 'BOSS', 'BOSS_AI', 'AFFIX', 'LOOT', 'TIER_SCALE'],
   '/src/game/sim/create.ts': ['createWorld'],
   '/src/game/sim/bot.ts': ['createBot'],
   '/src/game/sim/combat.ts': ['damageEnemy', 'damageHero'],
@@ -285,10 +285,12 @@ Object.assign(RULES, {
   'cam-jump-y'() {
     const s = show(m.arena());
     const log = [];
+    let top = 0;
     s.inp.pressed = m.bit(m.Slot.Ultimate);
-    s.play(2.2, () => void log.push(s.cam.camera.position.y));
+    s.play(1.2, () => { log.push(s.cam.camera.position.y); top = Math.max(top, s.w.hero.y); });
     s.dispose();
-    return { value: spread(log), note: 'during the ultimate, shake switched off; it is cast on the spot, no skill of the game leaves the ground' };
+    const far = Math.hypot(s.w.hero.x, s.w.hero.z);
+    return { value: top > 1 ? spread(log) : NaN, note: `leap of the ultimate, shake switched off: the hero rises ${round(top)} m and lands ${round(far)} m away` };
   },
   'cam-yaw-fixed'() {
     const { yaw, roll } = once('horde', horde).camera;
@@ -528,9 +530,23 @@ Object.assign(RULES, {
   },
   'leap-timeline'() {
     const { w } = duel();
+    const height = [0];
     let end = NaN;
-    const log = m.run(w, key(m.Slot.Ultimate), 150, (k) => { if (Number.isNaN(end) && k > 5 && w.hero.state !== m.HeroState.Attack) end = (k - 1) * MS; });
-    return { value: delay(log, hitBy), note: `the ultimate tolls three times on the spot and ends after ${Math.round(end)} ms: lift-off, dive and the end at 1000 ms of the leap do not apply` };
+    const log = m.run(w, key(m.Slot.Ultimate, { moveX: 1 }), 90, (k) => {
+      height.push(w.hero.y);
+      if (Number.isNaN(end) && w.hero.state !== m.HeroState.Attack) end = (k - 1) * MS;
+    });
+    const top = Math.max(...height);
+    const at = (k) => (k - 1) * MS;
+    const t = goal('leap-timeline');
+    const { tolerance } = targets.get('leap-timeline');
+    return {
+      value: delay(log, hitBy), note: 'steps from the key to the first toll; height of the body over the ground anchor; free = a held run key moves the hero again',
+      must: [
+        ['lift-off, ms', t.liftoff, at(height.findIndex((y) => y > 0)), tolerance], ['top of the rise, ms', t.riseEnd, at(height.findIndex((y) => y > top - 0.005)), tolerance],
+        ['dive, ms', t.diveStart, at(height.findLastIndex((y) => y > top - 0.005)), tolerance], ['free again, ms', t.end, end, tolerance],
+      ],
+    };
   },
   'hitstop-global'() {
     const s = once('standstill', standstill);
@@ -624,6 +640,8 @@ function watchBoss(p, out) {
   ground.dispose();
 }
 
+const eliteRings = () => once('elite rings', () => [m.EnemyType.Votary, m.EnemyType.Hauler, m.EnemyType.Oathbound].map(eliteRing));
+
 /** What every affix that marks the ground does to a hero who stands still: warning time, size and distance of each area. */
 function eliteGround() {
   const out = {};
@@ -640,6 +658,30 @@ function eliteGround() {
   return out;
 }
 const elites = () => once('elites', eliteGround);
+/** An elite of one kind whom the hero does not leave: its ring to the eruption and to the wound, s, and how far it lies from the feet and its diameter, m. */
+function eliteRing(type) {
+  const w = m.arena({ ai: true });
+  const e = w.enemies;
+  const i = m.dummy(w, 0, 1.8, { type, tier: m.Tier.Elite });
+  const { attacks } = m.ENEMIES[type];
+  const inp = m.input();
+  const out = { name: m.ENEMIES[type].id, eruption: NaN, wound: NaN, off: 0, size: NaN };
+  let born = NaN;
+  for (let k = 0; k < 10 / DT && Number.isNaN(out.eruption); k++) {
+    attacks.forEach((a, n) => { if (a.id !== 'ring') e.attackCds[(i * e.attackCds.length) / e.cap + n] = 9; });
+    const [dx, dz] = [e.x[i] - w.hero.x, e.z[i] - w.hero.z];
+    const near = Math.hypot(dx, dz) < 1.8;
+    Object.assign(inp, { stand: near, moveX: near ? 0 : dx, moveZ: near ? 0 : dz });
+    for (const ev of m.run(w, inp, 1)) {
+      const ring = ev.b === m.HazardKind.RingRed;
+      if (ev.type === m.Ev.HazardSpawn && ring) { born = k; out.size = ev.w * 2; }
+      if (ev.type === m.Ev.HazardFire && ring) out.eruption = (k - born) * DT;
+      if (ev.type === m.Ev.HeroHit) out.wound = (k - born) * DT;
+    }
+    for (let h = 0; h < w.hazards.cap; h++) if (w.hazards.active[h] && w.hazards.kind[h] === m.HazardKind.RingRed) out.off = Math.max(out.off, Math.hypot(w.hazards.x[h] - e.x[i], w.hazards.z[h] - e.z[i]));
+  }
+  return out;
+}
 
 /** Kills a husk with each swing of the combo and follows the body: seconds until it lies still, and until it is gone. */
 function deaths() {
@@ -696,12 +738,18 @@ Object.assign(RULES, {
     return { value: (at(m.Ev.HazardFire) - at(m.Ev.HazardSpawn)) * DT, note: 'elite with the Volatile affix killed 6 m away' };
   },
   'telegraph-circle-size'() {
-    const sizes = Object.entries(elites()).map(([name, l]) => [name, Math.max(...l.map((a) => a.size))]);
+    const sizes = [...Object.entries(elites()).map(([name, l]) => [name, Math.max(...l.map((a) => a.size))]), ...eliteRings().map((r) => [`${r.name}'s ring`, r.size])];
     return { value: worst('telegraph-circle-size', sizes.map(([, d]) => d)), note: `areas of elites: ${sizes.map(([n, d]) => `${n} ${round(d)}`).join(', ')} m` };
   },
   'telegraph-elite-ring'() {
-    const marks = ['Stormcaller', 'Plagued'].map((name) => Math.min(...elites()[name].filter((a) => a.under).map((a) => a.seconds)));
-    return { value: worst('telegraph-elite-ring', marks), note: `no ring of its own in the game; the short warnings under the hero's feet are Stormcaller's first mark ${round(marks[0])} s and Plagued ${round(marks[1])} s` };
+    const rings = eliteRings();
+    const { min, max } = targets.get('telegraph-elite-ring').acceptance;
+    const mid = (min + max) / 2;
+    return {
+      value: worst('telegraph-elite-ring', rings.map((r) => r.eruption)),
+      must: rings.flatMap((r) => [[`${r.name}: ring to wound, s`, mid, r.wound, (max - min) / 2], [`${r.name}: ring off its feet, m`, 0, r.off, 0.05]]),
+      note: `the hero stays beside an elite of each kind; spawn of the ring to the eruption: ${rings.map((r) => `${r.name} ${round(r.eruption)}`).join(', ')} s`,
+    };
   },
   'death-fall'() {
     const bodies = once('deaths', deaths).filter((d) => !d.thrown);
@@ -955,11 +1003,11 @@ Object.assign(RULES, {
     const E = m.EnemyType;
     const cases = [
       ['husk', E.Husk, 'claw', 2], ['votaryBolt', E.Votary, 'bolt', 7], ['oathboundStab', E.Oathbound, 'stab', 1.5], ['oathboundThrow', E.Oathbound, 'spear', 6],
-      ['haulerSlam', E.Hauler, 'slam', 2.5], ['elite', E.Hauler, 'sweep', 2.2, m.Tier.Elite],
+      ['haulerSlam', E.Hauler, 'slam', 2.5], ['elite', E.Hauler, 'ring', 2.2, m.Tier.Elite],
     ].map(([name, ...a]) => [name, t[name], windupOf(...a), t[name] * 0.1 + MS]);
     return {
       value: cases.filter(([, want, got, by]) => !(Math.abs(got - want) <= by)).length, min: 0, max: 0, also: cases,
-      note: 'attacks off by more than 10 % and one step, of 6; wind-up event to blow, shot or eruption. The game has no elite attack of its own: the sweep of an elite hauler stands in',
+      note: 'attacks off by more than 10 % and one step, of 6; wind-up event to blow, shot or eruption; the elite is a hauler with his ring',
     };
   },
   'projectile-speed-enemy'() {
@@ -1771,6 +1819,8 @@ async function pictures({ keep }) {
     const tolls = [];
     const frames = [];
     const turns = Array.from({ length: 240 }, (_, k) => (k / 240) * Math.PI * 2);
+    // A leap on the spot, so that the column stays where it is measured.
+    aim = [0, 0];
     film(3.2, () => press(Slot.Ultimate), (k, a, b, log) => {
       for (const e of log) if (e.type === Ev.SkillImpact && e.a === Slot.Ultimate) tolls.push(k);
       // Brightness of the column from 1.5 to 5 m above the ring where the outer pillars stand.
@@ -1784,6 +1834,7 @@ async function pictures({ keep }) {
         return n > 10 ? sum / n : 0;
       }));
     });
+    aim = [1, 0];
     const last = tolls[p.pulses - 1];
     const strike = frames.slice(last, last + 6).map((f) => Math.max(...f));
     const best = frames[last + strike.indexOf(Math.max(...strike))];
@@ -2164,11 +2215,16 @@ const wrap = (name, make) => set(m, name, make(m[name]));
 
 /** Ways to break the game in memory: the targets that must notice, what goes wrong, and the change. */
 const SABOTAGE = [
+  ['leap-timeline', 'late landing', () => set(m.SKILLS[0][4].steps[0], 'windup', 0.7)],
+  ['leap-timeline', 'hero stays down until late', () => set(m.LEAP, 'liftOff', 0.2)],
+  ['leap-timeline', 'long landing', () => set(m.SKILLS[0][4].steps[0], 'recover', 0.7)],
+  ['cam-jump-y', 'ultimate on the spot', () => set(m.LEAP, 'height', 0)],
   ['cam-fov', 'wider lens', () => set(m.CAMERA, 'fovDeg', 45)],
   ['cam-distance-default cam-footprint', 'camera 3 m farther', () => set(m.CAMERA, 'distance', 19)],
   ['cam-look-offset', 'hero below the middle', () => set(m.CAMERA, 'lookBack', 1.5)],
   ['cam-leap-catchup', 'slow pan after a blink', () => set(m.CAMERA, 'panTime', 0.6)],
   ['zoom-arena-step', 'elites frame like a boss', () => set(m.CAMERA.framing, 'elite', 1.5)],
+  ['zoom-boss-out-time', 'camera dawdles', () => set(m.CAMERA, 'framingOut', 3.5)],
   ['zoom-boss-in-time', 'camera snaps back in', () => set(m.CAMERA, 'framingIn', 9)],
   ['shake-l1 shake-l2 shake-l3 shake-l4', 'twice the shake', () => both(...[1, 2, 3, 4].map((k) => set(m.CAMERA.shakeAmp, k, m.CAMERA.shakeAmp[k] * 2)))],
   ['shake-frequency', 'nervous shake', () => both(...[2, 3, 4].map((k) => set(m.CAMERA.shakeHz, k, 14)))],
@@ -2192,7 +2248,8 @@ const SABOTAGE = [
   ['enemy-windups', 'a husk strikes without warning', () => set(m.ENEMIES[0].attacks[0], 'windup', 0.1)],
   ['telegraph-boss', 'boss warns for half a second', () => set(m.BOSS_AI, 'fairWarning', 0.5)],
   ['telegraph-elite-bomb', 'short fuse', () => set(m.AFFIX[m.Affix.Explosive], 'windup', 1)],
-  ['telegraph-elite-ring', 'quick lightning', () => set(m.AFFIX[m.Affix.Stormcaller], 'windup', 0.3)],
+  ['telegraph-elite-ring', 'hasty ring', () => set(m.ENEMIES[m.EnemyType.Hauler].attacks.at(-1), 'windup', 0.4)],
+  ['telegraph-elite-ring', 'no elite knows it', () => set(m.ENEMIES[m.EnemyType.Votary].attacks.at(-1), 'tier', 3)],
   ['boss-phases', 'second phase too early', () => set(m.BOSS.phases, 1, 0.8)],
   ['boss-stagger', 'boss lies down for 12 s', () => set(m.BOSS, 'staggerSeconds', 12)],
   ['boss-solo-duration', 'boss with half his life', () => set(m.ENEMIES[m.EnemyType.Boss], 'hp', m.ENEMIES[m.EnemyType.Boss].hp / 2)],

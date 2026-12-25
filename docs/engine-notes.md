@@ -45,3 +45,30 @@ Update: `stage.ts` now treats additive materials by itself (no normal, and fog s
 * Measuring the WebGL2 fallback: `GPUTimer` reports 3 to 4 times too much there (31 ms for frames that take 8.5 ms). Render 30 frames back to back, then `readPixels`, and divide. On WebGPU timer and clock agree.
 * Shadow layers: a shadow camera whose mask is only layer 0 silently takes the mask of the view camera. The key light sets an unused extra layer to prevent that; low props (`layers.set(HERO_SHADOW_LAYER)`) then cost one shadow draw instead of two.
 * The camera keeps the wide boss framing as long as the fight lasts, wherever the hero is put. Take pictures of other zones before the arena, or in a page of their own.
+
+## Shared data in shaders
+
+* A uniform array that several shaders read must be in the group of the frame: `uniformArray(DATA, 'vec4').setGroup(renderGroup)`. Three does not refresh the own uniforms of a mesh whose material has no nodes (`needsRefresh` of its render object says no), so an array in the default group keeps the values of the first frame there, and lamps stand still or stay dark on some meshes only.
+* Point lights: WebGPU sorts them into clusters with a compute pass. WebGL2 has no compute shader, so there `lights.ts` runs one loop over the pool of fixtures and flashes and skips every light out of reach. Light that does not go through the pool does not exist on WebGL2, so compare both backends after each change to the lamps.
+* `userData.shadowless` keeps a mesh out of the shadow map of the hero light only. It still casts the shadow of the key light.
+
+## Paint on the ground
+
+`render/ground-field.ts` holds the height of the ground as one 512 x 512 texture of half floats. `level-view.ts` bakes it once per level from the terrain, the floor pieces and the low props. Every warning, mark, crack and ring reads it twice:
+
+* `groundUnder(xz)` in the vertex stage lifts the vertex over drifts and steps. A texel holds the highest corner of its square, so no ridge between two texels sticks out of the paint.
+* `groundHolds(xz)` in the fragment stage ends the paint where the ground ends.
+
+The depth buffer was the alternative. It would have needed a copy of the multisampled depth in the middle of the scene pass, and paint would have climbed the walls and the bodies that stand in it.
+
+Tools that lay a floor of their own outside of the level must call `setGround(null)` (an endless plane at 0) and give the old field back afterwards, or nothing can lie on that floor.
+
+## Other rules of the picture
+
+* The trail of a swing ends at a fixed distance from the hero (`SWEEP` in hero-view.ts), not at a share of the blade. Every new sword model moved the edge otherwise: 2.08 m instead of 1.8 +/- 0.2 after one re-export.
+* The hero behind something: `render/silhouette.ts` draws his meshes a second time with `depthFunc: GreaterDepth`, moved 0.9 m towards the camera along the view ray. Only what stands further in front of him than that hides him, so his own arms and cloak never do. The colours come from the materials that the loader made, so it has to be built before they are replaced.
+* Colours that change with a setting are uniforms (`LiveRamp` in `vfx/shared.ts`), and the strength of white flashes is `U.flashes`. Neither builds a pipeline. Warnings must stay out of `U.flashes`: pass `warns` to `blended`.
+* Depth-aware upsampling of the occlusion: where none of the half-size samples has the depth of the pixel, the result must be "free". Sum and weight start at the same tiny value; with a sum from 0 every such pixel at the edge of a body turned black, which shows as pepper in front of bright air.
+* Haze takes contrast, not brightness: `stage.ts` mixes a copy of the scene at a fifth of its size into what lies more than 8 % further away than the hero. It costs four bilinear taps in a small target and one in the grade. Enemies in the far row must stay readable, so the share ends at 86 %.
+* The light in the air of a moon shaft is drawn in front of whoever stands in it. No limit in his material can take that veil away, so the shaft thins out in front of the hero (`fixtures.ts`).
+* `limited()` in `crowd.ts` caps strong light on bodies. Enemies cap their brightness; the hero caps the light alone (`surfaceBrightness`), so that the pattern of his cloth keeps its contrast.

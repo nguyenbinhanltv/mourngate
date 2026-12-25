@@ -1,7 +1,9 @@
 import { Group, type InstancedBufferGeometry, Layers, type Mesh, type Object3D } from 'three/webgpu';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CellType } from '@/contracts/level';
-import { IsoCamera } from '@/game/render/camera';
+import { CELL } from '@/game/core/constants';
+import { CAMERA, IsoCamera } from '@/game/render/camera';
+import { groundAt } from '@/game/render/ground-field';
 import { createKit } from '@/game/render/kit-loader';
 import { createLevelView } from '@/game/render/level-view';
 import { cellAt, createLevelFields, distanceField } from '@/game/render/materials-env';
@@ -13,9 +15,11 @@ import { createNav, setGate } from '@/game/sim/nav';
 import type { World } from '@/game/sim/world';
 import { buildArena } from '@/game/systems/levels/arena';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
+import { LIFT } from '@/game/vfx/shared';
 
 const kit = createKit(new Map());
 const level = buildMourngate();
+const pitDepth = ((d) => (c: number): number => d[c]!)(distanceField(level, (c) => level.cells[c] !== CellType.Pit, 8).d);
 
 /** The parts of a stage that a level view touches; no GPU. */
 function fakeStage() {
@@ -171,9 +175,40 @@ describe('level view', () => {
     expect(fades()).toBe(0);
   });
 
+  it('knows the ground for everything that is painted on it', () => {
+    const terrain = createTerrain(level, kit.fields)!;
+    let walked = 0, over = 0, open = 0, sunk = 0;
+    for (let c = 0; c < level.cells.length; c++) {
+      const x = level.originX + ((c % level.w) + 0.5) * CELL, z = level.originZ + (Math.floor(c / level.w) + 0.5) * CELL;
+      const { mood } = level.zones[level.zone[c]!]!;
+      const y = groundAt(x, z);
+      if (level.cells[c] === CellType.Floor) {
+        walked++;
+        // Nothing may vanish where somebody can stand, and no bump may stand out by more than paint is lifted.
+        if (y < -0.15) sunk++;
+        if (mood === 'snow' && y < terrain.heightAt(x, z) - LIFT * Math.sin((CAMERA.pitchDeg * Math.PI) / 180)) over++;
+      } else if (level.cells[c] === CellType.Pit && pitDepth(c) > 2.5) {
+        open++;
+        expect(y, `the drop at ${x}, ${z}`).toBeLessThan(-0.3);
+      }
+    }
+    expect(walked).toBeGreaterThan(5000);
+    expect(open).toBeGreaterThan(300);
+    expect(sunk).toBe(0);
+    expect(over).toBe(0);
+    // Low things that people walk over raise it: drifts of snow, the platform of the altar.
+    for (const [piece, least] of [['snow_drift_c', 0.25], ['dais', 0.4]] as const) {
+      const p = level.props.find((q) => q.piece === piece)!;
+      expect(groundAt(p.x, p.z), piece).toBeGreaterThan(least);
+    }
+    terrain.dispose();
+  });
+
   it('leaves nothing behind', () => {
     view.dispose();
     for (const l of [layers.ground, layers.props, layers.fx]) expect(l.children.length).toBe(0);
+    // A lab without a level gets the endless plane back.
+    expect(groundAt(level.originX, level.originZ)).toBe(0);
   });
 
   it('builds the wave arenas', () => {

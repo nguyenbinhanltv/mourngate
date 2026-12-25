@@ -56,7 +56,7 @@ export default preset({
       emitRing(E.dangerSpark, i.x, 0.2, i.z, 0.2, 20, 1, 0.8, 1.1);
       emitRing(E.stone, i.x, 0.1, i.z, 0.3, 8, 0.8, 1, 0.8);
       emitRing(E.dust, i.x, 0.15, i.z, i.radius * 0.5, 6, 1, 0.2, 1);
-      decal('scorch', i.x, i.z, i.yaw, i.radius * 0.8, 7);
+      decal('scorch', i.x, i.z, i.yaw, i.radius * 0.8);
     });
   },
 });

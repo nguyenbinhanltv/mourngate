@@ -1,31 +1,46 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { Group } from 'three/webgpu';
-import { afterEach, describe, expect, it } from 'vitest';
+import { Color, Group, Vector3 } from 'three/webgpu';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUES } from '@/game/audio/cues';
 import { Ev } from '@/game/core/events';
-import { ClassId, DamageType, EnemyType, Slot } from '@/game/core/ids';
+import { ClassId, DamageType, EnemyType, HazardKind, HazardShape, Slot } from '@/game/core/ids';
+import { GroundBaker, setGround } from '@/game/render/ground-field';
+import { WARNING_COLOURS } from '@/game/render/telegraphs';
 import type { Stage } from '@/game/render/types';
-import { BOSS_AI, SKILLS } from '@/game/sim/tuning';
+import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
+import { BOSS_AI, ELITE_RING, LEAP, SKILLS } from '@/game/sim/tuning';
 import type { World } from '@/game/sim/world';
 import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
 import { SKILL_TREES, allocateSkill } from '@/game/systems/skill-tree';
 import { ICON_IDS } from '@/game/ui/icons';
-import { contactOf } from '@/game/vfx/particles';
+import { contactOf, E, Particles, R } from '@/game/vfx/particles';
 import { PRESETS } from '@/game/vfx/presets';
 import { BELL_MOUTH } from '@/game/vfx/presets/bosstoll';
 import { RING_SIZE } from '@/game/vfx/presets/footring';
-import { liveResources } from '@/game/vfx/shared';
+import { FROST, GOLD, liveResources, type Stop } from '@/game/vfx/shared';
 import { createVfx, HEAVY_BUDGET, type VfxSystem } from '@/game/vfx/system';
 import { arena, input, press, run } from './sim-arena';
 
 const presetIds = new Set(PRESETS.map((p) => p.id));
 const DT = 1 / 60;
 
+const range = (id: string): { min: number; max: number } => {
+  let found: { min: number; max: number } | null = null;
+  (function look(node: unknown): void {
+    if (node === null || typeof node !== 'object') return;
+    const { id: name, acceptance } = node as { id?: string; acceptance?: { min: number; max: number } };
+    if (name === id && acceptance) found = acceptance;
+    Object.values(node).forEach(look);
+  })(JSON.parse(readFileSync('docs/reference-manifest.json', 'utf8')));
+  if (!found) throw new Error(`no target ${id}`);
+  return found;
+};
+
 /** Only what the effects touch: a parent group and the light pool. */
-function bench(): { vfx: VfxSystem; fx: Group; shown(id: string): number } {
+function bench(decal?: (kind: string, x: number, z: number, yaw: number, size: number, life: number) => void): { vfx: VfxSystem; fx: Group; shown(id: string): number } {
   const fx = new Group();
-  const vfx = createVfx({ layers: { fx }, lights: { flash: () => undefined } } as unknown as Stage);
+  const vfx = createVfx({ layers: { fx }, lights: { flash: () => undefined } } as unknown as Stage, { decal });
   open.push(vfx);
   return { vfx, fx, shown: (id) => fx.children.filter((o) => o.name === id).length };
 }
@@ -71,7 +86,7 @@ describe('skill ids', () => {
 
 describe('colour families', () => {
   it('keep red-orange out of everything the hero does', () => {
-    const enemy = new Set(['slamcrack', 'chainline', 'cindermeteor', 'bosstoll', 'frostbomb', 'volatileorb', 'lightningmark', 'poisonpool', 'waxsplash', 'live-projectiles']);
+    const enemy = new Set(['slamcrack', 'chainline', 'cindermeteor', 'bosstoll', 'frostbomb', 'volatileorb', 'lightningmark', 'poisonpool', 'gravering', 'waxsplash', 'live-projectiles']);
     for (const file of readdirSync('src/game/vfx/presets')) {
       const id = file.replace('.ts', '');
       if (!enemy.has(id)) expect(readFileSync(`src/game/vfx/presets/${file}`, 'utf8'), id).not.toMatch(/\bDANGER\b|\.danger/);
@@ -150,6 +165,189 @@ describe('effect system', () => {
     vfx.dispose();
     expect(liveResources()).toBe(0);
     expect(fx.children).toHaveLength(0);
+  });
+});
+
+describe('marks and rings on the ground', () => {
+  it('stay as long as the reference shows them, whoever leaves them', () => {
+    const { min, max } = range('decal-life');
+    const lives = new Map<string, number>();
+    const { vfx } = bench((kind, _x, _z, _yaw, _size, life) => lives.set(kind, life));
+    const w = arena();
+    for (const id of presetIds) {
+      vfx.play(id, { radius: 3, power: 1.2 });
+      for (let k = 0; k < 40; k++) vfx.update(w, 0.1);
+    }
+    expect([...lives.keys()].sort()).toEqual(['ash', 'blood', 'crack', 'frost', 'scorch', 'wax']);
+    for (const [kind, life] of lives) {
+      expect(life, kind).toBeGreaterThanOrEqual(min);
+      expect(life, kind).toBeLessThanOrEqual(max);
+    }
+  });
+
+  it('puts the area ring of the reference round the hero when his core skill lands', () => {
+    const { vfx } = bench();
+    const w = arena();
+    const ring = vi.spyOn(vfx.particles, 'ring');
+    const size = range('impact-ring-size');
+    const seconds = range('impact-ring-life');
+    const def = SKILLS[ClassId.Penitent]!.find((s) => s.slot === Slot.Core)!;
+    const hit = Math.round(def.steps[0]!.windup / DT);
+    play(w, vfx, hit - 2, Slot.Core);
+    expect(ring).not.toHaveBeenCalled();
+    play(w, vfx, 4);
+    const [, x, , z, radius, life] = ring.mock.calls.find((c) => c[0] === R.gold)!;
+    expect(Math.hypot(x - w.hero.x, z - w.hero.z)).toBeLessThan(0.3);
+    // `radius` is the crest. The light outside of it falls to a quarter of the peak at 1.46 radii (rules.mjs, impact-ring-size).
+    expect(radius * 2 * 1.46).toBeGreaterThanOrEqual(size.min);
+    expect(radius * 2 * 1.46).toBeLessThanOrEqual(size.max);
+    expect(life).toBeGreaterThan(seconds.min);
+    expect(life).toBeLessThan(seconds.max);
+  });
+
+  it('throws nothing up where there is no ground', () => {
+    const field = new GroundBaker(-8, -8, 16, 16);
+    field.slab(-8, -8, 0, 8);
+    setGround(field.finish());
+    const p = new Particles();
+    const seen = (x: number, y: number): boolean => {
+      p.clear();
+      p.emit(E.dust, x, y, 0, 8, 0, 1, 0, 1);
+      p.update(1e-3);
+      return p.object.children.some((o) => o.visible);
+    };
+    expect(seen(-4, 0.1)).toBe(true);
+    expect(seen(4, 0.1)).toBe(false);
+    // What comes from a body in the air is not bound to the ground.
+    expect(seen(4, 1.2)).toBe(true);
+    p.dispose();
+    setGround(null);
+  });
+});
+
+describe('rings that harm', () => {
+  it('go off at the size of an elite, and only the toll of the boss shows his bell', () => {
+    const { vfx, shown } = bench();
+    const w = arena();
+    const ring = vi.spyOn(vfx.particles, 'ring');
+    const fire = (kind: number, shape: number): void => {
+      spawnHazard(w, Object.assign(hazardSpec(kind, shape, 1, 6, 6, ELITE_RING.radius), { windup: DT * 2, damage: 1 }));
+      play(w, vfx, 6);
+    };
+    fire(HazardKind.RingRed, HazardShape.Circle);
+    const crest = ring.mock.calls.find((c) => c[0] === R.danger)![4];
+    expect(crest).toBeGreaterThan(ELITE_RING.radius * 0.6);
+    expect(crest).toBeLessThan(ELITE_RING.radius);
+    expect(shown('bosstoll')).toBe(0);
+    fire(HazardKind.BellToll, HazardShape.Ring);
+    expect(shown('bosstoll')).toBe(1);
+  });
+});
+
+describe('the leap of the ultimate', () => {
+  it('blasts where he takes off, and strikes, cracks and tolls where he comes down', () => {
+    const cracks: number[] = [];
+    const { vfx, fx, shown } = bench((kind, x, z) => { if (kind === 'crack') cracks.push(Math.hypot(x, z)); });
+    const w = arena();
+    w.events.clear();
+    const leap = press(Slot.Ultimate);
+    leap.aimX = w.hero.x + 5;
+    leap.aimZ = w.hero.z;
+    const from = w.hero.x;
+    const ring = vi.spyOn(vfx.particles, 'ring');
+    const step = (i = input()): void => {
+      for (const e of run(w, i, 1)) w.events.push(e.type, e.a, e.b, e.x, e.z, e.dx, e.dz, e.v, e.w, e.flags);
+      vfx.onEvents(w);
+      w.events.clear();
+      vfx.update(w, DT);
+    };
+    step(leap);
+    while (w.hero.y === 0) step();
+    expect(shown('requiem')).toBe(1);
+    const blast = ring.mock.calls.find((c) => c[0] === R.shock)!;
+    expect(Math.abs(blast[1] - from)).toBeLessThan(0.2);
+    // In the air the sign already lies where he will land.
+    const sign = fx.children.find((o) => o.name === 'requiem')!;
+    const landing = w.hero.aimX;
+    expect(landing - from).toBeGreaterThan(3);
+    expect(sign.position.x).toBeCloseTo(landing, 5);
+    ring.mockClear();
+    while (w.hero.y > 0) step();
+    for (let k = 0; k < 3; k++) step();
+    expect(ring.mock.calls.some((c) => c[0] === R.gold && Math.abs(c[1] - landing) < 0.1 && c[4] > 2.5)).toBe(true);
+    expect(cracks).toHaveLength(1);
+    // He walks away; the later tolls stay.
+    const walk = input();
+    walk.moveX = -1;
+    for (let k = 0; k < 60; k++) step(walk);
+    expect(Math.abs(w.hero.x - landing)).toBeGreaterThan(1);
+    for (const c of ring.mock.calls) if (c[0] === R.shock) expect(c[1]).toBeCloseTo(landing, 1);
+  });
+
+  it('widens and weakens the foot ring under him, which stays on the ground', () => {
+    const { vfx, fx } = bench();
+    const w = arena();
+    const foot = fx.children.find((o) => o.name === 'footring')!;
+    const strength = (): number => (foot.userData.fx as { z: number }).z;
+    for (let k = 0; k < 60; k++) vfx.update(w, DT);
+    const [size, rest] = [foot.scale.x, strength()];
+    w.hero.y = LEAP.height;
+    vfx.update(w, DT);
+    expect(foot.position.y).toBe(0);
+    expect(foot.scale.x).toBeGreaterThan(size * 1.2);
+    expect(strength()).toBeLessThan(rest * 0.8);
+  });
+});
+
+describe('colours of the warnings', () => {
+  /** Severe colour blindness in linear rgb (Machado, Oliveira and Fernandes 2009). */
+  const EYES = {
+    protan: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
+    deutan: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881],
+  };
+  /** CIE Lab of a colour as such an eye sees it. */
+  const lab = (c: Color, m: number[]): Vector3 => {
+    const v = [0, 3, 6].map((k) => Math.min(1, Math.max(0, m[k]! * c.r + m[k + 1]! * c.g + m[k + 2]! * c.b)));
+    const f = (t: number): number => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const x = f((0.4124 * v[0]! + 0.3576 * v[1]! + 0.1805 * v[2]!) / 0.9505);
+    const y = f(0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!);
+    const z = f((0.0193 * v[0]! + 0.1192 * v[1]! + 0.9505 * v[2]!) / 1.089);
+    return new Vector3(116 * y - 16, 500 * (x - y), 200 * (y - z));
+  };
+  /** Colour of the line where it burns: about the third stop. */
+  const line = (stops: readonly Stop[]): Color => new Color(stops[2]![1]);
+  /** The field of a warning as it is painted over a floor. */
+  const field = (floor: number, fill: number, cover: number): Color => new Color(floor).lerp(new Color(fill), cover);
+  const FLOORS: [string, number, number][] = [['snow', 0x9fa9ab, 0.39], ['crypt', 0x33332c, 0.2], ['arena', 0x4a5048, 0.2]];
+  const worst = (look: (c: (x: Color) => Vector3) => number): number => Math.min(...Object.values(EYES).map((m) => look((x) => lab(x, m))));
+
+  it('of the clear set stand out from every floor and from each other without telling red from green', () => {
+    const set = WARNING_COLOURS.clear;
+    for (const [name, floor, cover] of FLOORS) {
+      for (const [what, stops, fill] of [['danger', set.danger, set.fill], ['bomb', set.amber, set.amberFill]] as const) {
+        expect(worst((see) => see(field(floor, fill, cover)).distanceTo(see(new Color(floor)))), `${what} field on ${name}`).toBeGreaterThan(10);
+        expect(worst((see) => see(line(stops)).distanceTo(see(field(floor, fill, cover)))), `${what} line on ${name}`).toBeGreaterThan(40);
+      }
+    }
+    // The red set does not reach that: this is what the setting is for.
+    const ember = WARNING_COLOURS.ember;
+    expect(worst((see) => see(field(0x4a5048, ember.fill, 0.2)).distanceTo(see(new Color(0x4a5048))))).toBeLessThan(10);
+  });
+
+  it('of the clear set never look like a skill of a hero', () => {
+    const { danger, amber, fill } = WARNING_COLOURS.clear;
+    // Gold and frost are pale: a warning is told by its deep blue, in the field of one and in the line of the other.
+    for (const own of [GOLD, FROST]) {
+      expect(worst((see) => see(new Color(fill)).distanceTo(see(line(own))))).toBeGreaterThan(60);
+      expect(worst((see) => see(line(amber)).distanceTo(see(line(own))))).toBeGreaterThan(30);
+      expect(worst((see) => see(line(danger)).distanceTo(see(line(own))))).toBeGreaterThan(30);
+    }
+  });
+
+  it('share the positions of their stops, or a change of the setting would need new shaders', () => {
+    const at = (stops: readonly Stop[]): number[] => stops.map((s) => s[0]);
+    expect(at(WARNING_COLOURS.clear.danger)).toEqual(at(WARNING_COLOURS.ember.danger));
+    expect(at(WARNING_COLOURS.clear.amber)).toEqual(at(WARNING_COLOURS.ember.amber));
   });
 });
 

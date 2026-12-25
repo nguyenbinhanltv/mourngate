@@ -22,6 +22,7 @@ export default preset({
       },
     });
     b.strip('wall', {
+      rooted: true,
       count: 2,
       place(c, u, v) {
         const f = easeOut(c.p, HIT, HIT + 0.3, 3).sub(c.i.mul(0.1)).max(0.05);
@@ -36,6 +37,7 @@ export default preset({
       },
     });
     b.solid('shards', {
+      rooted: true,
       geometry: 'spike', count: SHARDS,
       place(c, p, n) {
         const a = c.i.add(rnd(c.i, 1).mul(0.7)).div(SHARDS).mul(TAU);

@@ -1,11 +1,12 @@
 import {
-  BufferAttribute, Color, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh,
-  type MeshBasicNodeMaterial,
+  Color, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh,
+  type MeshBasicNodeMaterial, PlaneGeometry,
 } from 'three/webgpu';
 import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, normalize, positionGeometry, select, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { DamageType } from '../core/ids';
+import { groundAt, groundUnder } from '../render/ground-field';
 import { acquire, blended, line, litAt, noise, Order, release, rng, rotY, sq, ss, TAU, type F, type V2, type V3, type V4 } from './shared';
 
 /**
@@ -120,6 +121,8 @@ const DARK: Contact = { star: E.umbraStar, spark: E.umbraSpark, ring: R.umbra, l
 export const contactOf = (type: number): Contact => (type === DamageType.Frost ? COLD : type === DamageType.Shadow ? DARK : HOLY);
 
 const STRIDE = 24;
+/** Metres: what starts lower than this comes out of the ground, and a drop deeper than this is no ground. */
+const FROM_GROUND = 0.5;
 const NAMES = ['pA', 'pB', 'pC', 'pD', 'pE', 'pF'] as const;
 
 class Batch {
@@ -134,12 +137,13 @@ class Batch {
   /** Clock time when the last particle dies. */
   until = -1;
 
-  constructor(readonly cap: number, private readonly key: string, order: number, material: () => MeshBasicNodeMaterial) {
+  constructor(readonly cap: number, private readonly key: string, order: number, material: () => MeshBasicNodeMaterial, cells = 1) {
     this.data = new Float32Array(cap * STRIDE);
     this.buffer = new InstancedInterleavedBuffer(this.data, STRIDE, 1);
     const g = this.geometry;
-    g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const quad = new PlaneGeometry(2, 2, cells, cells);
+    g.setAttribute('position', quad.getAttribute('position'));
+    g.setIndex(quad.index);
     NAMES.forEach((n, i) => g.setAttribute(n, new InterleavedBufferAttribute(this.buffer, 4, i * 4)));
     g.instanceCount = cap;
     this.clear();
@@ -197,11 +201,13 @@ class Batch {
   }
 }
 
+/** Squares per side of a ring, which has to ride over the bumps of the ground. */
+const RING_CELLS = 12;
 const slot = { at: 0, data: new Float32Array(0) };
 
 export class Particles {
   readonly object = new Group();
-  /** Own clock: runs in real time, also during hitstop, and can be stepped by tools. */
+  /** Own clock: runs with the effects and can be stepped by tools. */
   private readonly clock = uniform(0);
   private readonly matter: Batch;
   private readonly light: Batch;
@@ -211,7 +217,7 @@ export class Particles {
     const t = this.clock as unknown as F;
     this.matter = new Batch(1408, 'fx:matter', Order.smoke, () => matterMaterial(t));
     this.light = new Batch(2560, 'fx:light', Order.particles, () => lightMaterial(t));
-    this.rings = new Batch(128, 'fx:rings', Order.ground + 5, () => ringMaterial(t));
+    this.rings = new Batch(128, 'fx:rings', Order.ground + 5, () => ringMaterial(t), RING_CELLS);
     this.object.name = 'particles';
     this.object.add(this.rings.mesh, this.matter.mesh, this.light.mesh);
   }
@@ -239,14 +245,18 @@ export class Particles {
       vz *= speed;
       const pr = Math.sqrt(rng.next()) * s.area * scale;
       const pa = rng.next() * TAU;
+      const px = x + Math.sin(pa) * pr;
+      const pz = z + Math.cos(pa) * pr;
+      // What a blow tears out of the ground needs ground: none of it starts in the air beyond a cliff.
+      if (y < FROM_GROUND && groundAt(px, pz) < -FROM_GROUND) continue;
       const life = rng.range(s.life[0], s.life[1]);
       const size = rng.range(s.size[0], s.size[1]) * scale;
       b.next(slot, now + life);
       const d = slot.data;
       const o = slot.at;
-      d[o] = x + Math.sin(pa) * pr;
+      d[o] = px;
       d[o + 1] = y + rng.next() * s.rise * scale;
-      d[o + 2] = z + Math.cos(pa) * pr;
+      d[o + 2] = pz;
       d[o + 3] = now;
       d[o + 4] = vx;
       d[o + 5] = vy;
@@ -425,7 +435,8 @@ function ringMaterial(clock: F): MeshBasicNodeMaterial {
   const t = clock.sub(a.w).div(b.w) as F;
   const REACH = 1.7;
   const local = rotY(vec3(positionGeometry.x, 0, positionGeometry.y.negate()).mul(b.x.mul(REACH)) as V3, b.z);
-  const eye = cameraViewMatrix.mul(vec4(a.xyz.add(local), 1)).xyz as V3;
+  const flat = a.xyz.add(local).toVar();
+  const eye = cameraViewMatrix.mul(vec4(flat.add(vec3(0, groundUnder(flat.xz as V2), 0)), 1)).xyz as V3;
   const near = eye.add(normalize(eye).mul(-0.16));
   const dead = t.lessThan(0).or(t.greaterThanEqual(1));
   const clip = select(dead, vec4(0, 0, 2, 1), cameraProjectionMatrix.mul(vec4(near, 1))) as V4;
@@ -459,5 +470,5 @@ function ringMaterial(clock: F): MeshBasicNodeMaterial {
   const h = select(style.lessThan(0.5), heat, select(style.lessThan(1.5), thin, flash.mul(0.55))) as F;
   const halo = select(style.lessThan(0.5), outer, float(0)) as F;
   const colour = mix(edge, mid, ss(0.12, 0.5, h)).mul(h.mul(2.4)).add(mid.mul(ss(0.35, 0.8, h)).mul(2)).add(vec3(1, 0.93, 0.78).mul(ss(0.62, 1.05, h)).mul(9)).add(edge.mul(halo).mul(1.6));
-  return blended({ glow: colour.mul(gain).mul(ss(1.68, 1.4, r)) as V3 }, null, clip);
+  return blended({ glow: colour.mul(gain).mul(ss(1.68, 1.4, r)) as V3 }, null, clip, varying(flat.xz) as unknown as V2);
 }

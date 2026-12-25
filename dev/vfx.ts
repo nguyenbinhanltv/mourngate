@@ -61,15 +61,15 @@ const telegraphs = createTelegraphs(stage);
 
 /** How each effect stands in front of the camera. Default: at the origin, radius 2.4, towards the lower right. */
 const POSE: Readonly<Record<string, Partial<VfxParams>>> = {
-  penance: { radius: 2.7 }, cindercleave: { radius: 6.2 }, gallowschains: { radius: 3.8 }, reliquaryward: { radius: 3.4 }, wardshell: { radius: 1.2 }, requiem: { radius: 8.5 }, changeofvow: { radius: 2.6 },
+  penance: { radius: 2.7 }, cindercleave: { radius: 6.2 }, gallowschains: { radius: 3.8 }, reliquaryward: { radius: 3.4 }, wardshell: { radius: 1.2 }, liftoff: { radius: 2.1 }, requiem: { radius: 8.5 }, changeofvow: { radius: 2.6 },
   rimeshards: { radius: 1 }, hollowstar: { radius: 3.2 }, wintersgrasp: { radius: 3.8 }, shroudoffrost: { radius: 4 }, frostshell: { radius: 1.2 }, starlesswinter: { radius: 6 }, umbralveil: { radius: 2.6 },
   impactring: { radius: 1.85 }, hitspark: { x: 1.2, z: 0.6, y: 1 }, critburst: { x: 1.2, z: 0.6, y: 1 }, frostnova: { radius: 2.2 }, umbralburst: { radius: 2.2 }, shatter: { radius: 2 }, thermal: { radius: 2.2 }, hemorrhage: { radius: 2 }, detonate: { radius: 2.4 },
   bloodburst: { x: 1.2, z: 0.6, y: 0.9 }, emberdeath: { x: 1.4, z: 0.6 }, boneburst: { x: 1.2, z: 0.6, y: 0.9 }, waxsplash: { x: 1.2, z: 0.6, y: 0.9 },
-  slamcrack: { radius: 2.9 }, chainline: { x: -5, z: -2.6, tx: 5, tz: 2.6, power: 1.2, yaw: Math.atan2(10, 5.2) }, cindermeteor: { radius: 2.2 }, bosstoll: { radius: 9 }, frostbomb: { radius: 2 }, volatileorb: { radius: 1.6 }, lightningmark: { radius: 1.7 }, poisonpool: { radius: 2.4 }, gravespawn: { radius: 0.9 },
+  slamcrack: { radius: 2.9 }, gravering: { radius: 1.9 }, chainline: { x: -5, z: -2.6, tx: 5, tz: 2.6, power: 1.2, yaw: Math.atan2(10, 5.2) }, cindermeteor: { radius: 2.2 }, bosstoll: { radius: 9 }, frostbomb: { radius: 2 }, volatileorb: { radius: 1.6 }, lightningmark: { radius: 1.7 }, poisonpool: { radius: 2.4 }, gravespawn: { radius: 0.9 },
   levelup: { radius: 2.4 }, potion: { radius: 1 }, lootflare: { x: 1.4, z: 0.6, variant: Rarity.Legendary }, portal: { x: 1.6, z: -1 }, herodeath: { radius: 2.2 },
 };
 /** Effects of the hero stay with him; for the others he steps aside and gives the scale. */
-const WITH_HERO = new Set(['penance', 'cindercleave', 'reliquaryward', 'wardshell', 'requiem', 'changeofvow', 'rimeshards', 'shroudoffrost', 'frostshell', 'umbralveil', 'levelup', 'potion', 'hitspark', 'critburst', 'bloodburst', 'boneburst', 'waxsplash', 'emberdeath', 'lootflare', 'portal', 'chainline']);
+const WITH_HERO = new Set(['penance', 'cindercleave', 'reliquaryward', 'wardshell', 'liftoff', 'requiem', 'changeofvow', 'rimeshards', 'shroudoffrost', 'frostshell', 'umbralveil', 'levelup', 'potion', 'hitspark', 'critburst', 'bloodburst', 'boneburst', 'waxsplash', 'emberdeath', 'lootflare', 'portal', 'chainline']);
 const pose = (id: string): Partial<VfxParams> => {
   const p: Partial<VfxParams> = { x: 0, z: 0, radius: 2.4, yaw: 0.9, ...POSE[id] };
   if (query.has('r')) p.radius = num('r', 1);

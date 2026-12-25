@@ -34,6 +34,7 @@ export default preset({
       },
     });
     b.solid('nails', {
+      rooted: true,
       geometry: 'nail', count: NAILS, shadow: true,
       place(c, p, n) {
         const a = c.i.div(NAILS).add(c.seed).mul(TAU);

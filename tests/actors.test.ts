@@ -1,4 +1,4 @@
-import { InterleavedBufferAttribute, Group, Mesh, Vector3, type InstancedBufferGeometry, type Object3D, type Quaternion } from 'three/webgpu';
+import { GreaterDepth, InterleavedBufferAttribute, Group, Mesh, Vector3, type InstancedBufferGeometry, type Material, type Object3D, type Quaternion, type SkinnedMesh } from 'three/webgpu';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validateAnimEvents, validateCharacter } from '@/contracts/asset-manifest.schema';
@@ -10,6 +10,7 @@ import { buildStandIn, HERO_ASSET, loadCharacter, loadWeapon, resolveClips, stan
 import { bakeClips, CORPSES, dissolveAt, flashCurve, keepPose, stridePhase, warpStrike, type KeptPose } from '@/game/render/crowd';
 import { GEAR_LOOKS } from '@/game/render/hero-view';
 import { BEAM_START, beamWidth, dropHeight, SETTLE } from '@/game/render/loot-view';
+import { U } from '@/game/render/uniforms';
 import { TRAIL_LIFE, WeaponTrail } from '@/game/render/weapon-trail';
 import { COMBAT, ENEMIES, LOOT, SKILLS } from '@/game/sim/tuning';
 import { createEnemyPool, createHeroSim, createLootPool, type World } from '@/game/sim/world';
@@ -246,22 +247,39 @@ describe('weapon trail', () => {
     expect(TRAIL_LIFE).toBeLessThanOrEqual(0.2);
     t.dispose();
   });
+
+  it('is cut by the end of the blade and never reaches beyond it', () => {
+    const t = new WeaponTrail(new Group());
+    const hilt = new Vector3();
+    const tip = new Vector3();
+    for (let k = 0; k < 9; k++) {
+      const turn = new Vector3(Math.sin(k * 0.35), 0, Math.cos(k * 0.35));
+      t.update(hilt.copy(turn).multiplyScalar(0.8), tip.copy(turn).multiplyScalar(1.8), true, 1, FIXED_DT);
+    }
+    const at = t.mesh.geometry.getAttribute('position');
+    const reach = Array.from({ length: t.mesh.geometry.drawRange.count / 4 }, (_, i) => Math.hypot(at.getX(i), at.getZ(i)));
+    // The vertices are 32-bit floats: the end of the blade itself is stored as 1.80000008.
+    expect(Math.max(...reach)).toBeLessThan(1.8 + 1e-6);
+    expect(Math.max(...reach)).toBeGreaterThan(1.6);
+    t.dispose();
+  });
 });
 
 /* ------------------------------------------------------------------------------------------------------- whole view */
 
-interface Setup { w: World; view: ActorsView; layers: Record<'ground' | 'props' | 'actors' | 'fx', Group>; dispose(): void }
+interface Setup { w: World; view: ActorsView; layers: Record<'ground' | 'props' | 'actors' | 'fx', Group>; weapons: ActorAssets['weapons']; dispose(): void }
 function setup(): Setup {
   const layers = { ground: new Group(), props: new Group(), actors: new Group(), fx: new Group() };
   const assets: ActorAssets = {
     enemies: ENEMY_ASSET.map(buildStandIn), heroes: HERO_ASSET.map(buildStandIn), weapons: new Map(), dispose: () => {},
   };
+  const { weapons } = assets;
   const w = {
     events: new EventQueue(), time: 0, tick: 0, hitstop: 0, timeScale: 1,
     hero: createHeroSim(), stats: { maxHp: 100 }, enemies: createEnemyPool(), loot: createLootPool(), lootItems: new Map(),
   } as unknown as World;
   const view = createActors({ layers, cam: { camera: new Mesh() } } as never, assets);
-  return { w, view, layers, dispose: () => view.dispose() };
+  return { w, view, layers, weapons, dispose: () => view.dispose() };
 }
 /** First instance of the draw with this name: floats of the instance buffer. */
 const instances = (g: Group, name: string): { count: number; data: Float32Array } => rowsOf(g.getObjectByName(name) as Mesh);
@@ -361,6 +379,79 @@ describe('actors view', () => {
     expect(s.view.drawn).toBe(1);
     expect(instances(s.layers.actors, s.layers.actors.children.find((c) => c.name.startsWith('crowd'))!.name).data[0]).toBeCloseTo(3.25);
     s.dispose();
+  });
+
+  it('draws the swing as wide as the skill cuts, however long the blade is', () => {
+    const widest = (bladeTo: number): number => {
+      const s = setup();
+      s.weapons.set('greatsword', { base: 'greatsword', root: new Group(), bladeFrom: 0.3, bladeTo });
+      s.view.setEquipment('greatsword', null, null);
+      const { hero } = s.w;
+      Object.assign(hero, { x: 7, z: -3, px: 7, pz: -3, state: HeroState.Attack, slot: 0, anim: SKILLS[0]![0]!.steps[0]!.anim });
+      const { geometry } = s.layers.fx.getObjectByName('weapon trail') as Mesh;
+      const at = geometry.getAttribute('position');
+      let reach = 0;
+      for (let t = 0; t <= 1; t += 0.03) {
+        hero.animT = t;
+        tick(s);
+        if ((geometry as InstancedBufferGeometry).instanceCount) reach = Math.max(reach, Math.hypot(at.getX(2) - hero.x, at.getZ(2) - hero.z));
+      }
+      s.dispose();
+      return reach;
+    };
+    const short = widest(0.6);
+    expect(short).toBeGreaterThan(0.5);
+    expect(short).toBeLessThan(1.6);
+    for (const long of [2.2, 3]) expect(Math.abs(widest(long) - 1.9), `blade of ${long} m`).toBeLessThan(0.2);
+  });
+
+  it('lifts the leaping hero with his weapon hand and his shell off the ground, not the place under him', () => {
+    const s = setup();
+    const { hero } = s.w;
+    const hand = { x: 0, y: 0, z: 0 };
+    hero.barrier = 30;
+    tick(s, 2);
+    s.view.heroSocket('right', hand);
+    const low = hand.y;
+    const shell = s.layers.fx.getObjectByName('barrier shell')!;
+    const middle = shell.position.y;
+    hero.py = 1;
+    hero.y = 1.6;
+    s.view.sync(s.w, 0.5, 0);
+    s.view.heroSocket('right', hand);
+    expect(hand.y - low).toBeCloseTo(1.3);
+    expect(shell.position.y - middle).toBeCloseTo(1.3);
+    expect([s.view.hero.x, s.view.hero.z]).toEqual([hero.x, hero.z]);
+    s.dispose();
+  });
+
+  it('draws every hero a second time for the places where something covers him, without a shadow or light of its own', () => {
+    const s = setup();
+    const bodies: SkinnedMesh[] = [];
+    s.layers.actors.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) bodies.push(o as SkinnedMesh); });
+    const behind = bodies.filter((b) => (b.material as Material).depthFunc === GreaterDepth);
+    expect(behind).toHaveLength(HERO_ASSET.length);
+    for (const copy of behind) {
+      const own = copy.parent as SkinnedMesh;
+      expect([copy.geometry, copy.skeleton]).toEqual([own.geometry, own.skeleton]);
+      expect([copy.castShadow, (copy.material as Material).depthWrite, (copy.material as Material).transparent]).toEqual([false, false, true]);
+    }
+    s.dispose();
+  });
+
+  it('takes the flash of a struck body down with the setting', () => {
+    const lit = (flashes: number): number => {
+      U.flashes.value = flashes;
+      const s = setup();
+      spawn(s.w, 0);
+      s.w.enemies.flash[0] = 1;
+      tick(s);
+      const { data } = instances(s.layers.actors, s.layers.actors.children.find((c) => c.name.startsWith('crowd'))!.name);
+      s.dispose();
+      U.flashes.value = 1;
+      return data[8]!;
+    };
+    expect(lit(0.15) / lit(1)).toBeCloseTo(0.15);
   });
 
   it('shares out the light of the hit flashes when a whole pack is struck at once', () => {

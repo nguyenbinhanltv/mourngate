@@ -12,7 +12,7 @@ export default preset({
       emit(E.blood, x, y, z, Math.ceil(16 * power), dx, 0.55, dz, power);
       if (power < 0.6) return;
       emit(E.bone, x, y, z, 3, dx, 0.9, dz, 0.7);
-      decal('blood', x + dx * 0.7, z + dz * 0.7, Math.atan2(dx, dz), rng.range(1, 1.6) * power, 14);
+      decal('blood', x + dx * 0.7, z + dz * 0.7, Math.atan2(dx, dz), rng.range(1, 1.6) * power);
     });
   },
 });
