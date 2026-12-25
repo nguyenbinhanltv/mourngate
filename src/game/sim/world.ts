@@ -223,6 +223,8 @@ export interface HeroSim {
   moveX: number; moveZ: number; moving: number;
   /** Enemy / loot / station / standing bell picked by a click, -1 none. */
   targetEnemy: number; targetLoot: number; targetStation: number; targetBell: number;
+  /** 1 while he walks to the nailed coffin to open it. */
+  targetLid: number;
   killStreak: number; killStreakT: number;
   dead: number;
   /** 0 or 1: weapon stance after a swap. */
@@ -276,6 +278,8 @@ export interface HeroInput {
   hoverEnemy: number; hoverLoot: number; hoverStation: number;
   /** Unrung standing bell under the cursor, or -1. */
   hoverBell: number;
+  /** The closed coffin of a contract is under the cursor. */
+  hoverLid: boolean;
   interact: boolean;
 }
 
@@ -315,8 +319,30 @@ export interface BellSim {
   fades: number; paid: number;
   /** Where the last of the pack fell. */
   fellX: number; fellZ: number;
-  /** World.time until which the interact key rings no bell, because he has just picked something up; and the latest to which pressing it can move that. */
+  /** World.time until which the interact key rings no bell and opens no lid, because he has just picked something up; and the latest to which pressing it can move that. */
   deafUntil: number; deafMost: number;
+}
+
+/** EnemyPool.group of the bodies of a contract: they count for no gate and wake nobody. */
+export const CONTRACT_GROUP = -3;
+
+/** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
+export interface ContractSim {
+  /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope = rises. */
+  state: number; count: number;
+  /** Rope: seconds until it pulls and the length of the clock, 0 = it lies slack. */
+  clock: number; clockMax: number;
+  /** 1 while its bodies hunt, and how many there are: 0, 1 (Lid) or 3 (Rope). */
+  awake: number; bodies: number;
+  /** Per body, 3 long: enemy index or -1 (also once somebody else has the row of his corpse); not 0 = lies; where it stands or fell. */
+  readonly who: Int16Array; readonly down: Uint8Array; readonly x: Float32Array; readonly z: Float32Array;
+  // What follows belongs to sim/contracts.ts alone.
+  /** A bit per body that has paid; the body that fell last; packs laid to rest at the last look. */
+  paid: number; last: number; buried: number;
+  /** What the last chest still owes for it; `owedBursts`: so often more it throws what an elite leaves. */
+  owedSigils: number; owedAsh: number; owedBursts: number;
+  /** EnemyPool.seed per body. */
+  readonly seeds: Float32Array;
 }
 
 export interface RunStats {
@@ -350,6 +376,7 @@ export interface World {
   /** Encounter state, owned by sim/director.ts. */
   director: import('./director').DirectorState;
   bells: BellSim;
+  contract: ContractSim;
   zone: number;
   /** Enemy index of the active boss, or -1. */
   boss: number;
@@ -377,7 +404,7 @@ export function createHeroSim(): HeroSim {
     cooldown: f32(SLOT_COUNT), cooldownMax: f32(SLOT_COUNT), charges: u8(SLOT_COUNT), chargesMax: u8(SLOT_COUNT),
     iframes: 0, flash: 0, buffs: f32(16), buffsMax: f32(16), bufferSlot: 0, bufferT: 0,
     path: f32(256), pathLen: 0, pathAt: 0, moveX: 0, moveZ: 0, moving: 0,
-    targetEnemy: -1, targetLoot: -1, targetStation: -1, targetBell: -1, killStreak: 0, killStreakT: 0, dead: 0, stance: 0,
+    targetEnemy: -1, targetLoot: -1, targetStation: -1, targetBell: -1, targetLid: 0, killStreak: 0, killStreakT: 0, dead: 0, stance: 0,
     dirX: 0, dirZ: 1, barrierT: 0, potionT: 0, poise: 0, burnDps: 0, poisonDps: 0, dotT: 0, burnBy: 0, poisonBy: 0, lmb: 0, repathT: 0, stuckT: 0,
     bellCount: 0, stride: 0, freeCoreT: 0, lastRitesCd: 0, verseCut: 0, crowd: 0,
     evadeHits: new Uint32Array(HIT_WORDS), decoyX: 0, decoyZ: 0, decoyT: 0, atStation: -1, footDist: 0, foot: 0,
@@ -388,6 +415,6 @@ export function createHeroSim(): HeroSim {
 export function createInput(): HeroInput {
   return {
     moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, held: 0, pressed: 0, clickMove: false, stand: false,
-    hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, hoverBell: -1, interact: false,
+    hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false, interact: false,
   };
 }

@@ -910,6 +910,29 @@ export const BELL = {
   far: { radius: 3.2, amount: 2.5, least: 0.4, from: 5, full: 8.5, sameBlow: 0.3, knock: 1, delay: 0.1, every: 0.4 },
 } as const;
 
+/**
+ * Contracts of the ringers (sim/contracts.ts, docs/contracts.md), measured by tests/contracts-report.ts. Six numbers = by tier
+ * 0 to 5, four = by nails gone, three = by Purse.
+ */
+export const CONTRACT = {
+  /** Dead between the stroke of a bell and its end. `beside`: so many bodies its hall must hold for the task to be offered. */
+  toll: { goal: 18, beside: [10, 10, 10, 8, 8, 8] },
+  /**
+   * `life`: share of what an elite has, `perNail` of it more for each nail. `xp`: share of his experience a nail adds, for the
+   * time the wait takes. `size`: share a nail adds to his size, not to his radius. `out`: metres in front of the coffin where
+   * he climbs out.
+   */
+  lid: { nails: 3, life: [1, 1, 1, 0.8, 0.8, 0.7], perNail: 0.25, xp: 1, gifts: [1, 2, 2, 3], size: 0.04, out: 2 },
+  /**
+   * `clock`: seconds from the first who falls until the rope pulls. `life` and `blow`: share of what a champion has and
+   * deals; two soldiers at once fell whoever fights hand to hand. `rise`: share of his life each comes back with. `side` of
+   * the triangle they stand in. They are put there when the hero is closer than `place` and wake at `trigger`.
+   */
+  rope: { clock: [4, 4, 4, 5, 5, 6], life: [1, 1, 1, 0.7, 0.7, 0.7], blow: [1, 1, 1, 0.7, 0.7, 0.7], rise: 0.5, side: 2.1, place: 24, trigger: 6 },
+  /** Ash and sigils by Purse, out of the last chest; `perTier` more ash for each tier, `rich` sigils from tier `richFrom` on. */
+  purse: { ash: [4, 8, 12], perTier: [1, 2, 2], sigils: [0, 1, 1], rich: [0, 1, 2], richFrom: 3 },
+} as const;
+
 /** Wave survival. A wave is a purse of points; every enemy type has a price. */
 export const WAVES = {
   /** Points of the first wave, more per wave, and growth on top. */
@@ -1026,6 +1049,13 @@ export const BOT = {
    * `pull` metres, and strikes with its core skill from the share `wave` of that one's reach.
    */
   bell: { life: 0.7, clear: 14, near: 22, reach: 1.9, into: 6, enough: 6, spare: 3, last: 3, pull: 4, dash: 1, wave: 0.9 },
+  /**
+   * Goes to a contract with this share of life: to the coffin when so many `nails` are gone, by tier, to the rope when no pack
+   * lives within `alone` metres of it. For One Toll it runs through a pack to the bell above the share `run` of life: with
+   * less it does not live to hear the end. Leaves a roped one below the share `spare` of his life while another has over
+   * `strike`.
+   */
+  contract: { life: 0.7, run: 0.75, nails: [3, 3, 3, 1, 1, 1], alone: 40, spare: 0.4, strike: 0.5 },
   /** Weight of toughness against attack when it compares items. */
   toughness: 0.7,
 } as const;

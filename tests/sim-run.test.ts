@@ -2,22 +2,22 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RunKind } from '@/game/api';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { BellState, ClassId, EnemyState, HazardShape, Life, Rarity, Slot } from '@/game/core/ids';
+import { BellState, ClassId, ContractKind, ContractState, EnemyState, HazardShape, Life, Rarity, Slot } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import { createBot, type BotKit } from '@/game/sim/bot';
-import { Encounter } from '@/game/sim/director';
+import { ChestState, Encounter } from '@/game/sim/director';
 import { hazardSpec, pointInHazard, spawnHazard } from '@/game/sim/hazards';
 import { dropItem } from '@/game/sim/loot';
 import { isOpen } from '@/game/sim/nav';
 import { stepWorld } from '@/game/sim/step';
-import { BOT } from '@/game/sim/tuning';
+import { BOT, CONTRACT } from '@/game/sim/tuning';
 import { createInput, type HeroInput, type World } from '@/game/sim/world';
 import { generateItem } from '@/game/systems/item-gen';
 import { EquipSlot } from '@/game/systems/items';
 import { addItem, createProfile, equipItem } from '@/game/systems/profile';
 import { spentPoints } from '@/game/systems/skill-tree';
 import { arena, dummy } from './sim-arena';
-import { Play } from './sim-play';
+import { Play, type PlayOptions } from './sim-play';
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
@@ -34,12 +34,15 @@ class Inspector {
   potions = 0;
   deaths = 0;
   bossSeconds = 0;
+  private walled = 0;
 
   readonly watch = (w: World): void => {
     const h = w.hero;
     const e = w.enemies;
     for (const v of [h.x, h.z, h.yaw, h.hp, h.barrier, h.resource, h.vx, h.vz, w.run.gold, w.run.xp]) if (!Number.isFinite(v)) this.fault(w, `hero number ${v}`);
-    if (!isOpen(w.nav, h.x, h.z, h.radius - 0.03)) this.fault(w, `hero in a wall at ${h.x}, ${h.z}`);
+    // A Waller may raise his wall over the hero. The next step pushes him out of it.
+    this.walled = isOpen(w.nav, h.x, h.z, h.radius - 0.03) ? 0 : this.walled + 1;
+    if (this.walled > (w.director.walls.some((at) => at >= 0) ? 1 : 0)) this.fault(w, `hero in a wall at ${h.x}, ${h.z}`);
     if (h.resource < 0 || h.hp > w.stats.maxHp + 0.01) this.fault(w, `resource ${h.resource}, life ${h.hp}`);
     if (w.events.dropped > 0) this.fault(w, 'dropped an event');
     for (const pool of POOLS) this.peak[pool] = Math.max(this.peak[pool], w[pool].used);
@@ -100,8 +103,8 @@ function hashOf(w: World): string {
   return (hash >>> 0).toString(16);
 }
 
-function inspect(kind: RunKind, classId: number, seed: number, done: (w: World) => boolean, limit: number) {
-  const run = new Play({ kind, classId, seed });
+function inspect(kind: RunKind, classId: number, seed: number, done: (w: World) => boolean, limit: number, more: PlayOptions = {}) {
+  const run = new Play({ kind, classId, seed, ...more });
   const seen = new Inspector();
   return { run, seen, w: run.w, won: run.until(done, limit, seen.watch) };
 }
@@ -155,6 +158,21 @@ describe('other runs', () => {
     expect(first.w.bells.state).toContain(BellState.Spent);
     expectClean(first);
     expect(hashOf(play(3).w)).toBe(hashOf(first.w));
+  });
+
+  it.each([['One Toll', ContractKind.Toll, 3], ['The Nailed Lid', ContractKind.Lid, 1], ['Three on One Rope', ContractKind.Rope, 4]])('keeps %s, all numbers in order, the same way twice', (_name, contract, seed) => {
+    // Until the last chest is empty: the pay of the ringers comes out of it.
+    const play = (): Inspected => inspect('dungeon', ClassId.Penitent, seed, (w) => w.director.chest.state === ChestState.Open && w.director.chest.left === 0, 500, { contract });
+    const first = play();
+    const { w } = first;
+    expect([first.won, w.level.contract?.kind, w.contract.state, w.contract.owedSigils, w.contract.owedAsh]).toEqual([true, contract, ContractState.Kept, 0, 0]);
+    expectClean(first);
+    expect(hashOf(play().w)).toBe(hashOf(w));
+  });
+
+  it('never needs the contract: a hero who passes by the coffin gets to the great enemy and home', () => {
+    const { won, w } = inspect('dungeon', ClassId.Penitent, 1, (world) => world.director.victory > 0, 500, { contract: ContractKind.Lid, takes: false });
+    expect([won, w.contract.state, w.contract.count, w.contract.owedSigils, w.contract.owedAsh]).toEqual([true, ContractState.Lost, CONTRACT.lid.nails, 0, 0]);
   });
 
   it('gives another world for another seed', () => {

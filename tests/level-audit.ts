@@ -1,7 +1,7 @@
 import { KIT, type KitPiece } from '@/contracts/kit';
 import { CellType, type LevelDef } from '@/contracts/level';
 import { CAP, CELL } from '@/game/core/constants';
-import { Tier } from '@/game/core/ids';
+import { ContractKind, Tier } from '@/game/core/ids';
 import { bodyScale } from '@/game/sim/enemies';
 import { createNav, isOpen, nearestOpen, setGate, walkLine, type Nav } from '@/game/sim/nav';
 import { DIRECTOR, ENEMIES } from '@/game/sim/tuning';
@@ -242,6 +242,13 @@ export function audit(level: LevelDef): string[] {
     need(typeAt(level, b.x, b.z) === CellType.Floor, `bell at ${b.x}, ${b.z} is not on floor`);
     need(hero.near(b.x + Math.sin(b.rotY) * 1.6, b.z + Math.cos(b.rotY) * 1.6, 0.6), `bell at ${b.x}, ${b.z} cannot be rung`);
     for (let k = 0; k < b.places.length; k += 2) need(hero.near(b.places[k]!, b.places[k + 1]!, 0.5), `bell at ${b.x}, ${b.z}: no way from place ${k / 2}`);
+  }
+  const { contract } = level;
+  if (contract) {
+    need(typeAt(level, contract.x, contract.z) === CellType.Floor, 'the contract is not on floor');
+    // Before the coffin and behind it, or in the middle of the three.
+    const off = contract.kind === ContractKind.Rope ? 0 : 1.6;
+    for (const side of [-off, off]) need(hero.near(contract.x + Math.sin(contract.rotY) * side, contract.z + Math.cos(contract.rotY) * side, 0.6), 'the contract cannot be reached');
   }
   for (const g of level.gates) {
     const [nx, nz] = [Math.sin(g.rotY), Math.cos(g.rotY)];

@@ -117,7 +117,7 @@
 .hud-tier canvas { position: absolute; right: calc(-1.6 * var(--u)); top: 50%; transform: translateY(-50%); width: calc(3.7 * var(--u)); height: calc(3.4 * var(--u)); }
 
 .hud-tracker { position: absolute; top: calc(30.8 * var(--u)); right: calc(4.6 * var(--u)); width: calc(29 * var(--u)); text-align: right; }
-.hud-goal { display: block; height: calc(3 * var(--u)); line-height: calc(2.6 * var(--u)); font-size: calc(2.2 * var(--u)); font-weight: bold; color: #fbffff; }
+.hud-goal { position: relative; display: block; height: calc(3 * var(--u)); line-height: calc(2.6 * var(--u)); font-size: calc(2.2 * var(--u)); font-weight: bold; color: #fbffff; }
 .hud-goal:not(:empty)::after {
   content: '';
   position: absolute;
@@ -132,8 +132,8 @@
 .hud-row { min-height: calc(2.3 * var(--u)); margin-bottom: calc(0.6 * var(--u)); font-size: calc(2 * var(--u)); line-height: calc(2.3 * var(--u)); color: var(--body); }
 .hud-row b { color: var(--ok); font-weight: normal; }
 .hud-row b:not(:empty)::before { content: '\2002'; }
-.hud-tracker.is-new .hud-goal { animation: hud-goal 1.2s ease-out; }
-.hud-tracker.is-new .hud-row { animation: hud-fade 0.5s 0.4s both; }
+.hud-tracker.is-new > .hud-goal { animation: hud-goal 1.2s ease-out; }
+.hud-tracker.is-new > .hud-row { animation: hud-fade 0.5s 0.4s both; }
 @keyframes hud-goal {
   0% { opacity: 0; transform: translateX(calc(1.2 * var(--u))); color: #ffdf9a; }
   30% { opacity: 1; transform: none; color: #ffdf9a; }
@@ -150,6 +150,15 @@
 }
 .hud-timer i { position: absolute; inset: 1px; transform-origin: left; background: linear-gradient(#94060c, #5a0006); box-shadow: inset calc(-0.35 * var(--u)) 0 calc(0.2 * var(--u)) #ff9a3c; }
 .hud-timer b { position: absolute; inset: 0; line-height: calc(2.35 * var(--u)); font-size: calc(1.8 * var(--u)); font-weight: normal; text-align: center; color: #fff; }
+/* What the ringers ask: nobody has to, so its lozenge is hollow, and its clock has the colour of their wax. */
+.hud-contract { margin-top: calc(1.5 * var(--u)); }
+.hud-ask { display: block; margin-bottom: calc(0.35 * var(--u)); font: calc(1.95 * var(--u)) / calc(2.2 * var(--u)) var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: #b9a071; }
+.hud-contract .hud-goal::after { background: #17110a; border: calc(0.16 * var(--u)) solid #d9ab58; box-sizing: border-box; }
+.hud-contract .hud-timer i { background: linear-gradient(#b0803a, #64431a); box-shadow: inset calc(-0.35 * var(--u)) 0 calc(0.2 * var(--u)) #ffe0a0; }
+.hud-contract.is-new > div:first-of-type b { display: inline-block; animation: hud-count 0.9s ease-out; }
+.hud-contract.is-new.is-odd > div:first-of-type b { animation-name: hud-count-odd; }
+@keyframes hud-count { 0% { color: #fff; text-shadow: 0 0 calc(0.8 * var(--u)) rgb(255 214 140 / var(--flash, 1)); } }
+@keyframes hud-count-odd { 0% { color: #fff; text-shadow: 0 0 calc(0.8 * var(--u)) rgb(255 214 140 / var(--flash, 1)); } }
 
 /* ---------------------------------------------------------------- recent pickups */
 .hud-pick {
@@ -243,6 +252,8 @@
 .hud-card-big.is-rule .hud-card-medal { left: calc(34.9 * var(--u)); top: calc(13.2 * var(--u)); width: calc(4.8 * var(--u)); height: calc(4.8 * var(--u)); }
 .hud-card-big.is-rule :is(.hud-card-kicker, .hud-card-medal) { animation-delay: 0.1s; }
 .hud-card-big.is-rule .hud-card-sigil { display: none; }
+/* half of what the ringers ask stands here, below the dark of the plate, and every level begins in the snow */
+.hud-card-big.is-rule .hud-card-xp { top: calc(21.5 * var(--u)); padding: calc(0.5 * var(--u)) 0; color: #f1ebd8; background: linear-gradient(to right, transparent 6%, rgb(8 10 11 / 0.66) 28% 72%, transparent 94%); animation-delay: 0.9s; }
 @keyframes hud-sigil { from { opacity: 0; transform: rotate(-14deg) scale(0.9); } }
 
 /* event line under the top edge */
@@ -282,6 +293,6 @@
 .hud-log .is-old { opacity: 0; transition: opacity 1s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hud-card > *, .hud-pick, .hud-top.is-leaving, .hud-tracker.is-new .hud-goal { animation-name: hud-fade; }
+  .hud-card > *, .hud-pick, .hud-top.is-leaving, .hud-tracker.is-new > .hud-goal { animation-name: hud-fade; }
   .hud-top.is-leaving { animation-name: hud-gone; }
 }

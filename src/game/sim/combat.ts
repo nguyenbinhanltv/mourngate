@@ -6,6 +6,7 @@ import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { DungeonAffix } from '../systems/tiers';
 import { bellHearsBlow, bellHearsDeath } from './bells';
+import { contractHearsDeath, firstFall, xpShare } from './contracts';
 import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropLoot } from './loot';
@@ -314,10 +315,13 @@ function kill(w: World, i: number, dx: number, dz: number, overkill: number, fla
   const run = w.run;
   run.kills++;
   if (tier >= Tier.Elite) run.eliteKills++;
-  run.xp += ENEMIES[type]!.xp * TIER_SCALE[tier]!.xp * w.tier.xp;
-  dropLoot(w, x, z, tier, w.stats.magicFind);
+  if (firstFall(w, i)) {
+    run.xp += ENEMIES[type]!.xp * TIER_SCALE[tier]!.xp * w.tier.xp * xpShare(w, i);
+    dropLoot(w, x, z, tier, w.stats.magicFind);
+  }
   rewardKill(w, i, x, z, wasFrozen);
   bellHearsDeath(w, i, source);
+  contractHearsDeath(w, i);
 }
 
 function rewardKill(w: World, i: number, x: number, z: number, wasFrozen: boolean): void {
@@ -708,6 +712,7 @@ function die(w: World): void {
   h.pathLen = h.walkDue = 0;
   h.bufferSlot = 0;
   h.targetEnemy = h.targetLoot = h.targetStation = h.targetBell = -1;
+  h.targetLid = 0;
   h.burnDps = h.poisonDps = h.potionT = 0;
   h.killStreak = 0;
   for (let id = 0; id < h.buffs.length; id++) endBuff(w, id);

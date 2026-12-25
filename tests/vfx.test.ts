@@ -3,8 +3,9 @@ import { Color, Group, Mesh, Vector3 } from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUES } from '@/game/audio/cues';
 import { Ev } from '@/game/core/events';
-import { BellEnd, BellRule, ClassId, DamageType, EnemyType, HazardKind, HazardShape, Slot, Tier } from '@/game/core/ids';
+import { BellEnd, BellRule, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, Slot, Tier } from '@/game/core/ids';
 import { BELL_LIGHT } from '@/game/render/bell-look';
+import { CONTRACT_LIGHT } from '@/game/render/contract-glyph';
 import { GroundBaker, setGround } from '@/game/render/ground-field';
 import { createTelegraphs, WARNING_COLOURS } from '@/game/render/telegraphs';
 import type { Stage } from '@/game/render/types';
@@ -12,8 +13,8 @@ import { BossMode, Web } from '@/game/sim/boss';
 import { cordCount } from '@/game/sim/bosses/wright';
 import { hazardSpec, spawnBurst, spawnHazard } from '@/game/sim/hazards';
 import { Source } from '@/game/sim/ledger';
-import { BELL, BOSS_AI, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
-import { createInput, type World } from '@/game/sim/world';
+import { BELL, BOSS_AI, CONTRACT, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
+import { CONTRACT_GROUP, createInput, type World } from '@/game/sim/world';
 import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
 import { SKILL_TREES, allocateSkill } from '@/game/systems/skill-tree';
@@ -355,7 +356,7 @@ describe('colours of the warnings', () => {
     }
   });
 
-  it('of both sets and the four lights of the bells are never taken for each other, however somebody sees colours', () => {
+  it('of both sets, the four lights of the bells and the wax of the contracts are never taken for each other, however somebody sees colours', () => {
     const eyes = { ...EYES, full: [1, 0, 0, 0, 1, 0, 0, 0, 1], tritan: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039] };
     const warnings = [0xcc5c58, 0xb8680f, 0x2450dc, 0xffd83c];
     expect(BELL_LIGHT).toHaveLength(Object.keys(BellRule).length);
@@ -364,7 +365,9 @@ describe('colours of the warnings', () => {
       BELL_LIGHT.forEach((light, rule) => {
         for (const other of BELL_LIGHT.slice(rule + 1)) expect(seen(light).distanceTo(seen(other)), `${eye}: bell ${rule} and ${other.toString(16)}`).toBeGreaterThan(24);
         for (const warning of warnings) expect(seen(light).distanceTo(seen(warning)), `${eye}: bell ${rule} and warning ${warning.toString(16)}`).toBeGreaterThan(16);
+        expect(seen(light).distanceTo(seen(CONTRACT_LIGHT)), `${eye}: bell ${rule} and contract`).toBeGreaterThan(24);
       });
+      for (const warning of warnings) expect(seen(CONTRACT_LIGHT).distanceTo(seen(warning)), `${eye}: contract and warning ${warning.toString(16)}`).toBeGreaterThan(16);
     }
   });
 
@@ -500,20 +503,102 @@ describe('the boss', () => {
   });
 });
 
-describe('the Coffinwright', () => {
-  /** The drawing of the marks and the web, with what it hands to the graphics card. */
-  const marks = (): { update(w: World): void; rows(name: string): { count: number; at(attribute: string, row: number): number[] } } => {
-    const fx = new Group();
-    const t = createTelegraphs({ layers: { fx } } as unknown as Stage);
-    open.push(t as unknown as VfxSystem);
-    return {
-      update: (w) => t.update(w, DT),
-      rows: (name) => {
-        const mesh = fx.getObjectByName(name) as Mesh & { count: number };
-        return { count: mesh.visible ? mesh.count : 0, at: (attribute, row) => [0, 1, 2, 3].map((k) => mesh.geometry.getAttribute(attribute).array[row * 4 + k]!) };
-      },
-    };
+/** The drawing of the marks, the web and the contracts, with what it hands to the graphics card. */
+const marks = (): { update(w: World): void; rows(name: string): { count: number; at(attribute: string, row: number): number[] } } => {
+  const fx = new Group();
+  const t = createTelegraphs({ layers: { fx } } as unknown as Stage);
+  open.push(t as unknown as VfxSystem);
+  return {
+    update: (w) => t.update(w, DT),
+    rows: (name) => {
+      const mesh = fx.getObjectByName(name) as Mesh & { count: number };
+      return { count: mesh.visible ? mesh.count : 0, at: (attribute, row) => [0, 1, 2, 3].map((k) => mesh.geometry.getAttribute(attribute).array[row * 4 + k]!) };
+    },
   };
+};
+
+describe('contracts', () => {
+  const asked = (kind: number): World => arena({ contract: { kind, x: 3, z: 2, rotY: 0.5, seed: 0.4, gifts: [0, 0, 0], every: 1, bell: -1 } });
+  const shown = (w: World, m: ReturnType<typeof marks>, seconds: number): void => { for (let t = 0; t < seconds; t += DT) m.update(w); };
+
+  it('have a nail in the floor for each that holds the lid, and none of them when it is open or far away', () => {
+    const w = asked(ContractKind.Lid);
+    const m = marks();
+    const nails = (): number => m.rows('nail walls').count;
+    for (let gone = 0; gone <= CONTRACT.lid.nails; gone++) {
+      w.contract.count = gone;
+      m.update(w);
+      if (gone) expect(nails(), 'the one that has just come loose sinks').toBe(CONTRACT.lid.nails - gone + 1);
+      shown(w, m, 0.5);
+      expect(nails()).toBe(CONTRACT.lid.nails - gone);
+    }
+    w.contract.count = 0;
+    m.update(w);
+    expect(nails()).toBe(CONTRACT.lid.nails);
+    // In front of the long side, where the hero comes from.
+    for (let k = 0; k < CONTRACT.lid.nails; k++) {
+      const [x, z] = m.rows('nail walls').at('aFoot', k);
+      expect((x! - 3) * Math.sin(0.5) + (z! - 2) * Math.cos(0.5)).toBeCloseTo(0.86, 2);
+    }
+    w.hero.x = 60;
+    m.update(w);
+    expect(nails()).toBe(0);
+    w.hero.x = 0;
+    w.contract.state = ContractState.Running;
+    shown(w, m, 0.5);
+    expect(nails()).toBe(0);
+    // Already open when somebody comes into the picture: nothing sinks.
+    const late = marks();
+    late.update(w);
+    expect(late.rows('nail walls').count).toBe(0);
+  });
+
+  it('tighten the two ends of the rope at whoever lies until the clock has run out, and draw nothing red', () => {
+    const w = asked(ContractKind.Rope);
+    const m = marks();
+    const c = w.contract;
+    c.bodies = 3;
+    [0, 4, 2].forEach((x, k) => { c.x[k] = x; c.z[k] = k; });
+    shown(w, m, 1);
+    const cords = (): number[] => Array.from({ length: m.rows('burning ground').count }, (_, k) => +m.rows('burning ground').at('aState', k)[0]!.toFixed(3));
+    expect(cords()).toEqual([1, 1, 1]);
+    const [x, z] = m.rows('burning ground').at('aSpot', 1);
+    expect([x, z]).toEqual([4, 1]);
+    c.down[1] = 1;
+    Object.assign(c, { clockMax: 8, clock: 2 });
+    m.update(w);
+    expect(cords(), 'between the first and the second, the second and the third').toEqual([0.25, 0.25, 1]);
+    for (const shape of Object.values(HazardShape)) expect(m.rows(`warning ${shape}`).count).toBe(0);
+    c.bodies = 0;
+    shown(w, m, 1);
+    expect(cords()).toEqual([]);
+  });
+
+  it('throw the lid open, close it over a hero who fell, and wind the rope only round whom it pulls', () => {
+    const tell = (kind: number, type: number, b: number, v: number, group = CONTRACT_GROUP): string[] => {
+      const { vfx, shown } = bench();
+      const w = asked(kind);
+      w.enemies.group[0] = group;
+      w.enemies.radius[0] = 0.5;
+      w.events.push(type as typeof Ev.Contract, type === Ev.Contract ? kind : 0, b, 3, 2, 0, 1, v, Tier.Elite);
+      vfx.onEvents(w);
+      return ['coffinlid', 'cordpull'].filter((id) => shown(id) > 0);
+    };
+    const { Lid, Rope } = ContractKind;
+    const { Running, Kept, Lost } = ContractState;
+    expect(tell(Lid, Ev.Contract, Running, 0)).toEqual(['coffinlid']);
+    expect(tell(Lid, Ev.Contract, Lost, ContractEnd.HeroFell)).toEqual(['coffinlid']);
+    expect(tell(Lid, Ev.Contract, Lost, ContractEnd.GreatEnemy)).toEqual([]);
+    expect(tell(Lid, Ev.Contract, Kept, 0)).toEqual([]);
+    expect(tell(Rope, Ev.Contract, Running, 0)).toEqual([]);
+    expect(tell(Rope, Ev.EnemySpawn, EnemyType.Oathbound, 1)).toEqual(['cordpull']);
+    expect(tell(Rope, Ev.EnemySpawn, EnemyType.Oathbound, 0), 'he only stands there asleep').toEqual([]);
+    expect(tell(Rope, Ev.EnemySpawn, EnemyType.Oathbound, 1, 0), 'one of the hall').toEqual([]);
+    expect(tell(Lid, Ev.EnemySpawn, EnemyType.Oathbound, 1), 'no rope').toEqual([]);
+  });
+});
+
+describe('the Coffinwright', () => {
   /** Steps the real fight with a hero who runs round him, or who stands still, and hands every step to `see` until it says true. */
   const watch = (w: World, move: boolean, see: () => boolean): void => {
     const inp = createInput();

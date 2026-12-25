@@ -27,8 +27,10 @@ const SPOT = {
   off: 0.3,
   south: 0.5,
 } as const;
-/** What every spot must have: free radius, and places for the first rank of the pack. */
-const NEEDS = { clear: 1.7, places: 8 } as const;
+/** What a spot must have: free radius, places for a pack to climb out, and whatever else its piece asks for. */
+interface Needs { clear: number; places: number; also?: (x: number, z: number) => boolean }
+/** The second for the first rank of the pack. */
+const NEEDS: Needs = { clear: 1.7, places: 8 };
 /** Metres it may stand on the camera side of the middle. The next one counts while no room on the way has a spot. */
 const SOUTH = [1, 4, 8] as const;
 /** Metres to the middle of a spawn group. The second counts where no room has a spot with the first: no undervault is without a bell. */
@@ -51,7 +53,7 @@ const PIECES: Readonly<Record<string, KitPiece>> = KIT;
 /** Parts of the hall itself: they lie flat, hang, or stand in cells that are no floor. */
 const FIXTURE = /^(floor_|rug_|arena_|cliff_|wall_|arch_|gate_|torch_wall|banner_wall)/;
 
-interface Solid { x: number; z: number; hx: number; hz: number; r: number; yaw: number }
+export interface Solid { x: number; z: number; hx: number; hz: number; r: number; yaw: number }
 interface Spot { x: number; z: number; places: number[] }
 interface Hall {
   room: Room;
@@ -77,8 +79,11 @@ export function placeBells(level: LevelDef, plan: Plan, seed: number): BellDef[]
 }
 
 function bellIn({ room, spot: { x, z, places } }: Hall, rule: number): BellDef {
-  return { x, z, rotY: clamp(yawOf(room.x - x, room.z - z), -TURN, TURN), rule, places };
+  return { x, z, rotY: facing(room, x, z), rule, places };
 }
+
+/** Turned to the middle of the room, as far as its front still shows. */
+export const facing = (room: Room, x: number, z: number): number => clamp(yawOf(room.x - x, room.z - z), -TURN, TURN);
 
 function hallsWithRoom(level: LevelDef, plan: Plan, group: number): Hall[] {
   const solids = solidsOf(level);
@@ -125,7 +130,7 @@ function walksFrom(start: Room, links: Plan['links']): Map<Room, number> {
 
 // ---- free ground ------------------------------------------------------------------------------------------------------
 
-function solidsOf(level: LevelDef): Solid[] {
+export function solidsOf(level: LevelDef): Solid[] {
   const out: Solid[] = [];
   const add = (piece: string, x: number, z: number, yaw = 0, scale = 1): void => {
     if (LEGGED.has(piece)) for (const off of [-LEG.x, LEG.x]) out.push({ x: x + Math.cos(yaw) * off * scale, z: z - Math.sin(yaw) * off * scale, yaw, r: 0, hx: LEG.hx * scale, hz: LEG.hz * scale });
@@ -141,12 +146,15 @@ function solidsOf(level: LevelDef): Solid[] {
   return out;
 }
 
-const within = (room: Room, x: number, z: number, more: number): boolean => Math.abs(x - room.x) <= room.hw + more && Math.abs(z - room.z) <= room.hd + more;
+export const within = (room: Room, x: number, z: number, more: number): boolean => Math.abs(x - room.x) <= room.hw + more && Math.abs(z - room.z) <= room.hd + more;
 
-/** The best point of a room, at most `south` metres on the camera side of its middle and `group` metres from a spawn group, or null. */
-function bestSpot(level: LevelDef, room: Room, all: readonly Solid[], south: number, group: number): Spot | null {
+/**
+ * The best point of a room, at most `south` metres on the camera side of its middle, `group` metres from a spawn group and
+ * `station` from a station, or null.
+ */
+export function bestSpot(level: LevelDef, room: Room, all: readonly Solid[], south: number, group: number, needs: Needs = NEEDS, station: number = SPOT.station): Spot | null {
   const solids = all.filter((s) => within(room, s.x, s.z, LOOK / 2));
-  const keepOff = discsToAvoid(level, room, group);
+  const keepOff = discsToAvoid(level, room, group, station);
   let best: Spot | null = null;
   let bestWorth = -Infinity;
   for (let dz = SPOT.inset - room.hd; dz <= Math.min(room.hd - SPOT.inset, south); dz += SPOT.step) {
@@ -155,11 +163,11 @@ function bestSpot(level: LevelDef, room: Room, all: readonly Solid[], south: num
       const z = room.z + dz;
       if (keepOff.some((d) => Math.hypot(d.x - x, d.z - z) < d.r) || toLanes(room, x, z) < SPOT.lane) continue;
       const clear = clearance(level, solids, x, z);
-      if (clear < NEEDS.clear) continue;
-      const places = placesAround(level, solids, room, x, z);
-      if (places.length / 2 < NEEDS.places) continue;
+      if (clear < needs.clear) continue;
+      const places = needs.places > 0 ? placesAround(level, solids, room, x, z) : [];
+      if (places.length / 2 < needs.places) continue;
       const worth = SPOT.place * (places.length / 2) + Math.min(clear, SPOT.roomy) - SPOT.off * Math.hypot(dx, dz) - SPOT.south * Math.max(0, dz);
-      if (worth <= bestWorth) continue;
+      if (worth <= bestWorth || (needs.also && !needs.also(x, z))) continue;
       bestWorth = worth;
       best = { x, z, places };
     }
@@ -168,11 +176,11 @@ function bestSpot(level: LevelDef, room: Room, all: readonly Solid[], south: num
 }
 
 /** Spawn groups and stations keep their elbow room, and nothing that lies about sticks out from under the frame. */
-function discsToAvoid(level: LevelDef, room: Room, group: number): { x: number; z: number; r: number }[] {
+function discsToAvoid(level: LevelDef, room: Room, group: number, station: number): { x: number; z: number; r: number }[] {
   const litter = level.props.filter((p) => within(room, p.x, p.z, 0) && PIECES[p.piece]!.solid === 0 && !FIXTURE.test(p.piece));
   return [
     ...level.spawns.filter((s) => within(room, s.x, s.z, 0)).map(({ x, z }) => ({ x, z, r: group })),
-    ...level.stations.filter((s) => within(room, s.x, s.z, SPOT.station)).map(({ x, z }) => ({ x, z, r: SPOT.station })),
+    ...level.stations.filter((s) => within(room, s.x, s.z, station)).map(({ x, z }) => ({ x, z, r: station })),
     ...litter.map(({ piece, x, z, scale = 1 }) => ({ x, z, r: LITTER_CORE * Math.max(PIECES[piece]!.size[0], PIECES[piece]!.size[1]) * scale + SPOT.litter })),
   ];
 }
@@ -203,9 +211,9 @@ function isApart(places: readonly number[], x: number, z: number): boolean {
   return true;
 }
 
-/** Distance to the closest solid or the edge of the floor, up to LOOK. */
-function clearance(level: LevelDef, solids: readonly Solid[], x: number, z: number): number {
-  let best = LOOK;
+/** Distance to the closest solid or the edge of the floor, up to `look`. */
+export function clearance(level: LevelDef, solids: readonly Solid[], x: number, z: number, look: number = LOOK): number {
+  let best = look;
   for (const s of solids) best = Math.min(best, toSolid(s, x, z));
   const cx = Math.floor((x - level.originX) / CELL);
   const cz = Math.floor((z - level.originZ) / CELL);
@@ -221,7 +229,7 @@ function clearance(level: LevelDef, solids: readonly Solid[], x: number, z: numb
   return best;
 }
 
-function toSolid(s: Solid, x: number, z: number): number {
+export function toSolid(s: Solid, x: number, z: number): number {
   const dx = x - s.x;
   const dz = z - s.z;
   if (s.r > 0) return Math.hypot(dx, dz) - s.r;

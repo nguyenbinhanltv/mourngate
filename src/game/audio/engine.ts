@@ -3,7 +3,7 @@ import type { ZoneMood } from '@/contracts/level';
 import type { GameSettings } from '../api';
 import { json, readAsset } from '../core/asset-file';
 import { Ev, type GameEvent, HitFlag } from '../core/events';
-import { BellEnd, BuffId, ClassId, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
+import { BellEnd, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
 import { clamp, clamp01, lerp } from '../core/math';
 import { Rng } from '../core/rng';
 import { BELL } from '../sim/tuning';
@@ -11,7 +11,7 @@ import type { World } from '../sim/world';
 import { isToll, tollRule, tollStrength } from '../render/bell-look';
 import { staysInWeb } from '../render/web';
 import {
-  ALL_THERE, ATTACK, BREAK, CAST, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, LAST_GAIN, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
+  ALL_THERE, ATTACK, BREAK, CAST, CONTRACT_GAIN, CONTRACT_SOUNDS, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, LAST_GAIN, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SUMMONS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
   TOLL_RATE, VOICE, VOICES, WINDUP,
 } from './cues';
 import { closeLoop, type LoopSource, Music } from './music';
@@ -401,6 +401,9 @@ class Engine implements AudioEngine {
   private wasBound = false;
   /** The player has clicked or pressed a key. */
   private touched = false;
+  /** The ringers have called in this level, and whole seconds that were left on the clock of the rope. */
+  private summoned = true;
+  private ticks = 0;
   private threat = 0;
   private nextHeartbeat = 0;
   private nextVoice = 0;
@@ -621,7 +624,7 @@ class Engine implements AudioEngine {
     if (w !== this.world) this.enter(w);
     const mood = w ? (w.level.zones[w.zone]?.mood ?? 'crypt') : 'crypt';
     // Decoding needs no gesture: by the first click the files are there.
-    if (w && !this.silent) this.warm(w.hero.classId, mood === 'boss');
+    if (w && !this.silent) this.warm(w, mood === 'boss');
     if (!this.running) return;
     const now = this.ctx!.currentTime;
     this.reap(now);
@@ -633,6 +636,7 @@ class Engine implements AudioEngine {
     const q = w.events;
     for (let i = 0; i < q.count; i++) this.react(w, q.items[i]!, mood);
     this.playDue(w);
+    this.watchContract(w);
     this.watchBoss(w);
     this.watchHero(w, now);
     this.watchDead(w);
@@ -641,11 +645,13 @@ class Engine implements AudioEngine {
     this.music!.update(now, mood, true, this.threat, w.boss >= 0 ? w.enemies.phase[w.boss]! : -1, w.hero.dead > 0);
   }
 
-  private warm(classId: number, boss: boolean): void {
+  private warm(w: World, boss: boolean): void {
+    const { classId } = w.hero;
     const key = classId * 2 + (boss ? 1 : 0);
     if (key === this.warmed) return;
     this.warmed = key;
     void this.warmup(classId, boss);
+    if (w.level.contract) for (const cue of CONTRACT_SOUNDS[w.level.contract.kind]!) this.bank.request(cue);
   }
 
   private enter(w: World | null): void {
@@ -656,6 +662,8 @@ class Engine implements AudioEngine {
     this.threat = 0;
     this.rareMood = null;
     this.laterCue.fill(-1);
+    this.summoned = !w || w.time > SUMMONS.at;
+    this.ticks = 0;
   }
 
   /** Blows of this frame, so that a cleave through eight bodies rattles instead of flanging. */
@@ -742,6 +750,15 @@ class Engine implements AudioEngine {
         break;
       case Ev.BellPaid:
         this.emit(Q.objective, x, z);
+        break;
+      case Ev.Contract:
+        this.contract(e);
+        break;
+      case Ev.ContractBeat:
+        // The nail falls far away, but he has to hear what he did.
+        if (e.a === ContractBeat.Nail) this.emit(Q.nail, this.lx, this.lz, CONTRACT_GAIN);
+        else if (e.a === ContractBeat.Fall) this.emit(Q.reel, x, z, CONTRACT_GAIN);
+        else if (e.a === ContractBeat.Rise) this.emit(Q.pull, x, z, CONTRACT_GAIN);
         break;
       case Ev.LootDrop:
         this.drop(w, e);
@@ -862,6 +879,26 @@ class Engine implements AudioEngine {
     const delay = Math.max(0, l.arc[e.a]! - l.t[e.a]!);
     if (e.w === LootKind.Item) this.emit(DROP[e.b] ?? DROP[Rarity.Common]!, e.x, e.z, 1, 1, delay);
     else if (e.w === LootKind.Gold) this.emit(Q.goldDrop, e.x, e.z, 1, 1, delay);
+  }
+
+  private contract({ a: kind, b: state, x, z, v }: GameEvent): void {
+    // Over a hero who fell only the lid is heard: he has his own last sound.
+    const lid = kind === ContractKind.Lid && (state === ContractState.Running || (state === ContractState.Lost && v === ContractEnd.HeroFell));
+    if (lid) this.emit(Q.lid, x, z, CONTRACT_GAIN);
+    else if (state === ContractState.Kept) this.emit(Q.objective, x, z);
+    else if (state === ContractState.Lost) this.emit(Q.bellEnd, x, z);
+  }
+
+  /** The call of the ringers, and the last three seconds before the rope pulls. */
+  private watchContract(w: World): void {
+    if (!w.level.contract) return;
+    if (!this.summoned && w.time >= SUMMONS.at) {
+      this.summoned = true;
+      this.emit(Q.bellToll, this.lx, this.lz, SUMMONS.gain, SUMMONS.rate);
+    }
+    const left = Math.ceil(w.contract.clock);
+    if (left > 0 && left <= LAST_GAIN.length && left < this.ticks) this.emit(Q.bellLast, this.lx, this.lz, LAST_GAIN[left - 1], LAST_RATE[left - 1]);
+    this.ticks = left;
   }
 
   private watchBoss(w: World): void {

@@ -242,12 +242,14 @@ class HudView implements Hud {
     const o = this.overlay;
     o.begin();
     this.plates.draw(o, w, cam, alpha, dt);
+    this.labels.banner = this.toasts.bannerUp;
     this.labels.draw(o, w, cam, c, dt);
     this.text.draw(o, cam, dt);
 
     c.hoverEnemy = c.hoverLoot >= 0 ? -1 : c.pickEnemy(w, cam);
     if (c.hoverBell < 0) c.hoverBell = c.pickBell(w, cam);
-    c.set(c.hoverLoot >= 0 ? 'loot' : c.hoverStation >= 0 ? 'use' : c.hoverEnemy >= 0 ? 'attack' : c.hoverBell >= 0 ? 'use' : 'point');
+    c.hoverLid ||= c.pickLid(w, cam);
+    c.set(c.hoverLoot >= 0 ? 'loot' : c.hoverStation >= 0 ? 'use' : c.hoverEnemy >= 0 ? 'attack' : c.hoverBell >= 0 || c.hoverLid ? 'use' : 'point');
 
     if (w.boss !== this.boss) {
       this.boss = w.boss;

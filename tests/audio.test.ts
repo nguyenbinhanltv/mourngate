@@ -4,13 +4,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AudioManifest, validateAudioManifest } from '@/contracts/audio-manifest';
-import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SCENES, SWING, TOLL_GAIN, TOLL_RATE, VOICE, VOICES, WINDUP } from '@/game/audio/cues';
+import { ATTACK, BAR, BREAK, CAST, CONTRACT_SOUNDS, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LAST_RATE, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SCENES, SUMMONS, SWING, TOLL_GAIN, TOLL_RATE, VOICE, VOICES, WINDUP } from '@/game/audio/cues';
 import { createAudio, levelAt, panAt, VOICE_CAP, VoicePolicy } from '@/game/audio/engine';
 import { MusicDirector, nextOnGrid, SCORE, Section, stemLevel } from '@/game/audio/music';
 import { synthesize, synthRate } from '@/game/audio/synth';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { BellEnd, BellRule, ClassId, DamageType, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
+import { BellEnd, BellRule, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
 import { BossMode, SCRIPTS, Web } from '@/game/sim/boss';
 import { Source } from '@/game/sim/ledger';
 import { stepWorld } from '@/game/sim/step';
@@ -482,6 +482,70 @@ describe('a standing bell', () => {
     expect(await heard(most), 'however long he holds them back').toBe(0);
     audio.dispose();
   }, 30_000);
+});
+
+describe('a contract', () => {
+  it('calls once from afar, and has its own sound for each turn', async () => {
+    const { audio, notes, forget, play } = await recorder();
+    const w = arena({ contract: { kind: ContractKind.Rope, x: 0, z: 0, rotY: 0, seed: 0.4, gifts: [0, 0, 0], every: 1, bell: -1 } });
+    await play(w, SUMMONS.at - 0.5);
+    expect(notes(Q.bellToll)).toHaveLength(0);
+    await play(w, 2);
+    expect(notes(Q.bellToll).map((n) => +n.rate.toFixed(1))).toEqual([SUMMONS.rate]);
+    // Somebody comes back to a level that has called already.
+    await play(arena(), 0.1);
+    await play(w, 1);
+    expect(notes(Q.bellToll)).toHaveLength(1);
+
+    const { Nail, Fall, Rise, Silent } = ContractBeat;
+    const { Lid, Toll } = ContractKind;
+    const { Running, Kept, Lost } = ContractState;
+    const heard = async (type: number, a: number, b: number, v = 0): Promise<string[]> => {
+      forget();
+      w.events.push(type as typeof Ev.Contract, a, b, 0, 0, 0, 0, v);
+      await play(w, 1);
+      return Object.entries(Q).filter(([, cue]) => notes(cue).length > 0).map(([name]) => name);
+    };
+    const { ContractBeat: Beat, Contract } = Ev;
+    expect(await heard(Beat, Nail, 1)).toEqual(['nail']);
+    expect(await heard(Beat, Fall, 1)).toEqual(['reel']);
+    expect(await heard(Beat, Rise, 1)).toEqual(['pull']);
+    expect(await heard(Beat, Silent, 0)).toEqual([]);
+    expect(await heard(Contract, Lid, Running)).toEqual(['lid']);
+    expect(await heard(Contract, Lid, Lost, ContractEnd.HeroFell), 'he has his own last sound').toEqual(['lid']);
+    expect(await heard(Contract, Lid, Lost, ContractEnd.GreatEnemy)).toEqual(['bellEnd']);
+    expect(await heard(Contract, Toll, Running), 'the bell itself').toEqual([]);
+    expect(await heard(Contract, Toll, Kept)).toEqual(['objective']);
+    audio.dispose();
+  }, 30_000);
+
+  it('taps out the last three seconds before the rope pulls, and stops when it is over', async () => {
+    const { audio, notes, forget, play } = await recorder();
+    const w = arena({ contract: { kind: ContractKind.Rope, x: 0, z: 0, rotY: 0, seed: 0.4, gifts: [0, 0, 0], every: 1, bell: -1 } });
+    const c = w.contract;
+    const pull = (from: number, to: number): Promise<void> => {
+      c.clock = from;
+      return play(w, from - to, () => {
+        c.clock = Math.max(0, c.clock - 1 / 60);
+        w.time += 1 / 60;
+      });
+    };
+    await pull(6, 0);
+    const taps = notes(Q.bellLast);
+    expect(taps.map((n) => +n.rate.toFixed(2))).toEqual([...LAST_RATE].reverse());
+    taps.slice(1).forEach((n, k) => expect(n.at - taps[k]!.at).toBeCloseTo(1, 1));
+    forget();
+    await pull(6, 2.5);
+    c.clock = 0;
+    await play(w, 1);
+    expect(notes(Q.bellLast), 'they lie before the clock has run out').toHaveLength(1);
+    audio.dispose();
+  }, 30_000);
+
+  it('borrows its sounds from the Coffinwright before anybody has seen his yard', () => {
+    for (const kind of Object.values(ContractKind)) for (const cue of CONTRACT_SOUNDS[kind]!) expect(CUES[cue]!.group, CUES[cue]!.id).toBe('boss');
+    expect(CONTRACT_SOUNDS).toHaveLength(Object.keys(ContractKind).length);
+  });
 });
 
 describe('sounds that are still to come', () => {

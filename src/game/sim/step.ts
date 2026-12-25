@@ -2,6 +2,7 @@ import { Life } from '../core/ids';
 import { stepBells } from './bells';
 import { stepBreakables } from './breakables';
 import { stepStatuses } from './combat';
+import { stepContract } from './contracts';
 import { stepDirector } from './director';
 import { stepEnemies } from './enemies';
 import { stepHazards } from './hazards';
@@ -26,6 +27,7 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   stepBreakables(w, dt);
   stepDirector(w, dt);
   stepBells(w, input, dt);
+  stepContract(w, dt);
   stepStatuses(w, dt);
 }
 

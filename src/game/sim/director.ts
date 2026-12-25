@@ -8,10 +8,10 @@ import { createWalls, rollAffixes, stepDungeonAffixes, stepWalls } from './affix
 import { clearWeb, createBossFight, startBoss, type BossFight } from './boss';
 import { createPack, freeEnemy, spawnEnemy, type Pack } from './enemies';
 import { freeHazard } from './hazards';
-import { dropGlobe, dropLoot, dropPotion } from './loot';
+import { dropGlobe, dropLoot, dropMaterial, dropPotion } from './loot';
 import { isOpen, lineOfSight, nearestOpen, sampleFlow, setGate, walkLine, type Vec2 } from './nav';
 import { AI, BOSS_RUSH, DIRECTOR, ENEMIES, WAVES } from './tuning';
-import type { World } from './world';
+import { CONTRACT_GROUP, type World } from './world';
 
 /**
  * Who appears when. In a campaign level or a dungeon the director wakes the spawn groups, opens gates, tracks zones and
@@ -135,7 +135,7 @@ export function createDirector(level: LevelDef, mode: RunKind = 'campaign'): Dir
 }
 
 /** How many bodies a member of a spawn group stands for. Champions and elites come as written. */
-function headcount(mode: RunKind, group: SpawnGroup, member: SpawnMember): number {
+export function headcount(mode: RunKind, group: SpawnGroup, member: SpawnMember): number {
   if ((member.tier ?? Tier.Normal) !== Tier.Normal) return member.count;
   return Math.round(member.count * DIRECTOR.crowd[mode === 'campaign' ? group.mode : 'dungeon']);
 }
@@ -206,11 +206,14 @@ function trackZone(w: World): void {
 
 // ----------------------------------------------------------------------------------------------------- spawn groups
 
-/** Enemies without a group always hunt. */
-export const groupAwake = (w: World, group: number): boolean => group < 0 || w.director.groupState[group]! >= GroupState.Awake;
+/** Enemies without a group always hunt, those of a contract once it says so. */
+export const groupAwake = (w: World, group: number): boolean =>
+  group === CONTRACT_GROUP ? w.contract.awake === 1 : group < 0 || w.director.groupState[group]! >= GroupState.Awake;
 
 export function wakeGroup(w: World, group: number): void {
-  if (group >= 0 && w.director.groupState[group] === GroupState.Asleep) w.director.groupState[group] = GroupState.Awake;
+  if (group >= 0) {
+    if (w.director.groupState[group] === GroupState.Asleep) w.director.groupState[group] = GroupState.Awake;
+  } else if (group === CONTRACT_GROUP && w.contract.bodies > 0) w.contract.awake = 1;
 }
 
 function stepGroups(w: World, dt: number): void {
@@ -227,7 +230,7 @@ function stepGroups(w: World, dt: number): void {
       case GroupState.Dormant:
         if (d.groupSize[g] === 0) d.groupState[g] = GroupState.Dead;
         else if (def.mode === 'ambush') {
-          if (!noticed(w, g, far)) break;
+          if (!noticed(w, def.x, def.z, def.trigger, far)) break;
           d.groupState[g] = GroupState.Awake;
           if (d.toastT <= 0) toast(w, Notice.Ambush);
           d.toastT = DIRECTOR.toastGap;
@@ -237,7 +240,7 @@ function stepGroups(w: World, dt: number): void {
         }
         break;
       case GroupState.Asleep:
-        if (noticed(w, g, far)) d.groupState[g] = GroupState.Awake;
+        if (noticed(w, def.x, def.z, def.trigger, far)) d.groupState[g] = GroupState.Awake;
         else if (far > DIRECTOR.forgetAt) forget(w, g);
         break;
       case GroupState.Awake:
@@ -251,11 +254,11 @@ function stepGroups(w: World, dt: number): void {
   }
 }
 
-function noticed(w: World, g: number, far: number): boolean {
-  const def = w.level.spawns[g]!;
-  if (w.hero.dead || far >= def.trigger) return false;
-  const walk = sampleFlow(w.nav, def.x, def.z, at);
-  return walk >= 0 && walk <= def.trigger * DIRECTOR.walkShare;
+/** True when the hero, `far` metres away, is within `trigger` metres of sleepers at (x, z) and the walk to him is not much longer. */
+export function noticed(w: World, x: number, z: number, trigger: number, far: number): boolean {
+  if (w.hero.dead || far >= trigger) return false;
+  const walk = sampleFlow(w.nav, x, z, at);
+  return walk >= 0 && walk <= trigger * DIRECTOR.walkShare;
 }
 
 /** Puts a sleeping group back where it came from; nobody saw it. */
@@ -540,7 +543,7 @@ function stepChest(w: World, dt: number): void {
   const h = w.hero;
   if (chest.state === ChestState.Closed && !h.dead && dist2(h.x, h.z, chest.x, chest.z) < DIRECTOR.chestReach * DIRECTOR.chestReach) {
     chest.state = ChestState.Open;
-    chest.left = DIRECTOR.chestBursts;
+    chest.left = DIRECTOR.chestBursts + w.contract.owedBursts;
     chest.t = 0;
     toast(w, Notice.ChestOpened);
   }
@@ -550,6 +553,11 @@ function stepChest(w: World, dt: number): void {
   chest.t += DIRECTOR.chestGap;
   chest.left--;
   dropLoot(w, chest.x, chest.z, Tier.Elite, w.stats.magicFind);
+  // The ringers pay with the first one.
+  const { owedSigils, owedAsh } = w.contract;
+  if (owedSigils > 0) dropMaterial(w, chest.x, chest.z, true, owedSigils);
+  if (owedAsh > 0) dropMaterial(w, chest.x, chest.z, false, owedAsh);
+  w.contract.owedSigils = w.contract.owedAsh = 0;
 }
 
 // ----------------------------------------------------------------------------------------------------- wave survival

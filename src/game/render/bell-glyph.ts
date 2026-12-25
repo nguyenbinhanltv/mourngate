@@ -9,7 +9,7 @@ type F = Node<'float'>;
 type V2 = Node<'vec2'>;
 type V3 = Node<'vec3'>;
 /** x = light, y = the dark bed it lies in, 0..1 each. Without the bed a pale line is lost on snow. */
-type Line = V2;
+export type Line = V2;
 
 const TURN = Math.PI * 2;
 /** The last seconds of a rule: three pieces of the circle are left, and one goes with each of them. */
@@ -35,12 +35,12 @@ export const bellTone = (rule: F): V3 =>
 
 const time = (): F => U.time as unknown as F;
 /** A line of half width `w`, `d` away from its middle. */
-const stroke = (d: F, w: number | F): Line => {
+export const stroke = (d: F, w: number | F): Line => {
   const half = (typeof w === 'number' ? float(w) : w) as F;
   return vec2(smoothstep(half, half.mul(0.35), d.abs()), smoothstep(half.add(BED), half.mul(0.8), d.abs())) as Line;
 };
-const join = (a: Line, b: Line): Line => vec2(a.x.add(b.x), a.y.max(b.y)) as Line;
-const only = (line: Line, where: F): Line => line.mul(where) as Line;
+export const join = (a: Line, b: Line): Line => vec2(a.x.add(b.x), a.y.max(b.y)) as Line;
+export const only = (line: Line, where: F): Line => line.mul(where) as Line;
 
 /** What is left of the rule as a circle, and as three pieces that are counted down at the end. `at` in turns. */
 function circle(r: F, at: F, left: F): Line {

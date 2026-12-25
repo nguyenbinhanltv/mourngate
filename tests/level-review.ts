@@ -1,6 +1,7 @@
 import { KIT, type KitPiece } from '@/contracts/kit';
 import { CellType, type LevelDef, type ZoneMood } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
+import { ContractKind } from '@/game/core/ids';
 import { CAMERA, IsoCamera } from '@/game/render/camera';
 import { findPath } from '@/game/sim/nav';
 import { BREAKABLE_PIECE, STATION_PIECE } from '@/game/systems/levels/builder';
@@ -76,6 +77,8 @@ function bodiesOf(level: LevelDef): Body[] {
   for (const b of level.breakables) add(BREAKABLE_PIECE[b.kind]!, b.x, b.z, b.rotY, 1, 0);
   for (const s of level.stations) add(STATION_PIECE[s.kind], s.x, s.z, s.rotY ?? 0, 1, 0);
   for (const b of level.bells ?? []) add('bell_standing', b.x, b.z, b.rotY, 1, 0);
+  const { contract } = level;
+  if (contract?.kind === ContractKind.Lid) add('sarcophagus', contract.x, contract.z, contract.rotY, 1, 0);
   return out;
 }
 

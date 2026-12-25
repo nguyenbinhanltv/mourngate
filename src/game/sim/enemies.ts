@@ -7,6 +7,7 @@ import { FRENZIED, onEnemyDeath, primeAffixes, stepAffixes, stepRising } from '.
 import { stepBoss, stepBossDeath } from './boss';
 import { breakAlong } from './breakables';
 import { damageHero } from './combat';
+import { blowShare } from './contracts';
 import { groupAwake, noteDeath, wakeGroup } from './director';
 import { cancelHazards, hazardSpec, insideWedge, spawnHazard } from './hazards';
 import { attackCause, blame } from './ledger';
@@ -325,7 +326,7 @@ function attackRate(w: World, i: number): number {
 }
 
 /** Final damage of an enemy blow before the hero's armour. */
-export const blowDamage = (w: World, i: number, amount: number): number => amount * TIER_SCALE[w.enemies.tier[i]!]!.damage * w.tier.damage * w.director.enemyDamage;
+export const blowDamage = (w: World, i: number, amount: number): number => amount * TIER_SCALE[w.enemies.tier[i]!]!.damage * w.tier.damage * w.director.enemyDamage * blowShare(w, i);
 
 // ------------------------------------------------------------------------------------------------- choosing attacks
 

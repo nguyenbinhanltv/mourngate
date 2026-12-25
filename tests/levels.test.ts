@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { KIT, type KitPiece } from '@/contracts/kit';
 import { CellType, type LevelDef } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
-import { BreakableKind, EnemyType } from '@/game/core/ids';
+import { Affix, BreakableKind, ContractKind, EnemyType } from '@/game/core/ids';
+import { AFFIX_BITS } from '@/game/sim/affixes';
 import { bodyHp } from '@/game/sim/enemies';
-import { createNav, isOpen, lineOfSight, nearestOpen, setGate, walkLine, type Nav } from '@/game/sim/nav';
+import { createNav, findPath, isOpen, lineOfSight, nearestOpen, setGate, walkLine, type Nav } from '@/game/sim/nav';
+import { CONTRACT } from '@/game/sim/tuning';
 import { dailySeed } from '@/game/systems/daily';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
@@ -430,6 +432,63 @@ describe('dungeon generator', () => {
 
   it('stands no bell anywhere else', () => {
     for (const level of [buildMourngate(), buildArena('snow'), buildArena('crypt'), buildArena('boss', { boss: true })]) expect(level.bells ?? []).toEqual([]);
+  });
+
+  it('asks for one of three contracts in each of 400 seeds, and always leaves a way to it', () => {
+    const kinds = [0, 0, 0];
+    for (let seed = 1; seed <= 400; seed++) {
+      const name = `seed ${seed}`;
+      const tier = seed % 6;
+      const level = generateDungeon(seed, tier);
+      const { kind, x, z, rotY, seed: his, gifts, every, bell } = level.contract!;
+      kinds[kind]!++;
+      expect([Math.fround(his), his >= 0 && his < 1, new Set(gifts).size, gifts.every((g) => AFFIX_BITS.includes(g as (typeof AFFIX_BITS)[number]))], name).toEqual([his, true, 3, true]);
+      // Whoever fights the three hand to hand keeps some ground to stand on.
+      if (kind === ContractKind.Rope) expect(gifts.filter((g) => !(g & (Affix.Vampiric | Affix.Hasted | Affix.Shielded))), name).toHaveLength(1);
+      expect([generateDungeon(seed, tier, kind).contract, generateDungeon(seed, tier, -1).contract], name).toEqual([level.contract, undefined]);
+      if (kind === ContractKind.Toll) {
+        expect([level.bells![bell], every], name).toMatchObject([{ x, z, rotY }, 0]);
+        continue;
+      }
+      expect([bell, every > 0], name).toEqual([-1, kind === ContractKind.Lid]);
+      // Open from the start, pots smashed: to both sides of a coffin, where he climbs out, or to each of the three.
+      const nav = openNav(level, ...level.gates.map((g) => g.id));
+      const hero = new Walk(level, nav, HERO_RADIUS);
+      const places = kind === ContractKind.Lid ? [[0, CONTRACT.lid.out], [0, -CONTRACT.lid.out]] : [[-1.05, 0.61], [1.05, 0.61], [0, -1.21]];
+      for (const [across, along] of places as [number, number][]) {
+        const at = { x: x + Math.cos(rotY) * across + Math.sin(rotY) * along, z: z - Math.sin(rotY) * across + Math.cos(rotY) * along };
+        if (!isOpen(nav, at.x, at.z, HERO_RADIUS)) expect(nearestOpen(nav, at.x, at.z, HERO_RADIUS, at), name).toBe(true);
+        expect(hero.near(at.x, at.z, 0.3), `${name}: ${across}, ${along}`).toBe(true);
+      }
+      for (const s of [...level.spawns, ...level.bells!]) expect(Math.hypot(s.x - x, s.z - z), name).toBeGreaterThanOrEqual(4.25);
+      for (const s of level.stations) expect(Math.hypot(s.x - x, s.z - z), `${name}: ${s.kind}`).toBeGreaterThanOrEqual(kind === ContractKind.Lid ? 4.5 : 3.6);
+    }
+    for (const n of kinds) expect(n).toBeGreaterThan(80);
+  }, 30000);
+
+  it('leads away from all the ground around a coffin, where walls and pillars would make a pocket with a careless one', () => {
+    const way = new Float32Array(256);
+    let coffins = 0;
+    for (const [seed, tier] of [[86, 2], [91, 1], [130, 4], [161, 5], [193, 1], [212, 2], [235, 1], [242, 2], [259, 1], [3135, 3], [4006, 0], [5135, 5], [5193, 3], [6353, 5]] as const) {
+      const level = generateDungeon(seed, tier, ContractKind.Lid);
+      // Some of these halls have no place left for one.
+      if (!level.contract) continue;
+      coffins++;
+      const nav = openNav(level);
+      const { x, z } = level.contract;
+      const { x: homeX, z: homeZ } = level.heroSpawn;
+      const stuck: string[] = [];
+      for (let dz = -4.5; dz <= 4.5; dz += 0.25) {
+        for (let dx = -4.5; dx <= 4.5; dx += 0.25) {
+          if (!isOpen(nav, x + dx, z + dz, HERO_RADIUS)) continue;
+          // By a click, not by hand: the pathfinder sees no gap between two cells.
+          const n = findPath(nav, x + dx, z + dz, homeX, homeZ, way);
+          if (n === 0 || Math.hypot(way[n * 2 - 2]! - homeX, way[n * 2 - 1]! - homeZ) > 0.1) stuck.push(`${dx}, ${dz}`);
+        }
+      }
+      expect(stuck, `seed ${seed}`).toEqual([]);
+    }
+    expect(coffins).toBeGreaterThan(7);
   });
 
   it('gives every fight, treasure rooms included, a space 9 m wide', () => {

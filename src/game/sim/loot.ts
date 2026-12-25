@@ -47,7 +47,7 @@ export function dropLoot(w: World, x: number, z: number, tier: number, luck: num
   }
   if (rng.chance(table.material)) {
     const sigils = tier === Tier.Boss && rng.chance(LOOT.sigil);
-    addDrop(w, LootKind.Material, sigils ? Rarity.Legendary : Rarity.Common, x, z, rng.int(LOOT.materialMin, LOOT.materialMax), 0, order++);
+    dropMaterial(w, x, z, sigils, rng.int(LOOT.materialMin, LOOT.materialMax), order++);
   }
   if (rng.chance(table.globe)) dropGlobe(w, x, z, order++);
   if (rng.chance(table.potion)) dropPotion(w, x, z, order);
@@ -66,6 +66,11 @@ export function dropGlobe(w: World, x: number, z: number, order = 0): void {
 
 export function dropPotion(w: World, x: number, z: number, order = 0): void {
   addDrop(w, LootKind.Potion, Rarity.Common, x, z, LOOT.potionRefill, 0, order);
+}
+
+/** Ash, or sigils. */
+export function dropMaterial(w: World, x: number, z: number, sigils: boolean, amount: number, order = 0): void {
+  addDrop(w, LootKind.Material, sigils ? Rarity.Legendary : Rarity.Common, x, z, amount, 0, order);
 }
 
 /** Puts an item on the ground and gives it a uid that is unique within this world. Returns the drop index or -1. */

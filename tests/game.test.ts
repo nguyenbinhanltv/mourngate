@@ -236,6 +236,41 @@ describe('the descent of the day', () => {
   });
 });
 
+describe('once more', () => {
+  // One Toll in the undervaults 5 and 10 of the first tier, Three on One Rope in 2, 4 and 6.
+  const [toll, otherToll, rope, second, third] = [5, 10, 2, 4, 6];
+  /** What the next unnamed runs draw. The generator of a new Game draws from the same source, so this comes after it. */
+  const draws = (...seeds: number[]): void => {
+    let k = 0;
+    vi.spyOn(Math, 'random').mockImplementation(() => ((seeds[k++] ?? 0) + 0.5) / 0x7fffffff);
+  };
+  const started = async (more: Partial<RunOptions>): Promise<(number | undefined)[]> => {
+    await game.startRun({ kind: 'dungeon', tier: 0, ...more });
+    return [game.world!.level.seed, game.world!.tier.affixes];
+  };
+  const as = (seed: number): number[] => [seed, afflictionsOf(seed, 0)];
+
+  it('asks for another contract than the last run if one of three undervaults has one', async () => {
+    allowBuilding();
+    draws(second, toll, third);
+    expect(await started({ seed: rope })).toEqual(as(rope));
+    expect(await started({})).toEqual(as(toll));
+    draws(rope);
+    expect(await started({})).toEqual(as(rope));
+    draws(second, third, rope, toll);
+    expect(await started({})).toEqual(as(rope));
+  });
+
+  it('never draws again where a seed has a name', async () => {
+    allowBuilding();
+    draws(rope, rope, rope);
+    await started({ seed: toll });
+    expect(await started({ seed: otherToll })).toEqual(as(otherToll));
+    const { seed, day } = game.daily(0);
+    for (const _ of [1, 2]) expect((await started({ daily: day }))[0]).toBe(seed);
+  });
+});
+
 describe('leaving a run', () => {
   it('writes it into the history, but not the road that was never walked', async () => {
     allowBuilding();

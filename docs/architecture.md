@@ -41,7 +41,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `sim/director.ts` | `DirectorState`, `createDirector(level, mode?)`, `stepDirector(w, dt)`: packs, gates, the boss and his reward, waves, boss rush. Who waits in which round of the Trial is `BOSS_RUSH.order`; a level that names a great enemy (`LevelDef.boss.type`) keeps him in every round |
 | `sim/loot.ts` | `dropLoot(w, x, z, tier, luck)`, `stepLoot(w, dt)`, `pickup(w, i)`; the item goes to `w.lootItems` until `GameApi` moves it to the inventory. `dropItem(w, x, z, item)` and `layDown(w, item)` (the player's own drop, not picked up again until he has walked away) return the drop index or -1 when the ground is full. `World.bagRoom` counts the free slots of the bag: `pickup` lowers it, `RunRules` sets it |
 | `sim/bells.ts` | the standing bells (`docs/standing-bells.md`): `ringBell(w, i)`, `ringNearest(w)`, `stepBells(w, dt)`, `canRing(w, i)`; the `bellHears*` hooks that `combat.ts` and `hero.ts` call where the hero does what makes a bell toll. `World.bells` is the truth, the buffs `BellDead + rule` only show it. Its numbers are `BELL` in `sim/tuning.ts`, measured by `tests/bells-report.ts` |
-| `sim/bot.ts` | `createBot(kit?: BotKit): Bot`: plays a run like a careful player, through `HeroInput` alone; `bot(w, input)` before every `stepWorld`. `BotKit` lets it wear items, learn skills and salvage. Its habits (reaction time, spacing, patience) are the table `BOT` in `sim/tuning.ts`. In the game only the debug tools use it (autopilot); it is also the measure of balance in `tests/play-report.ts` (one round of the Trial: `--kind bossrush --first 2 --last 2`), `tests/sim-wright-bot.test.ts`, `tests/sim-run.test.ts` and `scripts/parity/rules.mjs` |
+| `sim/contracts.ts` | the contracts of the ringers (`docs/contracts.md`): `stepContract(w, dt)` right after the bells, `openLid(w)`, and what `kill` asks (`firstFall`, `xpShare`, `contractHearsDeath`). `World.contract` is the truth, but reads as open where `LevelDef.contract` is left out: ask for that first. Views ask `purseNow`, `packsToNail` and `contractMark`. Its bodies have the group `CONTRACT_GROUP`: they count for no gate and wake nobody. Its numbers are `CONTRACT` in `sim/tuning.ts`, measured by `tests/contracts-report.ts` |
+| `sim/bot.ts` | `createBot(kit?: BotKit, heeds?, takes?): Bot`: plays a run like a careful player, through `HeroInput` alone; `bot(w, input)` before every `stepWorld`. `BotKit` lets it wear items, learn skills and salvage. Its habits (reaction time, spacing, patience) are the table `BOT` in `sim/tuning.ts`. In the game only the debug tools use it (autopilot); it is also the measure of balance in `tests/play-report.ts` (one round of the Trial: `--kind bossrush --first 2 --last 2`), `tests/sim-wright-bot.test.ts`, `tests/sim-run.test.ts` and `scripts/parity/rules.mjs` |
 | `systems/stats.ts` | `HeroStats`, `createStats()` (given) |
 | `systems/stats-compute.ts` | `computeStats(p: Profile, out: HeroStats): void`, `xpForLevel(l)`, `itemPower(it)` |
 | `systems/item-gen.ts` | `BASES`, `AFFIXES`, `POWERS`, `generateItem(rng, ilvl, rarity, slot?, uid)`, `rollRarity(rng, luck)` |
@@ -53,11 +54,12 @@ Signatures are fixed; add helpers freely inside your own files.
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
 | `systems/levels/bells.ts` | `placeBells(level, plan, seed)`: one or two standing bells in a finished undervault, with dice of its own, so that no seed changes its halls |
-| `systems/dungeon-gen.ts` | `generateDungeon(seed, tier): LevelDef`. Every undervault ends in Wystan's yard, a sealed rotunda with a bare floor of 9 m. A seed names the same halls for good (the daily descent lives on it): whoever takes something out keeps its draws from `rng` |
+| `systems/levels/contracts.ts` | `placeContract(level, plan, seed, tier, force?)`: the one contract of a finished undervault, after the bells and like them with dice of its own |
+| `systems/dungeon-gen.ts` | `generateDungeon(seed, tier, contract?): LevelDef`; `contract` forces a `ContractKind` for tests and pictures, -1 = none. Every undervault ends in Wystan's yard, a sealed rotunda with a bare floor of 9 m. A seed names the same halls for good (the daily descent lives on it): whoever takes something out keeps its draws from `rng` |
 | `render/stage.ts` | `createStage(canvas, opts): Promise<Stage>` renderer, scene, camera, pipeline, light pool, quality |
 | `render/camera.ts` | `IsoCamera` follow, look-ahead, zoom, trauma shake, free orbit, `screenToGround(nx, ny, out)`, `worldToScreen(x, y, z, out)` |
 | `render/lights.ts` | `LightPool` fixed number of point lights; `flash(x, y, z, color, intensity, radius, life)`, `setStatic(lights: LightDef[])` |
-| `render/level-view.ts` | `createLevelView(stage, level, kit): LevelView` instanced kit, floor, fog cards, occluder fade, gates, breakables |
+| `render/level-view.ts` | `createLevelView(stage, level, kit): LevelView` instanced kit, floor, fog cards, occluder fade, gates, breakables, the coffin of a contract; its ring is drawn by `contract-glyph.ts` |
 | `render/terrain.ts` | `createTerrain(level, fields, layers, rock): Terrain` snow ground of the yards with its lips, drifts and footprints; `heightAt`, `seat` (see engine-notes) |
 | `render/brink.ts` | outline of snow that ends over a drop, cut from what carries it |
 | `render/actors.ts` | `createActors(stage, assets): Actors` with `sync(w, alpha, dt)`; crowd (one draw per type), hero, sockets, weapon trails, afterimages |
@@ -68,7 +70,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/gear.ts` | the dyes of helms and chests |
 | `render/crowd.ts` | baked-animation instancing (see engine-notes) |
 | `render/decals.ts` | fixed ring buffer `DecalRing.add(kind, x, z, yaw, size, life)` |
-| `render/telegraphs.ts` | draws `HazardPool` wind-ups and active areas |
+| `render/telegraphs.ts` | draws `HazardPool` wind-ups and active areas, the web of Wystan, and what hurts nobody: the nails before a nailed coffin and the rope of a contract |
 | `render/loot-view.ts` | drops, beams, globes |
 | `render/weather.ts` | snow, ash, embers, rain around the camera |
 | `render/bells-view.ts` | swings the standing bells and leads the sign of the rule that holds under the hero; the signs are drawn by `bell-glyph.ts`, their four lights are `BELL_LIGHT` in `bell-look.ts` for every view |

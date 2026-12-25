@@ -7,6 +7,7 @@ import { placeBells } from './levels/bells';
 import {
   DOOR_SPAN, DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pickWeighted, pillarBay, regularOutline, rubbleHeap, type Door, type DoorKind, type Side, type Weighted,
 } from './levels/builder';
+import { placeContract } from './levels/contracts';
 
 /**
  * Procedural dungeon: a self-avoiding main path over a coarse grid, one or two loops between its rooms, dead-end side
@@ -114,7 +115,8 @@ const ZONE_NAMES = ['The Broken Steps', 'The Lower Vaults', 'The Drowned Deep'] 
 
 const { Urn, Crate, Barrel } = BreakableKind;
 
-export function generateDungeon(seed: number, tier: number): LevelDef {
+/** `contract`: the ContractKind to place instead of the drawn one, -1 = none. */
+export function generateDungeon(seed: number, tier: number, contract?: number): LevelDef {
   const rng = new Rng(Math.imul(seed, 0x9e3779b1) ^ (tier * 0x85ebca6b));
   const plan = planDungeon(rng, tier);
   const [w, h] = layOut(plan);
@@ -142,6 +144,7 @@ export function generateDungeon(seed: number, tier: number): LevelDef {
   for (const room of plan.rooms) fillRoom(b, room);
   const level = b.build();
   level.bells = placeBells(level, plan, seed);
+  level.contract = placeContract(level, plan, seed, tier, contract);
   return level;
 }
 

@@ -264,6 +264,7 @@ export const Q = {
   emerge: need('enemy.emerge'), elite: need('enemy.elite'), warn: need('telegraph.warn'), warnBoss: need('telegraph.boss'),
   bossStagger: need('boss.stagger'), bossRoar: need('boss.roar'), bossCinder: need('boss.cinder'),
   nailDeeper: need('wright.deep'), bound: need('wright.bound'), run: need('wright.run'),
+  nail: need('wright.nail'), lid: need('wright.lid'), reel: need('wright.reel'), pull: need('wright.pull'),
   goldDrop: need('loot.gold.drop'), pickup: need('loot.pickup'), gold: need('loot.gold'), globe: need('loot.globe'),
   gateOpen: need('gate.open'), gateClose: need('gate.close'), denied: need('ui.denied'), zone: need('ui.zone'), objective: need('ui.objective'), shrine: need('ui.shrine'),
   bellWake: need('bell.wake'), bellToll: need('bell.toll'), bellLast: need('bell.last'), bellEnd: need('bell.end'),
@@ -282,6 +283,12 @@ export const ALL_THERE = { rate: 1.75, gain: 1.2 } as const;
 /** Speed and loudness of the tap with 1, 2 and 3 seconds left: it sinks and swells, or nobody hears it in a fight. */
 export const LAST_RATE = [0.88, 0.94, 1] as const;
 export const LAST_GAIN = [2, 1.7, 1.4] as const;
+
+/** What a contract borrows from the Coffinwright, by ContractKind: his sounds are loaded in his own yard only. Here they are softer. */
+export const CONTRACT_SOUNDS: readonly (readonly number[])[] = [[], [Q.nail, Q.lid], [Q.reel, Q.pull]];
+export const CONTRACT_GAIN = 0.6;
+/** One far stroke with the words of the ringers: seconds into the level, when the title card has gone. */
+export const SUMMONS = { at: 5.6, gain: 0.5, rate: 0.6 } as const;
 
 /** The lines of a great enemy. -1: nobody has recorded it, and the words only stand on the screen (ui/boss-words.ts). */
 export interface BossVoice {

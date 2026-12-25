@@ -16,6 +16,12 @@ Measured on the live site that day, from one machine without the cache rule (one
 | `verify.mjs --url`, WebGPU | 14 of 15. `walk` failed once: 0.47 m in 0.7 s instead of 4 to 5 m, right after the start. That is what one long frame would do, but no frame times were recorded; `walk` notes the longest frame from now on. Not seen again in ten repeats, eight of them live |
 | `verify.mjs --url`, WebGL 2 | title, combat and perf pass, 60 fps at 0.85 of 1080p |
 
+Later releases. The owner decided that every finished piece of work goes to `main` through a pull request with green checks, and every merge is a release:
+
+| Release | From merge to page | `check-http.sh` | `verify.mjs --url`, WebGPU |
+|---|---|---|---|
+| 2: standing bells, a start without a hitch (2026-12-25, 23:16) | 7 minutes | 412 of 412 files, 50.1 MB as sent, 22 s | title, combat, loot, panels, runs: 5 of 5 |
+
 ## 1. What is there already
 
 | Part | State |

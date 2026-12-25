@@ -137,7 +137,7 @@ function show(w, { inp = m.input(), fps = 120, still = true } = {}) {
   const quiet = { update() {}, onEvents() {}, sync() {}, cursor: { hoverEnemy: -1 } };
   const vfx = m.createVfx(stage, { decal: (kind, x, z, yaw, size, life) => decals.push({ kind, life }) });
   const enemies = m.ENEMY_ASSET.map((id) => m.buildStandIn(id));
-  const actors = m.createActors(stage, { enemies, heroes: m.HERO_ASSET.map((id) => m.buildStandIn(id)), weapons: new Map(), dispose() {} });
+  const actors = m.createActors(stage, { enemies, heroes: m.HERO_ASSET.map((id) => m.buildStandIn(id)), weapons: new Map(), gear: m.HERO_ASSET.map(() => null), dispose() {} });
   const views = new m.Views(stage, null, null, actors, decals, quiet, vfx, quiet, quiet, quiet);
   decals.update = () => undefined;
   // The hint of a shake would hide what the camera does by itself.
@@ -594,6 +594,8 @@ function watchBoss(p, out) {
     ground.update(w, DT);
     for (let k = 0; k < w.events.count; k++) {
       const { type, a, b } = w.events.items[k];
+      // A warning that was called off leaves its row to the next one, which may be a bell or a skill of the hero.
+      if (type === m.Ev.HazardSpawn) seen.delete(a);
       if (type === m.Ev.HazardSpawn && h.owner[a] === w.boss) seen.set(a, { since: w.time, shape: shapeOf(a), attack: m.ENEMIES[m.EnemyType.Boss].attacks[e.attack[w.boss]].id });
       else if (type === m.Ev.HazardFire && seen.has(a)) {
         const { since, attack } = seen.get(a);

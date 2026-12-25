@@ -688,7 +688,7 @@ describe('the bot and a bell', () => {
       for (let seed = 1; seed <= SEEDS; seed++) {
         const p = new Play({ kind: 'dungeon', classId: 0, tier: 0, seed, prepare: (l) => {
           const [first] = l.bells!;
-          Object.assign(l, { spawns: [], gates: [], boss: null, stations: [], bells: [{ ...first!, rule }] });
+          Object.assign(l, { spawns: [], gates: [], boss: null, stations: [], contract: undefined, bells: [{ ...first!, rule }] });
         } });
         let paid = 0;
         p.until((w) => w.bells.state[0] === Spent, 90, (w) => {

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BELL_HANG } from '@/contracts/kit';
-import { BellState, Life, Slot } from '@/game/core/ids';
-import { InputLayer, type InputHost } from '@/game/core/input';
+import type { LevelDef } from '@/contracts/level';
+import { BellState, ContractKind, ContractState, Life, Slot } from '@/game/core/ids';
+import { InputLayer, type InputHost, type Named } from '@/game/core/input';
 import { IsoCamera } from '@/game/render/camera';
 import { createWorld } from '@/game/sim/create';
 import { createInput, type World } from '@/game/sim/world';
@@ -20,6 +21,7 @@ let blocked: boolean;
 let world: World;
 let input: InputLayer;
 let cam: InputHost['cam'];
+let named: Named;
 const intent = createInput();
 
 const poll = (): void => {
@@ -42,6 +44,7 @@ beforeEach(() => {
   pad = null;
   hotkeys = [];
   blocked = false;
+  named = { hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false };
   vi.stubGlobal('addEventListener', win.addEventListener.bind(win));
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, activeElement: null, body: null }));
   vi.stubGlobal('HTMLElement', class {});
@@ -53,7 +56,7 @@ beforeEach(() => {
     worldToScreen: (x: number, _y: number, z: number, out: { x: number; y: number; visible: boolean }) => Object.assign(out, { x: x * 100, y: z * 100, visible: true }),
     zoomBy: () => {},
   } as unknown as InputHost['cam'];
-  input = new InputLayer({ cam, world: () => world, blocked: () => blocked, wasd: () => true, hoverLoot: () => -1, hotkey: (k) => hotkeys.push(k) }, canvas as unknown as HTMLElement);
+  input = new InputLayer({ cam, world: () => world, blocked: () => blocked, wasd: () => true, named: () => named, hotkey: (k) => hotkeys.push(k) }, canvas as unknown as HTMLElement);
 });
 afterEach(() => {
   input.dispose();
@@ -143,19 +146,26 @@ describe('targets', () => {
     expect([intent.hoverEnemy, intent.pressed]).toEqual([slot, bit(Slot.Basic)]);
   });
 
-  /** A bell 3 m beside the hero, seen by the camera of the game. */
-  const withBell = (): ((height: number, aside?: number) => number) => {
+  /** A level with something 3 m beside the hero, seen by the camera of the game. The pointer goes to a height above a point beside it. */
+  const seen = (more: Partial<LevelDef>): ((height: number, aside: number, front?: number) => void) => {
     const { x, z } = world.hero;
-    world = createWorld({ ...buildMourngate(), spawns: [], bells: [{ x: x + 3, z, rotY: 0, rule: 0, places: [x, z] }] }, createStats(), 1);
+    world = createWorld({ ...buildMourngate(), spawns: [], ...more }, createStats(), 1);
     const eye = new IsoCamera();
     eye.setSize(1280, 720);
     eye.snap(x, z);
     Object.assign(cam, { screenToGround: eye.screenToGround.bind(eye), worldToScreen: eye.worldToScreen.bind(eye) });
     const at = { x: 0, y: 0, visible: false };
-    return (height, aside = 0) => {
-      eye.worldToScreen(x + 3 + aside, height, z, at);
+    return (height, aside, front = 0) => {
+      eye.worldToScreen(x + 3 + aside, height, z + front, at);
       win.dispatchEvent(pointer('pointermove', -1, 0, at.x, at.y));
       poll();
+    };
+  };
+  const withBell = (): ((height: number, aside?: number) => number) => {
+    const { x, z } = world.hero;
+    const point = seen({ bells: [{ x: x + 3, z, rotY: 0, rule: 0, places: [x, z] }] });
+    return (height, aside = 0) => {
+      point(height, aside);
       return intent.hoverBell;
     };
   };
@@ -177,6 +187,44 @@ describe('targets', () => {
     blocked = true;
     expect(over(1)).toBe(-1);
   });
+
+  it('finds the nailed coffin under the pointer from end to end however it stands, and nothing beside it', () => {
+    const { x, z } = world.hero;
+    for (const rotY of [-0.6, 0, 0.6]) {
+      const point = seen({ contract: { kind: ContractKind.Lid, x: x + 3, z, rotY, seed: 0.5, gifts: [1, 2, 4], every: 1, bell: -1 } });
+      const over = (height: number, along: number, across: number): boolean => {
+        point(height, Math.cos(rotY) * along + Math.sin(rotY) * across, Math.cos(rotY) * across - Math.sin(rotY) * along);
+        return intent.hoverLid;
+      };
+      const name = `turned ${rotY}`;
+      for (const [height, along, across] of [[0.6, 0, 0], [0.6, -1, 0], [0.6, 1, 0], [1.1, 0, 0], [0.2, 0, 0.4]] as const) expect(over(height, along, across), `${name}, ${along}, ${across}`).toBe(true);
+      for (const [along, across] of [[-1.8, 0], [1.8, 0], [0, 1.6], [0, -1.8]] as const) expect(over(0.6, along, across), `${name}, ${along}, ${across}`).toBe(false);
+      world.contract.state = ContractState.Running;
+      expect(over(0.6, 0, 0), name).toBe(false);
+      world.contract.state = ContractState.Open;
+      blocked = true;
+      expect(over(0.6, 0, 0), name).toBe(false);
+      blocked = false;
+    }
+  });
+});
+
+it('takes the name of a thing for the thing, whatever ground lies behind the name', () => {
+  const read = (): unknown[] => [intent.hoverLoot, intent.hoverStation, intent.hoverBell, intent.hoverLid];
+  poll();
+  expect(read()).toEqual([-1, -1, -1, false]);
+  named = { hoverLoot: 5, hoverStation: 2, hoverBell: 1, hoverLid: true };
+  poll();
+  expect(read()).toEqual([5, 2, 1, true]);
+  // The pointer lies where the hand left it while he plays with a gamepad.
+  pad = { connected: true, axes: [1, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+  poll();
+  expect(read()).toEqual([5, -1, -1, false]);
+  pad = null;
+  win.dispatchEvent(pointer('pointermove', -1, 0, 1, 1));
+  blocked = true;
+  poll();
+  expect(read()).toEqual([-1, -1, -1, false]);
 });
 
 it('does not take a gamepad button that was pressed in a panel', () => {

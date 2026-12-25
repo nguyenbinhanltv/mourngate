@@ -29,6 +29,10 @@ export interface PlayOptions {
   profile?: Profile;
   /** False: the bot fights as if no bell held. */
   heeds?: boolean;
+  /** False: the bot does nothing for the contract. */
+  takes?: boolean;
+  /** ContractKind to place instead of the drawn one, -1 = none. */
+  contract?: number;
   /** Changes the level before the world is made from it. */
   prepare?: (level: LevelDef) => void;
 }
@@ -40,15 +44,17 @@ export class Play {
   readonly w: World;
   readonly rules: RunRules;
   readonly input: HeroInput = createInput();
+  /** The great enemy is dead and the hero has walked out. */
+  gone = false;
   private readonly stats = createStats();
   private readonly bot: Bot;
   private readonly tier: number;
 
-  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), heeds = true, prepare }: PlayOptions = {}) {
+  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), heeds = true, takes = true, contract, prepare }: PlayOptions = {}) {
     this.profile = profile;
     this.tier = tier;
     profile.classId = classId;
-    this.level = levelOf(kind, seed, tier);
+    this.level = levelOf(kind, seed, tier, contract);
     prepare?.(this.level);
     computeStats(profile, this.stats);
     const w = (this.w = createWorld(this.level, this.stats, seed));
@@ -67,7 +73,7 @@ export class Play {
         return n;
       },
     };
-    this.bot = createBot(kit, heeds);
+    this.bot = createBot(kit, heeds, takes);
   }
 
   /** One frame of one fixed step. `watch` sees the events of the step before they are cleared. */
@@ -80,6 +86,7 @@ export class Play {
     if (w.hero.atStation >= 0) {
       const { kind } = this.level.stations[w.hero.atStation]!;
       if (kind === 'chest' || kind === 'shrine') this.rules.useStation(w.hero.atStation);
+      else if (kind === 'exit') this.gone = w.director.victory > 0;
       w.hero.atStation = -1;
     }
     watch?.(w);
@@ -109,8 +116,8 @@ export class Play {
   }
 }
 
-function levelOf(kind: RunKind, seed: number, tier: number): LevelDef {
+function levelOf(kind: RunKind, seed: number, tier: number, contract?: number): LevelDef {
   if (kind === 'campaign') return buildMourngate();
-  if (kind === 'dungeon') return generateDungeon(seed, tier);
+  if (kind === 'dungeon') return generateDungeon(seed, tier, contract);
   return kind === 'bossrush' ? buildArena('boss', { boss: true, seed }) : buildArena(seed % 2 ? 'snow' : 'crypt', { seed });
 }

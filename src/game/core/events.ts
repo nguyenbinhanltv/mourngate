@@ -79,6 +79,13 @@ export const Ev = {
   BellOver: 37,
   /** The whole pack fell in time; the rule holds on. a = bell, b = BellRule, x/z = where the last one fell. */
   BellPaid: 38,
+  /** The contract came to a new state. a = ContractKind, b = ContractState, x/z = where, v = Purse when Kept, ContractEnd when Lost, else 0. */
+  Contract: 39,
+  /**
+   * Something in it moved. a = ContractBeat, b = ContractSim.count after it, x/z = where, v = Nail: packs to the next one,
+   * Fall: seconds of the clock, Rise: bodies, Silent: dead so far.
+   */
+  ContractBeat: 40,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

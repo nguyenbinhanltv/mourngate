@@ -1,14 +1,16 @@
-import { CellType, type LevelDef, type StationKind } from '@/contracts/level';
+import { CellType, type ContractDef, type LevelDef, type StationKind } from '@/contracts/level';
 import type { GameApi } from '../api';
 import { CELL, TAU } from '../core/constants';
-import { BellState, EnemyType, Life, Tier } from '../core/ids';
+import { BellState, ContractState, EnemyType, Life, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
+import { contractMark } from '../sim/contracts';
 import { ChestState, Encounter, Objective } from '../sim/director';
 import { gateOpen } from '../sim/nav';
-import type { World } from '../sim/world';
+import { CONTRACT_GROUP, type World } from '../sim/world';
 import { TIERS } from '../systems/tiers';
 import { BELL_RGB, STANDING_BELL } from './bell-words';
 import { BOSS_WORDS, type BossWords } from './boss-words';
+import { CONTRACT_MARK, CONTRACT_ROWS, CONTRACT_WORDS, contractRows, RINGERS_ASK } from './contract-words';
 import { css, fbm, FONT, iconCanvas, makeCanvas, noise2, paintGlyph, paintLit, type Ctx, type Rgb } from './icons';
 import type { Look } from './look';
 import { STATION_NAMES } from './loot-labels';
@@ -27,16 +29,19 @@ const MASK = 2;
 const UNCOVER = 1.7;
 const RATE = 1 / 30;
 const ICON_SIZE = 2.7;
+/** The mark of the contract, in sizes of an icon, and how far above its place. */
+const MARK = { size: 1.25, over: 0.6 } as const;
 
 const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest' };
 type LegendRow = readonly (readonly [icon: string, name: string])[];
 const LEGEND: readonly LegendRow[] = [
-  [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate'], ['bell', STANDING_BELL]],
+  [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate'], ['bell', STANDING_BELL], ['contract', CONTRACT_MARK]],
   (['smith', 'stash', 'waypoint', 'shrine', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
 ];
 
-/** Two lines under the large map: who may be there, and the places. The bell only where one hangs. */
-export const legendOf = (l: LevelDef): readonly LegendRow[] => (l.bells?.length ? LEGEND : LEGEND.map((row) => row.filter(([icon]) => icon !== 'bell')));
+/** Two lines under the large map: who may be there, and the places. A bell and a contract only where there is one. */
+export const legendOf = (l: LevelDef): readonly LegendRow[] =>
+  LEGEND.map((row) => row.filter(([icon]) => (icon !== 'bell' || l.bells?.length) && (icon !== 'contract' || l.contract)));
 
 /** Map in the corner and its large copy. North (-z) is up. Ground appears where the hero has been. */
 export class Minimap {
@@ -67,6 +72,7 @@ export class Minimap {
   private u = 7.2;
   private open = false;
   private arrow: HTMLCanvasElement | null = null;
+  private readonly at = { x: 0, z: 0 };
 
   constructor(parent: HTMLElement, private readonly look: Look) {
     this.el.className = 'hud-map';
@@ -120,6 +126,8 @@ export class Minimap {
     this.ink = Math.max(2, Math.min(6, Math.floor(3072 / Math.max(level.w, level.h))));
     this.drawn = drawLevel(level, this.ink);
     this.words = null;
+    // Drawn at once, behind the loading screen: the first look at a mark paints it.
+    this.wait = RATE;
     this.mask = makeCanvas(level.w * MASK, level.h * MASK);
     this.mask.scale(MASK, MASK);
     this.mask.fillStyle = '#fff';
@@ -256,9 +264,13 @@ export class Minimap {
     const e = w.enemies;
     for (let i = 0; i < e.cap; i++) {
       if (e.life[i] !== Life.Alive || e.tier[i]! < Tier.Elite || !this.known(l, e.x[i]!, e.z[i]!)) continue;
+      // The one who climbed out of his coffin has the mark of the contract.
+      if (e.group[i] === CONTRACT_GROUP) continue;
       const boss = e.tier[i] === Tier.Boss;
       put(boss ? 'boss' : 'elite', e.x[i]!, e.z[i]!, boss ? 1.25 : 1, boss);
     }
+    // Known from the first second. It stands over its place, so that a bell can still be seen below it.
+    if (contractMark(w, this.at)) put('contract', this.at.x, this.at.z - (size * MARK.over) / scale, MARK.size, true);
     const a = this.arrow!;
     c.save();
     c.translate(ox + (hx - l.originX) * scale, oz + (hz - l.originZ) * scale);
@@ -431,6 +443,104 @@ const ROWS = 3;
 /** Number on the bell of the difficulty row, by tier: the two easy ones have none. */
 const RANKS = ['', '', 'I', 'II', 'III', 'IV'];
 
+/** A line of the tracker: what to do, and how far it is. */
+class Row {
+  readonly el = document.createElement('div');
+  private readonly text = span('');
+  private readonly num = document.createElement('b');
+  private a = '';
+  private b = '';
+
+  constructor() {
+    this.el.className = 'hud-row';
+    this.el.append(this.text, this.num);
+    this.el.hidden = true;
+  }
+  set(text: string, num: string): void {
+    if (this.a !== text) {
+      this.text.textContent = this.a = text;
+      this.el.hidden = text === '';
+    }
+    if (this.b !== num) this.num.textContent = this.b = num;
+  }
+}
+
+/** A bar that runs dry with m:ss inside. */
+class ClockBar {
+  readonly el = document.createElement('div');
+  private readonly fill = document.createElement('i');
+  private readonly text = document.createElement('b');
+  private step = 0;
+
+  constructor() {
+    this.el.className = 'hud-timer';
+    this.el.hidden = true;
+    this.el.append(this.fill, this.text);
+  }
+  /** Seconds left of `max`; nothing left hides it. */
+  show(left: number, max: number): void {
+    const step = Math.ceil(Math.max(0, left) * 10);
+    if (step === this.step) return;
+    if (this.step === 0 || step === 0) this.el.hidden = step === 0;
+    this.step = step;
+    if (step === 0) return;
+    this.fill.style.transform = `scaleX(${(left / max).toFixed(3)})`;
+    const t = Math.ceil(left);
+    const text = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    if (this.text.textContent !== text) this.text.textContent = text;
+  }
+}
+
+/** Seconds the entry of a contract stays when it is over. */
+const CONTRACT_REST = 4;
+
+/** What the ringers ask, under the goal of the level. */
+class ContractEntry {
+  readonly el = document.createElement('div');
+  private readonly title = span('hud-goal');
+  private readonly rows = Array.from({ length: CONTRACT_ROWS }, () => new Row());
+  private readonly clock = new ClockBar();
+  private count = 0;
+  private rest = CONTRACT_REST;
+
+  constructor() {
+    this.el.className = 'hud-contract';
+    this.el.hidden = true;
+    const ask = span('hud-ask');
+    ask.textContent = RINGERS_ASK;
+    this.el.append(ask, this.title, ...this.rows.map((r) => r.el), this.clock.el);
+  }
+
+  /** A new level. */
+  enter(def: ContractDef | undefined): void {
+    this.el.hidden = !def;
+    this.count = 0;
+    this.rest = CONTRACT_REST;
+    if (def) this.title.textContent = CONTRACT_WORDS[def.kind]!.title;
+  }
+
+  /** Every `dt` seconds, a few times a second. */
+  update(w: World, dt: number): void {
+    const c = w.contract;
+    if (!w.level.contract || this.rest <= 0) return;
+    if (c.state >= ContractState.Kept && (this.rest -= dt) <= 0) {
+      this.el.hidden = true;
+      return;
+    }
+    const rows = contractRows(w);
+    this.rows.forEach((row, i) => row.set(rows[i]?.[0] ?? '', rows[i]?.[1] ?? ''));
+    if (c.count === this.count) return;
+    this.count = c.count;
+    // Two names for one animation: the other name starts it again without a second layout.
+    this.el.classList.toggle('is-odd', c.count % 2 === 1);
+    this.el.classList.add('is-new');
+  }
+
+  tick(w: World): void {
+    this.clock.show(w.contract.clock, w.contract.clockMax);
+  }
+}
+
 /** Zone name and clock, minimap, difficulty and objectives. */
 export class SidePanel {
   readonly map: Minimap;
@@ -439,11 +549,11 @@ export class SidePanel {
   private readonly tierName = span('hud-tier-name');
   private readonly emblem = makeCanvas(1, 1);
   private readonly title = span('hud-goal');
-  private readonly rows: { el: HTMLElement; text: HTMLElement; num: HTMLElement; a: string; b: string }[] = [];
+  private readonly rows = Array.from({ length: ROWS }, () => new Row());
   private readonly tracker = document.createElement('div');
-  private readonly timer = document.createElement('div');
-  private readonly timerFill = document.createElement('i');
-  private readonly timerText = document.createElement('b');
+  /** Breather between two waves. */
+  private readonly timer = new ClockBar();
+  private readonly contract = new ContractEntry();
   private readonly column = document.createElement('div');
   private zoneShown = '';
   private tierShown = -1;
@@ -453,7 +563,7 @@ export class SidePanel {
   private clockT = 0;
   private wait = 0;
   private breather = 0;
-  private secs = -1;
+  private level: LevelDef | null = null;
   private d = 7.2;
 
   constructor(parent: HTMLElement, private readonly api: GameApi, look: Look) {
@@ -471,21 +581,7 @@ export class SidePanel {
     tier.className = 'hud-tier';
     tier.append(this.tierName, this.emblem.canvas);
     this.tracker.className = 'hud-tracker';
-    this.tracker.append(this.title);
-    for (let i = 0; i < ROWS; i++) {
-      const el = document.createElement('div');
-      el.className = 'hud-row';
-      const text = span('');
-      const num = document.createElement('b');
-      el.append(text, num);
-      el.hidden = true;
-      this.rows.push({ el, text, num, a: '', b: '' });
-      this.tracker.append(el);
-    }
-    this.timer.className = 'hud-timer';
-    this.timer.hidden = true;
-    this.timer.append(this.timerFill, this.timerText);
-    this.tracker.append(this.timer);
+    this.tracker.append(this.title, ...this.rows.map((r) => r.el), this.timer.el, this.contract.el);
     this.column.append(tier, this.tracker);
     parent.append(this.column);
   }
@@ -498,9 +594,15 @@ export class SidePanel {
 
   update(w: World, dt: number, alpha: number): void {
     this.map.update(w, dt, alpha);
+    if (w.level !== this.level) {
+      this.level = w.level;
+      this.contract.enter(w.level.contract);
+      this.wait = 0;
+    }
     // Text changes a few times a minute: four looks per second are enough.
     this.wait -= dt;
-    this.timerTick(w);
+    this.breatherTick(w);
+    this.contract.tick(w);
     if (this.wait > 0) return;
     this.wait = 0.25;
     this.tick();
@@ -508,6 +610,7 @@ export class SidePanel {
     if (zone !== this.zoneShown) this.zone.textContent = this.zoneShown = zone;
     if (w.tier.index !== this.tierShown) this.showTier(w.tier.index);
     this.showGoal(w);
+    this.contract.update(w, 0.25);
   }
 
   private tick(): void {
@@ -542,47 +645,23 @@ export class SidePanel {
     }
     const goal = GOALS[s.objective];
     let n = 0;
-    if (s.objective === Objective.Boss) this.row(n++, s.encounter >= Encounter.Silence ? foe.fight : foe.way, '');
+    if (s.objective === Objective.Boss) this.rows[n++]!.set(s.encounter >= Encounter.Silence ? foe.fight : foe.way, '');
     else if (goal) {
       const waves = s.objective === Objective.Waves;
-      this.row(n++, goal.line, waves ? String(s.wave) : `${s.progress[s.objective]!}/${s.goal[s.objective]!}`);
-      if (waves && s.breather <= 0) this.row(n++, 'Still walking', String(w.enemies.alive + waiting(s.waveLeft)));
-      if (waves && this.api.profile.bestWave > 0) this.row(n++, 'Longest vigil', String(this.api.profile.bestWave));
+      this.rows[n++]!.set(goal.line, waves ? String(s.wave) : `${s.progress[s.objective]!}/${s.goal[s.objective]!}`);
+      if (waves && s.breather <= 0) this.rows[n++]!.set('Still walking', String(w.enemies.alive + waiting(s.waveLeft)));
+      if (waves && this.api.profile.bestWave > 0) this.rows[n++]!.set('Longest vigil', String(this.api.profile.bestWave));
     }
-    if (s.chest.state === ChestState.Closed) this.row(n++, 'Open the sealed chest', '');
-    for (; n < ROWS; n++) this.row(n, '', '');
+    if (s.chest.state === ChestState.Closed) this.rows[n++]!.set('Open the sealed chest', '');
+    for (; n < ROWS; n++) this.rows[n]!.set('', '');
   }
 
-  private row(i: number, text: string, num: string): void {
-    const r = this.rows[i]!;
-    if (r.a !== text) {
-      r.text.textContent = r.a = text;
-      r.el.hidden = text === '';
-    }
-    if (r.b !== num) r.num.textContent = r.b = num;
-  }
-
-  /** Breather between two waves: a bar that runs dry with m:ss inside. */
-  private timerTick(w: World): void {
+  private breatherTick(w: World): void {
     const s = w.director;
     const left = s.objective === Objective.Waves ? s.breather : 0;
-    if (left <= 0) {
-      if (this.breather > 0) this.timer.hidden = true;
-      this.breather = 0;
-      return;
-    }
-    if (left > this.breather) {
-      this.breather = left;
-      this.timer.hidden = false;
-      this.secs = -1;
-    }
-    const step = Math.ceil(left * 10);
-    if (step === this.secs) return;
-    this.secs = step;
-    this.timerFill.style.transform = `scaleX(${(left / this.breather).toFixed(3)})`;
-    const t = Math.ceil(left);
-    const text = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-    if (this.timerText.textContent !== text) this.timerText.textContent = text;
+    // It is longest when it begins.
+    this.breather = left > 0 ? Math.max(left, this.breather) : 0;
+    this.timer.show(left, this.breather);
   }
 }
 

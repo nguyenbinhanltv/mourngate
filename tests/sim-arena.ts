@@ -23,6 +23,8 @@ export interface ArenaOptions {
   breakables?: LevelDef['breakables'];
   stations?: LevelDef['stations'];
   bells?: LevelDef['bells'];
+  contract?: LevelDef['contract'];
+  spawns?: LevelDef['spawns'];
   stats?: Partial<HeroStats>;
   /** SkillMod bits per slot. */
   mods?: Partial<Record<number, number>>;
@@ -45,8 +47,8 @@ export function arena(o: ArenaOptions = {}): World {
   }
   const level: LevelDef = {
     id: 'arena', name: 'Arena', seed: 1, w: SIZE, h: SIZE, originX: ORIGIN, originZ: ORIGIN, cells, zone: new Uint8Array(SIZE * SIZE),
-    zones: [{ id: 'a', name: 'Arena', mood: 'crypt' }], props: [], lights: [], breakables: o.breakables ?? [], spawns: [], gates: [],
-    stations: o.stations ?? [], bells: o.bells, heroSpawn: { x: 0, z: 0, yaw: 0 }, boss: null,
+    zones: [{ id: 'a', name: 'Arena', mood: 'crypt' }], props: [], lights: [], breakables: o.breakables ?? [], spawns: o.spawns ?? [], gates: [],
+    stations: o.stations ?? [], bells: o.bells, contract: o.contract, heroSpawn: { x: 0, z: 0, yaw: 0 }, boss: null,
   };
   // No luck unless a test asks for it: damage is exactly the coefficient times 20.
   const stats = Object.assign(createStats(), { damageMin: 20, damageMax: 20, critChance: 0, overpowerChance: 0, hpRegen: 0, resourceRegen: 0 }, o.stats);

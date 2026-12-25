@@ -6,8 +6,8 @@ import { cameraPosition, cameraViewMatrix, float, mix, mrt, normalize, output, p
 import { BELL_HANG, KIT, type KitPiece, type KitPieceId } from '@/contracts/kit';
 import { CellType, type LevelDef, type LightDef, type StationKind } from '@/contracts/level';
 import { CAP, CELL } from '../core/constants';
-import { BreakableKind } from '../core/ids';
-import { clamp01 } from '../core/math';
+import { BreakableKind, ContractKind, ContractState } from '../core/ids';
+import { clamp01, damp } from '../core/math';
 import { Rng } from '../core/rng';
 import { ChestState } from '../sim/director';
 import { gateOpen } from '../sim/nav';
@@ -536,6 +536,8 @@ const CHEST_HOP = 0.16;
 const GRAVITY = 26;
 /** Turned a little, so that front, side and lid show from the fixed camera. */
 const CHEST_YAW = 0.32;
+/** Shut and open. */
+const COFFIN = ['sarcophagus', 'sarcophagus_open'] as const;
 
 /** Builds the place from its description. Also hands the fixtures to the light pool. */
 export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelView {
@@ -562,6 +564,8 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     batches.want('bell_standing', roleOf('bell_standing', 0, 1, undefined));
     batches.want('bell_standing_bell', roleOf('bell_standing_bell', BELL_HANG, 1, undefined));
   }
+  const nailed = level.contract?.kind === ContractKind.Lid ? level.contract : undefined;
+  if (nailed) for (const id of COFFIN) batches.want(id, 'prop');
   batches.want('chest', 'prop');
   batches.want('chest_lid', 'clip');
   if (level.gates.length > 0) batches.want('gate_grille', 'clip', level.gates.length);
@@ -646,6 +650,8 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   lidBatch.hide(reward.lid, true);
   let rewardState: number = ChestState.None, rewardFall = 0, rewardHops = 2;
 
+  const ringAt = glyphs.length;
+  if (nailed) glyphs.push({ kind: GlyphKind.Contract, x: nailed.x, y: 0.03, z: nailed.z, yaw: nailed.rotY, rule: 0 });
   // Standing bells, after everything else: place() draws its tints from one stream.
   const bellAt = glyphs.length;
   const bellBodies = bells.map((b) => {
@@ -653,6 +659,8 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     return place('bell_standing_bell', b.x, BELL_HANG, b.z, b.rotY, 1);
   });
   if (bells.length > 0) glyphs.push(...bellGlyphs(bells));
+  // The coffin of a contract, shut and open: one of the two is always hidden and costs nothing.
+  const coffin = nailed && COFFIN.map((id) => ({ batch: batches.get(id, 'prop'), i: place(id, nailed.x, 0, nailed.z, nailed.rotY, 1, false) }));
 
   // Gates: y = height of the grille, v = its speed while falling.
   const grilles = level.gates.length > 0 ? batches.get('gate_grille', 'clip') : null;
@@ -819,6 +827,28 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     moveReward(x, y, z);
   };
 
+  let coffinState: number = ContractState.Open, coffinOpen = false, ring = 1, nailsGone = 0;
+  const openCoffin = (open: boolean): void => {
+    coffinOpen = open;
+    coffin!.forEach(({ batch, i }, k) => batch.hide(i, open !== (k === 1)));
+    stale = true;
+  };
+  if (coffin) openCoffin(false);
+  /** Open from the moment he climbs out. Only over a hero who fell he pulls the lid shut again. */
+  const syncCoffin = (w: World, dt: number): void => {
+    if (!nailed) return;
+    const { state, count } = w.contract;
+    if (state !== coffinState) {
+      const shut = state === ContractState.Open || (state === ContractState.Lost && (coffinState === ContractState.Open || w.hero.dead !== 0));
+      if (coffinOpen === shut) openCoffin(!shut);
+      coffinState = state;
+    }
+    // One step brighter for every nail, so that the ring says from afar what the purse is worth.
+    ring = damp(ring, state === ContractState.Open ? 0.8 + 0.2 * count : 0, first ? 1e3 : 5, dt);
+    fixtures.setGlyph(ringAt, ring < 0.004 ? 0 : ring);
+    if (count !== nailsGone) fixtures.signGlyph(ringAt, (nailsGone = count), nailed.rotY, 1);
+  };
+
   return {
     level,
     update(w, dt) {
@@ -828,6 +858,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
       syncReward(w, dt);
       syncLids(dt);
       ringing?.update(w, dt);
+      syncCoffin(w, dt);
       if (shards.update(dt)) stale = true;
       cull();
       occluders.update(hero.x, hero.z, eye.x, eye.y, eye.z, first ? 1 : dt, fixtures);

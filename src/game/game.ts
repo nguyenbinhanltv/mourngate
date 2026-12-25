@@ -38,6 +38,8 @@ const isSheet = (id: PanelId | null): boolean => id === 'settings' || id === 'he
 const nextFrame = (): Promise<unknown> => Promise.race([new Promise(requestAnimationFrame), new Promise((r) => setTimeout(r, 60))]);
 /** Seeds of runs nobody named. Everything after the seed is deterministic. */
 const newSeed = (): number => (Math.random() * 0x7fffffff) | 0;
+/** So often another undervault is drawn while its contract is of the same kind as the last one. */
+const REDRAWS = 2;
 
 /** Wires simulation, views, panels and the saved profile together. The only place that writes to all of them. */
 export class Game implements GameApi {
@@ -93,7 +95,7 @@ export class Game implements GameApi {
       world: () => this.world,
       blocked: () => this.blocked,
       wasd: () => this.profile.settings.wasd,
-      hoverLoot: () => hud.cursor.hoverLoot,
+      named: () => hud.cursor,
       hotkey: (k) => this.hotkey(k),
     }, canvas);
     const o = { signal: this.stop.signal };
@@ -231,9 +233,8 @@ export class Game implements GameApi {
     this.busy = true;
     this.progress(Math.min(0.99, from));
     await nextFrame();
-    const seed = opts.daily ? dailySeed(opts.daily, opts.tier) : opts.seed ?? newSeed();
+    const { seed, level } = this.draw(opts);
     const affixes = opts.kind === 'dungeon' ? afflictionsOf(seed, opts.tier) : 0;
-    const level = this.level(opts, seed);
     this.progress(from + (1 - from) * 0.25);
     await nextFrame();
     const p = this.profile;
@@ -257,6 +258,21 @@ export class Game implements GameApi {
     this.loading = 1;
     this.notify();
   }
+
+  /** The place of a run. Where nobody has named a seed the ringers rather ask for something else than the last time. */
+  private draw(opts: RunOptions): { seed: number; level: LevelDef } {
+    const named = opts.daily ? dailySeed(opts.daily, opts.tier) : opts.seed;
+    let seed = named ?? newSeed();
+    let level = this.level(opts, seed);
+    for (let k = 0; k < REDRAWS && named === undefined && level.contract && level.contract.kind === this.lastContract; k++) {
+      seed = newSeed();
+      level = this.level(opts, seed);
+    }
+    if (level.contract) this.lastContract = level.contract.kind;
+    return { seed, level };
+  }
+  /** ContractKind of the last undervault, -1 = none since the page was opened. */
+  private lastContract = -1;
 
   private level(opts: RunOptions, seed: number): LevelDef {
     switch (opts.kind) {
