@@ -29,7 +29,7 @@ function sampleProfile(state: string, classId: number): Profile {
   const p = prof.createProfile('Isolde');
   p.classId = classId;
   if (state === 'fresh') return p;
-  Object.assign(p, { level: 34, xp: 5200, gold: 48_213, ash: 311, sigils: 4, tier: 2, tierUnlocked: 3, bestWave: 17, bestBossRush: 412, paragonPoints: 21 });
+  Object.assign(p, { level: 34, xp: 5200, gold: 48_213, ash: 311, sigils: 4, relics: 0b1001101, tier: 2, tierUnlocked: 3, bestWave: 17, bestBossRush: 412, paragonPoints: 21 });
   const give = (r: RarityT, slot?: EquipSlotT, cls = classId): number => {
     const it = generateItem(rng, 24 + rng.int(0, 10), r, slot, 0, cls);
     prof.addItem(p, it);
@@ -111,6 +111,7 @@ const api = {
   toggleLock: (r) => void did('lock', prof.toggleLock(profile, r)), toStash: (i) => did('toStash', prof.moveToStash(profile, i)), fromStash: (i) => did('fromStash', prof.moveFromStash(profile, i)),
   salvage: (i) => did('salvage', craft.salvageItem(profile, i)), salvageAll(r) { const n = craft.salvageAll(profile, r); did('salvageAll', n > 0); return n; },
   rerollCost: craft.rerollCost, reroll: (r, i) => did('reroll', craft.rerollAffix(profile, r, i, rng)), upgradeCost: craft.upgradeCost, upgrade: (r) => did('upgrade', craft.upgradeItem(profile, r)),
+  enshrineCost: craft.enshrineCost, enshrine: (r, i) => did('enshrine', craft.enshrine(profile, r, i)),
   setLootFilter(r) { prof.setLootFilter(profile, r); did('filter', true); },
   allocateSkill: (id) => did('allocate', tree.allocateSkill(profile, id)), refundSkill: (id) => did('refund', tree.refundSkill(profile, id)), resetSkills() { tree.resetSkills(profile); did('resetSkills', true); },
   allocateParagon: (c) => did('paragon', paragon.allocateParagon(profile, c)), resetParagon() { paragon.resetParagon(profile); did('resetParagon', true); },

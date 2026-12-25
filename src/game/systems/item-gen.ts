@@ -263,12 +263,15 @@ export function magicName(it: Pick<Item, 'base' | 'affixes'>): string {
   return second ? `${PREFIX[first!.stat]} ${name} of ${SUFFIX[second.stat]}` : `${PREFIX[first!.stat]} ${name}`;
 }
 
+/** Legendary items are named after their power. */
+export const legendaryName = (base: string, power: number): string => `${POWERS[power]!.title} ${baseOf(base)!.name}`;
+
 function itemName(rng: Rng, b: BaseDef, it: Item): string {
   switch (it.rarity) {
     case Rarity.Common: return b.name;
     case Rarity.Magic: return magicName(it);
     case Rarity.Rare: return `${rng.pick(RARE_FIRST)} ${rng.pick(RARE_SECOND[b.slot]!)}`;
-    default: return `${POWERS[it.power]!.title} ${b.name}`;
+    default: return legendaryName(it.base, it.power);
   }
 }
 

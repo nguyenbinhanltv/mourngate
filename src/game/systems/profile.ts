@@ -24,7 +24,7 @@ const createBests = (): Profile['bests'] =>
 
 export function createProfile(name = 'Pilgrim'): Profile {
   const p: Profile = {
-    version: PROFILE_VERSION, name, classId: ClassId.Penitent, level: 1, xp: 0, gold: 0, ash: 0, sigils: 0, nextUid: 1,
+    version: PROFILE_VERSION, name, classId: ClassId.Penitent, level: 1, xp: 0, gold: 0, ash: 0, sigils: 0, relics: 0, nextUid: 1,
     inventory: emptySlots(INVENTORY_SIZE), stash: emptySlots(STASH_SIZE),
     equipped: [], skills: [], paragon: [], paragonPoints: 0,
     tier: 0, tierUnlocked: 0, bestWave: 0, bestBossRush: 0, lootFilter: Rarity.Common,

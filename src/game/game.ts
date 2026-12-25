@@ -382,6 +382,8 @@ export class Game implements GameApi {
   reroll(ref: ItemRef, affixIndex: number): boolean { return this.command(craft.rerollAffix(this.profile, ref, affixIndex, this.rng), 'ui.reroll'); }
   upgradeCost(item: Item): craft.CraftCost { return craft.upgradeCost(item); }
   upgrade(ref: ItemRef): boolean { return this.command(craft.upgradeItem(this.profile, ref), 'ui.upgrade'); }
+  enshrineCost(item: Item): craft.CraftCost { return craft.enshrineCost(item); }
+  enshrine(ref: ItemRef, power: number): boolean { return this.command(craft.enshrine(this.profile, ref, power), 'ui.reroll'); }
   setLootFilter(minRarity: number): void {
     prof.setLootFilter(this.profile, minRarity);
     this.changed(false);

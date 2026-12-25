@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { GameApi, ItemRef } from '../../api';
 import { Rarity, RARITY_NAMES } from '../../core/ids';
-import { CRAFT, salvageYield } from '../../systems/crafting';
+import { CRAFT, hasRelic, salvageYield } from '../../systems/crafting';
 import { POWERS, affixOf, affixValueAt, baseOf, uniqueOf } from '../../systems/item-gen';
 import { EQUIP_SLOT_NAMES, EquipSlot, type EquipSlotT, type Item, type ItemAffix, type StatId } from '../../systems/items';
 import { canEquip, itemAt } from '../../systems/profile';
@@ -74,7 +74,7 @@ function ItemCard({ it, worn, score, strip, children }: { it: Item; worn?: Item 
         <p className="implicit">{int(imp)} {implicitLabel(it.slot)}<Delta v={dImp} text={int(Math.abs(dImp))} /></p>
         {base && <ul className="affixes trait"><li>+{statValue(base.trait.stat, base.trait.value)} {statName(base.trait.stat)}</li></ul>}
         {it.affixes.length > 0 && <><Rule /><ul className="affixes">{it.affixes.map((a, i) => <AffixLine key={i} it={it} a={a} worn={worn} />)}</ul></>}
-        {power && <p className="power"><Glyph name="star" /><span><b>{power.name}.</b> {power.text}</span></p>}
+        {power && <p className="power"><Glyph name="star" /><span><b>{power.name}.</b> {power.text} <small>{hasRelic(game.profile, it.power) ? 'The smith keeps this relic.' : 'The smith does not have this relic yet.'}</small></span></p>}
         {unique && <p className="lore">{unique.lore}</p>}
         {(lost.length > 0 || lostPower) && (
           <div className="lost"><p>Lost when equipped</p><ul className="affixes">

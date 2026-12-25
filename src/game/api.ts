@@ -125,6 +125,9 @@ export interface GameApi {
   reroll(ref: ItemRef, affixIndex: number): boolean;
   upgradeCost(item: Item): CraftCost;
   upgrade(ref: ItemRef): boolean;
+  enshrineCost(item: Item): CraftCost;
+  /** Sets a relic of the smith (index into POWERS) into a rare or legendary item. */
+  enshrine(ref: ItemRef, power: number): boolean;
   setLootFilter(minRarity: number): void;
 
   allocateSkill(nodeId: string): boolean;

@@ -42,6 +42,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Feature | State | Why, and what it is |
 |---|---|---|
 | Smith: salvage, reroll, upgrade | tested | Turns unwanted drops into a choice. |
+| Relics | tested, played | A broken legendary leaves its power with the smith for good, who sets it into a rare or legendary item for gold, ash and two sigils. Every legendary matters, also the tenth of its kind, and a build no longer waits for one lucky drop. |
 | Loot filter | tested | Hides common and magic drops at higher tiers. |
 | Blood in the direction of the hit | built | Reads better than a round splash and costs the same. |
 | Weather per zone | played | Snow, ash, embers, drifting mist. |
@@ -70,7 +71,6 @@ Best value for the effort first. One entry per milestone.
 | Feature | What the player gets | What it needs |
 |---|---|---|
 | Gear on the body | The helm and chest that drop are the ones the hero wears, not only a change of colour. A drop is seen, not read. | Blender: four helms and three chests per class on the existing skeleton. `hero-view.ts` swaps meshes instead of dyes. |
-| Reliquary of powers | Salvaging a legendary keeps its power for good; the smith sets it into another rare or legendary piece. Every legendary matters, also the tenth of its kind, and a build no longer waits for one lucky drop. | A list in the profile, a tab at the smith, a cost curve. No new asset. |
 | Bell-shrines | One or two standing bells per undervault. Rung, they give 20 s of one strong rule (every kill rings again, the vow swap has no cooldown, blows chain) and wake a pack. A reason to leave the shortest way, and a peak in the middle of a run. | Three to five rules in `sim/affixes.ts`, one prop variant, one effect, one cue. |
 | Contracts of the ringers | One optional task per undervault: a named elite with a trait of its own, an urn carried to the altar, a pack killed within a time. Told by the tracker, paid in materials. | Rules in the director, texts, a line in the tracker. |
 | Last rites | A staggered elite or one below a tenth of its life can be finished with the basic attack in one heavy blow of its own: 0.6 s, not hittable, heals a little. Weight without hitstop, and a goal in a crowded fight. | One clip per class, one rule, one effect. The reference shows no finisher, so it must stay short. |
