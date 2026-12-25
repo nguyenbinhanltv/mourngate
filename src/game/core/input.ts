@@ -1,8 +1,12 @@
-import { BELL_HANG } from '@/contracts/kit';
+import { BELL_HANG, KIT } from '@/contracts/kit';
 import type { IsoCam } from '../render/types';
+import { canOpenLid } from '../sim/contracts';
 import type { HeroInput, World } from '../sim/world';
 import { BellState, Life, Slot } from './ids';
 import { clamp01 } from './math';
+
+/** The thing whose name is under the cursor: an index, or -1; the lid is there or not. */
+export type Named = Readonly<Pick<HeroInput, 'hoverLoot' | 'hoverStation' | 'hoverBell' | 'hoverLid'>>;
 
 /** What the input layer needs from the outside: panels and labels sit in the DOM above the canvas. */
 export interface InputHost {
@@ -11,8 +15,8 @@ export interface InputHost {
   /** True while a panel, menu or cutscene owns the controls. */
   blocked(): boolean;
   wasd(): boolean;
-  /** Loot label under the cursor (set by the HUD), or -1. */
-  hoverLoot(): number;
+  /** What the names on the screen say is under the cursor (set by the HUD). */
+  named(): Named;
   hotkey(key: Hotkey): void;
 }
 export type Hotkey = 'character' | 'skills' | 'paragon' | 'map' | 'escape' | 'interact' | 'debug' | 'labels-on' | 'labels-off' | 'help';
@@ -74,6 +78,29 @@ export function bellAt(w: World, cam: IsoCam, px: number, py: number): number {
     if ((px - footX - upX * t) ** 2 + (py - footY - upY * t) ** 2 < BELL_WIDTH * BELL_WIDTH * tall) return i;
   }
   return -1;
+}
+
+/** Half the depth of the coffin's picture, metres: what lies beside its long middle line and still belongs to it. */
+const LID_HALF = 0.75;
+
+/** True when the closed coffin of a contract is under a point of the screen. */
+export function lidAt(w: World, cam: IsoCam, px: number, py: number): boolean {
+  if (!canOpenLid(w)) return false;
+  const { x, z, rotY } = w.level.contract!;
+  const [long, , high] = KIT.sarcophagus.size;
+  // Its middle line between two circles, half way up.
+  const reach = long / 2 - LID_HALF;
+  cam.worldToScreen(x - Math.cos(rotY) * reach, high / 2, z + Math.sin(rotY) * reach, _scr);
+  if (!_scr.visible) return false;
+  const fromX = _scr.x;
+  const fromY = _scr.y;
+  cam.worldToScreen(x + Math.cos(rotY) * reach, high / 2, z - Math.sin(rotY) * reach, _scr);
+  const dx = _scr.x - fromX;
+  const dy = _scr.y - fromY;
+  const length2 = dx * dx + dy * dy;
+  const t = clamp01(((px - fromX) * dx + (py - fromY) * dy) / length2);
+  const wide = LID_HALF / (2 * reach);
+  return (px - fromX - dx * t) ** 2 + (py - fromY - dy * t) ** 2 < wide * wide * length2;
 }
 
 export class InputLayer {
@@ -187,6 +214,7 @@ export class InputLayer {
       out.interact = false;
       out.clickMove = false;
       out.hoverEnemy = out.hoverLoot = out.hoverStation = out.hoverBell = -1;
+      out.hoverLid = false;
       // What is still down when the panel closes was meant for the panel.
       this.padButtons = padDown(readPad());
       return;
@@ -217,9 +245,19 @@ export class InputLayer {
     // With WASD the left button never walks, as in twin-stick controls.
     out.clickMove = this.mode === 'mouse' && !this.host.wasd();
     out.hoverEnemy = w && this.mode === 'mouse' ? this.pickEnemy(w, mx, my) : out.hoverEnemy;
-    out.hoverLoot = this.host.hoverLoot();
+    out.hoverLoot = this.host.named().hoverLoot;
     out.hoverStation = w ? this.pickStation(w, out.aimX, out.aimZ) : -1;
-    out.hoverBell = w && this.mode === 'mouse' ? bellAt(w, this.host.cam, mx, my) : -1;
+    out.hoverBell = -1;
+    out.hoverLid = false;
+    if (w && this.mode === 'mouse') this.pickPlace(out, w, mx, my);
+  }
+
+  /** A name hangs above its thing, so the ground behind the name is another place: the name counts first. */
+  private pickPlace(out: HeroInput, w: World, mx: number, my: number): void {
+    const { hoverStation, hoverBell, hoverLid } = this.host.named();
+    if (hoverStation >= 0) out.hoverStation = hoverStation;
+    out.hoverBell = hoverBell >= 0 ? hoverBell : bellAt(w, this.host.cam, mx, my);
+    out.hoverLid = hoverLid || lidAt(w, this.host.cam, mx, my);
   }
 
   /** The sim has seen the edge flags: call after the first fixed step of a frame. */

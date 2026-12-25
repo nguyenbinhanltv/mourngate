@@ -264,19 +264,31 @@ export const Q = {
   emerge: need('enemy.emerge'), elite: need('enemy.elite'), warn: need('telegraph.warn'), warnBoss: need('telegraph.boss'),
   bossStagger: need('boss.stagger'), bossRoar: need('boss.roar'), bossCinder: need('boss.cinder'),
   nailDeeper: need('wright.deep'), bound: need('wright.bound'), run: need('wright.run'),
+  nail: need('wright.nail'), lid: need('wright.lid'), reel: need('wright.reel'), pull: need('wright.pull'),
   goldDrop: need('loot.gold.drop'), pickup: need('loot.pickup'), gold: need('loot.gold'), globe: need('loot.globe'),
   gateOpen: need('gate.open'), gateClose: need('gate.close'), denied: need('ui.denied'), zone: need('ui.zone'), objective: need('ui.objective'), shrine: need('ui.shrine'),
   bellWake: need('bell.wake'), bellToll: need('bell.toll'), bellLast: need('bell.last'), bellEnd: need('bell.end'),
   wardEnds: need('skill.reliquaryward.aftermath'), victory: need('music.victory'), defeat: need('music.defeat'),
 } as const;
 
-/** Speed and loudness of a toll by BellRule: each bell has its own note. The one that answers every blow is soft. */
-export const TOLL_RATE = [1, 1.12, 0.84, 1.33] as const;
-export const TOLL_GAIN = [1, 1, 1, 0.7] as const;
-/** The echo of a toll is heard behind it. */
-export const ECHO_GAIN = 0.55;
-/** Speed of the tap with 3, 2 and 1 seconds left: it sinks. */
+/**
+ * Speed and loudness of a toll by BellRule, from the weakest to the strongest (`tollStrength`): each bell has its own note.
+ * The more of the dead are let go at once, the deeper and louder their toll. The one across the water is deeper and
+ * louder the farther apart two blows fall.
+ */
+export const TOLL_RATE = [[1, 0.7], [1.12, 1.12], [0.84, 0.84], [1.5, 1.22]] as const;
+export const TOLL_GAIN = [[0.45, 1.4], [1, 1], [1, 1], [0.6, 1]] as const;
+/** The same strike, high and short, when he has gathered all of the dead he has room for: higher than any toll, so that it is taken for none. */
+export const ALL_THERE = { rate: 1.75, gain: 1.2 } as const;
+/** Speed and loudness of the tap with 1, 2 and 3 seconds left: it sinks and swells, or nobody hears it in a fight. */
 export const LAST_RATE = [0.88, 0.94, 1] as const;
+export const LAST_GAIN = [2, 1.7, 1.4] as const;
+
+/** What a contract borrows from the Coffinwright, by ContractKind: his sounds are loaded in his own yard only. Here they are softer. */
+export const CONTRACT_SOUNDS: readonly (readonly number[])[] = [[], [Q.nail, Q.lid], [Q.reel, Q.pull]];
+export const CONTRACT_GAIN = 0.6;
+/** One far stroke with the words of the ringers: seconds into the level, when the title card has gone. */
+export const SUMMONS = { at: 5.6, gain: 0.5, rate: 0.6 } as const;
 
 /** The lines of a great enemy. -1: nobody has recorded it, and the words only stand on the screen (ui/boss-words.ts). */
 export interface BossVoice {

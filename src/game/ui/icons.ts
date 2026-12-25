@@ -734,8 +734,9 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     bell(c, 50, 55, 0.78);
   },
   belldead: (c) => {
-    bell(c, 50, 53, 0.62);
-    for (let i = 0; i < 12; i++) spin(c, 50, 50, (i * TAU) / 12, () => disc(c, 0, -43, i % 2 ? 3.4 : 5));
+    // The six he can gather, as flames over it.
+    bell(c, 50, 66, 0.62);
+    for (let i = 0; i < 6; i++) drop(c, 50 + Math.sin((i - 2.5) * 0.52) * 43, 62 - Math.cos((i - 2.5) * 0.52) * 45, 0.42);
   },
   bellvow: (c) => {
     spin(c, 50, 30, 0.24, () => bell(c, 0, 26, 0.7));
@@ -751,6 +752,12 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     fill(c, 'M44 50 74 32 68 26 96 6 88 40 81 37 52 58Z');
     hoop(c, 30, 66, 45, 4.4, -0.35, 0.75);
     hoop(c, 30, 66, 45, 4.4, 3.5, 4.75);
+  },
+  // --- the mark of a contract: a nail through a drop of wax
+  contract: (c) => {
+    fill(c, 'M50 26C62 20 78 26 82 40 92 48 88 62 79 65 78 76 80 82 75 88 70 82 71 74 66 69 58 76 42 78 34 71 32 78 33 84 28 88 23 80 25 72 21 66 10 60 10 46 20 40 24 28 38 20 50 26Z');
+    cut(c, () => spin(c, 50, 50, 0.2, () => fill(c, 'M-23-54H23V-34H12L7 60H-7L-12-34H-23Z')));
+    nail(c, 50, 54, 0.2, 90, 11);
   },
   // --- equipment and goods
   weapon: sword,
@@ -821,11 +828,12 @@ const DISC_TINT: Readonly<Record<string, Rgb>> = {
 };
 /** The rules of the standing bells stand in their own light on black, as they do in the world. */
 const BELL_TINT: Readonly<Record<string, Rgb>> = Object.fromEntries(BELL_WORDS.map((w, rule) => [w.icon, BELL_RGB[rule]!]));
+/** Wax gold, light and shade: the one mark on the map that is neither cream like the places nor red or yellow like the enemies. */
+const WAX: readonly [Rgb, Rgb] = [[255, 226, 158], [226, 158, 66]];
 /** Names used by the sim and by other modules. */
 const ALIAS: Readonly<Record<string, string>> = {
   frozen: 'frostbound', explosive: 'volatile', vampiric: 'bloodfed', hasted: 'frenzied', shielded: 'warded', plagued: 'blighted', stormcaller: 'stormcalled',
   chill: 'chilled', burn: 'burning', poison: 'poisoned', staggered: 'stun', bag: 'satchel', health: 'globe', material: 'ash', item: 'sigil', objective: 'quest', armour: 'armor',
-  bellecho: 'belldead',
   // Reactions and legendary powers borrow the glyph of what they do.
   shatter: 'frostbound', thermal: 'burning', hemorrhage: 'bleed', detonate: 'volatile',
   cinderwake: 'burning', bloodcandle: 'bloodfed', hollowcrown: 'boss', lastrites: 'aegis', brokenvow: 'vulnerable', pilgrimstride: 'haste', thorns: 'armor', tollingblow: 'boss', shackledsaint: 'pulled', graveecho: 'volatile', winterheart: 'frostbound',
@@ -1007,6 +1015,8 @@ export function iconCanvas(id: string): HTMLCanvasElement {
     ctx.fillStyle = g;
     disc(ctx, c, c, c * 0.88);
     paintGlyph(ctx, name, ICON * 0.2, ICON * 0.2, ICON * 0.6, [255, 246, 226], [230, 208, 176], null, 4);
+  } else if (name === 'contract') {
+    paintGlyph(ctx, name, ICON * 0.06, ICON * 0.06, ICON * 0.88, ...WAX, null, 4);
   } else {
     paintGlyph(ctx, name, ICON * 0.08, ICON * 0.08, ICON * 0.84, [234, 228, 204], [170, 160, 130], null, 3);
   }
@@ -1017,7 +1027,7 @@ export function iconCanvas(id: string): HTMLCanvasElement {
 /**
  * Data URL of an icon, 128 px square. Known ids: every SkillDef.id, the lower-case names of BuffId, Affix (or its display
  * name), Status, EQUIP_SLOT_NAMES and StationKind, and evade, potion, satchel, map, gold, ash, sigil, globe, lock, elite, boss,
- * gate, quest. A prefix up to the last dot is ignored; unknown ids give a plain lozenge.
+ * gate, contract, quest. A prefix up to the last dot is ignored; unknown ids give a plain lozenge.
  */
 export function getIcon(id: string): string {
   const name = iconName(id);

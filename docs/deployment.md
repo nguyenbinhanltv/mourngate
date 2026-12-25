@@ -16,6 +16,12 @@ Measured on the live site that day, from one machine without the cache rule (one
 | `verify.mjs --url`, WebGPU | 14 of 15. `walk` failed once: 0.47 m in 0.7 s instead of 4 to 5 m, right after the start. That is what one long frame would do, but no frame times were recorded; `walk` notes the longest frame from now on. Not seen again in ten repeats, eight of them live |
 | `verify.mjs --url`, WebGL 2 | title, combat and perf pass, 60 fps at 0.85 of 1080p |
 
+Later releases. The owner decided that every finished piece of work goes to `main` through a pull request with green checks, and every merge is a release:
+
+| Release | From merge to page | `check-http.sh` | `verify.mjs --url`, WebGPU |
+|---|---|---|---|
+| 2: standing bells, a start without a hitch (2026-12-25, 23:16) | 7 minutes | 412 of 412 files, 50.1 MB as sent, 22 s | title, combat, loot, panels, runs: 5 of 5 |
+
 ## 1. What is there already
 
 | Part | State |
@@ -37,6 +43,8 @@ push to main -> Actions: types, tests, assets, build -> image, tried the way the
 ## 2. What is special about this game: its size
 
 A first visit loads about 300 files, **51 MB, 39 MB as sent**; 35 of the 39 MB are models. Cloudflare neither caches nor compresses `.glb` by default ([cache](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/), [compression](https://developers.cloudflare.com/speed/optimization/content/compression/)), so every model would come from the cluster for every new player. A 0.4 MB model of another game arrived at 0.2 to 0.45 MB/s (two samples, only a hint). At that speed a first visit takes one and a half to more than three minutes.
+
+Helms and chests come on top, after the title: one file at a time once the first picture is drawn, so they delay nobody. The nine pieces weigh 5.0 MB (4.1 as sent), their 30 pictures for the character panel 0.7, of which only those of worn outfits are fetched; `assets:check` fails above 6 MB for both. Only what the hero wears is waited for, 1.3 MB at most, and nothing for a new save.
 
 Done before the first release:
 

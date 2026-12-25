@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SHAPE, GEAR_BASES, GEAR_HEROES } from '../src/contracts/gear';
 import { ClassId, Rarity, Slot, type RarityT } from '../src/game/core/ids';
 import { Rng } from '../src/game/core/rng';
 import { CRAFT, canPay, enshrine, enshrineCost, relicsFor, rerollAffix, rerollCost, upgradeCost, upgradeItem } from '../src/game/systems/crafting';
@@ -10,6 +12,8 @@ import { createStats } from '../src/game/systems/stats';
 import { affixTotal, computeStats } from '../src/game/systems/stats-compute';
 import { createProfile } from '../src/game/systems/profile';
 import { RESOURCE_NAMES } from '../src/game/ui/globes';
+import type * as ItemArt from '../src/game/ui/panels/item-art';
+import { Figure, plainOutfit, warmOutfit, wornOutfit } from '../src/game/ui/panels/item-art';
 import { affixRange, statValue } from '../src/game/ui/panels/items';
 import { dayName, nameOfRun, outcome, share, verdict } from '../src/game/ui/panels/run-text';
 import { skillBody, skillLines } from '../src/game/ui/panels/skill-text';
@@ -141,5 +145,180 @@ describe('the page after a run', () => {
   it('knows today and yesterday, across the turn of a year too', () => {
     const now = new Date(2027, 0, 1, 0, 30);
     expect(['2027-01-01', '2026-12-31', '2026-12-30'].map((d) => dayName(d, now))).toEqual(['Today', 'Yesterday', '30 Dec']);
+  });
+});
+
+describe('the figure of the character panel', () => {
+  const HELMS = [null, ...GEAR_BASES.helm];
+  const CHESTS = [null, ...GEAR_BASES.chest];
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('has its pictures for whatever he wears, all in the frame of the first one', () => {
+    /** Width and height of a WebP with transparency, from its VP8X header. */
+    const frame = (url: string): (string | number)[] => { const b = readFileSync(`public${url}`); return [b.toString('latin1', 12, 16), b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1]; };
+    for (const classId of CLASSES) for (const helm of HELMS) for (const chest of CHESTS) {
+      const layers = wornOutfit(classId, helm, chest) ?? plainOutfit(classId);
+      expect(layers.map(frame), `${classId} ${helm} ${chest}`).toEqual(layers.map(() => ['VP8X', 600, 1170]));
+    }
+  });
+
+  it('needs no layer for the look he starts in, and otherwise the chest first and the helm made for it', () => {
+    for (const classId of CLASSES) {
+      const hero = GEAR_HEROES[classId]!;
+      expect(plainOutfit(classId)).toEqual([`/assets/ui/heroes/${hero}.webp`]);
+      expect(wornOutfit(classId, null, null)).toBeNull();
+      expect(wornOutfit(classId, DEFAULT_SHAPE[hero].helm, DEFAULT_SHAPE[hero].chest)).toBeNull();
+    }
+    const dressed = (name: string): string[] => ['', '-coif'].map((helm) => `/assets/ui/heroes/gear/${name}${helm}.webp`);
+    expect(wornOutfit(ClassId.Penitent, 'coif', null)).toEqual(dressed('penitent-plate_penitent'));
+    // Bases without a shape of their own stand there in the shape that they borrow in the game.
+    expect(wornOutfit(ClassId.Penitent, 'sallet', 'cuirass_bell')).toBeNull();
+    expect(wornOutfit(ClassId.Rimebinder, 'coif', 'hauberk')).toEqual(dressed('rimebinder-plate_penitent'));
+  });
+
+  it('shows no open neck when a build lacks the helm', async () => {
+    const files = ['ui/heroes/penitent.webp', 'ui/heroes/gear/penitent-hauberk.webp', 'ui/heroes/gear/penitent-hauberk-coif.webp'];
+    vi.stubGlobal('document', { getElementById: () => ({ textContent: JSON.stringify(Object.fromEntries(files.map((f) => [f, f]))), dataset: {} }) });
+    vi.resetModules();
+    const built: typeof ItemArt = await import('../src/game/ui/panels/item-art');
+    expect(built.wornOutfit(ClassId.Penitent, 'coif', 'hauberk')).toHaveLength(2);
+    expect(built.wornOutfit(ClassId.Penitent, 'crown_nails', 'hauberk')).toBeNull();
+    expect(built.plainOutfit(ClassId.Rimebinder)).toEqual([]);
+  });
+
+  /** A figure whose pictures arrive, or fail, when the test says so. `seen` is everything it showed after the first moment. */
+  function stand(first: string[], plain: string[]) {
+    const asked = new Map<string, { resolve: () => void; reject: (why: Error) => void }>();
+    vi.stubGlobal('Image', class {
+      src = '';
+      decode(): Promise<void> { return new Promise((resolve, reject) => void asked.set(this.src, { resolve, reject })); }
+    });
+    const figure = new Figure(first, plain);
+    const seen: string[] = [];
+    figure.watch(() => seen.push(figure.outfit.join('+')));
+    const settle = (): Promise<void> => new Promise((done) => setTimeout(done));
+    return {
+      figure, seen, asked,
+      wear: async (...outfit: string[]) => { void figure.wear(outfit, plain); await settle(); },
+      arrive: async (...urls: string[]) => { for (const url of urls) { asked.get(url)!.resolve(); await settle(); } },
+      fail: async (url: string) => { asked.get(url)!.reject(new Error('broken')); await settle(); },
+    };
+  }
+
+  it('keeps the old pictures until both new ones are there, in whatever order they come', async () => {
+    const f = stand(['a', 'a-helm'], ['a-plain']);
+    expect(f.figure.outfit).toEqual(['a-plain']);
+    await f.wear('a', 'a-helm');
+    await f.arrive('a');
+    expect(f.seen).toEqual([]);
+    await f.arrive('a-helm');
+    await f.wear('a', 'a-hood');
+    await f.arrive('a-hood');
+    expect(f.seen).toEqual(['a+a-helm', 'a+a-hood']);
+    // What was there once needs no second request, also not when the panel opens again.
+    f.asked.clear();
+    await f.wear('a', 'a-helm');
+    expect(f.asked.size).toBe(0);
+    expect(f.seen.at(-1)).toBe('a+a-helm');
+    expect(new Figure(['a', 'a-hood'], ['a-plain']).outfit).toEqual(['a', 'a-hood']);
+  });
+
+  it('ends on the last of several quick changes, however late the others come', async () => {
+    const f = stand(['b-plain'], ['b-plain']);
+    await f.wear('b', 'b-1');
+    await f.wear('b', 'b-2');
+    await f.wear('b', 'b-3');
+    await f.arrive('b', 'b-3', 'b-1', 'b-2');
+    expect(f.seen).toEqual(['b+b-3']);
+  });
+
+  it('falls back to the plain picture when one of two fails, and asks again the next time', async () => {
+    const f = stand(['c-plain'], ['c-plain']);
+    await f.wear('c', 'c-helm');
+    await f.arrive('c');
+    await f.fail('c-helm');
+    expect(f.seen).toEqual(['c-plain']);
+    await f.wear('c', 'c-helm');
+    await f.arrive('c-helm');
+    expect(f.seen).toEqual(['c-plain', 'c+c-helm']);
+  });
+
+  describe('while the pictures hang', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const wait = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+    /** Somebody dressed, with both pictures there. */
+    async function dressed(hero: string) {
+      const f = stand([`${hero}-plain`], [`${hero}-plain`]);
+      void f.figure.wear([hero, `${hero}-helm`], [`${hero}-plain`]);
+      for (const url of [hero, `${hero}-helm`]) f.asked.get(url)!.resolve();
+      await wait(1);
+      expect(f.seen).toEqual([`${hero}+${hero}-helm`]);
+      f.seen.length = 0;
+      return f;
+    }
+
+    it('keeps the old clothes for 0.8 s and no longer, and puts the new ones on when they come after all', async () => {
+      const f = await dressed('e');
+      void f.figure.wear(['e2', 'e2-helm'], ['e-plain']);
+      f.asked.get('e2')!.resolve();
+      await wait(799);
+      expect(f.seen).toEqual([]);
+      await wait(1);
+      expect(f.seen).toEqual(['e-plain']);
+      await wait(60_000);
+      f.asked.get('e2-helm')!.resolve();
+      await wait(1);
+      expect(f.seen).toEqual(['e-plain', 'e2+e2-helm']);
+    });
+
+    it('forgets the limit of an outfit that he has changed since', async () => {
+      const f = await dressed('h');
+      void f.figure.wear(['h2', 'h2-helm'], ['h-plain']);
+      await wait(500);
+      void f.figure.wear(['h', 'h-helm'], ['h-plain']);
+      await wait(2000);
+      expect(f.figure.outfit).toEqual(['h', 'h-helm']);
+      expect(f.seen).not.toContain('h-plain');
+    });
+
+    it('never stands there as the other hero', async () => {
+      const f = await dressed('g');
+      void f.figure.wear(['k', 'k-helm'], ['k-plain']);
+      // Before anything else happens: not for one frame.
+      expect(f.seen).toEqual(['k-plain']);
+      await wait(2000);
+      expect(f.figure.outfit).toEqual(['k-plain']);
+      f.asked.get('k')!.resolve();
+      f.asked.get('k-helm')!.resolve();
+      await wait(1);
+      expect(f.figure.outfit).toEqual(['k', 'k-helm']);
+      // His pictures are there now: back and forth he is dressed at once.
+      f.seen.length = 0;
+      void f.figure.wear(['g', 'g-helm'], ['g-plain']);
+      await wait(1);
+      void f.figure.wear(['k', 'k-helm'], ['k-plain']);
+      await wait(1);
+      expect(f.seen).toEqual(['g+g-helm', 'k+k-helm']);
+    });
+  });
+
+  it('is dressed when the panel opens for the first time, because what he wears was loaded before', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('Image', class {
+      src = '';
+      async decode(): Promise<void> {
+        asked.push(this.src);
+        if (this.src.includes('nail')) throw new Error('broken');
+      }
+    });
+    // A new hero needs none, and one that fails is left to the figure.
+    warmOutfit(ClassId.Penitent, 'greathelm', 'plate_penitent');
+    warmOutfit(ClassId.Penitent, 'crown_nails', 'robe_mourner');
+    expect(asked).toHaveLength(2);
+    warmOutfit(ClassId.Penitent, 'coif', 'hauberk');
+    await new Promise((done) => setTimeout(done));
+    const outfit = wornOutfit(ClassId.Penitent, 'coif', 'hauberk')!;
+    expect(new Figure(outfit, plainOutfit(ClassId.Penitent)).outfit).toEqual(outfit);
   });
 });

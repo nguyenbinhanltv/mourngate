@@ -4,18 +4,19 @@ import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, 
 import { clamp, clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
-import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, ringBell, ringNearest } from './bells';
+import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, deafen, ringBell, ringNearest } from './bells';
 import { breakAlong, breakInWedge } from './breakables';
 import {
   applyStatus, areaScale, attackSpeed, damageHero, endBuff, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
   pushTaken, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedWeapon,
 } from './combat';
+import { canOpenLid, openLid } from './contracts';
 import { freeHazard, hazardSpec, spawnHazard } from './hazards';
 import { powerSource } from './ledger';
 import { pickup, wanted } from './loot';
 import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, syncBreakables, walkLine, type Vec2 } from './nav';
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
-import { AI, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, RANK, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { AI, BELL, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, RANK, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /**
@@ -190,6 +191,7 @@ export function readInput(w: World, input: HeroInput): void {
 function pressLeft(w: World, input: HeroInput): void {
   const h = w.hero;
   h.targetEnemy = h.targetLoot = h.targetStation = h.targetBell = -1;
+  h.targetLid = 0;
   h.walkDue = 0;
   h.lmb = LmbMode.Attack;
   if (input.stand || !input.clickMove) requestSkill(w, Slot.Basic);
@@ -203,11 +205,14 @@ function pressLeft(w: World, input: HeroInput): void {
   } else if (canRing(w, input.hoverBell)) {
     h.targetBell = input.hoverBell;
     h.lmb = LmbMode.Fetch;
+  } else if (input.hoverLid && canOpenLid(w)) {
+    h.targetLid = 1;
+    h.lmb = LmbMode.Fetch;
   } else h.lmb = LmbMode.Walk;
   h.repathT = 0;
 }
 
-/** Interact key: the closest station in reach, else the closest item, else a globe or a flask that is needed, else a standing bell. */
+/** Interact key: the closest station in reach, else the closest item, else a globe or a flask that is needed, else a standing bell, else the nailed coffin. */
 function interact(w: World): void {
   const h = w.hero;
   const l = w.loot;
@@ -222,18 +227,34 @@ function interact(w: World): void {
   if (h.atStation >= 0) return;
   let drop = -1;
   let isItem = false;
+  let falling = false;
   best = HERO.pickupRadius * HERO.pickupRadius;
   for (let i = 0; i < l.cap; i++) {
-    if (!l.active[i] || l.hidden[i] || l.t[i]! < l.arc[i]!) continue;
+    if (!l.active[i] || l.hidden[i]) continue;
     const item = l.kind[i] === LootKind.Item;
     const d = dist2(h.x, h.z, l.x[i]!, l.z[i]!);
+    if (l.t[i]! < l.arc[i]!) {
+      falling ||= item && d < BELL.fallsNear * BELL.fallsNear;
+      continue;
+    }
     if (d > HERO.pickupRadius * HERO.pickupRadius || (isItem && !item) || (isItem === item && d > best) || !wanted(w, l.kind[i]!)) continue;
     best = d;
     isItem = item;
     drop = i;
   }
-  if (drop >= 0) pickup(w, drop);
-  else ringNearest(w);
+  // Whoever taps for a thing that has not come down yet means neither the bell nor the lid.
+  if (drop < 0 ? falling : pickup(w, drop)) deafen(w);
+  else if (drop < 0) {
+    ringNearest(w);
+    if (w.time >= w.bells.deafUntil && lidInReach(w)) openLid(w);
+  }
+}
+
+/** True when the hero stands beside the coffin of a contract that may be opened now. */
+function lidInReach(w: World): boolean {
+  if (!canOpenLid(w)) return false;
+  const { x, z } = w.level.contract!;
+  return dist2(w.hero.x, w.hero.z, x, z) <= HERO.stationReach * HERO.stationReach;
 }
 
 // ------------------------------------------------------------------------------------------------------------- timers
@@ -1074,6 +1095,7 @@ function startEvade(w: World, input: HeroInput): void {
   h.kx = h.kz = 0;
   h.pathLen = 0;
   h.targetEnemy = h.targetLoot = h.targetStation = h.targetBell = -1;
+  h.targetLid = 0;
   h.evadeHits.fill(0);
   h.trailLead = 0;
   useCharge(w, Slot.Evade);
@@ -1220,6 +1242,7 @@ function chooseWay(w: World, input: HeroInput): void {
     want.z = m > 1 ? input.moveZ / m : input.moveZ;
     h.pathLen = h.walkDue = 0;
     h.targetLoot = h.targetStation = h.targetBell = -1;
+    h.targetLid = 0;
     if (h.lmb !== LmbMode.Attack) h.lmb = LmbMode.None;
     return;
   }
@@ -1253,7 +1276,7 @@ function goTo(w: World, x: number, z: number): boolean {
   return true;
 }
 
-/** Walks to clicked loot, a clicked station or a clicked bell and takes, opens or rings it. */
+/** Walks to clicked loot, a clicked station, bell or coffin and takes, opens or rings it. */
 function fetch(w: World): void {
   const h = w.hero;
   const l = w.loot;
@@ -1282,6 +1305,14 @@ function fetch(w: World): void {
     }
     ringBell(w, h.targetBell);
     h.targetBell = -1;
+  } else if (h.targetLid) {
+    // Lost while he was on his way, there is nothing left to walk to.
+    if (canOpenLid(w) && !lidInReach(w)) {
+      goTo(w, w.level.contract!.x, w.level.contract!.z);
+      return;
+    }
+    openLid(w);
+    h.targetLid = 0;
   }
   h.lmb = LmbMode.None;
   h.pathLen = 0;
@@ -1343,6 +1374,7 @@ function giveUpWhenStuck(h: HeroSim, x: number, z: number, pace: number, dt: num
   h.pathLen = 0;
   if (h.lmb === LmbMode.Fetch) {
     h.targetLoot = h.targetStation = h.targetBell = -1;
+    h.targetLid = 0;
     h.lmb = LmbMode.None;
   }
 }

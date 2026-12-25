@@ -1,32 +1,36 @@
 import type { GameApi } from '../api';
 import { CAP } from '../core/constants';
-import { BellRule, ClassId, EnemyState, HazardKind, HazardShape, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
+import { BellRule, ClassId, ContractKind, ContractState, EnemyState, HazardKind, HazardShape, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
 import { angleDelta, dist2, yawOf } from '../core/math';
 import type { Item, Profile } from '../systems/items';
 import { canEquip } from '../systems/profile';
 import { SKILL_TREES, freeSkillPoints } from '../systems/skill-tree';
 import { attackScore, compareItem, toughnessScore } from '../systems/stats-compute';
-import { canRing, packOnItsWay } from './bells';
+import { canRing, isStronger, packOnItsWay, worthApart } from './bells';
 import { skillCost } from './combat';
 import { ChestState, Encounter, GroupState, groupAwake } from './director';
 import { pointInHazard } from './hazards';
 import { LmbMode } from './hero';
 import { findPath, lineOfSight, queryEnemies, walkLine } from './nav';
 import { BOT, HERO, SKILLS } from './tuning';
-import type { HeroInput, World } from './world';
+import { CONTRACT_GROUP, type HeroInput, type World } from './world';
 
 /** What the bot needs of the game to look after its gear. A Game fits. Without it, it plays with what it wears. */
 export type BotKit = Pick<GameApi, 'profile' | 'equip' | 'salvageAll' | 'allocateSkill'>;
 /** Fills `out` completely. Call it once before every fixed step. */
 export type Bot = (w: World, out: HeroInput) => void;
 
-/** Plays the game through the same input a player has: walks, fights, dodges, loots, drinks and dresses. */
-export function createBot(kit: BotKit | null = null): Bot {
-  const mind = new Mind(kit);
+/**
+ * Plays the game through the same input a player has: walks, fights, dodges, loots, drinks and dresses. With `heeds` false it
+ * rings bells but fights as if none held: the measure of what a rule gives for nothing. With `takes` false it does nothing for
+ * the contract of the ringers: the measure of whether one is kept by itself.
+ */
+export function createBot(kit: BotKit | null = null, heeds = true, takes = true): Bot {
+  const mind = new Mind(kit, heeds, takes);
   return (w, out) => mind.drive(w, out);
 }
 
-const Goal = { None: 0, Loot: 1, Station: 2, Group: 3, Beacon: 4, Point: 5, Bell: 6 } as const;
+const Goal = { None: 0, Loot: 1, Station: 2, Group: 3, Beacon: 4, Point: 5, Bell: 6, Contract: 7 } as const;
 /** Paths may end this far from their goal and still count as leading there. */
 const ARRIVES = 2.5;
 /** Points for the core skill, the ultimate and the basic skill first, then down the tree. */
@@ -42,6 +46,10 @@ class Mind {
   private moveZ = 0;
   private held = 0;
   private foe = -1;
+  /** Bell Across the Water: `foe` stands far enough from the marked one that a blow on him tolls. */
+  private crosses = false;
+  /** Bell of the Dead: `foe` is the one to loose them on. */
+  private looses = false;
 
   private goal: number = Goal.None;
   private goalAt = -1;
@@ -64,6 +72,7 @@ class Mind {
   private readonly farStations = new Uint8Array(64);
   private readonly farGroups = new Uint8Array(256);
   private readonly badBells = new Uint8Array(8);
+  private badContract = false;
   private openGates = -1;
 
   private kiteUntil = 0;
@@ -78,12 +87,12 @@ class Mind {
   private tidyAt = 0;
   private seenUid = 0;
 
-  constructor(private readonly kit: BotKit | null) {}
+  constructor(private readonly kit: BotKit | null, private readonly heeds: boolean, private readonly takes: boolean) {}
 
   drive(w: World, out: HeroInput): void {
     if (w !== this.world) this.enter(w);
     out.pressed = 0;
-    out.interact = out.clickMove = out.stand = false;
+    out.interact = out.clickMove = out.stand = out.hoverLid = false;
     out.hoverEnemy = out.hoverLoot = out.hoverStation = out.hoverBell = -1;
     const h = w.hero;
     if (h.dead) {
@@ -113,6 +122,7 @@ class Mind {
     this.badLoot.fill(0);
     this.usedStations.fill(0);
     this.badBells.fill(0);
+    this.badContract = false;
     this.openGates = this.pot = -1;
     this.pathLen = 0;
   }
@@ -125,9 +135,16 @@ class Mind {
     const h = w.hero;
     this.noteProgress(w);
     this.foe = pickFoe(w, this.foe);
+    const rule = this.foe >= 0 ? this.rule(w) : -1;
+    const other = rule === BellRule.Far ? across(w) : rule === BellRule.Dead && letsGo(w) ? strongest(w) : -1;
+    this.crosses = rule === BellRule.Far && other >= 0;
+    this.looses = rule === BellRule.Dead && other >= 0;
+    if (other >= 0) this.foe = other;
+    if (this.takes && this.foe >= 0) this.foe = spare(w, this.foe);
     if (h.hp < w.stats.maxHp * BOT.drinkAt && h.potionT <= 0 && h.charges[Slot.Potion]! > 0 && h.cooldown[Slot.Potion]! <= 0) out.pressed |= bit(Slot.Potion);
     const blow = blowAt(w, h.x, h.z);
-    if (this.foe >= 0) this.fight(w, out, blow);
+    if (this.foe >= 0 && blow === Infinity && this.runsToBell(w)) this.toGoal(w, out);
+    else if (this.foe >= 0) this.fight(w, out, blow);
     else if (blow < Infinity || inEncounter(w)) this.dodge(w, out, blow);
     else this.explore(w, out);
     this.lastX = h.x;
@@ -142,6 +159,11 @@ class Mind {
   }
 
   // ---------------------------------------------------------------------------------------------------------- fight
+
+  /** The rule it plays for, or -1. */
+  private rule(w: World): number {
+    return this.heeds ? w.bells.rule : -1;
+  }
 
   private fight(w: World, out: HeroInput, blow: number): void {
     const h = w.hero;
@@ -165,26 +187,36 @@ class Mind {
       this.leave(w, out, 0);
       return;
     }
-    if (blow === Infinity && gap < BOT.bell.into && w.bells.rule === BellRule.Step && ready(w, Slot.Evade)) {
+    if (blow === Infinity && gap < BOT.bell.into && this.rule(w) === BellRule.Step && ready(w, Slot.Evade)) {
       this.evadeInto(w, foe, out);
       return;
     }
-    if (w.bells.rule === BellRule.Vow && h.freeCoreT <= 0 && ready(w, Slot.Swap)) out.pressed |= bit(Slot.Swap);
+    if (this.rule(w) === BellRule.Vow && h.freeCoreT <= 0 && ready(w, Slot.Swap)) out.pressed |= bit(Slot.Swap);
     if (this.fetchGlobe(w, out)) return;
     if (this.backOff(w, gap)) return;
-    if (gap > SKILLS[h.classId]![Slot.Basic]!.range * BOT.engage) {
+    const basic = SKILLS[h.classId]![Slot.Basic]!.range * BOT.engage;
+    const reach = this.crosses || this.looses ? longArm(w) : basic;
+    if (this.crosses && blow === Infinity && gap > reach + BOT.bell.dash && ready(w, Slot.Evade)) {
+      this.evadeInto(w, foe, out);
+      return;
+    }
+    if (gap > reach) {
       this.held = 0;
       if (gap > BOT.strides[2]) this.walkTo(w, e.x[foe]!, e.z[foe]!, out);
       else this.go(step.x, step.z);
       return;
     }
     this.moveX = this.moveZ = 0;
+    if (gap > basic || this.looses) {
+      this.held = bit(Slot.Core);
+      return;
+    }
     this.held = this.arsenal(w, foe, gap, blow);
     if (h.lmb !== LmbMode.Attack) out.pressed |= bit(Slot.Basic);
     if (blow === Infinity && ready(w, Slot.Swap) && gap < SKILLS[h.classId]![Slot.Swap]!.radius && (isBig(w, foe) || crowd >= BOT.tacticalCrowd)) out.pressed |= bit(Slot.Swap);
   }
 
-  /** Wayfarer's Bell: every landing tolls, so the best place for one is beside the enemy. */
+  /** Wayfarer's Bell: every landing tolls, so the best place for one is beside the enemy. Across the water it is the quickest way. */
   private evadeInto(w: World, foe: number, out: HeroInput): void {
     const h = w.hero;
     const dx = w.enemies.x[foe]! - h.x;
@@ -200,7 +232,7 @@ class Mind {
     const h = w.hero;
     const e = w.enemies;
     let held = bit(Slot.Basic);
-    if (h.resource >= skillCost(w, Slot.Core)) held |= bit(Slot.Core);
+    if (h.resource >= skillCost(w, Slot.Core) && !(this.rule(w) === BellRule.Dead && savesUp(w))) held |= bit(Slot.Core);
     if (blow < Infinity) return held;
     const big = isBig(w, foe);
     const around = queryEnemies(w, h.x, h.z, BOT.crowdRadius, near);
@@ -261,10 +293,31 @@ class Mind {
       this.giveUp();
       return;
     }
-    const reach = this.goal === Goal.Bell ? BOT.bell.reach : 1.2;
+    this.toGoal(w, out);
+  }
+
+  /** One Toll: whoever strikes down the pack beside the bell first has too few left for it. So he runs through them, and rings. */
+  private runsToBell(w: World): boolean {
+    if (!this.tolls(w)) return false;
+    if (this.goal !== Goal.Bell && w.tick >= this.planAt) {
+      this.planAt = w.tick + BOT.planEvery * 60;
+      this.toBell(w, BOT.bell.near);
+    }
+    return this.goal === Goal.Bell && canRing(w, this.goalAt) && w.hero.hp > w.stats.maxHp * BOT.contract.run && this.tries-- > 0;
+  }
+
+  /** True while the count of One Toll has not begun. */
+  private tolls(w: World): boolean {
+    return this.takes && w.level.contract?.kind === ContractKind.Toll && w.contract.state === ContractState.Open;
+  }
+
+  private toGoal(w: World, out: HeroInput): void {
+    this.rest();
+    const opens = this.goal === Goal.Bell || this.goal === Goal.Contract;
+    const reach = opens ? BOT.bell.reach : 1.2;
     const arrived = dist2(w.hero.x, w.hero.z, this.goalX, this.goalZ) < reach * reach;
-    if (this.goal === Goal.Bell && arrived) {
-      out.interact = true;
+    if (opens && arrived) {
+      out.interact = w.time >= w.bells.deafUntil;
       return;
     }
     if (this.goal === Goal.Station && arrived) {
@@ -292,6 +345,7 @@ class Mind {
     if (this.goal === Goal.Group) return w.director.groupState[this.goalAt] !== GroupState.Dead;
     if (this.goal === Goal.Beacon) return w.director.beacons.lit[this.goalAt] === 0;
     if (this.goal === Goal.Bell) return canRing(w, this.goalAt);
+    if (this.goal === Goal.Contract) return w.contract.state === ContractState.Open;
     return this.goal !== Goal.None;
   }
 
@@ -300,11 +354,12 @@ class Mind {
     else if (this.goal === Goal.Station) this.usedStations[this.goalAt] = 1;
     else if (this.goal === Goal.Group) this.farGroups[this.goalAt] = 1;
     else if (this.goal === Goal.Bell) this.badBells[this.goalAt] = 1;
+    else if (this.goal === Goal.Contract) this.badContract = true;
     this.goal = Goal.None;
     this.stuck = 0;
   }
 
-  /** Next thing to do: drops, a shrine in need, a bell close by, packs, other bells, chests, braziers, the boss, the reward and the way out. */
+  /** Next thing to do: drops, a shrine in need, a bell close by, the contract, packs, other bells, chests, braziers, the boss, the reward and the way out. */
   private plan(w: World): void {
     const d = w.director;
     this.planAt = w.tick + BOT.planEvery * 60;
@@ -314,12 +369,15 @@ class Mind {
       this.openGates = gates;
       this.farGroups.fill(0);
       this.farStations.fill(0);
+      this.badContract = false;
     }
     if (this.toDrop(w)) return;
     if (w.hero.charges[Slot.Potion]! <= BOT.shrineAt && this.toStation(w, 'shrine')) return;
-    if (this.toBell(w, BOT.bell.near)) return;
+    // The way to it may lead past a bell and away again: whoever has set out for it goes on.
+    if (this.goal === Goal.Contract && this.toContract(w, true)) return;
+    if (this.toBell(w, BOT.bell.near) || this.toContract(w, false)) return;
     if (this.goal === Goal.Group && this.goalHolds(w)) return this.aimForGroup(w, this.goalAt);
-    if (this.toGroup(w) || this.toBell(w, Infinity) || this.toStation(w, 'chest')) return;
+    if (this.toGroup(w) || this.toBell(w, Infinity) || this.toContract(w, true) || this.toStation(w, 'chest')) return;
     for (let k = 0; k < d.beacons.count; k++) if (!d.beacons.lit[k]) return this.aimFor(w, Goal.Beacon, k, d.beacons.x[k]!, d.beacons.z[k]!);
     const { boss } = w.level;
     if (d.victory) {
@@ -393,20 +451,37 @@ class Mind {
     }
   }
 
-  /** A bell that still waits, rung in good health and only when its pack comes alone. */
+  /** A bell that still waits, rung in good health and only when its pack comes alone. For One Toll the more the better. */
   private toBell(w: World, within: number): boolean {
     const { bells } = w.level;
     const h = w.hero;
     if (!bells || w.bells.at >= 0 || h.hp < w.stats.maxHp * BOT.bell.life) return false;
+    const toll = this.tolls(w);
     for (let i = 0; i < bells.length; i++) {
       const { x, z } = bells[i]!;
-      if (this.badBells[i] || !canRing(w, i) || dist2(h.x, h.z, x, z) > within * within || packNear(w, x, z)) continue;
+      if (this.badBells[i] || !canRing(w, i) || dist2(h.x, h.z, x, z) > within * within || (!toll && packNear(w, x, z, BOT.bell.clear))) continue;
       if ((this.goal === Goal.Bell && this.goalAt === i) || this.reaches(w, x, z)) {
         this.aimFor(w, Goal.Bell, i, x, z);
         return true;
       }
     }
     return false;
+  }
+
+  /** The coffin once enough nails are gone, the rope once nobody hunts nearby. `last`: the great enemy is all that is left. */
+  private toContract(w: World, last: boolean): boolean {
+    const def = w.level.contract;
+    if (!def || !this.takes || this.badContract || w.contract.state !== ContractState.Open || def.kind === ContractKind.Toll) return false;
+    if (w.hero.hp < w.stats.maxHp * BOT.contract.life) return false;
+    const { nails, alone } = BOT.contract;
+    const due = def.kind === ContractKind.Lid ? w.contract.count >= nails[w.tier.index]! : !packNear(w, def.x, def.z, alone);
+    if (!due && !last) return false;
+    if (this.goal !== Goal.Contract && !this.reaches(w, def.x, def.z)) {
+      this.badContract = true;
+      return false;
+    }
+    this.aimFor(w, Goal.Contract, 0, def.x, def.z);
+    return true;
   }
 
   private toStation(w: World, kind: string): boolean {
@@ -536,10 +611,10 @@ function isBetter(p: Profile, it: Item, attack: number, toughness: number): bool
   return c.attack / attack + (BOT.toughness * c.toughness) / toughness > 0.005;
 }
 
-/** True while a spawn group that is not dead has its middle close to (x, z). */
-function packNear(w: World, x: number, z: number): boolean {
+/** True while a spawn group that is not dead has its middle within `r` metres of (x, z). */
+function packNear(w: World, x: number, z: number, r: number): boolean {
   const { spawns } = w.level;
-  for (let g = 0; g < spawns.length; g++) if (w.director.groupState[g] !== GroupState.Dead && dist2(x, z, spawns[g]!.x, spawns[g]!.z) < BOT.bell.clear * BOT.bell.clear) return true;
+  for (let g = 0; g < spawns.length; g++) if (w.director.groupState[g] !== GroupState.Dead && dist2(x, z, spawns[g]!.x, spawns[g]!.z) < r * r) return true;
   return false;
 }
 
@@ -565,6 +640,78 @@ function pickFoe(w: World, current: number): number {
     best = i;
   }
   return best;
+}
+
+/** Three on One Rope: leaves one who is nearly down for the closest who is still well, so that all three fall together. */
+function spare(w: World, foe: number): number {
+  const e = w.enemies;
+  const { who, down, bodies, clock } = w.contract;
+  if (bodies < 2 || clock > 0 || e.group[foe] !== CONTRACT_GROUP || e.hp[foe]! >= e.maxHp[foe]! * BOT.contract.spare) return foe;
+  let next = foe;
+  let bestD = Infinity;
+  for (let k = 0; k < bodies; k++) {
+    const i = who[k]!;
+    if (down[k] || e.state[i] === EnemyState.Spawn || e.hp[i]! <= e.maxHp[i]! * BOT.contract.strike) continue;
+    const d = dist2(w.hero.x, w.hero.z, e.x[i]!, e.z[i]!);
+    if (d >= bestD) continue;
+    bestD = d;
+    next = i;
+  }
+  return next;
+}
+
+/** Bell of the Dead: it has gathered enough of them and sees nobody climb out who might be worthier, or the bell is about to fall silent; and it can pay for the core skill. */
+function letsGo(w: World): boolean {
+  const { gathered, left } = w.bells;
+  if (w.hero.resource < skillCost(w, Slot.Core)) return false;
+  return left < BOT.bell.last ? gathered > 0 : gathered >= BOT.bell.enough && !packOnItsWay(w);
+}
+
+/** Bell of the Dead: its core skill would let go of too few. Not when so few are left alive that they can never be enough, and not while it has next to nothing to lose. */
+function savesUp(w: World): boolean {
+  const { gathered } = w.bells;
+  return gathered > BOT.bell.spare && (gathered + w.enemies.alive > BOT.bell.enough || packOnItsWay(w));
+}
+
+/** The strongest enemy its core skill reaches after a few steps, by tier and then by life, or -1. */
+function strongest(w: World): number {
+  const h = w.hero;
+  const e = w.enemies;
+  const reach = longArm(w) + BOT.bell.pull;
+  let best = -1;
+  for (let i = 0; i < e.cap; i++) {
+    if (e.life[i] !== Life.Alive || e.state[i] === EnemyState.Spawn || !groupAwake(w, e.group[i]!)) continue;
+    if (best >= 0 && !isStronger(w, i, best)) continue;
+    if (Math.sqrt(dist2(h.x, h.z, e.x[i]!, e.z[i]!)) - e.radius[i]! <= reach && lineOfSight(w.nav, h.x, h.z, e.x[i]!, e.z[i]!)) best = i;
+  }
+  return best;
+}
+
+/** Bell Across the Water: whom to strike so that it tolls on the marked one: far enough from him, and not too far to walk. Or -1. */
+function across(w: World): number {
+  const h = w.hero;
+  const e = w.enemies;
+  const { far: marked } = w.bells;
+  if (marked < 0) return -1;
+  const reach = longArm(w);
+  let best = -1;
+  let bestScore = 0;
+  for (let i = 0; i < e.cap; i++) {
+    if (e.life[i] !== Life.Alive || e.state[i] === EnemyState.Spawn || !groupAwake(w, e.group[i]!)) continue;
+    const worth = worthApart(Math.sqrt(dist2(e.x[marked]!, e.z[marked]!, e.x[i]!, e.z[i]!)));
+    const score = worth * BOT.bell.pull - Math.max(0, Math.sqrt(dist2(h.x, h.z, e.x[i]!, e.z[i]!)) - e.radius[i]! - reach);
+    if (worth === 0 || score <= bestScore || !lineOfSight(w.nav, h.x, h.z, e.x[i]!, e.z[i]!)) continue;
+    bestScore = score;
+    best = i;
+  }
+  return best;
+}
+
+/** How far it strikes without a step when a bell asks for distance: with the core skill, when it can pay for one. */
+function longArm(w: World): number {
+  const def = SKILLS[w.hero.classId]!;
+  const basic = def[Slot.Basic]!.range * BOT.engage;
+  return w.hero.resource >= skillCost(w, Slot.Core) ? Math.max(basic, def[Slot.Core]!.range * BOT.bell.wave) : basic;
 }
 
 /** Closest unbroken pot within striking distance of a point, or -1. */

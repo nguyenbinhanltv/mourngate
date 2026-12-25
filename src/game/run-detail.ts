@@ -1,11 +1,12 @@
 import type { RunDetail } from './api';
-import { Reaction, SLOT_COUNT, Slot, Tier } from './core/ids';
+import { ContractState, Reaction, SLOT_COUNT, Slot, Tier } from './core/ids';
 import { Cause, culpritOf, Source, SOURCE_COUNT } from './sim/ledger';
 import { ENEMIES, SKILLS } from './sim/tuning';
 import { ATTACK_SLOTS, type World } from './sim/world';
 import { POWERS } from './systems/items-powers';
 import { DUNGEON_AFFIXES } from './systems/tiers';
-import { BELL_ECHO, BELL_WORDS } from './ui/bell-words';
+import { BELL_WORDS } from './ui/bell-words';
+import { CONTRACT_WORDS } from './ui/contract-words';
 import { eliteName } from './ui/nameplates';
 
 /** Turns the numbers a run collected (sim/ledger.ts) into names for the summary. */
@@ -34,7 +35,6 @@ const NAMES: readonly (Named | undefined)[] = Array.from({ length: SOURCE_COUNT 
   if (by === Source.Bleed) return { source: 'bleed', name: 'Bleeding' };
   if (by === Source.Thorns) return { source: 'thorns', name: 'Thorns' };
   if (by < Source.Thorns) return REACTIONS[by - Source.Reaction];
-  if (by === Source.BellEcho) return { source: 'bellecho', name: BELL_ECHO };
   const bell = BELL_WORDS[by - Source.Bell];
   if (bell) return { source: bell.icon, name: bell.name };
   const power = POWERS[by - Source.Power];
@@ -45,6 +45,7 @@ const AFFIX_BLOWS: Readonly<Record<number, string>> = { 0: 'Frostbound Burst', 1
 
 export function runDetail(w: World): RunDetail {
   const { run } = w;
+  const { contract } = w.level;
   const damage: RunDetail['damage'] = [];
   run.bySource.forEach((amount, by) => {
     const named = NAMES[by];
@@ -55,6 +56,7 @@ export function runDetail(w: World): RunDetail {
   return {
     damage, dealt: run.damage, bestHit: { ...(NAMES[run.maxHitBy] ?? { source: '', name: '' }), amount: run.maxHit },
     taken: run.taken, eliteKills: run.eliteKills, potions: run.potions, deaths: run.deaths, killer: killerOf(run.killer),
+    contract: contract ? { name: CONTRACT_WORDS[contract.kind]!.title, kept: w.contract.state === ContractState.Kept } : null,
   };
 }
 

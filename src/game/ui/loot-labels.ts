@@ -1,12 +1,14 @@
 import type { StationKind } from '@/contracts/level';
-import { BellState, LootKind, Rarity } from '../core/ids';
+import { BellState, ContractKind, LootKind, Rarity } from '../core/ids';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
-import { HERO } from '../sim/tuning';
+import { canOpenLid } from '../sim/contracts';
+import { CONTRACT, HERO } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { shownName } from '../systems/item-gen';
 import { STANDING_BELL } from './bell-words';
 import { formatNumber } from './combat-text';
+import { CONTRACT_WORDS, NAIL_WORDS } from './contract-words';
 import type { Cursor } from './cursor';
 import { FONT, getIcon, makeCanvas, type Ctx } from './icons';
 import { loadItemFile } from './item-files';
@@ -27,25 +29,33 @@ const PITCH = 2.7;
 const MAX_WIDTH = 44;
 /** What the bar at the bottom covers with globes, round buttons and buffs: from the centre line to a side, and its upper edge on a screen 100 units high. */
 export const BAR_ROOM = { half: 41, top: 81 } as const;
+/** What the wide banner covers: from the centre line to a side, and its lower edge. */
+const BANNER_ROOM = { half: 31, bottom: 25.5 } as const;
 /** Seconds after touchdown until the label starts, and its fade. ref: combat.md loot_timing. */
 const DELAY = 0.11;
 const FADE = 0.034;
 const STATION_NEAR = 5.5;
 const STATION_REACH = 2.6;
+/** The coffin of a contract: metres above the floor and units above that, so that its two lines leave the lid and the nails free. */
+const LID_LABEL = { y: 1.1, raise: 2.2 } as const;
+/** Rows after the stations and the bells: its name, and below it the nails that hold. */
+const LID_ROWS = 2;
 
 const _p = { x: 0, y: 0, visible: false };
 
 /**
  * Names of things on the ground. They stack upwards without overlapping, and over the bar at the bottom instead of behind
- * it; the pointer test runs on the drawn plates, and the hovered drop goes to Cursor.hoverLoot. Clicks stay with the input
- * layer.
+ * it; the pointer test runs on the drawn plates, and the thing whose name is hovered goes to the Cursor, where the input
+ * layer finds it for a click.
  */
 export class LootLabels {
   /** Alt: gold and filtered items too. */
   showAll = false;
-  /** Row -> thing: loot index, or -2 - station index (the standing bells follow the stations), or -1 free. */
+  /** The wide banner is up: names of places keep off its words, or the first one stands behind `The ringers ask` in every level. */
+  banner = false;
+  /** Row -> thing: loot index, or -2 - station index (the standing bells and the coffin of a contract follow the stations), or -1 free. */
   private readonly owner = new Int16Array(ROWS).fill(-1);
-  /** What the row shows: kind and uid or amount of a drop, 1 for a station within reach. */
+  /** What the row shows: kind and uid or amount of a drop, 1 for a station within reach, the nails that hold. */
   private readonly key = new Float64Array(ROWS);
   private readonly seen = new Uint8Array(ROWS);
   private readonly width = new Float32Array(ROWS);
@@ -61,6 +71,7 @@ export class LootLabels {
   private sheet: Ctx = makeCanvas(1, 1);
   private rowH = 1;
   private stations = 0;
+  private bellCount = 0;
 
   resize(u: number): void {
     this.rowH = Math.ceil(PLATE * u);
@@ -90,6 +101,7 @@ export class LootLabels {
       if (near || cursor.hoverStation === k) this.claim(o, w, cam, -2 - k, s[k]!.x, 1.6, s[k]!.z, d2 < STATION_REACH * STATION_REACH ? 1 : 0, 2);
     }
     this.bells(o, w, cam, cursor);
+    this.lid(o, w, cam, cursor);
     let n = 0;
     for (let r = 0; r < ROWS; r++) {
       if (this.owner[r] === -1) continue;
@@ -113,6 +125,7 @@ export class LootLabels {
   /** Only those that still wait to be rung. */
   private bells(o: Overlay, w: World, cam: IsoCam, cursor: Cursor): void {
     const { bells, stations } = w.level;
+    this.bellCount = bells?.length ?? 0;
     if (!bells) return;
     for (let k = 0; k < bells.length; k++) {
       if (w.bells.state[k] !== BellState.Unrung) continue;
@@ -122,10 +135,23 @@ export class LootLabels {
     }
   }
 
+  /** While it can be opened: what it is worth to wait stands on it. */
+  private lid(o: Overlay, w: World, cam: IsoCam, cursor: Cursor): void {
+    if (!canOpenLid(w)) return;
+    const { x, z } = w.level.contract!;
+    const d2 = (x - w.hero.x) ** 2 + (z - w.hero.z) ** 2;
+    if (d2 > STATION_NEAR * STATION_NEAR && !cursor.hoverLid) return;
+    const id = -2 - this.stations - this.bellCount;
+    const { y, raise } = LID_LABEL;
+    this.claim(o, w, cam, id, x, y, z, d2 < HERO.stationReach * HERO.stationReach ? 1 : 0, raise);
+    // A hair nearer to the camera, so that the stack keeps it below the name.
+    this.claim(o, w, cam, id - 1, x, y, z + 1e-3, CONTRACT.lid.nails - w.contract.count, raise);
+  }
+
   /** Finds or makes the row of a thing and projects it. */
   private claim(o: Overlay, w: World, cam: IsoCam, id: number, x: number, y: number, z: number, key: number, raise: number): void {
     cam.worldToScreen(x, y, z, _p);
-    if (!_p.visible) return;
+    if (!_p.visible || (id <= -2 && this.banner && Math.abs(_p.x * o.dpr - o.width / 2) < BANNER_ROOM.half * o.u && _p.y * o.dpr < (BANNER_ROOM.bottom + raise) * o.u)) return;
     let row = -1;
     for (let r = 0; r < ROWS; r++) {
       if (this.owner[r] === id) {
@@ -162,10 +188,12 @@ export class LootLabels {
     c.textBaseline = 'alphabetic';
     c.textAlign = 'left';
     if (id <= -2) {
-      const station = w.level.stations[-2 - id];
-      text = station ? STATION_NAMES[station.kind] : STANDING_BELL;
-      color = '#f0ebdc';
-      if (key > 0) {
+      const place = -2 - id;
+      const station = w.level.stations[place];
+      const lid = place - this.stations - this.bellCount;
+      text = station ? STATION_NAMES[station.kind] : lid < 0 ? STANDING_BELL : lid === 0 ? CONTRACT_WORDS[ContractKind.Lid]!.title : NAIL_WORDS[key]!;
+      color = lid > 0 ? '#e2c48c' : '#f0ebdc';
+      if (key > 0 && lid <= 0) {
         drawKeycap(c, USE_KEY, pen + 0.95 * u, top + h / 2, 1.9 * u, 1.95 * u, u);
         pen += 2.5 * u;
       }
@@ -278,7 +306,10 @@ export class LootLabels {
     cursor.hoverLoot = id >= 0 ? id : -1;
     const place = -2 - id;
     cursor.hoverStation = place >= 0 && place < this.stations ? place : -1;
-    cursor.hoverBell = place >= this.stations ? place - this.stations : -1;
+    const after = place - this.stations;
+    cursor.hoverBell = after >= 0 && after < this.bellCount ? after : -1;
+    const lid = after - this.bellCount;
+    cursor.hoverLid = lid >= 0 && lid < LID_ROWS;
   }
 
   /** Plates on screen in the last frame, for tests. */

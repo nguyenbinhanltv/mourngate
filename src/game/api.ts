@@ -29,6 +29,8 @@ export interface RunDetail {
   deaths: number;
   /** What struck the hero down last, ready to show; null when nothing did. */
   killer: { name: string; attack: string } | null;
+  /** The contract of the ringers, null where there was none. */
+  contract: { name: string; kept: boolean } | null;
 }
 
 /** One finished run in the history of the profile. */

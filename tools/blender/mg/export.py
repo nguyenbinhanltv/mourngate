@@ -73,6 +73,105 @@ def events(clips, path, character, height, triangles=None):
     return d
 
 
+# --- finished files --------------------------------------------------------------------------------------------------
+def cut_order(glb, body, order):
+    """Put the triangles of a finished skinned GLB into a given order of parts; only the bytes of the index change.
+
+    body: the baked mesh the file was written from (mg_part, mg_parts). order: [(cut, [part, ...]), ...] names every part once; `cut` names the
+    place where the group begins, None for the first one. One draw range can then leave out the groups at both ends (docs/gear-on-body.md, 2.1).
+    Returns ([[part, triangles], ...], {cut: first triangle}). Raises when a triangle belongs to two parts or a vertex to both sides of a cut.
+    """
+    from mathutils.kdtree import KDTree
+    from .util import co, get_attr
+    glb = pathlib.Path(glb)
+    names = [m['name'] for m in json.loads(body['mg_parts'])]
+    want = [n for _, group in order for n in group]
+    if sorted(want) != sorted(names):
+        raise ValueError(f'{glb.name}: the order must name every part once; missing {sorted(set(names) - set(want))}, unknown {sorted(set(want) - set(names))}')
+    g = Glb(glb)
+    (_, _, mesh), = g.meshes()
+    prim, = mesh['primitives']
+    # The file knows no parts, and nothing promises that the exporter keeps the order of the faces: every corner is looked up by its place.
+    part, p = get_attr(body, 'mg_part').astype(int), co(body)
+    kd = KDTree(len(p))
+    for i, q in enumerate(p):
+        kd.insert(q, i)
+    kd.balance()
+    v = g.acc(prim['attributes']['POSITION'])[:, (0, 2, 1)] * (1, -1, 1)
+    near = [{int(part[i]) for _, i, _ in kd.find_range(q, 2e-6)} for q in v]
+    tri = g.acc(prim['indices']).reshape(-1, 3)
+    of = np.empty(len(tri), int)
+    for k, (a, b, c) in enumerate(tri):
+        both = near[a] & near[b] & near[c]                               # two parts may touch in a point, never in a whole triangle
+        if len(both) != 1:
+            raise ValueError(f'{glb.name}: triangle {k} belongs to {sorted(names[i] for i in both) or "no part of the mesh"}')
+        of[k], = both
+    rank = np.array([want.index(n) for n in names])
+    new = np.argsort(rank[of], kind='stable')                            # inside a part the triangles keep their order: a second run changes nothing
+    tri, of = tri[new], of[new]
+    parts = [[n, int((of == names.index(n)).sum())] for n in want]
+    cuts, at, size = {}, 0, dict(parts)
+    for cut, group in order:
+        if cut:
+            cuts[cut] = at
+            shared = np.intersect1d(tri[:at], tri[at:])
+            if len(shared):
+                raise ValueError(f'{glb.name}: {len(shared)} vertices on both sides of the cut {cut}')
+        at += sum(size[n] for n in group)
+    a = g.j['accessors'][prim['indices']]
+    view = g.j['bufferViews'][a['bufferView']]
+    raw = bytearray(glb.read_bytes())
+    at = len(raw) - len(g.bin) + view.get('byteOffset', 0) + a.get('byteOffset', 0)
+    out = tri.astype(_CT[a['componentType']]).tobytes()
+    raw[at:at + len(out)] = out
+    glb.write_bytes(raw)
+    log(f'{glb.name}: {len(parts)} parts, cuts {cuts}')
+    return parts, cuts
+
+
+def pack(glb):
+    """Rewrite a gear piece in small types that plain glTF 2.0 allows: joints u8, weights normalised u8 (exactly 255 in sum), uv normalised u16,
+    index u16: 36 bytes per vertex instead of 52. Pictures, skeleton and materials keep their bytes."""
+    glb = pathlib.Path(glb)
+    g = Glb(glb)
+    (_, _, mesh), = g.meshes()
+    prim, = mesh['primitives']
+    at = prim['attributes']
+    w = g.acc(at['WEIGHTS_0']).astype(float)
+    w = w / w.sum(1, keepdims=True) * 255
+    q = np.floor(w).astype(int)
+    rest = 255 - q.sum(1)                                                # what rounding down left over goes to the largest remainders
+    q += np.argsort(np.argsort(-(w - q), 1, kind='stable'), 1, kind='stable') < rest[:, None]
+    joints = np.where(q > 0, g.acc(at['JOINTS_0']), 0)
+    uv = g.acc(at['TEXCOORD_0']).astype(float)
+    n = len(uv)
+    if uv.min() < 0 or uv.max() > 1 or joints.max() > 255 or n > 65535 or (q.sum(1) != 255).any():
+        raise ValueError(f'{glb.name}: uv {uv.min():.4f} to {uv.max():.4f}, joint {joints.max()}, {n} vertices: does not fit into the packed types')
+    small = {at['WEIGHTS_0']: (q.astype('u1'), 5121, True), at['JOINTS_0']: (joints.astype('u1'), 5121, False),
+             at['TEXCOORD_0']: (np.round(uv * 65535).astype('<u2'), 5123, True), prim['indices']: (g.acc(prim['indices']).astype('<u2'), 5123, False)}
+    j = g.j
+    data = {}
+    for i, a in enumerate(j['accessors']):
+        if i in small:
+            arr, a['componentType'], norm = small[i]
+            a.pop('normalized', None)
+            if norm:
+                a['normalized'] = True
+            data[a['bufferView']] = arr.tobytes()
+    blob = bytearray()
+    for i, v in enumerate(j['bufferViews']):
+        b = data.get(i, g.bin[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])
+        v['byteOffset'], v['byteLength'] = len(blob), len(b)
+        blob += b + bytes(-len(b) % 4)
+    j['buffers'][0]['byteLength'] = len(blob)
+    head = json.dumps(j, separators=(',', ':')).encode()
+    head += b' ' * (-len(head) % 4)
+    before = glb.stat().st_size
+    glb.write_bytes(struct.pack('<4sII', b'glTF', 2, 28 + len(head) + len(blob)) + struct.pack('<I4s', len(head), b'JSON') + head + struct.pack('<I4s', len(blob), b'BIN\0') + blob)
+    log(f'packed {glb.name}: {before} -> {glb.stat().st_size} bytes, {n} vertices')
+    return glb
+
+
 # --- check -----------------------------------------------------------------------------------------------------------
 _CT = {5120: 'i1', 5121: 'u1', 5122: 'i2', 5123: 'u2', 5125: 'u4', 5126: 'f4'}
 _NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T08:17:37.378Z",
+  "generatedAt": "2026-12-25T18:18:56.168Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3031,7 +3031,7 @@
       "kind": "character",
       "path": "characters/penitent/penitent.glb",
       "bytes": 4131456,
-      "sha256": "651a1ce029acf23c7aeb7c10add0780e1820b86b7ff079e96f5e67a8dcd925d4",
+      "sha256": "5b1f7ff6e64f4c4b071e9f73268b58dd528c39c5f0d1d19c3094cb7a7ff8708e",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3049,7 +3049,7 @@
       "kind": "character",
       "path": "characters/rimebinder/rimebinder.glb",
       "bytes": 3953852,
-      "sha256": "b99a315cbbe6bd8cca61871484eedff0f91534bbcab326a5c3cca87189ceb5a5",
+      "sha256": "19238dd1d72bf948ebdeed9ea7697b9e0e03bac09c34663a7e2e1040c62b4789",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3165,8 +3165,8 @@
       "id": "arch",
       "kind": "environment",
       "path": "env/arch.glb",
-      "bytes": 8447464,
-      "sha256": "cfcd9b938d677d01ced046521d4a985ea7dd6342d8896d004e589f98bcac2659",
+      "bytes": 8735056,
+      "sha256": "fe9bd1c339853ca4cb079fec2dc11e12f0a2b9a18761a186324760d178aa20ed",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3294,6 +3294,375 @@
       "bytes": 14716384,
       "sha256": "57aca260baffc6cf4f701982d00ff138b3b5e44ce4e0889d2cff54b8472e27bd",
       "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-penitent-coif",
+      "kind": "gear",
+      "path": "gear/penitent/coif.glb",
+      "bytes": 416732,
+      "sha256": "bd45eec56fac38473d210930f8801357063d82bef88b21b27e9909aae4bbb69c",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-penitent-crown_nails",
+      "kind": "gear",
+      "path": "gear/penitent/crown_nails.glb",
+      "bytes": 364764,
+      "sha256": "bd3e9f6bd762d444030502c6b4e41b176d4adf1df026f8976ff3d27ece6003be",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-penitent",
+      "kind": "gear",
+      "path": "gear/penitent/gear.json",
+      "bytes": 1209,
+      "sha256": "fe246c0058cf74a957a9fe0067cbe25f291507349f4d5b97c031906679e654cd",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-penitent-hauberk",
+      "kind": "gear",
+      "path": "gear/penitent/hauberk.glb",
+      "bytes": 928872,
+      "sha256": "ae22cf958041d443624447bd07a4dfd5ac04d475ebf97baf597bfdf674baf415",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-penitent-hood_votive",
+      "kind": "gear",
+      "path": "gear/penitent/hood_votive.glb",
+      "bytes": 277820,
+      "sha256": "662eef8a69d0f5c6553ef14bdbcef0f37e9e4e6da4a17b0da0b29871a19e19fa",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-penitent-robe_mourner",
+      "kind": "gear",
+      "path": "gear/penitent/robe_mourner.glb",
+      "bytes": 722568,
+      "sha256": "497f22a1dde5babfb1f9fd30c3cbc9bf7ee3fe9a762be220d5f8a94488ababd9",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-rimebinder-crown_nails",
+      "kind": "gear",
+      "path": "gear/rimebinder/crown_nails.glb",
+      "bytes": 331308,
+      "sha256": "eec350432fcee89e05ac436baa5cc29c4b80b959a00ee16af01302c6d4f49035",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-rimebinder",
+      "kind": "gear",
+      "path": "gear/rimebinder/gear.json",
+      "bytes": 981,
+      "sha256": "56d4480c27b6fa2113c1b72fe1bfe51e7ee5f6f7606beba32fa69b8c7271c8e6",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-rimebinder-greathelm",
+      "kind": "gear",
+      "path": "gear/rimebinder/greathelm.glb",
+      "bytes": 288968,
+      "sha256": "5067aebd4ff12b4a09ddbdbaa9b6b0ec2cdf0adb494e334d6c88d3d7b3295a4c",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-rimebinder-mantle_frost",
+      "kind": "gear",
+      "path": "gear/rimebinder/mantle_frost.glb",
+      "bytes": 803240,
+      "sha256": "36ca2a089914186ee0305b49a9a95c7e097fe80cbba29261aa740e1950c85101",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "gear-rimebinder-plate_penitent",
+      "kind": "gear",
+      "path": "gear/rimebinder/plate_penitent.glb",
+      "bytes": 830124,
+      "sha256": "f0b11638109985f40a16076e5b4b3c63c5b2959aaae97e04839521bfcda6c010",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-hauberk-coif",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-hauberk-coif.webp",
+      "bytes": 22176,
+      "sha256": "ab2a89216d42b3614f3d5ca9c86bf54adf2da9f9f4ea835b4f4e9df3040ba094",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-hauberk-crown_nails",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-hauberk-crown_nails.webp",
+      "bytes": 16092,
+      "sha256": "21f0114d411a2126b556461d4c5326cf1b9bbddaeb772ff85317045889f015fd",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-hauberk-greathelm",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-hauberk-greathelm.webp",
+      "bytes": 11296,
+      "sha256": "8d11180b944f7e7de9a8518242ecc1a16423c6e61a6b0c6efca8f9e6b053c07b",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-hauberk-hood_votive",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-hauberk-hood_votive.webp",
+      "bytes": 11922,
+      "sha256": "bedf5af96417da21f6792cae93e462bb2faa266bce14ea39d36b7c610d710c5f",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-hauberk",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-hauberk.webp",
+      "bytes": 100356,
+      "sha256": "6ab81c14811210ab1c01293dd3c4d8dd5ca410da1b196cb02c2640b2a2cf7fd3",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-plate_penitent-coif",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-plate_penitent-coif.webp",
+      "bytes": 12692,
+      "sha256": "c630f78b838d54631f5d4ad51ae4a4057f4a3bab212c4243e0b29219948d32ad",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-plate_penitent-crown_nails",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-plate_penitent-crown_nails.webp",
+      "bytes": 18020,
+      "sha256": "9a4e73f0385f27cba9a0199d43476378ed4acf9455be0aade09878dffa177474",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-plate_penitent-greathelm",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-plate_penitent-greathelm.webp",
+      "bytes": 11670,
+      "sha256": "c4777d2b7962731bf42ab2c3c04313fddfa94d0bda0c3a12f890ee0dbeebbe99",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-plate_penitent-hood_votive",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-plate_penitent-hood_votive.webp",
+      "bytes": 13540,
+      "sha256": "18442ea3d334d0c2d7ee3adaad321a17c35f1582be285f4c49e971f600051fd9",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-plate_penitent",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-plate_penitent.webp",
+      "bytes": 81620,
+      "sha256": "936978cfa0f68c05e3c031b61523e910917ccab330740d8f130246ce42bdc48f",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-robe_mourner-coif",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-robe_mourner-coif.webp",
+      "bytes": 10998,
+      "sha256": "dd1915925ae945b35cd46a9ddca28be345cbac8549f3ba1f4d015cc4b76de612",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-robe_mourner-crown_nails",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-robe_mourner-crown_nails.webp",
+      "bytes": 14898,
+      "sha256": "69de6a6bc0850969875e70441f410e2e3270436735098e50c73ded554e9ba19a",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-robe_mourner-greathelm",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-robe_mourner-greathelm.webp",
+      "bytes": 9272,
+      "sha256": "c583578801d2ba5ee31864428c18acefb8953ad793a31f8e416fb52741151043",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-robe_mourner-hood_votive",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-robe_mourner-hood_votive.webp",
+      "bytes": 10400,
+      "sha256": "975405cd0b61b06ca589caa1e9d03651c71b50db851ba7782b4fbf14a0802dce",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/penitent-robe_mourner",
+      "kind": "icon",
+      "path": "ui/heroes/gear/penitent-robe_mourner.webp",
+      "bytes": 72398,
+      "sha256": "0bb30ced84d5def7fc56f5540eeeb3e708814829761b0d6727bb76ea15dfb043",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-mantle_frost-coif",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-mantle_frost-coif.webp",
+      "bytes": 8566,
+      "sha256": "3065ed29b5d4670bcccdc9d89a8223230d48be1d510330702cbd02c0cd8d5789",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-mantle_frost-crown_nails",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-mantle_frost-crown_nails.webp",
+      "bytes": 17776,
+      "sha256": "4fcc992e0ea648d9e5d7a7edbb234376cc0fd4879cc112460f15391db023ebb4",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-mantle_frost-greathelm",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-mantle_frost-greathelm.webp",
+      "bytes": 11848,
+      "sha256": "51875d91208746130003984f9368dd2734f37098277a20c7adbc0788197c81f9",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-mantle_frost-hood_votive",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-mantle_frost-hood_votive.webp",
+      "bytes": 17028,
+      "sha256": "d449300d945a6d3a45e483f2dad2f929bcf3bec81a80e1b2dd56644688e00563",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-mantle_frost",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-mantle_frost.webp",
+      "bytes": 54590,
+      "sha256": "a67720fd82acfcc1c1bcd42249d92a47ea393c9b12e3263157be7807d40b0b49",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-plate_penitent-coif",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-plate_penitent-coif.webp",
+      "bytes": 8348,
+      "sha256": "34be5b8acc1179ecdc01115ad8336a1536606d1a165bcc70ec1f04514469775f",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-plate_penitent-crown_nails",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-plate_penitent-crown_nails.webp",
+      "bytes": 18322,
+      "sha256": "635c93c946a85f7693a9620cb6cd148876d81776691b1b03145ce8894867e3b3",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-plate_penitent-greathelm",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-plate_penitent-greathelm.webp",
+      "bytes": 11700,
+      "sha256": "8088adfbc6ddc9e429b238d7a7ccecc2ac4504316cddea6ba69e94c36501a81e",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-plate_penitent-hood_votive",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-plate_penitent-hood_votive.webp",
+      "bytes": 17188,
+      "sha256": "461893b9ec44441b0927da184eed7af85ede693a008590ae9dd2fdda90257b4e",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-plate_penitent",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-plate_penitent.webp",
+      "bytes": 54648,
+      "sha256": "1086761393b214dc459f80dfff3d13e2990361cc2470e24defc625ece0948eef",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-robe_mourner-coif",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-robe_mourner-coif.webp",
+      "bytes": 7544,
+      "sha256": "f220ab4ea5ed8e72d7db3995e61c59cf197c6fbf18c9a7b2fda9b8165763f31d",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-robe_mourner-crown_nails",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-robe_mourner-crown_nails.webp",
+      "bytes": 16174,
+      "sha256": "e170b311c181f5ffec57a78b093fe3e4661905054c1c30b810c9922b102c0c5a",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-robe_mourner-greathelm",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-robe_mourner-greathelm.webp",
+      "bytes": 10328,
+      "sha256": "24ec7d48b7b719bde340aa417116edc69afb78047fd106f22b54fa9ea26bac93",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-robe_mourner-hood_votive",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-robe_mourner-hood_votive.webp",
+      "bytes": 15556,
+      "sha256": "6751959b867576603bbeb4566f2f9dc3f27de4a5fa8ea8a13fdb94a6ab3983bb",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/gear/rimebinder-robe_mourner",
+      "kind": "icon",
+      "path": "ui/heroes/gear/rimebinder-robe_mourner.webp",
+      "bytes": 45644,
+      "sha256": "9b5a1348a5e13a6010e84232eab8a66d03609ec9adadbd0a2922a5e82a821620",
+      "source": "procedural",
       "licence": "project-made"
     },
     {

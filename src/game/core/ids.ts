@@ -141,6 +141,17 @@ export const BellState = { Unrung: 0, Called: 1, Held: 2, Spent: 3 } as const;
 /** Why a rule ended. */
 export const BellEnd = { RanOut: 0, HeroFell: 1, OtherBell: 2, Silenced: 3 } as const;
 
+/** The one optional task of an undervault (docs/contracts.md). */
+export const ContractKind = { Toll: 0, Lid: 1, Rope: 2 } as const;
+/** Running: a bell is called or holds, the one in the coffin is out, the three on the rope are awake. */
+export const ContractState = { Open: 0, Running: 1, Kept: 2, Lost: 3 } as const;
+/** Why a contract was lost. */
+export const ContractEnd = { NoBell: 0, HeroFell: 1, GreatEnemy: 2 } as const;
+/** A nail fell out; the first one on the rope fell; the rope pulled them up; a bell fell silent too early and another still hangs. */
+export const ContractBeat = { Nail: 0, Fall: 1, Rise: 2, Silent: 3 } as const;
+/** What a kept contract pays. */
+export const Purse = { Thin: 0, Full: 1, Heavy: 2 } as const;
+
 /** Elemental combo reactions (Wave C). */
 export const Reaction = { Shatter: 0, Thermal: 1, Hemorrhage: 2, Detonate: 3 } as const;
 

@@ -38,6 +38,8 @@ export class Views {
   private phase = 0;
   private lookT = 0;
   private bossShot = false;
+  /** Nothing of this level has been drawn since the loading screen. */
+  private fresh = false;
 
   private constructor(
     readonly stage: StageHandle, readonly kit: Kit, readonly assets: ActorAssets, readonly actors: ActorsView, readonly decals: DecalRing,
@@ -80,6 +82,8 @@ export class Views {
   /** Compiles every shader, uploads every texture and paints the HUD behind the loading screen. */
   async warm(w: World): Promise<void> {
     this.actors.sync(w, 0, 0);
+    await this.actors.ready();
+    this.actors.sync(w, 0, 0);
     this.level?.update(w, 0);
     this.weather.update(0);
     this.stage.cam.update(w.hero.x, w.hero.z, 0, 0, 0);
@@ -87,6 +91,7 @@ export class Views {
     await this.vfx.warmup();
     await this.hud.warm(w);
     this.audio.prepare();
+    this.fresh = true;
   }
 
   /** One displayed frame. `dt` real seconds, `speed` how fast the world runs (0 = paused). Leaves World.events alone. */
@@ -111,6 +116,11 @@ export class Views {
     this.hud.sync(w, stage.cam, dt);
     this.screen(w, dt);
     stage.render(dt);
+    // Only now, because the clothes he does not wear are no part of the loading.
+    if (this.fresh) {
+      this.fresh = false;
+      actors.prefetch();
+    }
   }
 
   /** Where the great enemy stands, for the light in the air in front of him. */

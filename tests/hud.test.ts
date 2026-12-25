@@ -1,17 +1,19 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Ev, HitFlag } from '@/game/core/events';
-import { Affix, BellEnd, BellRule, BuffId, ClassId, EnemyType, LootKind, Rarity } from '@/game/core/ids';
+import { Affix, BellEnd, BellRule, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, EnemyType, LootKind, Purse, Rarity, Slot } from '@/game/core/ids';
 import { freeEnemy } from '@/game/sim/enemies';
-import { ENEMIES, SKILLS } from '@/game/sim/tuning';
+import { BELL, CONTRACT, ENEMIES, SKILLS } from '@/game/sim/tuning';
 import { SCRIPTS } from '@/game/sim/boss';
-import { Notice } from '@/game/sim/director';
+import { ChestState, Encounter, Notice, Objective } from '@/game/sim/director';
 import { Source } from '@/game/sim/ledger';
-import { BELL_CUT, BELL_WORDS, bellLine } from '@/game/ui/bell-words';
+import { BELL_CUT, BELL_WORDS, bellLine, STANDING_BELL } from '@/game/ui/bell-words';
 import { BOSS_WORDS } from '@/game/ui/boss-words';
 import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-text';
+import { beatLine, CONTRACT_MARK, CONTRACT_PAID, CONTRACT_ROWS, CONTRACT_WORDS, contractRows, lostLine, NAIL_WORDS, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from '@/game/ui/contract-words';
 import type { IsoCam } from '@/game/render/types';
 import type { Cursor } from '@/game/ui/cursor';
-import { isSafeCamp, Meter } from '@/game/ui/hud';
+import { calledFaintly, calledSlot, isSafeCamp, Meter } from '@/game/ui/hud';
+import { legendOf } from '@/game/ui/minimap';
 import { runDetail } from '@/game/run-detail';
 import { frameTint, ICON_IDS, iconName } from '@/game/ui/icons';
 import { MessageLog } from '@/game/ui/log';
@@ -19,6 +21,8 @@ import { BAR_ROOM, LootLabels, trayCount } from '@/game/ui/loot-labels';
 import { DANGER, Look, startCalm } from '@/game/ui/look';
 import { affixList, eliteName, type Overlay } from '@/game/ui/nameplates';
 import { BACKUP_KEY, SAVE_KEY } from '@/game/systems/save';
+import { generateDungeon } from '@/game/systems/dungeon-gen';
+import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { createProfile } from '@/game/systems/profile';
 import { Toast, Toasts } from '@/game/ui/toasts';
 import type { World } from '@/game/sim/world';
@@ -62,8 +66,7 @@ describe('names on the ground', () => {
   const U = 10.8;
   const METRE = 40;
   /** Drops heaps of ash; `z` is how far below the middle of a screen of 1920 x 1080 they lie, in metres of 40 pixels. */
-  function stage(spots: readonly (readonly [x: number, z: number])[]): { w: World; cursor: Cursor; frame: (scroll?: number) => Box[] } {
-    const w = arena();
+  function stage(spots: readonly (readonly [x: number, z: number])[], w = arena()): { w: World; labels: LootLabels; cursor: Cursor; frame: (scroll?: number) => Box[] } {
     const l = w.loot;
     spots.forEach(([x, z], i) => {
       l.active[i] = 1;
@@ -76,7 +79,7 @@ describe('names on the ground', () => {
     l.used = spots.length;
     const labels = new LootLabels();
     labels.resize(U);
-    const cursor = { x: 0, y: 0, inside: true, hoverLoot: -1, hoverStation: -1 } as Cursor;
+    const cursor = { x: 0, y: 0, inside: true, hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false } as Cursor;
     let plates: Box[] = [];
     let scroll = 0;
     const ctx = document.createElement('canvas').getContext('2d');
@@ -86,7 +89,7 @@ describe('names on the ground', () => {
         Object.assign(out, { x: 960 + x * METRE, y: 540 + z * METRE + scroll, visible: true });
       },
     } as unknown as IsoCam;
-    return { w, cursor, frame: (by = 0) => { plates = []; scroll += by; labels.draw(o, w, cam, cursor, 1 / 60); return plates; } };
+    return { w, labels, cursor, frame: (by = 0) => { plates = []; scroll += by; labels.draw(o, w, cam, cursor, 1 / 60); return plates; } };
   }
   const meets = (a: Box, b: Box): boolean => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] - 0.5 && b[1] < a[1] + a[3] - 0.5;
   const bar: Box = [960 - BAR_ROOM.half * U, BAR_ROOM.top * U, BAR_ROOM.half * 2 * U, (100 - BAR_ROOM.top) * U];
@@ -118,6 +121,31 @@ describe('names on the ground', () => {
     Object.assign(cursor, { y: 540 + 12 * METRE });
     frame();
     expect(cursor.hoverLoot).toBe(-1);
+  });
+  it('tell at the nailed coffin how many nails hold, below its name, until it opens', () => {
+    const { w, frame, cursor } = stage([], arena({ contract: { kind: ContractKind.Lid, x: 3, z: 0, rotY: 0, seed: 0.4, gifts: [0, 0, 0], every: 1, bell: -1 } }));
+    const [name, nails] = frame().sort((a, b) => a[1] - b[1]);
+    expect(nails![1]).toBeGreaterThanOrEqual(name![1] + name![3]);
+    for (const [x, y, wide, high] of [name!, nails!]) {
+      Object.assign(cursor, { x: x + wide / 2, y: y + high / 2 });
+      frame();
+      expect([cursor.hoverLid, cursor.hoverBell, cursor.hoverStation]).toEqual([true, -1, -1]);
+    }
+    w.contract.state = ContractState.Running;
+    expect(frame()).toEqual([]);
+    expect(cursor.hoverLid).toBe(false);
+  });
+  it('of places keep off the wide banner while it is up', () => {
+    const coffin = (x: number): ReturnType<typeof stage> => stage([[0, -9]], arena({ contract: { kind: ContractKind.Lid, x, z: 0, rotY: 0, seed: 0.4, gifts: [0, 0, 0], every: 1, bell: -1 } }));
+    const { labels, frame } = coffin(3);
+    expect(frame(-9 * METRE), 'the coffin and a heap of ash').toHaveLength(3);
+    labels.banner = true;
+    expect(frame(), 'only what he may want to pick up').toHaveLength(1);
+    labels.banner = false;
+    expect(frame()).toHaveLength(3);
+    const below = coffin(3);
+    below.labels.banner = true;
+    expect(below.frame(), 'in the middle of the screen').toHaveLength(3);
   });
 });
 
@@ -316,8 +344,199 @@ describe('the words of a standing bell', () => {
     expect(bellLine(BellRule.Vow, ClassId.Penitent)).toBe('Each Change of Vow tolls. Your next core skill is free.');
     expect(bellLine(BellRule.Vow, ClassId.Rimebinder)).toBe('Each Umbral Veil tolls. Your next core skill is free.');
     const w = arena();
-    for (let by: number = Source.Bell; by <= Source.BellEcho; by++) w.run.bySource[by] = 100 - by;
-    expect(runDetail(w).damage.map((d) => d.name)).toEqual([...BELL_WORDS.map((b) => b.name), 'Echo of the Dead']);
+    BELL_WORDS.forEach((_, rule) => { w.run.bySource[Source.Bell + rule] = 9 - rule; });
+    expect(runDetail(w).damage.map((d) => d.name)).toEqual(BELL_WORDS.map((b) => b.name));
+  });
+});
+
+describe('what a standing bell asks for', () => {
+  it('glows on the key of the skill that tolls, while it is ready, and on none for the bell across the water', () => {
+    const w = arena();
+    const h = w.hero;
+    expect(calledSlot(w), 'no bell').toBe(-1);
+    w.bells.gathered = BELL.dead.most;
+    for (const [rule, slot] of [[BellRule.Dead, Slot.Core], [BellRule.Far, -1], [BellRule.Vow, Slot.Swap], [BellRule.Step, Slot.Evade]] as const) {
+      w.bells.rule = rule;
+      expect(calledSlot(w), `rule ${rule}`).toBe(slot);
+      if (slot < 0) continue;
+      h.cooldown[slot] = 0.5;
+      h.charges[slot] = 1;
+      expect(calledSlot(w), 'another charge is left').toBe(slot);
+      h.charges[slot] = 0;
+      expect(calledSlot(w), 'cooling').toBe(-1);
+      h.cooldown[slot] = 0;
+      h.dead = 1;
+      expect(calledSlot(w), 'fallen').toBe(-1);
+      h.dead = 0;
+    }
+  });
+
+  it('asks for patience until all the dead are there that he can gather, and is silent about one or two', () => {
+    const w = arena();
+    w.bells.rule = BellRule.Dead;
+    const say = (n: number): string => (w.bells.gathered = n, calledSlot(w) !== Slot.Core ? 'dark' : calledFaintly(w) ? 'faint' : 'full');
+    expect(Array.from({ length: BELL.dead.most + 1 }, (_, n) => say(n))).toEqual(['dark', 'dark', 'dark', 'faint', 'faint', 'faint', 'full']);
+    w.bells.rule = BellRule.Vow;
+    expect([calledSlot(w), calledFaintly(w)]).toEqual([Slot.Swap, false]);
+  });
+
+  it('stands in the legend of the map only where a bell hangs', () => {
+    const named = (l: Parameters<typeof legendOf>[0]): string[] => legendOf(l).flat().map(([, name]) => name);
+    const without = named(buildMourngate());
+    expect(without).not.toContain(STANDING_BELL);
+    expect(without).toContain('Sealed Gate');
+    expect(named(generateDungeon(1, 0, -1))).toEqual([...without.slice(0, 3), STANDING_BELL, ...without.slice(3)]);
+    expect(named(generateDungeon(1, 0))).toEqual([...without.slice(0, 3), STANDING_BELL, CONTRACT_MARK, ...without.slice(3)]);
+  });
+});
+
+describe('the words of a contract', () => {
+  const { Open, Running, Kept, Lost } = ContractState;
+  const def = (kind: number): NonNullable<World['level']['contract']> => ({ kind, x: 0, z: 0, rotY: 0, seed: 0.4, gifts: [0, 0, 0], every: 2, bell: 0 });
+  const KINDS = Object.values(ContractKind);
+  const setup = (kind: number): { t: Toasts; cards: () => string[]; tell: (type: number, a?: number, b?: number, v?: number) => void; wait: (seconds: number) => void } => {
+    onScreen.clear();
+    const t = new Toasts({ append: (el: HTMLElement) => onScreen.add(el) } as unknown as HTMLElement);
+    return {
+      t,
+      cards: () => [...onScreen].map((el) => el.className.replace('hud-card hud-card-', '').replace(' is-rule', '')).sort(),
+      tell: (type, a = 0, b = 0, v = 0) => t.onEvents({
+        events: { count: 1, items: [{ type, a, b, v, w: 0 }] }, boss: -1, hero: { classId: ClassId.Penitent }, level: { name: 'Vault', zones: [{ name: 'Vault' }, { name: 'Crypt' }], contract: def(kind) },
+      } as unknown as World, 1),
+      wait: (seconds) => { for (let i = 0; i < seconds * 60; i++) t.update(1 / 60); },
+    };
+  };
+
+  it('fit their places, and have a picture', () => {
+    expect(ICON_IDS).toContain('contract');
+    expect(CONTRACT_WORDS).toHaveLength(KINDS.length);
+    for (const { title, ask, hint, paid } of CONTRACT_WORDS) {
+      expect(title.length, title).toBeLessThanOrEqual(18);
+      for (const line of [ask, hint]) expect(line.length, line).toBeLessThanOrEqual(56);
+      expect(paid.length, paid).toBeLessThanOrEqual(22);
+    }
+    expect(CONTRACT_WORDS[ContractKind.Toll]!.ask).toContain(String(CONTRACT.toll.goal));
+    expect(NAIL_WORDS).toHaveLength(CONTRACT.lid.nails + 1);
+  });
+
+  it('are read after the title of the level, and not any more in the first fight', () => {
+    const { t, cards, tell, wait } = setup(ContractKind.Rope);
+    const fill = vi.spyOn(t as unknown as { fillBanner: (...a: unknown[]) => void }, 'fillBanner');
+    tell(Ev.ZoneEnter);
+    wait(1);
+    expect(fill.mock.calls.map((c) => c[0])).toEqual(['Vault']);
+    wait(5);
+    expect(cards()).toEqual(['big']);
+    const { ask, hint } = CONTRACT_WORDS[ContractKind.Rope]!;
+    expect(fill.mock.calls.at(-1)!.slice(0, 4)).toEqual([RINGERS_ASK, ask, 'contract', hint]);
+    wait(6);
+    tell(Ev.ZoneEnter, 1);
+    wait(1);
+    expect(fill, 'the next hall does not ask again').toHaveBeenCalledTimes(2);
+
+    const late = setup(ContractKind.Rope);
+    const banner = vi.spyOn(late.t as unknown as { fillBanner: (...a: unknown[]) => void }, 'fillBanner');
+    late.tell(Ev.ZoneEnter);
+    // Whoever rings one bell after another has no time for it.
+    for (let k = 0; k < 6; k++) {
+      late.tell(Ev.BellRung, 0, k % 4);
+      late.wait(2.5);
+    }
+    late.wait(5);
+    expect(banner.mock.calls.length).toBeGreaterThan(4);
+    expect(banner.mock.calls.map((c) => c[0])).not.toContain(RINGERS_ASK);
+  });
+
+  it('say what a beat has done and why it is over, and who holds the purse when it is kept', () => {
+    const { t, cards, tell, wait } = setup(ContractKind.Lid);
+    const message = vi.spyOn(t, 'message');
+    tell(Ev.ContractBeat, ContractBeat.Nail, 1, 2);
+    tell(Ev.ContractBeat, ContractBeat.Fall, 1, 8);
+    tell(Ev.ContractBeat, ContractBeat.Rise, 1, 2);
+    tell(Ev.ContractBeat, ContractBeat.Silent, 0, 13);
+    expect(message.mock.calls.map(([text]) => text)).toEqual([ContractBeat.Nail, ContractBeat.Rise, ContractBeat.Silent].map((beat) => beatLine(beat, 13)));
+    expect(beatLine(ContractBeat.Silent, 13)).toContain('13');
+    message.mockClear();
+    for (const why of Object.values(ContractEnd)) tell(Ev.Contract, ContractKind.Lid, Lost, why);
+    expect(message.mock.calls.flat(), 'the great enemy has his own card').toEqual([ContractEnd.NoBell, ContractEnd.HeroFell].map(lostLine));
+    for (const why of Object.values(ContractEnd)) expect(lostLine(why).length).toBeLessThanOrEqual(56);
+    message.mockClear();
+    for (const state of [Open, Running]) tell(Ev.Contract, ContractKind.Lid, state);
+    // The line of the bell has said it.
+    tell(Ev.Contract, ContractKind.Toll, Open);
+    expect(message).not.toHaveBeenCalled();
+    tell(Ev.Contract, ContractKind.Rope, Open);
+    expect(message.mock.calls).toEqual([[ROPE_SINKS]]);
+    expect(ROPE_SINKS.length).toBeLessThanOrEqual(56);
+    expect(CONTRACT_PAID.where).toContain('great enemy');
+    const kept = setup(ContractKind.Lid);
+    kept.tell(Ev.Contract, ContractKind.Lid, Kept, Purse.Full);
+    kept.wait(0.1);
+    expect(kept.cards()).toEqual(['side']);
+    wait(0);
+    expect(cards().length).toBeGreaterThan(0);
+  });
+
+  it('come while they are news: the pay before a gate that opened with it, a nail not behind two banners', () => {
+    const { t, tell, wait } = setup(ContractKind.Lid);
+    const shown: string[] = [];
+    vi.spyOn(t['side'], 'text').mockImplementation(function (this: Toasts['side'], name, value) { if (name === 'title') shown.push(value); return this; });
+    const line = vi.spyOn(t['line'], 'text');
+    t.toast(Toast.GateOpened);
+    wait(0.5);
+    t.toast(Toast.ZoneCleared, 0, 100);
+    tell(Ev.Contract, ContractKind.Lid, Kept, Purse.Full);
+    wait(1);
+    expect(shown).toEqual(['The gate stands open', CONTRACT_WORDS[ContractKind.Lid]!.paid]);
+    wait(18);
+    expect(shown.slice(2), 'nobody had read the first one yet').toEqual(['The gate stands open', 'Ground reclaimed']);
+    t.banner('The bell calls', 'Vigil', 'requiem');
+    tell(Ev.ContractBeat, ContractBeat.Nail, 1, 2);
+    wait(8);
+    expect(line).not.toHaveBeenCalled();
+  });
+
+  it('name the purse at the chest that holds it, and only there', () => {
+    const { t } = setup(ContractKind.Lid);
+    const titles: string[] = [];
+    vi.spyOn(t['side'], 'text').mockImplementation(function (this: Toasts['side'], name, value) { if (name === 'title') titles.push(value); return this; });
+    for (const [state, chest, left] of [[Lost, ChestState.Open, 5], [Kept, ChestState.None, 0], [Kept, ChestState.Open, 5], [Kept, ChestState.Open, 0]] as const) {
+      const w = arena({ contract: def(ContractKind.Lid) });
+      w.contract.state = state;
+      Object.assign(w.director.chest, { state: chest, left });
+      w.events.push(Ev.Toast, Notice.ChestOpened, 0, 0, 0);
+      t.onEvents(w, 1);
+      for (let i = 0; i < 400; i++) t.update(1 / 60);
+    }
+    expect(titles, 'one in a side hall sends the same message').toEqual(['The seal is broken', 'The seal is broken', PURSE_FOUND.title, 'The seal is broken']);
+  });
+
+  it('give the reason of a loss beside the loss', () => {
+    const w = arena({ contract: def(ContractKind.Toll) });
+    w.contract.state = Lost;
+    w.contract.count = 13;
+    expect(contractRows(w)[0]![0]).toContain(`13 of ${CONTRACT.toll.goal}`);
+    const fell = arena({ contract: def(ContractKind.Lid) });
+    fell.contract.state = Lost;
+    expect(contractRows(fell)[0]![0]).toContain('You fell');
+    fell.director.encounter = Encounter.Silence;
+    expect(contractRows(fell)[0]![0]).toContain('great enemy');
+  });
+
+  it('keep the tracker short in every state, and tell there when the great enemy ends it', () => {
+    for (const kind of KINDS) for (const state of [Open, Running, Kept, Lost]) for (const wakes of [false, true]) {
+      // Among the longest names there are.
+      const w = arena({ contract: { ...def(kind), seed: 0.9874 } });
+      w.contract.state = state;
+      if (wakes) w.director.objective = Objective.Boss;
+      const rows = contractRows(w);
+      const told = rows.map((r) => r.join(' '));
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length, told.join(' / ')).toBeLessThanOrEqual(CONTRACT_ROWS);
+      // One line each beside the small map at 1280 x 720.
+      for (const line of told) expect(line.length, line).toBeLessThanOrEqual(30);
+      expect(told.some((line) => line.includes('great enemy')), `kind ${kind}, state ${state}`).toBe(wakes && (state === Open || state === Running));
+    }
   });
 });
 

@@ -3,11 +3,11 @@ import './hud.css';
 import type { GameApi } from '../api';
 import { CAP, FIXED_DT, TAU } from '../core/constants';
 import { Ev } from '../core/events';
-import { BuffId, EnemyState, Life, Slot, Tier } from '../core/ids';
+import { BellRule, BuffId, EnemyState, Life, Slot, Tier } from '../core/ids';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { skillCost } from '../sim/combat';
-import { SKILLS } from '../sim/tuning';
+import { BELL, SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { xpForLevel } from '../systems/stats-compute';
 import { BELL_RGB, BELL_WORDS } from './bell-words';
@@ -46,15 +46,20 @@ const XP = { x0: -15.8, x1: 17.35, y: 88.7, h: 0.72 } as const;
 const LEVEL = { x: -17.7, y: 88.1, r: 1.95 } as const;
 const BUFF = { x: -17.4, y: 83.2, size: 3.6, pitch: 4.03 } as const;
 const ROUND = 4.3;
+/** Key caps under the squares. */
+const KEY = { w: 1.95, h: 2.1, cy: 97.9 } as const;
+/** How far light reaches past a square, half the way to the next one, and past what has more room around it. */
+const HALO = { square: 0.32, free: 0.68 } as const;
 
 /** The six squares from left to right with their keys. */
 const ORDER = [Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Swap, Slot.Basic, Slot.Core] as const;
 const KEYS = ['Q', 'E', 'R', 'X', 'left', 'right'] as const;
 
 interface RoundDef { x: number; y: number; icon: string; key: string; keyX: number; keyW: number; slot: number }
+const EVADE: RoundDef = { x: 26.7, y: 84.6, icon: 'evade', key: 'SPACE', keyX: 20.9, keyW: 4.4, slot: Slot.Evade };
 const ROUNDS: readonly RoundDef[] = [
   { x: -26.9, y: 84.6, icon: 'potion', key: 'F', keyX: -21.9, keyW: 1.95, slot: Slot.Potion },
-  { x: 26.7, y: 84.6, icon: 'evade', key: 'SPACE', keyX: 20.9, keyW: 4.4, slot: Slot.Evade },
+  EVADE,
   { x: -25.8, y: 96.4, icon: 'satchel', key: 'C', keyX: -21.75, keyW: 1.95, slot: -1 },
   { x: 25.4, y: 96.4, icon: 'map', key: 'M', keyX: 21.5, keyW: 1.95, slot: -1 },
 ];
@@ -73,6 +78,15 @@ const BUFF_LOOK: readonly BuffLook[] = [
   { id: BuffId.Poisoned, icon: 'poisoned', harm: true },
   ...BELL_WORDS.map((b, rule) => ({ id: BuffId.BellDead + rule, icon: b.icon, harm: false, light: css(BELL_RGB[rule]!) })),
 ];
+
+/** What the rule of a standing bell asks him to press, by BellRule: its key glows while the skill is ready. Bell Across the Water asks for no key. */
+const ASKED: Readonly<Record<number, number>> = { [BellRule.Dead]: Slot.Core, [BellRule.Vow]: Slot.Swap, [BellRule.Step]: Slot.Evade };
+/** Steps of the breath of that glow, its light at the lowest, and the still one that asks for patience. */
+const BREATH = { steps: 8, least: 0.55, faint: 0.3 } as const;
+/** A glow of its own beside the steps of the breath. */
+const FAINT = BREATH.steps + 1;
+/** So many of the dead are worth a glow, a faint one until he has all he can gather: that is when to let them go. */
+const WORTH_A_GLOW = 3;
 
 /** Seconds a pressed icon stays dark, and the length of the ready ripple. ref: hud-slot-press, hud-ready-flash. */
 const PRESS = 5 / 60;
@@ -93,6 +107,16 @@ export function isSafeCamp(w: World): boolean {
   for (let i = 0; i < e.cap; i++) if (e.life[i] === Life.Alive && near(e.x[i]!, e.z[i]!, DANGER)) return false;
   return true;
 }
+
+/** The slot whose key a standing bell asks for right now: only one that he can press with effect. -1 = none. */
+export function calledSlot(w: World): number {
+  const h = w.hero;
+  const slot = ASKED[w.bells.rule] ?? -1;
+  if (w.bells.rule === BellRule.Dead && w.bells.gathered < WORTH_A_GLOW) return -1;
+  return slot < 0 || h.dead || (h.cooldown[slot]! > 0 && h.charges[slot] === 0) ? -1 : slot;
+}
+/** That key asks for patience: not all of the dead are there yet. */
+export const calledFaintly = (w: World): boolean => w.bells.rule === BellRule.Dead && w.bells.gathered < BELL.dead.most;
 
 export function createHud(root: HTMLElement, api: GameApi): Hud {
   return new HudView(root, api);
@@ -218,12 +242,14 @@ class HudView implements Hud {
     const o = this.overlay;
     o.begin();
     this.plates.draw(o, w, cam, alpha, dt);
+    this.labels.banner = this.toasts.bannerUp;
     this.labels.draw(o, w, cam, c, dt);
     this.text.draw(o, cam, dt);
 
     c.hoverEnemy = c.hoverLoot >= 0 ? -1 : c.pickEnemy(w, cam);
     if (c.hoverBell < 0) c.hoverBell = c.pickBell(w, cam);
-    c.set(c.hoverLoot >= 0 ? 'loot' : c.hoverStation >= 0 ? 'use' : c.hoverEnemy >= 0 ? 'attack' : c.hoverBell >= 0 ? 'use' : 'point');
+    c.hoverLid ||= c.pickLid(w, cam);
+    c.set(c.hoverLoot >= 0 ? 'loot' : c.hoverStation >= 0 ? 'use' : c.hoverEnemy >= 0 ? 'attack' : c.hoverBell >= 0 || c.hoverLid ? 'use' : 'point');
 
     if (w.boss !== this.boss) {
       this.boss = w.boss;
@@ -355,6 +381,8 @@ class ActionBar {
   private readonly buttons: HTMLButtonElement[] = [];
   private readonly tiles: Tile[] = [];
   private disc: HTMLCanvasElement | null = null;
+  /** Light around a square, a round button and their keys, when a bell asks for them. */
+  private halos: { slots: Readonly<Record<number, { square: HTMLCanvasElement; key: HTMLCanvasElement }>>; round: HTMLCanvasElement; space: HTMLCanvasElement } | null = null;
   private classId = -1;
   private d = 7.2;
   private readonly keys = new Float64Array(ORDER.length + ROUNDS.length + BUFF_LOOK.length).fill(-1);
@@ -410,6 +438,13 @@ class ActionBar {
       b.style.top = `${f.height - (100 - r.y + ROUND / 2) * f.u}px`;
     });
     this.disc = paintDisc(f.d);
+    const step = BELL_RGB[BellRule.Step]!;
+    const around = (rule: number): { square: HTMLCanvasElement; key: HTMLCanvasElement } =>
+      ({ square: paintHalo(SLOT.w, SLOT.h, 0.1, HALO.square, BELL_RGB[rule]!, f.d), key: paintHalo(KEY.w, KEY.h, 0.3, HALO.free, BELL_RGB[rule]!, f.d) });
+    this.halos = {
+      slots: { [Slot.Core]: around(BellRule.Dead), [Slot.Swap]: around(BellRule.Vow) },
+      round: paintHalo(ROUND, ROUND, ROUND / 2, HALO.free, step, f.d), space: paintHalo(EVADE.keyW, KEY.h, 0.3, HALO.free, step, f.d),
+    };
     this.paintBase();
     this.classId = -1;
   }
@@ -481,11 +516,34 @@ class ActionBar {
     return ((((mode * 256 + turn) * 256 + (empty ? Math.min(99, Math.ceil(left)) : 0)) * 16 + Math.min(9, charges)) * 32 + flash) * 2 + (this.pressed[slot]! > 0 ? 1 : 0);
   }
 
+  /** How bright the key of a skill glows, 1 to BREATH.steps, FAINT below that, or 0 when no bell asks for it. */
+  private call(w: World, slot: number): number {
+    if (calledSlot(w) !== slot) return 0;
+    if (calledFaintly(w)) return FAINT;
+    // One breath a second; for a player who asked for less flashing the light stands still.
+    return this.look.flashes < CALM ? BREATH.steps : 1 + Math.round((0.5 + 0.5 * Math.cos(w.time * TAU)) * (BREATH.steps - 1));
+  }
+
+  /** Light around what has its middle at (x, y). `call` 0 takes it away, with everything that lies there. */
+  private halo(of: HTMLCanvasElement, x: number, y: number, call: number): void {
+    const c = this.live;
+    const l = Math.round(x - of.width / 2);
+    const t = Math.round(y - of.height / 2);
+    if (call === 0) {
+      c.clearRect(l, t, of.width, of.height);
+      return;
+    }
+    c.globalAlpha = call === FAINT ? BREATH.faint : BREATH.least + ((1 - BREATH.least) * (call - 1)) / (BREATH.steps - 1);
+    c.drawImage(of, l, t);
+    c.globalAlpha = 1;
+  }
+
   private drawSlot(w: World, i: number, dt: number, camp: boolean): void {
     const slot = ORDER[i]!;
     const h = w.hero;
     const usable = !camp && !h.dead && skillCost(w, slot) <= h.resource;
-    const key = this.stateKey(w, slot, dt, usable);
+    const call = usable ? this.call(w, slot) : 0;
+    const key = this.stateKey(w, slot, dt, usable) * 16 + call;
     if (key === this.keys[i]) return;
     this.keys[i] = key;
     const c = this.live;
@@ -495,9 +553,14 @@ class ActionBar {
     const y = Math.round(this.y(SLOT.cy - SLOT.h / 2));
     const W = t.ready.width;
     const H = t.ready.height;
-    c.clearRect(x, y, W, H);
     const mx = x + W / 2;
     const my = y + H / 2;
+    const around = this.halos!.slots[slot];
+    if (around) {
+      this.halo(around.key, mx, this.y(KEY.cy), 0);
+      this.halo(around.square, mx, my, 0);
+    }
+    c.clearRect(x, y, W, H);
     const left = h.cooldown[slot]!;
     const empty = left > 0 && h.charges[slot] === 0;
     const turn = left > 0 && h.cooldownMax[slot]! > 0 ? 1 - left / h.cooldownMax[slot]! : 0;
@@ -525,6 +588,10 @@ class ActionBar {
       const flash = this.ready[slot]! / FLASH;
       if (flash < 1) ripple(c, x, y, W, H, flash, d, t.light * this.look.flashes);
     }
+    if (around && call > 0) {
+      this.halo(around.key, mx, this.y(KEY.cy), call);
+      this.halo(around.square, mx, my, call);
+    }
     if (h.chargesMax[slot]! > 1) count(c, SMALL[h.charges[slot]!]!, x + W - 0.55 * d, y + H - 0.6 * d, d);
   }
 
@@ -532,7 +599,8 @@ class ActionBar {
     const def = ROUNDS[i]!;
     const h = w.hero;
     const slot = def.slot;
-    const key = slot < 0 ? 0 : this.stateKey(w, slot, dt, !h.dead) * 32 + h.chargesMax[slot]!;
+    const call = slot < 0 ? 0 : this.call(w, slot);
+    const key = slot < 0 ? 0 : (this.stateKey(w, slot, dt, !h.dead) * 32 + h.chargesMax[slot]!) * 16 + call;
     const at = ORDER.length + i;
     if (key === this.keys[at]) return;
     this.keys[at] = key;
@@ -544,6 +612,7 @@ class ActionBar {
     const disc = this.disc!;
     const box = disc.width / 2;
     c.clearRect(Math.floor(x - box), Math.floor(y - box), disc.width + 1, disc.height + 1);
+    if (def === EVADE) this.halo(this.halos!.space, this.x(def.keyX), y, 0);
     const charges = slot < 0 ? 1 : h.charges[slot]!;
     c.drawImage(disc, Math.round(x - box), Math.round(y - box));
     c.globalAlpha = charges > 0 && !h.dead ? 0.92 : 0.3;
@@ -551,6 +620,10 @@ class ActionBar {
     c.drawImage(iconCanvas(def.icon), x - s / 2, y - s / 2, s, s);
     c.globalAlpha = 1;
     if (slot < 0) return;
+    if (call > 0) {
+      this.halo(this.halos!.space, this.x(def.keyX), y, call);
+      this.halo(this.halos!.round, x, y, call);
+    }
     const left = h.cooldown[slot]!;
     if (left > 0 && h.cooldownMax[slot]! > 0) {
       const turn = 1 - left / h.cooldownMax[slot]!;
@@ -597,13 +670,15 @@ class ActionBar {
       const calm = this.look.flashes < CALM;
       // That of a bell counts the last three seconds, dark for the second half of each.
       const blink = look.light ? (left < 3 && (calm || left % 1 < 0.5) ? 1 : 0) : left < 1.5 && (calm || Math.floor(left * 6) % 2) ? 1 : 0;
-      const key = (((k * 512 + gone) * 128 + stacks) * 2 + blink) * 2;
+      const dead = look.id === BuffId.BellDead ? w.bells.gathered : 0;
+      const key = ((k * 512 + gone) * 128 + stacks + dead) * 2 + blink;
       const at = from + n;
       if (key !== this.keys[at]) {
         this.keys[at] = key;
         const x = Math.round(this.x(BUFF.x + n * BUFF.pitch));
         paintBuff(c, x, y, size, look, gone, blink === 1, d);
         if (stacks > 1) count(c, SMALL[stacks]!, x + size - 0.4 * d, y + size - 0.45 * d, d);
+        if (dead > 0) paintGathered(c, x, y, size, SMALL[dead]!, dead / BELL.dead.most, look.light!, d);
       }
       n++;
     }
@@ -680,8 +755,8 @@ class ActionBar {
     for (let i = 0; i < KEYS.length; i++) {
       const cx = x((i - 2.5) * SLOT.pitch);
       const k = KEYS[i]!;
-      if (k === 'left' || k === 'right') paintMouse(c, cx, y(97.9), k, d);
-      else drawKeycap(c, k, cx, y(97.9), 1.95 * d, 2.1 * d, d);
+      if (k === 'left' || k === 'right') paintMouse(c, cx, y(KEY.cy), k, d);
+      else drawKeycap(c, k, cx, y(KEY.cy), KEY.w * d, KEY.h * d, d);
     }
     for (const r of ROUNDS) drawKeycap(c, r.key, x(r.keyX), y(r.y), r.keyW * d, (r.keyW > 2 ? 2.2 : 2.1) * d, d);
   }
@@ -1007,6 +1082,42 @@ function paintBuff(c: Ctx, x: number, y: number, s: number, { icon, harm, light 
   c.lineTo(x + s / 2 + w, harm ? base - w : base);
   c.lineTo(x + s / 2, harm ? base : base - w * 1.2);
   c.fill();
+}
+
+/** How many of the dead he has gathered, over the picture of the bell: one large number, and under it how full that is. With all of them the plate itself is bright. */
+function paintGathered(c: Ctx, x: number, y: number, s: number, dead: string, full: number, light: string, d: number): void {
+  const m = 0.26 * d;
+  c.fillStyle = full < 1 ? 'rgba(4,5,6,0.78)' : light;
+  c.fillRect(x + m, y + m, s - m * 2, s - m * 2);
+  c.font = `bold ${2.7 * d}px ${FONT.body}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = full < 1 ? light : '#0c0b09';
+  c.fillText(dead, x + s / 2, y + 2.4 * d);
+  const h = 0.46 * d;
+  c.fillStyle = 'rgba(0,0,0,0.85)';
+  c.fillRect(x + m, y + s - m - h, s - m * 2, h);
+  c.fillStyle = light;
+  c.fillRect(x + m, y + s - m - h, (s - m * 2) * full, h);
+}
+
+/** Light around a plate of w x h units with corners of radius r: a bright rim on its edge that fades `reach` units outwards. */
+function paintHalo(w: number, h: number, r: number, reach: number, light: Rgb, d: number): HTMLCanvasElement {
+  const c = makeCanvas(Math.round((w + reach * 2) * d), Math.round((h + reach * 2) * d));
+  const plate = (out: number): void => {
+    c.beginPath();
+    c.roundRect((reach - out) * d, (reach - out) * d, (w + out * 2) * d, (h + out * 2) * d, Math.max(0, r + out) * d);
+    c.fill();
+  };
+  const steps = 5;
+  c.fillStyle = css(light, 0.3);
+  for (let i = 0; i < steps; i++) plate(reach * (1 - i / steps));
+  const [red, green, blue] = light;
+  c.fillStyle = css([red + (255 - red) * 0.4, green + (255 - green) * 0.4, blue + (255 - blue) * 0.4]);
+  plate(0.06);
+  c.globalCompositeOperation = 'destination-out';
+  plate(-0.2);
+  return c.canvas;
 }
 
 function paintDiamond(c: Ctx, x: number, y: number, r: number, text: string, d: number): void {

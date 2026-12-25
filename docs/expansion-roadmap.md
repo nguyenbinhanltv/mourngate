@@ -36,7 +36,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 |---|---|---|
 | Reactions | tested | Shatter, Thermal shock, Hemorrhage, Detonation: two ailments on one enemy do more than their sum. Rewards swapping between the two vows. |
 | Second vow: Rimebinder | tested, played | Frost and shadow caster on the same character, with a body and three weapons of her own. X swaps in the middle of a fight and grants a short bonus. |
-| Gear on the body | weapons played, armour planned | The weapon in the hand is the one that is worn. Helm and chest only dye the body so far, see the queue. |
+| Gear on the body | tested, played | Weapon, helm and chest are the ones that are worn (`gear-on-body.md`): four helms and three chests on both classes, cut into the body without a gap, in the game and in the character panel. A piece is fetched when it is first needed. Open: dyes in the panel, icons that match the figure, mail that still reads at 720p. |
 
 ## Wave D: craft and feel
 
@@ -64,7 +64,9 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | The hero behind things | played | Dim, in his own colours, where a body or a wall covers him. Drawn before himself, so he never shows through his own body. |
 | Wystan, the Blind Coffinwright | tested, played | The second great enemy (`great-enemy-2.md`). He nails the floor where you stood and pulls the cords between the nails; walk round him and he binds himself. He ends every undervault and takes every other bell of the Trial. The first great enemy was the only one, whatever a player chose. |
 | Ready for strangers | tested, played | A failed file is asked for three times, then the game says so and offers to try again; a lost graphics device saves and explains itself; a phone is told before 45 MB. Every asset is named after its contents and can be cached for good. What a player reads has words of our own. |
-| Standing bells | tested, played | One or two in every undervault (`standing-bells.md`). Rung, a bell wakes a pack and lends one of four rules for twenty seconds: kills toll, vows toll, evades toll, or every blow tolls on the farthest foe. A peak in the middle of a run, and a reason to leave the shortest way. |
+| Standing bells | tested, played | One or two in every undervault (`standing-bells.md`). Rung, a bell wakes a pack and lends one of four rules for twenty seconds: the fallen gather and one core skill looses them on the strongest, every vow tolls, every evade tolls, or a blow across the room tolls on the foe struck before. Each asks for something: who plays along gains two to six times what the others get. A peak in the middle of a run, and a reason to leave the shortest way. |
+| Contracts of the ringers | tested, played by the bot | One optional task in every undervault (`contracts.md`), told by the tracker and paid out of the last chest. One Toll: lay eighteen dead while one bell rings. The Nailed Lid: open the coffin now, or wait until its nails have fallen and meet somebody worse for more. Three on One Rope: whoever falls is pulled up again unless all three lie together. Open: nobody but the bot has played them; on the highest tiers the full risk of the Lid fells a third of the heroes. |
+| Snow that looks trodden, not cut | tested, seen | Three broken pillars that read as the whole one after it broke (`pillar_broken_a`, `_b`, `_c`, dealt out in turns). Lips of snow with a soft, broken outline (`render/brink.ts`), drifts that wear the ground's own surface, and deep snow, slush and wet stone in stages along the ways people walk. Open: one lip edge in ten is straight for more than 0.38 m; a few prints more would lead the eye better. |
 | A start without a hitch | played | The picture stood still right after "Enter": the HUD painted its bar, globes and map in the first frame it was seen, and the first click built the audio graph. Both happen behind the loading screen now; the sound still waits for the first gesture. The longest frame of a new visitor's first seconds went from 217–417 ms to 33–50 ms |
 
 ## Queue
@@ -73,12 +75,12 @@ Best value for the effort first. One entry per milestone.
 
 | Feature | What the player gets | What it needs |
 |---|---|---|
-| Gear on the body | The helm and chest that drop are the ones the hero wears, not only a change of colour. A drop is seen, not read. | Blender: four helms and three chests per class on the existing skeleton. `hero-view.ts` swaps meshes instead of dyes. |
-| Bells that ask for more | Two of the four bells reward a player who changes how he plays (33 against 9 %, 38 against 8 %), two give their whole gain to one who ignores the rule. These two should ask for something as well. | `BELL.dead` and `BELL.far` in `sim/tuning.ts`: the far toll weak near the hero and strong at a distance, with a line to its target; a toll of the dead that grows with an unbroken chain. The slot to press glows while a rule holds. Then the bench of `tests/bells-report.ts` again. |
-| Contracts of the ringers | One optional task per undervault: a named elite with a trait of its own, an urn carried to the altar, a pack killed within a time. Told by the tracker, paid in materials. | Rules in the director, texts, a line in the tracker. |
+| Half the first download | A stranger waits for 43 MB before the title. The great enemies (11 MB), the hero not chosen (4 MB) and weapons not worn (about 3 MB) come while he plays; the pictures inside `props.glb` (14.4 MB, the largest file) get smaller. | `character-loader.ts`, `views.ts`, the exporters in `tools/blender/env`. Gate: at most 22 MB to the title, no hitch when the rest arrives. |
 | Last rites | A staggered elite or one below a tenth of its life can be finished with the basic attack in one heavy blow of its own: 0.6 s, not hittable, heals a little. Weight without hitstop, and a goal in a crowded fight. | One clip per class, one rule, one effect. The reference shows no finisher, so it must stay short. |
-| Snow that looks trodden, not cut | The broken pillars (14 on the way, up to six on a screen) look like stacked cake, drift edges like a saw. The first zone is the first impression. | Blender: `pillar_broken_a`, `_b` and a low third. `materials-env.ts`: calmer drift edge, softer puddles, a worn path. |
+| Your own dead | Where the hero last fell for good in an undervault, his body lies in the next one with part of the ash he carried. A loss gives a reason to go back. | One field in the save, one place per level from its own dice, the look of the hero as he was dressed. |
+| Sets | Two or three pieces that belong together change one skill; seen on the body since gear is worn. A goal between legendaries. | Two sets per class, rules in the power table, a line on the item card. |
 | A second set of rooms | Ossuary, cistern and chandlery next to the present halls. After ten descents a player knows every room by heart. | About twelve pieces in Blender, room recipes in `systems/dungeon-gen.ts`. |
+| Share the daily | One line to copy after a daily descent: day, time, afflictions, what fell. Nobody can tell a friend about a run yet. | Text from the run history, a button on the end screen; no server. |
 
 ## Decisions
 

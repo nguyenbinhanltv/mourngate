@@ -1,9 +1,12 @@
 import { Ev } from '../core/events';
+import { ContractKind, ContractState } from '../core/ids';
+import { ChestState } from '../sim/director';
 import { ENEMIES } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { BELL_CUT, BELL_PAID, BELL_WORDS, bellLine } from './bell-words';
 import { BOSS_WORDS, type BossWords } from './boss-words';
 import { formatNumber } from './combat-text';
+import { beatLine, CONTRACT_PAID, CONTRACT_WORDS, lostLine, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from './contract-words';
 import { css, HUD_LIGHT, iconCanvas, makeCanvas, paintGlyph, Relief } from './icons';
 
 /** Values of `a` in Ev.Toast. `b`, `v` and `w` as noted. */
@@ -113,10 +116,15 @@ class Card {
   }
 }
 
-interface SideJob { text: ToastText; title: string; xp: number; gold: number }
+/** `note`: a line in the place of the reward, for one that is paid somewhere else. */
+interface SideJob { icon: string; kicker: string; title: string; xp: number; gold: number; note?: string }
 /** A message for the spot at the top; `key` keeps the same one from standing in line twice. `where`: it names a zone. */
 interface TopJob { card: Card; key: string; where: boolean; stale: number; fill: () => void }
 const QUEUE = 4;
+/** Seconds the contract waits for the title card. After that he is in his first fight and the tracker has to do. */
+const ASK_WAIT = 12;
+/** Seconds for which it is news that a nail fell or that the rope has pulled: the next one may already be under way. */
+const BEAT_WAIT = 3;
 
 /** Every short message: completion toast, banners, zone name, level up, boss intro. */
 export class Toasts {
@@ -129,6 +137,8 @@ export class Toasts {
   private readonly speech: Card;
   private readonly cards: Card[];
   private readonly queue: SideJob[] = [];
+  /** The card at the side now, or the last one. */
+  private aside: SideJob | null = null;
   private readonly topQueue: TopJob[] = [];
   /** The message at the top now, or the last one. */
   private top: TopJob | null = null;
@@ -171,7 +181,7 @@ export class Toasts {
     if (!t) return;
     if (t.form === 'line') this.message(t.title);
     else if (t.form === 'big') this.banner(t.kicker, t.counted && b > 0 ? `${t.title} ${roman(b)}` : t.title, t.icon, rewardLine(xp, gold), false, t.stale);
-    else if (this.queue.length < QUEUE) this.queue.push({ text: t, title: t.title, xp, gold });
+    else this.sideCard({ ...t, xp, gold });
   }
 
   /** Banner, level up and event line share one spot, one after the other, and none of them talks over the boss card. */
@@ -189,8 +199,8 @@ export class Toasts {
     return this.big.busy || this.level.busy || this.line.busy;
   }
 
-  message(text: string): void {
-    this.atTop(this.line, text, () => this.line.text('title', text));
+  message(text: string, stale = Infinity): void {
+    this.atTop(this.line, text, () => this.line.text('title', text), false, stale);
   }
   banner(kicker: string, title: string, icon: string, sub = '', where = false, stale = Infinity): void {
     this.atTop(this.big, kicker + title, () => this.fillBanner(kicker, title, icon, sub, false), where, stale);
@@ -234,7 +244,8 @@ export class Toasts {
     const q = w.events;
     for (let i = 0; i < q.count; i++) {
       const e = q.items[i]!;
-      if (e.type === Ev.Toast) this.toast(e.a as ToastId, e.b, e.v, e.w);
+      if (e.type === Ev.Toast && e.a === Toast.ChestOpened && paysNow(w)) this.sideCard({ ...PURSE_FOUND, xp: 0, gold: 0 });
+      else if (e.type === Ev.Toast) this.toast(e.a as ToastId, e.b, e.v, e.w);
       else if (e.type === Ev.LevelUp) this.levelUp(e.a > 0 ? e.a : level, 'A skill point awaits');
       else if (e.type === Ev.BossPhase) this.phase(w, e.a, e.v > 0 ? RAGE : e.b);
       else if (e.type === Ev.BossBound) {
@@ -247,7 +258,31 @@ export class Toasts {
       else if (e.type === Ev.BellRung) this.bell(e.b, w.hero.classId);
       else if (e.type === Ev.BellPaid) this.bellPaid(e.b);
       else if (e.type === Ev.BellOver && BELL_CUT[e.v]) this.message(BELL_CUT[e.v]!);
+      else if (e.type === Ev.Contract) this.contract(e.a, e.b, e.v);
+      else if (e.type === Ev.ContractBeat && beatLine(e.a, e.v)) this.message(beatLine(e.a, e.v), BEAT_WAIT);
     }
+  }
+
+  /** What the ringers want in this level, once its name has been read. */
+  private ask(kind: number): void {
+    const { ask, hint } = CONTRACT_WORDS[kind]!;
+    this.atTop(this.big, ask, () => this.fillBanner(RINGERS_ASK, ask, 'contract', hint, true), false, ASK_WAIT);
+  }
+  private contract(kind: number, state: number, v: number): void {
+    if (state === ContractState.Lost && lostLine(v)) this.message(lostLine(v));
+    else if (state === ContractState.Open && kind === ContractKind.Rope) this.message(ROPE_SINKS);
+    else if (state === ContractState.Kept) this.sideFirst({ icon: 'contract', kicker: CONTRACT_PAID.kicker, title: CONTRACT_WORDS[kind]!.paid, xp: 0, gold: 0, note: CONTRACT_PAID.where });
+  }
+  /** For what he has worked for: the last kill often opens a gate too, and that card would hold the place for six seconds. */
+  private sideFirst(job: SideJob): void {
+    if (this.side.busy) {
+      if (this.side.age < UNREAD) this.queue.unshift(this.aside!);
+      this.side.cut();
+    }
+    this.queue.unshift(job);
+  }
+  private sideCard(job: SideJob): void {
+    if (this.queue.length < QUEUE) this.queue.push(job);
   }
 
   /** The rule holds a second after the stroke, so its line waits for no other message. */
@@ -259,8 +294,7 @@ export class Toasts {
     this.topQueue.unshift(job);
   }
   private bellPaid(rule: number): void {
-    const { kicker, title } = BELL_PAID;
-    if (this.queue.length < QUEUE) this.queue.push({ text: { form: 'side', icon: BELL_WORDS[rule]!.icon, kicker, title }, title, xp: 0, gold: 0 });
+    this.sideCard({ ...BELL_PAID, icon: BELL_WORDS[rule]!.icon, xp: 0, gold: 0 });
   }
 
   private phase(w: World, boss: number, index: number): void {
@@ -280,7 +314,10 @@ export class Toasts {
     this.leaveZone();
     if (this.sawTitle) {
       if (!this.boss.busy) this.zoneName(z.name);
-    } else this.banner(z.name, w.level.name, 'gate', '', true);
+    } else {
+      this.banner(z.name, w.level.name, 'gate', '', true);
+      if (w.level.contract) this.ask(w.level.contract.kind);
+    }
     this.sawTitle = true;
   }
 
@@ -318,17 +355,19 @@ export class Toasts {
     if (this.opening) this.say(this.opening.speaker, this.opening.words);
     if (this.topQueue.length > 0 && !this.topBusy) this.showTop(this.topQueue.shift()!);
     if (this.queue.length > 0 && !this.side.busy) {
-      const j = this.queue.shift()!;
+      const j = (this.aside = this.queue.shift()!);
       this.side
-        .text('kicker', j.text.kicker).text('title', j.title)
-        .text('xp', j.xp > 0 ? `${formatNumber(j.xp)} XP` : '').text('gold', j.gold > 0 ? `${formatNumber(j.gold)} gold` : '')
-        .art('medal', paintMedallion(this.unit, 7.8, j.text.icon, false));
-      this.side.el.classList.toggle('is-short', j.xp <= 0 && j.gold <= 0);
+        .text('kicker', j.kicker).text('title', j.title)
+        .text('xp', j.note ?? (j.xp > 0 ? `${formatNumber(j.xp)} XP` : '')).text('gold', j.gold > 0 ? `${formatNumber(j.gold)} gold` : '')
+        .art('medal', paintMedallion(this.unit, 7.8, j.icon, false));
+      this.side.el.classList.toggle('is-short', !j.note && j.xp <= 0 && j.gold <= 0);
       this.side.show();
     }
   }
 }
 
+/** The chest of the great enemy is throwing out what the ringers owe; one in a side hall sends the same message. */
+const paysNow = ({ contract, director: { chest } }: World): boolean => contract.state === ContractState.Kept && chest.state === ChestState.Open && chest.left > 0;
 /** Row of BossWords.phases for his rage. */
 const RAGE = 3;
 const wordsOf = (w: World, i: number): BossWords => BOSS_WORDS[w.enemies.type[i]!]!;

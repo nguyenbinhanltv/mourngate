@@ -88,7 +88,7 @@ export function CharacterDock({ onClose }: { onClose: () => void }): ReactNode {
           </dl>
         </div>
         <div className="doll" hidden={details}>
-          <Effigy classId={p.classId} />
+          <Effigy classId={p.classId} helm={gear[EquipSlot.Helm]?.base} chest={gear[EquipSlot.Armor]?.base} />
           <div className="worn worn-helm"><ItemCell at={worn(EquipSlot.Helm)} /></div>
           <div className="worn worn-armor"><ItemCell at={worn(EquipSlot.Armor)} /></div>
           <div className="worn worn-amulet"><ItemCell at={worn(EquipSlot.Amulet)} /></div>

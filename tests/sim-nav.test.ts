@@ -481,4 +481,23 @@ describe('queryEnemies', () => {
     expect(queryEnemies(w, 5, 5, 1, out)).toBe(1);
     expect(out[0]).toBe(4);
   });
+
+  it('files a row once that somebody else gets before the next rebuild', () => {
+    const nav = createNav(room(20, 20));
+    const enemies = createEnemyPool();
+    const w = { nav, enemies } as World;
+    for (const [i, x] of [[2, 5], [4, 5.2], [6, 5.4]] as const) Object.assign(enemies.life, { [i]: Life.Alive }) && Object.assign(enemies.x, { [i]: x }) && Object.assign(enemies.z, { [i]: 5 });
+    const out = new Int16Array(16);
+    const found = (x: number): number[] => [...out.subarray(0, queryEnemies(w, x, 5, 1, out))].sort((a, b) => a - b);
+    for (const again of [2, 4, 6]) {
+      rebuildHash(w);
+      hashEnemy(w, again);
+      expect(found(5.2)).toEqual([2, 4, 6]);
+      // Elsewhere, and back.
+      enemies.x[again]! += 10;
+      hashEnemy(w, again);
+      expect([found(5.2), found(15.2)]).toEqual([[2, 4, 6].filter((i) => i !== again), [again]]);
+      enemies.x[again]! -= 10;
+    }
+  });
 });

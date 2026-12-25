@@ -1,10 +1,12 @@
 import { TAU } from '../core/constants';
-import { AFFIX_NAMES, EnemyState, Life, Tier } from '../core/ids';
+import { AFFIX_NAMES, BellRule, EnemyState, Life, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
 import type { IsoCam } from '../render/types';
+import { crossesOver } from '../sim/bells';
 import { BOSS, ENEMIES } from '../sim/tuning';
 import type { World } from '../sim/world';
-import { fbm, FONT, HUD_LIGHT, iconCanvas, makeCanvas, Relief, type Ctx } from './icons';
+import { BELL_RGB } from './bell-words';
+import { css, fbm, FONT, HUD_LIGHT, iconCanvas, makeCanvas, Relief, type Ctx } from './icons';
 import type { DangerTones, Look } from './look';
 
 /** The one full-screen canvas for everything anchored in the world: enemy bars, loot labels, combat text. */
@@ -89,6 +91,9 @@ const COMMON = { w: 5.8, h: 0.8 } as const;
 const CHAMPION = { w: 6.4, h: 1 } as const;
 const ELITE = { w: 18.8, h: 1.8, plate: 26, above: 5.2, below: 5.4 } as const;
 const ENGAGE = 13;
+/** Bell Across the Water: the light over those on whom a blow would toll, and the arrow that points at them, half as wide as it is high. */
+const ACROSS = css(BELL_RGB[BellRule.Far]!);
+const ARROW = { half: 0.95, high: 1.5, above: 0.55 } as const;
 
 const _p = { x: 0, y: 0, visible: false };
 
@@ -148,26 +153,30 @@ export class Nameplates {
       const lag = collapse(this.tail[i]!, share, dt);
       this.tail[i] = this.tail[i]! < share ? share : lag;
       const elite = tier === Tier.Elite;
-      if (share >= 1 && !(elite && e.state[i] !== EnemyState.Spawn && e.state[i] !== EnemyState.Idle)) continue;
+      const calls = w.bells.rule === BellRule.Far && crossesOver(w, i);
+      if (share >= 1 && !calls && !(elite && e.state[i] !== EnemyState.Spawn && e.state[i] !== EnemyState.Idle)) continue;
       const x = lerp(e.px[i]!, e.x[i]!, alpha);
       const z = lerp(e.pz[i]!, e.z[i]!, alpha);
-      if (elite && share >= 1 && (x - h.x) ** 2 + (z - h.z) ** 2 > ENGAGE * ENGAGE) continue;
+      if (elite && share >= 1 && !calls && (x - h.x) ** 2 + (z - h.z) ** 2 > ENGAGE * ENGAGE) continue;
       cam.worldToScreen(x, Nameplates.headOf(w, i), z, _p);
       if (!_p.visible) continue;
       const cx = Math.round(_p.x * o.dpr);
       const cy = Math.round(_p.y * o.dpr - (elite ? 3.6 : 1.3) * u);
       if (elite) this.drawElite(o, w, i, cx, cy, share);
-      else this.drawCommon(o, cx, cy, share, this.tail[i]!, tier === Tier.Champion ? CHAMPION : COMMON, e.shield[i]! / Math.max(1, e.maxHp[i]!), tier === Tier.Champion);
+      else this.drawCommon(o, cx, cy, share, this.tail[i]!, e.shield[i]! / Math.max(1, e.maxHp[i]!), tier === Tier.Champion, calls);
+      if (calls) drawArrow(o, cx, cy - (elite ? ELITE.above : ARROW.above) * u);
     }
   }
 
-  private drawCommon(o: Overlay, cx: number, cy: number, share: number, tail: number, size: { w: number; h: number }, shield: number, champion: boolean): void {
+  /** `called`: a blow on this one makes the Bell Across the Water toll, so his bar lies in its light. */
+  private drawCommon(o: Overlay, cx: number, cy: number, share: number, tail: number, shield: number, champion: boolean, called: boolean): void {
     const { ctx, u } = o;
+    const size = champion ? CHAMPION : COMMON;
     const w = Math.round(size.w * u);
     const h = Math.max(4, Math.round(size.h * u));
     const x = cx - (w >> 1);
-    const b = Math.max(1, Math.round(u * 0.13));
-    ctx.fillStyle = champion ? this.look.danger.champion : '#050607';
+    const b = Math.max(1, Math.round(u * (called ? 0.24 : 0.13)));
+    ctx.fillStyle = called ? ACROSS : champion ? this.look.danger.champion : '#050607';
     ctx.fillRect(x - b, cy - b, w + b * 2, h + b * 2);
     ctx.fillStyle = '#0c0a0a';
     ctx.fillRect(x, cy, w, h);
@@ -240,6 +249,26 @@ export class Nameplates {
     list.forEach((name, k) => c.drawImage(iconCanvas(name), cx + (k - (list.length - 1) / 2) * pitch - size / 2, (ELITE.above + ELITE.h + 0.75) * u, size, size));
     return c;
   }
+}
+
+/** Strike this one: an arrow whose tip stands at (cx, tip). */
+function drawArrow(o: Overlay, cx: number, tip: number): void {
+  const { ctx, u } = o;
+  const half = ARROW.half * u;
+  const high = ARROW.high * u;
+  ctx.beginPath();
+  ctx.moveTo(cx, tip);
+  ctx.lineTo(cx - half, tip - high);
+  ctx.lineTo(cx, tip - high * 0.72);
+  ctx.lineTo(cx + half, tip - high);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#050607';
+  ctx.lineWidth = 0.42 * u;
+  ctx.stroke();
+  ctx.fillStyle = ACROSS;
+  ctx.fill();
+  o.touch(cx - half - u, tip - high - u, half * 2 + u * 2, high + u * 2);
 }
 
 /** The dark tail of a hit is gone after 50 to 100 ms, whatever its length. ref: hud-enemy-trail. */

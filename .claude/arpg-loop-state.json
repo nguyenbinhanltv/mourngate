@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-25",
-  "phase": "5: live at mourngate.alandev.io.vn since 2026-12-25; standing bells are in; gear on the body in work",
+  "updated": "2026-12-26",
+  "phase": "5: live at mourngate.alandev.io.vn since 2026-12-25; release 3 brings gear on the body, bells that ask, contracts and a trodden first zone",
   "parityScore": "236/236",
-  "parityNote": "Whole score repeated on 2026-12-25 at 15:27 with the new asset names and the darker Wystan, WebGPU: 236 of 236, 2 of 209 details out (width of the floor border 0.50 instead of 0.45, height of the Votary with candles 2.30 instead of 1.70). WebGL 2: 33 of 33 targets of the picture of the zones. Seven passes still prove little: snow-/crypt-/boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual.",
+  "parityNote": "Whole score repeated on 2026-12-26 on the joined version of release 3, WebGPU: 236 of 236 (HUD 49, rules 101, picture 86), the same 2 details out as before (width of the floor border 0.50 instead of 0.45, height of the Votary with candles 2.30 instead of 1.70). WebGL 2: 85 of 86 of the picture; grade-top-haze 0.43 instead of 0.45, as before this release. Seven passes still prove little: snow-/crypt-/boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "946 of 946",
+    "unitTests": "1163 of 1163",
     "openTests": [],
     "browser": {
       "pass": [
@@ -28,22 +28,22 @@
       ],
       "open": []
     },
-    "webgl2": "title, combat and perf pass at 1080p (resolution 0.85), longest frame 16.8 ms"
+    "webgl2": "title, combat, boss, loot, panels, runs, perf and leak pass at 1080p, longest frame 16.8 ms"
   },
   "metrics": {
-    "scene": "46 enemies, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
+    "scene": "45 enemies, 23 effects, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
     "medianFrameMs": 16.7,
-    "p95FrameMs": 16.8,
+    "p95FrameMs": 16.7,
     "simMs": 0.2,
-    "drawCalls": 178,
-    "triangles": 1625956,
+    "drawCalls": 180,
+    "triangles": 1698607,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
     },
     "p99FrameMs": 16.8,
     "note": "Frame times are capped by the display.",
-    "gpuMemoryMb": 1043,
+    "gpuMemoryMb": 1071,
     "maxFrameMs": 16.8
   },
   "expansion": {
@@ -63,7 +63,10 @@
       "tiers",
       "Wystan, the second great enemy",
       "ready for strangers: names by contents, second tries, clear messages, own words",
-      "standing bells"
+      "standing bells",
+      "gear on the body: helms and chests of both heroes, also in the panel",
+      "bells that ask for more: all four rules pay whoever follows them",
+      "contracts of the ringers: One Toll, The Nailed Lid, Three on One Rope"
     ],
     "inGameNotYetGated": [
       "leaping ultimate",
@@ -73,12 +76,10 @@
       "reading aids",
       "reactions Thermal and Hemorrhage"
     ],
-    "inProgress": [
-      "gear on the body: hauberk, coif and mantle being modelled (branch gear)"
-    ]
+    "inProgress": []
   },
   "standIns": [],
-  "next": "Gear on the body when its first pieces are through; else the bells that ask for more.",
+  "next": "Nothing runs: the owner stopped the loop on 2026-12-26 after release 3. First in the queue when it goes on: half the first download.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",
@@ -94,20 +95,20 @@
     "person": "nobody has played or listened yet"
   },
   "loop": {
-    "iteration": 8,
-    "target": "A start without a hitch: the HUD is painted and the audio graph built behind the loading screen",
-    "lens": "performance",
-    "why": "The game is live, and the standstill met every player in the first second of play. Small, measurable, and next to nothing else touches these files.",
+    "iteration": 11,
+    "target": "The first zone looks trodden, not cut (11), with gear on the body, the bells that ask (9) and the contracts (10) joined into one release",
+    "lens": "expansion and parity",
+    "why": "Bells paid those who ignored them; undervaults had one goal only; gear that dropped was never seen on the hero; the first zone, which every new player sees, repeated its pillars and had paper edges on its snow.",
     "queue": [
-      "Gear on the body",
-      "Bells that ask for more",
-      "Contracts of the ringers",
+      "Half the first download",
       "Last rites",
-      "Snow that looks trodden, not cut",
-      "A second set of rooms"
+      "Your own dead",
+      "Sets",
+      "A second set of rooms",
+      "Share the daily"
     ],
-    "finding": "Two of the four rules pay a player who ignores them just as well.",
-    "nextTarget": "Bells that ask for more (running), Gear on the body (first pieces in repair)",
+    "finding": "Pay on the spot makes running straight to a contract and home 3 to 6 times better than a whole run, so all of it lies in the last chest.",
+    "nextTarget": "Half the first download (43 MB before the title, goal 22)",
     "done": [
       {
         "iteration": 1,
@@ -140,6 +141,22 @@
       {
         "iteration": 8,
         "target": "A start without a hitch"
+      },
+      {
+        "iteration": 9,
+        "target": "Bells that ask for more: along against ignored +31/+15, +35/+12, +42/+8, +37/+12 % damage"
+      },
+      {
+        "iteration": 10,
+        "target": "Contracts of the ringers: one of three in every undervault"
+      },
+      {
+        "iteration": 11,
+        "target": "The first zone looks trodden, not cut"
+      },
+      {
+        "iteration": "beside 9 to 11",
+        "target": "Gear on the body: helm and chest that dropped are worn, 24 combinations"
       }
     ],
     "previousResult": {
@@ -150,7 +167,8 @@
     "sideResult": {
       "nailMace": "the last weapon without a model has one: 2,914 triangles, 668 KB; no stand-in is left in the game; +16 MB of video memory",
       "hiddenChest": "the hidden reward chest fell to the middle of every map at the start: flash, jolt, golden shine; it rests now, with a test"
-    }
+    },
+    "stopped": "2026-12-26, by the owner: finish the round, one pull request, one deploy"
   },
   "checkNextBest": [
     "Give the Rimebinder more of the new systems: she never meets the Grave Ring and cannot cause Hemorrhage or Detonation",
@@ -171,16 +189,17 @@
     },
     "next": [
       "Penitent: cowl reads as hair from behind",
-      "snow: drift edges and broken pillars",
       "floor: single slabs shine like metal, no worn path",
       "Oathbound elite: no silhouette of its own",
       "Cantor: glow of the cracks per phase",
-      "Rimebinder: crown and mask"
+      "Rimebinder: crown and mask",
+      "mail reads as rough cloth at 720p"
     ],
     "solvedSince": [
       "starting dye",
       "carpet holes",
-      "second heap of bones, pot, rubble and carpet"
+      "second heap of bones, pot, rubble and carpet",
+      "snow: drift edges and broken pillars"
     ]
   },
   "release": {

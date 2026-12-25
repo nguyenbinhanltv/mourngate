@@ -1,7 +1,8 @@
 import { Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { KIT, type KitPieceId } from '@/contracts/kit';
-import { createKit } from '@/game/render/kit-loader';
+import { createKit, dealLooks } from '@/game/render/kit-loader';
+import { buildMourngate } from '@/game/systems/levels/mourngate';
 
 const kit = createKit(new Map());
 const IDS = Object.keys(KIT) as KitPieceId[];
@@ -49,5 +50,25 @@ describe('kit stand-ins', () => {
 
   it('gives fire pieces their flames', () => {
     for (const id of ['brazier', 'torch_wall', 'candelabra', 'candles_a', 'candles_b', 'lantern_floor'] as const) expect(kit.get(id).flames.length, id).toBeGreaterThan(0);
+  });
+});
+
+describe('looks dealt out by the picture', () => {
+  const props = buildMourngate().props.filter((p): p is typeof p & { piece: KitPieceId } => p.piece in KIT);
+  const dealt = dealLooks(props);
+
+  it('changes the look and nothing else', () => {
+    expect(dealt.map((p) => ({ ...p, piece: '' }))).toEqual(props.map((p) => ({ ...p, piece: '' })));
+    dealt.forEach((p, i) => {
+      const { size, solid } = KIT[props[i]!.piece];
+      expect(KIT[p.piece], p.piece).toMatchObject({ size, solid });
+    });
+  });
+
+  it('lets the two low broken pillars take turns', () => {
+    const low = dealt.filter((_, i) => props[i]!.piece === 'pillar_broken_b').map((p) => p.piece);
+    expect(low.length).toBeGreaterThan(4);
+    expect(low).toEqual(low.map((_, i) => (i % 2 ? 'pillar_broken_c' : 'pillar_broken_b')));
+    expect(props.some((p) => p.piece === 'pillar_broken_c')).toBe(false);
   });
 });

@@ -6,6 +6,7 @@ import { Vector3 } from 'three';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { REQUIRED_SOCKETS, validateAnimEvents, validateAssetManifest, validateCharacter, type AnimEventsFile, type AssetManifest } from '@/contracts/asset-manifest.schema';
 import { validateAudioManifest, type AudioManifest } from '@/contracts/audio-manifest';
+import { DEFAULT_SHAPE, GEAR_HEROES, GEAR_SHAPES } from '@/contracts/gear';
 import { KIT, type KitPieceId } from '@/contracts/kit';
 import { disposeTree, loadCharacter, WEAPON_BASES } from '@/game/render/character-loader';
 import { createKit } from '@/game/render/kit-loader';
@@ -616,7 +617,29 @@ describe('asset manifest', () => {
   it('knows the layout', () => {
     expect(classify('characters/husk/husk.lod2.glb')).toMatchObject({ id: 'husk.lod2', kind: 'character' });
     expect(classify('env/tex/stone_color.webp')).toMatchObject({ kind: 'texture' });
-    for (const p of ['characters/husk/other.glb', 'readme.md', '../env/arch.glb', 'env/arch.blend']) expect(classify(p)).toBeNull();
+    expect(classify('gear/penitent/gear.json')).toMatchObject({ id: 'gear-penitent', kind: 'gear' });
+    expect(classify('gear/rimebinder/mantle_frost.glb')).toMatchObject({ id: 'gear-rimebinder-mantle_frost', kind: 'gear' });
+    for (const p of ['gear/penitent/coif.webp', 'gear/coif.glb', 'characters/husk/other.glb', 'readme.md', '../env/arch.glb', 'env/arch.blend']) expect(classify(p)).toBeNull();
+  });
+
+  it('looks at the gear of both heroes', () => {
+    const assets = project();
+    const put = (path: string): void => cpSync(join(ASSETS_DIR, path), join(assets, path), { recursive: true });
+    for (const hero of GEAR_HEROES) put(`characters/${hero}`);
+    const about = (list: string[]): string[] => list.filter((p) => p.includes('gear') && !p.includes('manifest.json'));
+    expect(about(checkAssets(assets).warnings)).toEqual(GEAR_HEROES.map((h) => `gear/${h}/gear.json: missing, every helm and chest looks like his body`));
+    put('gear');
+    expect(about(checkAssets(assets).problems)).toEqual([]);
+
+    // One piece that did not come along, one that nobody asked for, one that is broken, and more than a player should wait for.
+    rmSync(join(assets, 'gear/penitent/hauberk.glb'));
+    expect(about(checkAssets(assets).warnings)).toContain('gear/penitent/hauberk.glb: missing, the game draws today\'s look');
+    cpSync(join(assets, 'gear/penitent/coif.glb'), join(assets, 'gear/penitent/sallet.glb'));
+    writeFileSync(join(assets, 'gear/rimebinder/mantle_frost.glb'), new Uint8Array(6_000_000));
+    const text = about(checkAssets(assets).problems).join('\n');
+    expect(text).toContain('gear/penitent/sallet.glb: gear.json does not name it');
+    expect(text).toMatch(/gear\/rimebinder\/mantle_frost\.glb: ./);
+    expect(text).toMatch(/gear: \d\.\d\d MB of pieces and pictures of them, the limit is 6 MB/);
   });
 
   it('asks for every kit piece and looks at its size, pivot and fire', () => {
@@ -666,6 +689,12 @@ describe('documents', () => {
     for (const id of [...CHARACTERS, ...WEAPON_BASES, ...Object.keys(KIT)]) expect(text, id).toContain(`| \`${id}\` |`);
     const tables = await buildTables();
     expect(fillTables(text, tables)).toContain(tables.clips);
+    // Every shape of a helm or chest that needs a file, and what lies there now.
+    for (const hero of GEAR_HEROES) for (const shape of new Set(Object.values(GEAR_SHAPES[hero]))) {
+      if (Object.values(DEFAULT_SHAPE[hero]).includes(shape)) continue;
+      expect(text, shape).toContain(`\`gear/${hero}/${shape}.glb\``);
+      expect(tables.state, shape).toContain(`| \`gear/${hero}/${shape}\` |`);
+    }
     // Every blow of the tuning tables has a strike time that lies inside its clip.
     const rows = tables.clips.split('\n').filter((l) => /^\| `(?:attack|core|tactical|ultimate|special)/.test(l));
     expect(rows.length).toBeGreaterThan(20);

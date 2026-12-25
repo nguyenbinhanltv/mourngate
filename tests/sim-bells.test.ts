@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BellDef } from '@/contracts/level';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { BellEnd, BellRule, BellState, BuffId, ClassId, DamageType, EnemyState, EnemyType, HeroState, Life, Slot, Tier } from '@/game/core/ids';
-import { BELL_GROUP, createBells, ringBell } from '@/game/sim/bells';
+import { BellEnd, BellRule, BellState, BuffId, ClassId, DamageType, EnemyType, HeroState, Life, Slot, Tier } from '@/game/core/ids';
+import { BELL_GROUP, createBells, crossesOver, deadWorth, ringBell, worthApart } from '@/game/sim/bells';
+import { createBot } from '@/game/sim/bot';
 import { damageEnemy, damageHero, setBlow, strikeEnemy } from '@/game/sim/combat';
 import { createDirector, Encounter } from '@/game/sim/director';
-import { bodyHp, spawnEnemy } from '@/game/sim/enemies';
+import { bodyHp } from '@/game/sim/enemies';
 import { placeHero, respawnHero } from '@/game/sim/hero';
-import { powerSource, skillSource, Source } from '@/game/sim/ledger';
+import { powerSource, Source } from '@/game/sim/ledger';
 import { dropItem } from '@/game/sim/loot';
 import { BELL, DIRECTOR, HERO } from '@/game/sim/tuning';
 import type { World } from '@/game/sim/world';
@@ -16,7 +17,8 @@ import { Rng } from '@/game/core/rng';
 import { generateItem } from '@/game/systems/item-gen';
 import { EquipSlot } from '@/game/systems/items';
 import { LegendaryPower } from '@/game/systems/items-powers';
-import { arena, bit, dummy, hold, input, only, press, run, seconds, type ArenaOptions, type Logged } from './sim-arena';
+import { benchRule } from './bells-report';
+import { arena, bit, dummy, input, only, press, run, seconds, type ArenaOptions, type Logged } from './sim-arena';
 import { Play } from './sim-play';
 
 // Hundreds of short fights are simulated here: seconds each time, but several times that on a busy machine.
@@ -51,24 +53,59 @@ const holding = (rule: number, o: ArenaOptions = {}): World => {
   return w;
 };
 /** HazardFire of tolls, by Source. */
-const tolls = (log: Logged[], source?: number): Logged[] => only(log, Ev.HazardFire).filter((e) => (source === undefined ? e.flags >= Source.Bell && e.flags <= Source.BellEcho : e.flags === source));
+const tolls = (log: Logged[], source?: number): Logged[] => only(log, Ev.HazardFire).filter((e) => (source === undefined ? e.flags >= Source.Bell && e.flags <= Source.Bell + Far : e.flags === source));
 
 describe('ringing a standing bell', () => {
-  it('answers the interact key within reach, and only after a station and an item', () => {
+  it('answers the interact key within reach, and only after a station and an item, and a moment later than that', () => {
     const w = beside(Dead, { stations: [{ kind: 'chest', x: 1.5, z: 2.6 }] });
     const strike = (): Logged[] => run(w, input({ interact: true }), 1);
     expect(only(strike(), Ev.BellRung)).toHaveLength(0);
     expect(w.hero.atStation).toBe(0);
     w.hero.atStation = -1;
     placeHero(w, -1.5, 0.8, 0);
+    // It has not come down yet, some steps away as most do, and he already taps for it.
     const drop = dropItem(w, -1.5, 1.2, generateItem(new Rng(1), 5, 0, EquipSlot.Helm, 0, 0));
+    expect(Math.hypot(w.loot.x[drop]! + 1.5, w.loot.z[drop]! - 0.8)).toBeGreaterThan(HERO.pickupRadius);
+    expect(only(strike(), Ev.BellRung)).toHaveLength(0);
     run(w, input(), seconds(1));
     w.loot.x[drop] = -1.5;
     w.loot.z[drop] = 1.2;
     const taken = strike();
     expect([only(taken, Ev.LootPickup).length, only(taken, Ev.BellRung).length]).toEqual([1, 0]);
+    // A hand that empties the ground key by key does not run on into the bell.
+    const taps = [...strike(), ...Array.from({ length: 8 }, () => [...run(w, input(), seconds(0.2)), ...strike()]).flat()];
+    expect(only(taps, Ev.BellRung)).toHaveLength(0);
+    run(w, input(), seconds(BELL.afterLoot));
     expect(only(strike(), Ev.BellRung)).toMatchObject([{ a: 0, b: Dead, x: 0, z: 0, v: BELL.delay }]);
     expect(w.bells.state[0]).toBe(Called);
+
+    // But one that goes on and on means the bell, and is not kept waiting for ever.
+    const eager = beside(Dead);
+    const near = dropItem(eager, 0, 1.6, generateItem(new Rng(1), 5, 0, EquipSlot.Helm, 0, 0));
+    run(eager, input(), seconds(1));
+    eager.loot.x[near] = 0.3;
+    eager.loot.z[near] = 2;
+    eager.loot.laid[near] = 1;
+    let rang = -1;
+    const picked: number[] = [];
+    for (let step = 0; step < seconds(4) && rang < 0; step++) {
+      const log = run(eager, input({ interact: step % 12 === 0 }), 1);
+      if (only(log, Ev.LootPickup).length) picked.push(step);
+      if (only(log, Ev.BellRung).length) rang = step;
+    }
+    expect(picked).toHaveLength(1);
+    expect((rang - picked[0]!) * FIXED_DT).toBeGreaterThanOrEqual(BELL.tapping - 1e-6);
+    expect((rang - picked[0]!) * FIXED_DT).toBeLessThan(BELL.tapping + 0.25);
+
+    // Nor does one that comes a moment after his feet have found the thing.
+    const afoot = beside(Dead);
+    const found = dropItem(afoot, 0, 1.6, generateItem(new Rng(1), 5, 0, EquipSlot.Helm, 0, 0));
+    afoot.loot.x[found] = 0;
+    afoot.loot.z[found] = 1.6;
+    for (let step = 0; step < 90 && afoot.loot.active[found]; step++) run(afoot, input(), 1);
+    expect(afoot.loot.active[found]).toBe(0);
+    const late = (): number => only(run(afoot, input({ interact: true }), seconds(BELL.afterLoot) + 1), Ev.BellRung).length;
+    expect([late(), late()]).toEqual([0, 1]);
 
     const away = beside(Dead);
     placeHero(away, 0, HERO.stationReach + 0.1, 0);
@@ -313,60 +350,131 @@ describe('the end of a rule', () => {
 });
 
 describe('Bell of the Dead', () => {
-  it('tolls at every corpse with a share of its life, within bounds, and once more for whom the toll kills', () => {
-    const w = holding(Dead);
-    dummy(w, 9, 9, { hp: 1 });
-    const beyond = dummy(w, 9, 11);
-    slay(w, dummy(w, 9, 7, { hp: 1 }), skillSource(0, Slot.Core));
-    const log = run(w, input(), seconds(1));
-    expect(tolls(log).map((e) => [e.flags, e.x, e.z])).toEqual([[Source.Bell + Dead, 9, 7], [Source.BellEcho, 9, expect.closeTo(9, 0)]]);
-    expect(only(log, Ev.EnemyHit, beyond).map((e) => e.v)).toEqual([expect.closeTo(BELL.dead.least * BELL.dead.echo * U, 2)]);
+  const { dead } = BELL;
+  const DEAD = Source.Bell + Dead;
+  const { Core } = Slot;
+  const ofDead = (log: Logged[]): Logged[] => tolls(log, DEAD);
+  /** Where nobody of a test stands: so many fall there. */
+  const gather = (w: World, falls: number, source: number = Source.Burn): void => {
+    for (let k = 0; k < falls; k++) slay(w, dummy(w, 15, -15), source);
+  };
+  /** One cast of the core skill at z = 9, and everything that comes of it. */
+  const cast = (w: World, patch: Parameters<typeof press>[1] = {}): Logged[] => {
+    w.hero.resource = w.stats.maxResource;
+    return run(w, press(Core, { stand: true, aimX: 0, aimZ: 9, ...patch }), seconds(2.5));
+  };
+  /** The hero stands at (0, 4) and looks along z. */
+  const ready = (o: ArenaOptions = {}): World => {
+    const w = holding(Dead, o);
+    placeHero(w, 0, 4, 0);
+    return w;
+  };
+  const both = [ClassId.Penitent, ClassId.Rimebinder];
 
-    const big = holding(Dead);
-    const target = dummy(big, 9, 9);
-    slay(big, dummy(big, 9, 7, { hp: 1e6 }), Source.Bleed);
-    expect(only(run(big, input(), 30), Ev.EnemyHit, target).map((e) => e.v)).toEqual([expect.closeTo(BELL.dead.most * U, 2)]);
+  it('gathers one for everybody who falls, by any hand, up to the most, and does not toll for it', () => {
+    const w = ready();
+    for (const [k, source] of [Source.Burn, Source.Thorns, Source.None, powerSource(LegendaryPower.graveEcho)].entries()) {
+      gather(w, 1, source);
+      expect(w.bells.gathered, `source ${source}`).toBe(k + 1);
+    }
+    gather(w, dead.most);
+    // They wait for him as long as the bell holds.
+    expect([ofDead(run(w, input(), seconds(10))), w.bells.gathered]).toEqual([[], dead.most]);
+    gather(w, 1, DEAD);
+    const other = holding(Far);
+    gather(other, 2);
+    expect(other.bells.gathered).toBe(0);
   });
 
-  it('hears wounds, thorns and powers, but not a death that nobody earned', () => {
-    for (const source of [Source.Burn, Source.Thorns, Source.Reaction, powerSource(LegendaryPower.graveEcho), Source.Bell + Far]) {
-      const w = holding(Dead);
-      slay(w, dummy(w, 9, 9), source);
-      expect(tolls(run(w, input(), 30)), `source ${source}`).toHaveLength(1);
+  it.each(both)('looses them all with the next core skill of class %i that strikes, the harder the more there are', (classId) => {
+    const felt: number[] = [];
+    for (let n = 1; n <= dead.most; n++) {
+      const w = ready({ classId });
+      const i = dummy(w, 0, 7);
+      gather(w, n);
+      const log = cast(w);
+      expect(ofDead(log)).toMatchObject([{ w: n, x: w.enemies.x[i], z: w.enemies.z[i], v: expect.closeTo(dead.radius, 5) }]);
+      expect(w.bells.gathered).toBe(0);
+      felt.push(w.run.bySource[DEAD]! / U);
+      expect(felt.at(-1)).toBeCloseTo(deadWorth(n), 3);
+      // Nothing is left for the next one.
+      expect(ofDead(cast(w))).toEqual([]);
     }
-    const w = holding(Dead);
-    slay(w, dummy(w, 9, 9), Source.None);
-    expect(tolls(run(w, input(), 30))).toHaveLength(0);
+    expect(felt.at(-1)).toBeCloseTo(dead.amount, 3);
+    expect(felt[1]! * 5).toBeLessThan(felt.at(-1)!);
   });
 
-  it('never runs away: 40 bodies on one spot, with the power that also bursts corpses', () => {
-    const w = holding(Dead, { stats: { powers: LegendaryPower.graveEcho } });
-    const fill = (): void => { while (w.enemies.alive < 40 && dummy(w, 9 + (w.enemies.alive % 7) * 0.3, 9 + Math.floor(w.enemies.alive / 7) * 0.3, { hp: 1 }) >= 0); };
-    let events = 0;
-    const log = run(w, input(), seconds(18), (step) => {
-      fill();
-      if (step % 10 === 0) slay(w, w.enemies.life.indexOf(Life.Alive));
-    });
-    for (let step = 1; step <= seconds(18); step++) events = Math.max(events, log.filter((e) => e.step === step).length);
-    const rang = tolls(log);
-    expect(rang.length).toBeLessThanOrEqual(BELL.dead.perRinging);
-    expect(rang.length).toBeGreaterThan(30);
-    for (let from = 0; from < seconds(17); from += 10) {
-      const inSecond = rang.filter((e) => e.step > from && e.step <= from + 60).length;
-      expect(inSecond).toBeLessThanOrEqual(BELL.dead.perSecond * 2);
+  it.each(both)('lets them fall on the strongest whom the cast of class %i strikes, by rank and then by life', (classId) => {
+    const w = ready({ classId });
+    dummy(w, 0, 5.5, { hp: 9000 });
+    const champion = dummy(w, 0, 8.8, { tier: Tier.Champion, hp: 500 });
+    dummy(w, 0.2, 7, { hp: 90000 });
+    gather(w, dead.most);
+    expect(ofDead(cast(w))).toMatchObject([{ z: expect.closeTo(w.enemies.z[champion]!, 1) }]);
+    w.enemies.life[champion] = Life.Dying;
+    gather(w, dead.most);
+    expect(ofDead(cast(w))).toMatchObject([{ z: 7 }]);
+  });
+
+  it.each(both)('keeps them when the core skill of class %i strikes nobody, and gives them back when nobody whom it struck lives on', (classId) => {
+    const w = ready({ classId });
+    gather(w, 4);
+    expect([ofDead(cast(w)), w.bells.gathered]).toEqual([[], 4]);
+    const weak = dummy(w, 0, 6, { hp: 1 });
+    expect([ofDead(cast(w)), w.enemies.life[weak], w.bells.gathered]).toEqual([[], Life.Dying, 5]);
+    // No other skill takes them.
+    const i = dummy(w, 0, 5.5);
+    for (const slot of [Slot.Basic, Slot.Tactical, Slot.Ultimate, Slot.Swap]) {
+      w.hero.resource = w.stats.maxResource;
+      const log = run(w, press(slot, { hoverEnemy: i, aimX: 0, aimZ: 6 }), seconds(1.5));
+      expect(only(log, Ev.EnemyHit, i).length, `slot ${slot}`).toBeGreaterThan(0);
+      expect([ofDead(log), w.bells.gathered]).toEqual([[], 5]);
     }
-    expect(events).toBeLessThan(512);
+  });
+
+  it('counts neither whom that toll fells, nor those of a cast that has already taken them', () => {
+    const w = ready();
+    const rows = [5.5, 6, 6.5, 7].map((z) => dummy(w, 0, z, { hp: 2 * U }));
+    const big = dummy(w, 0, 7.5, { tier: Tier.Champion });
+    gather(w, dead.most);
+    const log = cast(w);
+    expect(ofDead(log)).toMatchObject([{ w: dead.most }]);
+    const felled = rows.filter((i) => w.enemies.life[i] !== Life.Alive);
+    expect(felled.length).toBeGreaterThan(1);
+    expect(only(log, Ev.EnemyHit, big).length).toBeGreaterThan(1);
+    // Who fell to the blows of the cast itself is one of the dead again; who fell to the toll is not.
+    expect(w.bells.gathered).toBe(w.run.kills - dead.most - only(log, Ev.EnemyDeath).length + (only(log, Ev.EnemyDeath).length - felled.length));
+  });
+
+  it('lets go with the end of the rule what a cast has taken, and leaves nothing behind', () => {
+    const w = ready();
+    dummy(w, 0, 6);
+    gather(w, dead.most);
+    run(w, input(), seconds(w.bells.left - 0.35));
+    const log = cast(w);
+    expect(ofDead(log)).toHaveLength(1);
+    expect([w.bells.rule, w.bells.gathered, w.bells.carried]).toEqual([-1, 0, 0]);
+    // A fall ends it as well, and takes the dead with it.
+    const fallen = ready();
+    gather(fallen, 3);
+    damageHero(fallen, 1e9, -1, 0);
+    run(fallen, input(), 1);
+    expect([fallen.bells.rule, fallen.bells.gathered]).toEqual([-1, 0]);
+  });
+
+  it.each(both)('never runs away: 40 on one spot, with the power that also bursts corpses and core skills without end, class %i', (classId) => {
+    const w = ready({ classId, stats: { powers: LegendaryPower.graveEcho } });
+    const fill = (): void => {
+      // Every fifth outlives the core skill, or there would be nobody left to toll on.
+      for (let i = 0; i >= 0 && w.enemies.alive < 40;) i = dummy(w, ((w.enemies.alive % 7) - 3) * 0.3, 6.5 + Math.floor(w.enemies.alive / 7) * 0.3, { hp: (w.enemies.alive % 5 ? 0.4 : 60) * U });
+      w.hero.resource = w.stats.maxResource;
+    };
+    fill();
+    const log = run(w, input({ held: bit(Core), stand: true, aimX: 0, aimZ: 8 }), seconds(18), fill);
+    const casts = only(log, Ev.SkillCast, Core).length;
+    expect(ofDead(log).length).toBeGreaterThan(5);
+    expect(ofDead(log).length).toBeLessThanOrEqual(casts);
     expect(w.events.dropped).toBe(0);
-  });
-
-  it('lets no echo ring an echo', () => {
-    const w = holding(Dead);
-    // A row in which every body falls only to the toll of the one before.
-    for (let k = 0; k < 5; k++) dummy(w, 9, 14 - k * 2.6, { hp: 1 });
-    w.enemies.maxHp.fill(100, 0, 5);
-    slay(w, 0);
-    expect(tolls(run(w, input(), seconds(2))).map((e) => e.flags)).toEqual([Source.Bell + Dead, Source.BellEcho]);
-    expect(w.enemies.alive).toBe(2);
   });
 });
 
@@ -419,63 +527,156 @@ describe("Wayfarer's Bell", () => {
 });
 
 describe('Bell Across the Water', () => {
-  /** The hero strikes the first of these in place; the others stand at the given distances behind it. */
-  const row = (...at: number[]): World => {
-    const w = holding(Far);
+  const { from, full, least, amount, every, sameBlow } = BELL.far;
+  /** The hero stands at (0, 4); in front of him bodies that do not move, at these distances. */
+  const row = (o: ArenaOptions, ...at: number[]): World => {
+    const w = holding(Far, o);
     placeHero(w, 0, 4, 0);
     for (const d of at) dummy(w, 0, 4 + d);
     run(w, input(), 1);
     return w;
   };
-  const strike = (w: World, steps = 20): Logged[] => tolls(run(w, press(Slot.Basic, { stand: true, aimX: 0, aimZ: 9 }), steps));
+  /** One direct blow that lands on all of these at once, and the tolls of the next moment. */
+  const blow = (w: World, ...on: number[]): Logged[] => {
+    for (const i of on) strikeEnemy(w, i, setBlow(Slot.Core, 0.1, DamageType.Holy, 0, 0), 0, 1);
+    return tolls(run(w, input(), 10));
+  };
+  const rest = (w: World): Logged[] => run(w, input(), seconds(Math.max(every, sameBlow)));
 
-  it('answers a direct blow on the farthest enemy within 11 m, harder the farther he stands', () => {
-    for (const [others, victim] of [[[1.5, 6, 9], 2], [[1.5, 6, 11.5], 1]] as const) {
-      const w = row(...others);
-      expect(w.bells.far).toBe(victim);
-      const [toll] = strike(w);
-      expect([toll!.flags, toll!.x, toll!.z]).toEqual([Source.Bell + Far, w.enemies.x[victim], w.enemies.z[victim]]);
-      expect(w.run.bySource[Source.Bell + Far]).toBeCloseTo((BELL.far.amount + BELL.far.perMetre * others[victim]!) * U, 1);
+  it('marks whom he strikes, and tolls on him when the next blow falls far enough away', () => {
+    expect([worthApart(from - 0.01), worthApart(from), worthApart(full), worthApart(full + 9)]).toEqual([0, least, 1, 1]);
+    for (const apart of [from + 0.5, (from + full) / 2, full + 1]) {
+      const w = row({}, 1.5, 1.5 + apart);
+      expect(w.bells.far).toBe(-1);
+      expect([blow(w, 0).length, w.bells.far]).toEqual([0, 0]);
+      const [toll, ...more] = blow(w, 1);
+      expect(more).toEqual([]);
+      expect(toll).toMatchObject({ flags: Source.Bell + Far, x: w.enemies.x[0], z: w.enemies.z[0], w: Math.round(worthApart(apart) * 100) });
+      expect(w.run.bySource[Source.Bell + Far]! / U).toBeCloseTo(amount * worthApart(apart), 1);
+      // The other way round it tolls on the one he struck just now.
+      expect(w.bells.far).toBe(1);
+      rest(w);
+      expect(blow(w, 0)).toMatchObject([{ z: w.enemies.z[1] }]);
+    }
+    const close = row({}, 1.5, 1.5 + from - 0.5);
+    expect([blow(close, 0), blow(close, 1), close.bells.far]).toEqual([[], [], 1]);
+  });
+
+  it('gives nothing for a blow that strikes the marked one as well, nor for what is still to come of it', () => {
+    const w = row({}, 1.5, 9, 10);
+    blow(w, 0);
+    expect([blow(w, 0, 1), w.bells.far]).toEqual([[], 0]);
+    // The same wave, a moment later.
+    expect([blow(w, 1), w.bells.far]).toEqual([[], 0]);
+    rest(w);
+    expect(blow(w, 1)).toHaveLength(1);
+  });
+
+  it('counts a wide blow by the closest it strikes', () => {
+    const w = row({}, 1.5, 4, 11);
+    blow(w, 0);
+    expect([blow(w, 2, 1), w.bells.far]).toEqual([[], 1]);
+  });
+
+  it.each([ClassId.Penitent, ClassId.Rimebinder])('leaves class %i nothing for a wave through a row or a burst around him', (classId) => {
+    const w = row({ classId }, 1.5, 3, 4.5, 6, 7.5, 9);
+    dummy(w, 0, 2);
+    dummy(w, 5, 4);
+    dummy(w, -5, 4);
+    for (const slot of [Slot.Core, Slot.Ultimate, Slot.Swap, Slot.Guard]) {
+      w.hero.resource = w.stats.maxResource;
+      expect(tolls(run(w, press(slot, { stand: true, aimX: 0, aimZ: 9 }), seconds(2))), `slot ${slot}`).toHaveLength(0);
     }
   });
 
-  it('wants somebody at a distance: awake, in sight, out of the ground', () => {
-    const close = row(1.5);
-    expect(close.bells.far).toBe(-1);
-    expect(strike(close)).toHaveLength(0);
-
-    const w = row(1.5, 6);
-    w.level.spawns.push({ id: 'asleep', x: 0, z: 12, spread: 1, trigger: 0, members: [{ type: EnemyType.Husk, count: 1 }], mode: 'ambient' });
-    w.director = createDirector(w.level);
-    w.enemies.group[dummy(w, 0, 13)] = 0;
-    spawnEnemy(w, EnemyType.Husk, 1, 12, Tier.Normal, 0, -1, true);
-    expect(w.enemies.state[3]).toBe(EnemyState.Spawn);
-    run(w, input(), 1);
-    expect(w.bells.far).toBe(1);
-
-    const walled = holding(Far, { walls: [[4, 0, 5, 9]] });
-    placeHero(walled, 0, 4, 0);
-    dummy(walled, 8, 4);
-    run(walled, input(), 1);
-    expect(walled.bells.far).toBe(-1);
+  it.each([[ClassId.Penitent, 4.85, 3.4], [ClassId.Rimebinder, 0, 6.7], [ClassId.Rimebinder, 0, 9]])('is not crossed by one cast of class %i that runs from one end of the pack to the other', (classId, x, z) => {
+    const w = row({ classId }, 1.5);
+    const there = dummy(w, x, 4 + z);
+    for (let cast = 0; cast < 3; cast++) {
+      w.hero.resource = w.stats.maxResource;
+      const log = run(w, press(Slot.Core, { stand: true, aimX: 0, aimZ: 13 }), seconds(2.5));
+      expect(only(log, Ev.EnemyHit, 0).length).toBeGreaterThan(0);
+      expect(only(log, Ev.EnemyHit, there).length).toBeGreaterThan(0);
+      expect(tolls(log), `cast ${cast}`).toHaveLength(0);
+      expect(w.bells.far).toBe(0);
+    }
   });
 
-  it('tolls at most four times a second and never answers itself, wounds or powers', () => {
-    const w = row(1.5, 8);
-    const log = run(w, hold({ stand: true, aimZ: 9 }), seconds(5));
-    const steps = tolls(log).map((e) => e.step);
-    expect(steps.length).toBeGreaterThan(4);
-    expect(steps.length).toBeLessThanOrEqual(only(log, Ev.SkillImpact, Slot.Basic).length);
-    run(w, input(), 30);
-    damageEnemy(w, 0, 5, DamageType.Fire, 0, 0, 1, 0, Source.Burn);
-    damageEnemy(w, 0, 5, DamageType.Holy, 0, 0, 1, 0, Source.Bell + Far);
-    expect(tolls(run(w, input(), 30))).toHaveLength(0);
+  it('marks the next one struck once the marked one has fallen, and nobody who fell to the blow itself', () => {
+    const w = row({}, 1.5, 9, 10.5);
+    blow(w, 0);
+    slay(w, 0);
+    run(w, input(), 1);
+    expect(w.bells.far).toBe(-1);
+    expect([blow(w, 1), w.bells.far]).toEqual([[], 1]);
+    w.enemies.hp[2] = 0.01;
+    rest(w);
+    blow(w, 2);
+    expect(w.bells.far).toBe(-1);
+  });
 
-    // Blows in every step, as from a storm of missiles.
-    const storm = row(1.5, 8);
-    const many = tolls(run(storm, input(), seconds(2), () => strikeEnemy(storm, 0, setBlow(Slot.Core, 0.1, DamageType.Holy, 0, 0), 0, 1))).map((e) => e.step);
-    expect(many.length).toBeGreaterThan(6);
-    for (let k = 1; k < many.length; k++) expect((many[k]! - many[k - 1]!) * FIXED_DT).toBeGreaterThanOrEqual(BELL.far.every - 1e-6);
+  /** What the thread says for this input. */
+  const look = (w: World, o: Parameters<typeof input>[0]): number => {
+    run(w, input(o), 1);
+    return w.bells.farWorth;
+  };
+
+  it('says what a blow would be worth where he aims, as far as he reaches', () => {
+    for (const [classId, there] of [[ClassId.Penitent, 0], [ClassId.Rimebinder, 1]] as const) {
+      const w = row({ classId }, 2);
+      const away = dummy(w, full + 0.5, 6);
+      expect(look(w, { aimX: 20, aimZ: 10 }), 'nobody is marked').toBe(0);
+      blow(w, 0);
+      // The cursor on him and nobody under it: the sword does not reach so far, the shards do.
+      expect(look(w, { aimX: full + 0.5, aimZ: 6 })).toBe(there);
+      expect(look(w, { hoverEnemy: away }), 'on the other').toBe(1);
+      expect(look(w, { hoverEnemy: 0 }), 'on the marked one').toBe(0);
+    }
+  });
+
+  it('promises a shot only what the first body on its way would bring', () => {
+    const w = row({ classId: ClassId.Rimebinder }, 3, 3 + full);
+    // Aside of the line to the far one, and so close to the marked one that he brings nothing.
+    const between = dummy(w, 0, 4 + 5);
+    blow(w, 0);
+    expect(look(w, { hoverEnemy: 1 }), 'the marked one stands in the way').toBe(0);
+    w.enemies.x[0] = 3;
+    expect(look(w, { hoverEnemy: 1 }), 'so does somebody next to him').toBe(0);
+    w.enemies.x[between] = 1;
+    expect(look(w, { hoverEnemy: 1 })).toBe(1);
+    // What it promises is what a shot brings.
+    expect(tolls(run(w, press(Slot.Basic, { hoverEnemy: 1, aimX: 0, aimZ: w.enemies.z[1]! }), seconds(1)))).toHaveLength(1);
+    // The ground behind them, and nobody in the way.
+    expect(look(w, { aimX: -9, aimZ: 4 })).toBe(0);
+  });
+
+  it('tells a sword nothing while his cut would strike the marked one as well', () => {
+    const w = row({}, 2);
+    const beside = dummy(w, 1.6, 5.4);
+    const away = dummy(w, 0, 4 + full + 3);
+    blow(w, 0);
+    expect(look(w, { hoverEnemy: beside })).toBe(0);
+    expect([beside, 0, away].map((i) => crossesOver(w, i))).toEqual([false, false, true]);
+    slay(w, away);
+    expect(crossesOver(w, away)).toBe(false);
+  });
+
+  it('tolls at most once in a while, and never answers itself, wounds or powers', () => {
+    const w = row({}, 1.5, 11);
+    blow(w, 0);
+    for (const source of [Source.Burn, Source.Thorns, Source.Reaction, Source.Bell + Far]) damageEnemy(w, 1, 5, DamageType.Fire, 0, 0, 1, 0, source);
+    expect([tolls(run(w, input(), 30)), w.bells.far]).toEqual([[], 0]);
+    const steps = tolls(run(w, input(), seconds(3), (step) => strikeEnemy(w, step % 2, setBlow(Slot.Core, 0.1, DamageType.Holy, 0, 0), 0, 1))).map((e) => e.step);
+    expect(steps.length).toBeGreaterThan(3);
+    for (let k = 1; k < steps.length; k++) expect((steps[k]! - steps[k - 1]!) * FIXED_DT).toBeGreaterThanOrEqual(every - 1e-6);
+  });
+
+  it('leaves no mark behind when the rule ends', () => {
+    const w = row({}, 1.5);
+    blow(w, 0);
+    expect(w.bells.far).toBe(0);
+    run(w, input(), seconds(BELL.seconds));
+    expect([w.bells.rule, w.bells.far, w.bells.farWorth]).toEqual([-1, -1, 0]);
   });
 });
 
@@ -487,7 +688,7 @@ describe('the bot and a bell', () => {
       for (let seed = 1; seed <= SEEDS; seed++) {
         const p = new Play({ kind: 'dungeon', classId: 0, tier: 0, seed, prepare: (l) => {
           const [first] = l.bells!;
-          Object.assign(l, { spawns: [], gates: [], boss: null, stations: [], bells: [{ ...first!, rule }] });
+          Object.assign(l, { spawns: [], gates: [], boss: null, stations: [], contract: undefined, bells: [{ ...first!, rule }] });
         } });
         let paid = 0;
         p.until((w) => w.bells.state[0] === Spent, 90, (w) => {
@@ -503,5 +704,49 @@ describe('the bot and a bell', () => {
       // Without the rule he does it about once while such a pack lives.
       expect(used / SEEDS, `rule ${rule}`).toBeGreaterThan(4);
     }
+  });
+
+  it.each([ClassId.Penitent, ClassId.Rimebinder])('lets a few of the dead go with any core skill, keeps more, and looses all six on the strongest, class %i', (classId) => {
+    const letGo = (gathered: number, heeds = true): number[] => {
+      const w = holding(Dead, { classId });
+      placeHero(w, 0, 4, 0);
+      for (const x of [-1.5, -0.5, 0.5, 1.5]) dummy(w, x, 6);
+      const champion = dummy(w, 0, 7, { tier: Tier.Champion });
+      w.hero.resource = w.stats.maxResource;
+      w.bells.gathered = gathered;
+      const bot = createBot(undefined, heeds);
+      const inp = input();
+      bot(w, inp);
+      // The Rimebinder makes room before it casts.
+      const log = tolls(run(w, inp, seconds(4), () => bot(w, inp)), Source.Bell + Dead);
+      if (gathered === BELL.dead.most && heeds) expect(log[0]).toMatchObject({ x: w.enemies.x[champion], z: w.enemies.z[champion] });
+      return log.map((e) => e.w);
+    };
+    for (let n = 1; n <= BELL.dead.most; n++) {
+      // Worth less than a tenth of a husk: whoever waits for the sake of so few wastes his core skill.
+      expect(letGo(n), `${n} gathered`).toEqual(deadWorth(n) < 0.1 || n === BELL.dead.most ? [n] : []);
+      expect(letGo(n, false), `${n} gathered, ignored`).toEqual([n]);
+    }
+  });
+
+  it('is the same run from the same seed, whether it heeds the rules or not', () => {
+    for (const rule of [Dead, Far]) for (const heeds of [true, false]) {
+      const [a, b] = [1, 2].map(() => benchRule({ cell: 1, classId: ClassId.Rimebinder, seed: 3 }, rule, heeds));
+      expect(a).toEqual(b);
+    }
+  });
+
+  it.each([Dead, Far])('gets more out of rule %i when it heeds it', (rule) => {
+    const gain = (heeds: boolean): number => {
+      let dealt = 0;
+      for (const classId of [ClassId.Penitent, ClassId.Rimebinder]) for (let seed = 1; seed <= 8; seed++) dealt += benchRule({ cell: 1, classId, seed }, rule, heeds).dealt;
+      return dealt;
+    };
+    expect(gain(true)).toBeGreaterThan(gain(false));
+  });
+
+  it('does nothing else without a rule', () => {
+    const [heeds, ignores] = [true, false].map((k) => benchRule({ cell: 1, classId: ClassId.Penitent, seed: 1 }, -1, k).dealt);
+    expect(heeds).toBe(ignores);
   });
 });

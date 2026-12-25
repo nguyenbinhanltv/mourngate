@@ -88,6 +88,23 @@ export interface BellDef {
   places: readonly number[];
 }
 
+/** The one optional task of an undervault (docs/contracts.md). Place: Toll = the bell whose hall holds enough dead, Lid = the coffin, Rope = the middle of the three. */
+export interface ContractDef {
+  /** ContractKind. */
+  kind: number;
+  x: number;
+  z: number;
+  rotY: number;
+  /** 0 <= seed < 1, already Math.fround: EnemyPool.seed of the one in the coffin, so eliteName(seed) is his name before he is seen. */
+  seed: number;
+  /** Three different Affix bits: the first ones for the one in the coffin, one each on the rope. */
+  gifts: readonly number[];
+  /** Lid: packs per nail, else 0. */
+  every: number;
+  /** Toll: index in LevelDef.bells, else -1. */
+  bell: number;
+}
+
 export interface LevelDef {
   id: string;
   name: string;
@@ -110,6 +127,8 @@ export interface LevelDef {
   stations: StationDef[];
   /** Standing bells. Left out: none. */
   bells?: readonly BellDef[];
+  /** What the ringers ask for here. Left out: nothing. */
+  contract?: ContractDef;
   heroSpawn: { x: number; z: number; yaw: number };
   /** `type`: EnemyType of the great enemy. Left out: the round decides in the Trial, everywhere else it is Osmund. */
   boss: { x: number; z: number; arenaRadius: number; type?: number } | null;

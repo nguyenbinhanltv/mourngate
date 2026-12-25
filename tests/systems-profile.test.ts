@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_SHAPE, GEAR_HEROES } from '@/contracts/gear';
 import { ClassId, Rarity, type RarityT } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import {
@@ -22,6 +23,17 @@ const fill = (p: Profile, n = INVENTORY_SIZE): void => {
   for (let i = 0; i < n; i++) expect(addItem(p, make(i + 1, (i % 4) as RarityT))).toBe(true);
 };
 const everyItem = (p: Profile): Item[] => [...p.inventory, ...p.stash, ...p.equipped.flat()].filter((it): it is Item => it !== null);
+
+describe('a new save', () => {
+  it('dresses both heroes as the class choice shows them', () => {
+    const p = createProfile();
+    GEAR_HEROES.forEach((hero, classId) => {
+      const [weapon, helm, armor] = p.equipped[classId]!;
+      expect(weapon).toBeTruthy();
+      expect({ helm: helm?.base, chest: armor?.base }, hero).toEqual(DEFAULT_SHAPE[hero]);
+    });
+  });
+});
 
 describe('inventory', () => {
   it('fills up, refuses the next item and keeps uids unique', () => {

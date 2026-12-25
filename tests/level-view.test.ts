@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { CellType } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
 import { CAMERA, IsoCamera } from '@/game/render/camera';
+import { GlyphKind } from '@/game/render/fixtures';
 import { groundAt } from '@/game/render/ground-field';
 import { createKit } from '@/game/render/kit-loader';
 import { createLevelView } from '@/game/render/level-view';
@@ -10,11 +11,12 @@ import { cellAt, createLevelFields, distanceField } from '@/game/render/material
 import { createTerrain } from '@/game/render/terrain';
 import type { Stage } from '@/game/render/types';
 import { HERO_SHADOW_LAYER, U } from '@/game/render/uniforms';
-import { BellState } from '@/game/core/ids';
+import { BellRule, BellState, ContractKind, ContractState, Life } from '@/game/core/ids';
 import { createBells } from '@/game/sim/bells';
+import { createContract } from '@/game/sim/contracts';
 import { ChestState } from '@/game/sim/director';
 import { createNav, setGate } from '@/game/sim/nav';
-import { BELL } from '@/game/sim/tuning';
+import { BELL, CONTRACT } from '@/game/sim/tuning';
 import type { World } from '@/game/sim/world';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
@@ -215,28 +217,101 @@ describe('level view', () => {
     const dungeon = generateDungeon(1, 0);
     const f = fakeStage();
     const v = createLevelView(f.stage, dungeon, kit);
-    const w = { ...fakeWorld(dungeon), time: 0, hero: { vx: 0, vz: 0 }, enemies: {}, bells: createBells(dungeon) } as unknown as World;
+    const w = { ...fakeWorld(dungeon), time: 0, hero: { vx: 0, vz: 0 }, enemies: {}, bells: createBells(dungeon), contract: createContract(dungeon) } as unknown as World;
     const [bell] = dungeon.bells!;
     f.at(bell!.x, bell!.z);
     const glyphs = Object.values(f.layers).flatMap(meshes).find((o) => o.name === 'station-glyphs')!;
-    const signs = dungeon.bells!.length * 2 + 1;
-    const live = glyphs.geometry.getAttribute('gB').array;
-    /** Light of the k-th sign of the bells. */
-    const level = (k: number): number => live[(live.length / 4 - signs + k) * 4 + 1]!;
+    // After them the sign of the hero and the thread to a foe.
+    const mark = dungeon.bells!.length * 2, thread = mark + 1;
+    const live = glyphs.geometry.getAttribute('gB').array, place = glyphs.geometry.getAttribute('gA').array;
+    const first = live.length / 4 - thread - 1;
+    /** Light, direction and last number of the k-th sign of the bells. */
+    const level = (k: number): number => live[(first + k) * 4 + 1]!;
+    const yaw = (k: number): number => live[(first + k) * 4 + 2]!;
+    const last = (k: number): number => live[(first + k) * 4 + 3]!;
     const go = (seconds: number): void => { for (let t = 0; t < seconds; t += 1 / 60) { w.time += 1 / 60; v.update(w, 1 / 60); } };
     go(0.1);
-    expect([level(0), level(1), level(signs - 1)], 'a bell that waits').toEqual([1, 1, 0]);
-    Object.assign(w.bells, { at: 0, rule: bell!.rule, left: BELL.seconds });
+    expect([level(0), level(1), level(mark), level(thread)], 'a bell that waits').toEqual([1, 1, 0, 0]);
+    Object.assign(w.bells, { at: 0, rule: BellRule.Dead, left: BELL.seconds, gathered: 3 });
     w.bells.state[0] = BellState.Held;
     go(1);
-    expect([level(0), level(1), level(signs - 1)], 'while the rule holds').toEqual([1, 0, 1]);
-    w.bells.left = 1.5;
-    go(0.1);
-    expect(level(signs - 1), 'the last seconds').not.toBe(1);
+    expect([level(0), level(1), level(mark), level(thread)], 'while the rule holds').toEqual([1, 0, 1, 0]);
+    expect(yaw(mark), 'the dead he has gathered').toBe(3);
+
+    // Two foes across the water: the thread leads to the marked one, and swings over to the next.
+    const { x, z } = bell!;
+    Object.assign(w.enemies, { cap: 2, life: [Life.Alive, Life.Alive], x: [x + 8, x], z: [z, z - 6] });
+    Object.assign(w.bells, { rule: BellRule.Far, far: 0, farWorth: 0.7 });
+    go(0.5);
+    const at = (first + thread) * 4;
+    expect([level(thread), last(thread)].map((v) => +v.toFixed(3))).toEqual([1, 0.7]);
+    expect(yaw(thread)).toBeCloseTo(Math.PI / 2, 2);
+    expect(place[at + 3]).toBeCloseTo(8, 2);
+    // The needle on him goes to the other one, on whom a blow would toll.
+    expect(Math.abs(yaw(mark))).toBeCloseTo(Math.PI, 2);
+    w.bells.far = 1;
+    go(1);
+    expect(Math.abs(yaw(thread))).toBeCloseTo(Math.PI, 2);
+    expect(place[at + 3]).toBeCloseTo(6, 2);
+    w.bells.far = -1;
+    go(0.5);
+    expect(level(thread), 'nobody is marked').toBe(0);
+
+    w.bells.left = 1.9;
+    go(0.02);
+    expect(level(mark), 'the beat of the last seconds').toBeGreaterThan(1);
+    U.flashes.value = 0.15;
+    go(0.02);
+    expect(level(mark), 'with less flashing').toBeLessThan(1.06);
+    U.flashes.value = 1;
     Object.assign(w.bells, { at: -1, rule: -1, left: 0 });
     w.bells.state[0] = BellState.Spent;
     go(2);
-    expect([level(0), level(1), level(signs - 1)], 'a spent bell').toEqual([0, 0, 0]);
+    expect([level(0), level(1), level(mark), level(thread)], 'a spent bell').toEqual([0, 0, 0, 0]);
+    v.dispose();
+  });
+
+  it('opens the nailed coffin when he climbs out, and shuts it only over a hero who fell', () => {
+    const dungeon = generateDungeon(1, 0, ContractKind.Lid);
+    const { x, z } = dungeon.contract!;
+    const f = fakeStage();
+    const v = createLevelView(f.stage, dungeon, kit);
+    const w = { ...fakeWorld(dungeon), time: 0, hero: { vx: 0, vz: 0, dead: 0 }, enemies: {}, bells: createBells(dungeon), contract: createContract(dungeon) } as unknown as World;
+    f.at(x, z);
+    /** Drawn at the place of the contract: the shut coffin, the open one. */
+    const there = (): number[] => ['sarcophagus:prop', 'sarcophagus_open:prop'].map((name) => {
+      const g = meshes(f.layers.props).find((m) => m.name === name)!, a = g.geometry.getAttribute('iA');
+      return g.visible ? Array.from({ length: (g.geometry as InstancedBufferGeometry).instanceCount }, (_, k) => k).filter((k) => Math.hypot(a.getX(k) - x, a.getZ(k) - z) < 0.01).length : 0;
+    });
+    const glyphs = Object.values(f.layers).flatMap(meshes).find((o) => o.name === 'station-glyphs')!.geometry;
+    const kinds = glyphs.getAttribute('gB').array;
+    const ring = Array.from({ length: kinds.length / 4 }, (_, k) => k).find((k) => kinds[k * 4] === GlyphKind.Contract)!;
+    const light = (): number => kinds[ring * 4 + 1]!;
+    const turn = (state: number, dead = 0): number[] => {
+      Object.assign(w.contract, { state });
+      w.hero.dead = dead;
+      run(v, w, 2);
+      return there();
+    };
+    const { Open, Running, Kept, Lost } = ContractState;
+    expect(turn(Open)).toEqual([1, 0]);
+    let before = 0;
+    for (let nails = 0; nails <= CONTRACT.lid.nails; nails++) {
+      w.contract.count = nails;
+      run(v, w, 2);
+      expect(kinds[ring * 4 + 3]).toBe(nails);
+      expect(light(), `${nails} nails gone`).toBeGreaterThan(before + 0.1);
+      before = light();
+    }
+    expect(turn(Running)).toEqual([0, 1]);
+    expect(light()).toBe(0);
+    expect(turn(Kept)).toEqual([0, 1]);
+    expect(turn(Running)).toEqual([0, 1]);
+    expect(turn(Lost), 'the great enemy woke').toEqual([0, 1]);
+    turn(Running);
+    expect(turn(Lost, 1), 'the hero fell').toEqual([1, 0]);
+    turn(Open);
+    expect(turn(Lost), 'never opened').toEqual([1, 0]);
     v.dispose();
   });
 

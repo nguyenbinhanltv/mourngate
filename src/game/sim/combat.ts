@@ -5,7 +5,8 @@ import { clamp, clamp01 } from '../core/math';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { DungeonAffix } from '../systems/tiers';
-import { bellHearsDeath } from './bells';
+import { bellHearsBlow, bellHearsDeath } from './bells';
+import { contractHearsDeath, firstFall, xpShare } from './contracts';
 import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropLoot } from './loot';
@@ -96,8 +97,10 @@ export interface Blow {
   tears: boolean;
   /** Source of the damage, or -1 = the skill in `slot`. */
   source: number;
+  /** World.tick at which whatever strikes here was cast, 0 = just now: the blows of one wave, orb or volley share it. */
+  cast: number;
 }
-const blow: Blow = { slot: 0, coef: 0, dtype: 0, weight: 0, knock: 0, stagger: 1, status: 0, time: 0, power: 0, versusCold: 0, versusWeak: 0, tears: false, source: -1 };
+const blow: Blow = { slot: 0, coef: 0, dtype: 0, weight: 0, knock: 0, stagger: 1, status: 0, time: 0, power: 0, versusCold: 0, versusWeak: 0, tears: false, source: -1, cast: 0 };
 
 export function setBlow(slot: number, coef: number, dtype: number, weight: number, knock: number): Blow {
   blow.slot = slot;
@@ -113,6 +116,7 @@ export function setBlow(slot: number, coef: number, dtype: number, weight: numbe
   blow.versusWeak = 0;
   blow.tears = false;
   blow.source = -1;
+  blow.cast = 0;
   return blow;
 }
 
@@ -137,11 +141,11 @@ export function strikeEnemy(w: World, i: number, b: Blow, dx: number, dz: number
 
   const x = e.x[i]!;
   const z = e.z[i]!;
+  // Before it strikes: whoever falls to this blow comes after it.
+  bellHearsBlow(w, i, b.slot, b.cast || w.tick);
   react(w, i, amount, b.dtype, flags);
   const source = b.source < 0 ? skillSource(w.hero.classId, b.slot) : b.source;
   damageEnemy(w, i, amount, b.dtype, flags, dx, dz, b.knock, source);
-  // The Bell Across the Water answers it in stepBells.
-  w.bells.struck = 1;
   if (s.lifeOnHit > 0) giveLife(w, s.lifeOnHit);
   if (crit && b.slot === Slot.Core && w.hero.classId === ClassId.Penitent && hasMod(w, Slot.Core, SkillMod.critDetonate)) {
     spawnBurst(w, x, z, MODS.critDetonate.radius, typedRoll(w, DamageType.Fire) * MODS.critDetonate.coef, DamageType.Fire, REACTION.delay, REACTION.knock, source);
@@ -311,10 +315,13 @@ function kill(w: World, i: number, dx: number, dz: number, overkill: number, fla
   const run = w.run;
   run.kills++;
   if (tier >= Tier.Elite) run.eliteKills++;
-  run.xp += ENEMIES[type]!.xp * TIER_SCALE[tier]!.xp * w.tier.xp;
-  dropLoot(w, x, z, tier, w.stats.magicFind);
+  if (firstFall(w, i)) {
+    run.xp += ENEMIES[type]!.xp * TIER_SCALE[tier]!.xp * w.tier.xp * xpShare(w, i);
+    dropLoot(w, x, z, tier, w.stats.magicFind);
+  }
   rewardKill(w, i, x, z, wasFrozen);
   bellHearsDeath(w, i, source);
+  contractHearsDeath(w, i);
 }
 
 function rewardKill(w: World, i: number, x: number, z: number, wasFrozen: boolean): void {
@@ -705,6 +712,7 @@ function die(w: World): void {
   h.pathLen = h.walkDue = 0;
   h.bufferSlot = 0;
   h.targetEnemy = h.targetLoot = h.targetStation = h.targetBell = -1;
+  h.targetLid = 0;
   h.burnDps = h.poisonDps = h.potionT = 0;
   h.killStreak = 0;
   for (let id = 0; id < h.buffs.length; id++) endBuff(w, id);

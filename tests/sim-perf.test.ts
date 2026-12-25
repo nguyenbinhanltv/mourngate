@@ -29,6 +29,11 @@ describe('the sim under full load', () => {
     expect(Math.max(...report.windows)).toBeLessThan(1.5);
   });
 
+  it('keeps each contract of the ringers on the way, and asks for it in less than 0.02 ms', () => {
+    for (const kept of report.kept) expect(kept).toBeGreaterThan(0);
+    for (const ms of report.contractMs) expect(ms).toBeLessThan(0.02);
+  });
+
   it('keeps nothing: the heap does not grow over 20000 steps', () => {
     // The ground fills up with items and the engine compiles a little more: about half a megabyte. 50 bytes a step would show.
     expect(report.heapAfter - report.heapBefore).toBeLessThan(1_000_000);

@@ -43,7 +43,8 @@ def lobes(core, shafts, n=4):
     return np.array(P), np.array(N)
 
 
-BUNDLE = lobes(.5, [(k * math.pi / 2, .5, .235) for k in range(4)] + [(k * math.pi / 2 + math.pi / 4, .5, .15) for k in range(4)], 4)
+SHAFTS = [(k * math.pi / 2, .5, .235) for k in range(4)] + [(k * math.pi / 2 + math.pi / 4, .5, .15) for k in range(4)]
+BUNDLE = lobes(.5, SHAFTS, 4)
 
 
 def ring(m, R, prof, reg='cope', stone=.8, grow=1.0, **kw):
@@ -126,101 +127,288 @@ def _oct(a, b):
     return [(k, a), (a, k), (a, -k), (k, -a), (-k, -a), (-a, -k), (-a, k), (-k, a)]
 
 
-def split_top(m, outline, y, f, rings=4):
-    """Break across a shaft. f: height of the surface at (x, z). Points of neighbouring rings stand between each other, so no lines
-    run to the middle, and every facet keeps its own light."""
+# --- broken pillars --------------------------------------------------------------------------------------------------------
+SHAFT = .735                                                            # radius of BUNDLE over its big shafts
+TORN = lobes(.5, SHAFTS, 7)                                             # the same bundle with more points, for the edge of a break
+TORN = tuple(a[np.linalg.norm(np.roll(TORN[0], -1, 0) - TORN[0], axis=1) > .02] for a in TORN)      # without the slivers in the creases
+PER_FLUTE = len(TORN[0]) // 8
+FRESH = {'wax': A3(.8, .85, 1.1), 'fracture': A3(1.3, 1.28, 1.3)}        # sheets for stone that no weather has seen, and their tints
+
+
+def compass(deg):
+    """Direction in the plane of the ground, (x, z): 0 is the front, 90 is +X."""
+    a = math.radians(deg)
+    return np.array([math.sin(a), math.cos(a)])
+
+
+def inside(q, ring_):
+    """Which points lie in a closed outline."""
+    a, b = ring_, np.roll(ring_, -1, 0)
+    x, y = q[:, :1], q[:, 1:]
+    up = (a[:, 1] > y) != (b[:, 1] > y)
+    d = np.where(np.abs(b[:, 1] - a[:, 1]) < 1e-12, 1e-12, b[:, 1] - a[:, 1])
+    return (up & (x < a[:, 0] + (y - a[:, 1]) / d * (b[:, 0] - a[:, 0]))).sum(1) % 2 == 1
+
+
+def delaunay(q):
+    """Triangles over points of the plane, by adding one point after the other."""
+    n = len(q)
+    c, r = q.mean(0), 40 * np.ptp(q, axis=0).max()
+    p = np.vstack([q, c + r * np.array([[0, 2], [-2, -1], [2, -1]])])
+
+    def circle(t):
+        a, b, d = p[t[0]], p[t[1]] - p[t[0]], p[t[2]] - p[t[0]]
+        k = 2 * (b[0] * d[1] - b[1] * d[0])
+        u = np.array([d[1] * (b @ b) - b[1] * (d @ d), b[0] * (d @ d) - d[0] * (b @ b)]) / (k or 1e-18)
+        return a + u, u @ u
+    tri = {(n, n + 1, n + 2): circle((n, n + 1, n + 2))}
+    for i in range(n):
+        bad = [t for t, (o, rr) in tri.items() if (p[i] - o) @ (p[i] - o) < rr]
+        edges = [e for t in bad for e in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0]))]
+        for t in bad:
+            del tri[t]
+        for e in edges:
+            if (e[1], e[0]) not in edges:
+                tri[(*e, i)] = circle((*e, i))
+    return np.array([t for t in tri if max(t) < n])
+
+
+def rough_break(m, rim, f, down, facet=.075, stretch=1.5, bare=.38, lumps=5.6, deep=.09):
+    """Face of a break inside a closed rim of (x, y, z): facets of three fingers' breadth, longer along the fall line than across it.
+
+    f: height at (x, z); down: compass direction of the fall line. bare: how far up the normal of a facet above the low ledge may
+    point. The snow of the game goes by that, and it is to lie on the ledge only. lumps, deep: how many swells, how deep between them.
+    """
     r = m.r
-    n = len(outline)
-    c = outline.mean(0)
-    per = np.linspace(0, 1, n, endpoint=False)
-    P, first = [np.column_stack([outline[:, 0], y, outline[:, 1]])], [0]
-    counts = [n]
-    for k in range(1, rings):
-        g = 1 - k / rings
-        w = max(5, int(round(n * g * .8)))
-        at = (np.arange(w) + r.uniform(0, 1) + r.uniform(-.28, .28, w)) / w % 1
-        at.sort()
-        q = np.stack([np.interp(at, np.append(per, 1), np.append(outline[:, a], outline[0, a])) for a in (0, 1)], 1)
-        q = c + (q - c) * (g + r.uniform(-.045, .045, w))[:, None]
-        first.append(first[-1] + counts[-1]); counts.append(w)
-        P.append(np.column_stack([q[:, 0], f(q), q[:, 1]]))
-    first.append(first[-1] + counts[-1])
-    P.append(np.array([[c[0], float(f(c[None])[0]), c[1]]]))
-    P = np.concatenate(P)
-    ang = np.arctan2(P[:, 0] - c[0], P[:, 2] - c[1])
-    tri = []
-    for k in range(rings - 1):                                          # zip two rings of different count by angle
-        A, B = (np.arange(first[e], first[e] + counts[e]) for e in (k, k + 1))
-        A, B = A[np.argsort(ang[A])], B[np.argsort(ang[B])]
-        i = j = 0
-        while i < len(A) or j < len(B):
-            ai = ang[A[(i + 1) % len(A)]] + (2 * math.pi if i + 1 >= len(A) else 0) if i < len(A) else 99
-            bj = ang[B[(j + 1) % len(B)]] + (2 * math.pi if j + 1 >= len(B) else 0) if j < len(B) else 99
-            if ai <= bj:
-                tri.append((A[i % len(A)], A[(i + 1) % len(A)], B[j % len(B)])); i += 1
-            else:
-                tri.append((A[i % len(A)], B[(j + 1) % len(B)], B[j % len(B)])); j += 1
-    B = np.arange(first[rings - 1], first[rings - 1] + counts[-1])
-    B = B[np.argsort(ang[B])]
-    tri += [(B[i], B[(i + 1) % len(B)], first[rings]) for i in range(len(B))]
-    tri = np.array(tri)
-    g = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]])
-    g = np.where(g[:, 1:2] < 0, -g, g)
-    keep = np.linalg.norm(g, axis=1) > 1e-7
-    tri, g = tri[keep], unit(g[keep])
-    F = regions()['fracture']
-    Q = P[tri].reshape(-1, 3)
+    d = compass(down)
+    axes = np.stack([d * stretch, [d[1], -d[0]]], 1)                    # in this frame the facets are even, although the face is steep
+    o = rim[:, [0, 2]] @ axes
+    lo, hi = o.min(0), o.max(0)
+    g = np.stack(np.meshgrid(np.arange(lo[0], hi[0], facet), np.arange(lo[1], hi[1], facet * .87)), -1)
+    g[1::2, :, 0] += facet / 2
+    g = g.reshape(-1, 2) + r.uniform(-.27, .27, (g.size // 2, 2)) * facet
+    g = g[inside(g, o) & (np.linalg.norm(g[:, None] - o[None], axis=2).min(1) > facet * .62)]
+    for _ in range(9):                                                  # a side of the rim that no triangle uses is cut in half
+        o = rim[:, [0, 2]] @ axes
+        tri = delaunay(np.vstack([o, g]))
+        tri = tri[inside(np.vstack([o, g])[tri].mean(1), o)]
+        used = {tuple(sorted(e)) for t in tri for e in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0]))}
+        lost = [i for i in range(len(rim)) if tuple(sorted((i, (i + 1) % len(rim)))) not in used]
+        if not lost:
+            break
+        rim = np.insert(rim, [i + 1 for i in lost], [(rim[i] + rim[(i + 1) % len(rim)]) / 2 for i in lost], axis=0)
+    else:
+        raise ValueError(f'{m.name}: the break does not keep to its rim')
+    flat = g @ np.linalg.inv(axes)
+    P = np.vstack([rim, np.column_stack([flat[:, 0], f(flat), flat[:, 1]])])
+    above = np.clip((P[:, 1] - P[:, 1].min()) / np.ptp(P[:, 1]) * 8 - 1.2, 0, 1)      # 0 on the low ledge, 1 from the tear on
+    # Creases between rounded swells, and grit on them. Facets of one size without either look like cut crystal.
+    swell = .5 - np.abs(noise3(P * (1, 0, 1), 21, lumps, 2))
+    grit = .03 * noise3(P * (1, 0, 1), 22, 9, 2) + r.uniform(-.012, .012, len(P))
+    # Never above the rim, where one would see the back of a facet; and little of it on the ledge, because snow levels what it covers.
+    P[len(rim):, 1] += (np.minimum(deep * (swell - .5) + grit, 0) * (.2 + .8 * above))[len(rim):]
+    n = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]])
+    n = unit(np.where(n[:, 1:2] < 0, -n, n))
     soft = np.zeros_like(P)
     for j in range(3):
-        np.add.at(soft, tri[:, j], g)
-    N = unit(np.repeat(g, 3, 0) * .6 + unit(soft + 1e-9)[tri].reshape(-1, 3) * .4)
-    steep = 1 - np.clip(g[:, 1], 0, 1)
-    tone = np.repeat((.92 - .24 * steep + r.uniform(-.07, .07, len(g))), 3)[:, None] * np.ones(3)
-    U = Q[:, [0, 2]] - c + .6
-    m.add(Q, N, F.uv(np.clip(U[:, 0] * .92 + Q[:, 1] * .02, .01, F.w - .01), np.clip(U[:, 1] * .92, .01, F.h - .01)), np.arange(len(Q)).reshape(-1, 3), tone)
+        np.add.at(soft, tri[:, j], n)
+    N = unit(n[:, None] * .65 + unit(soft)[tri] * .35)
+    N = N @ m.M.T                                                       # up is up in the game, also where the piece lies on its side
+    up = np.minimum(N[..., 1], 1 + (bare - 1) * above[tri])
+    fall = unit((m.M @ A3(d[0], 0, d[1]))[[0, 2]])
+    flat_way = unit(N[..., [0, 2]] + fall * .4) * np.sqrt(1 - up ** 2)[..., None]
+    N = np.where((up < N[..., 1])[..., None], np.stack([flat_way[..., 0], up, flat_way[..., 1]], -1), N)
+    face = n @ m.M.T
+    against = (N.sum(1) * face).sum(1) < .15                            # the exporter would turn these round, and one would see through them
+    way = unit(face[:, [0, 2]]) * math.sqrt(1 - bare ** 2)
+    N = np.where(against[:, None, None], np.column_stack([way[:, 0], np.full(len(way), bare), way[:, 1]])[:, None], N) @ m.M
+    # The pale sheet has no grain and the rough one is no paler than the frosted outside: swells take the first, creases the
+    # second, and the pale one darkens towards the seam until both are equal.
+    Q = P[tri]
+    uv = np.stack([Q @ A3(d[1], 0, -d[0]), Q @ unit(A3(d[0], -1, d[1]))], -1)
+    high = swell[tri] - np.quantile(swell, .4)
+    tint = .95 + .22 * noise3(Q.reshape(-1, 3), 5, 6, 3).reshape(high.shape)
+    pale = high.mean(1) > 0
+    count = np.bincount(tri.ravel(), minlength=len(P))
+    for _ in range(2):                                                  # the majority round about decides: single triangles look like scraps of paper
+        pale = (np.bincount(tri.ravel(), np.repeat(pale, 3), len(P)) / np.maximum(count, 1))[tri].mean(1) > .5
+    for sheet, on, shade in (('wax', pale, tint * np.interp(high, [0, .22], [.62, 1])), ('fracture', ~pale, tint)):
+        R = regions()[sheet]
+        fold = lambda q, size: .01 + (size - .02) * np.abs((q / (size - .02)) % 2 - 1)      # true scale: the sheet turns back at its edges
+        m.add(Q[on].reshape(-1, 3), N[on].reshape(-1, 3), R.uv(fold(uv[on][..., 0], R.w), fold(uv[on][..., 1], R.h)).reshape(-1, 2), np.arange(on.sum() * 3).reshape(-1, 3), shade[on].reshape(-1, 1) * FRESH[sheet])
 
 
-def broken_pillar(top, lean, chunks):
-    """Stump of a pillar: split along a slanting plane, bits of the drum around its foot."""
-    def make(m):
-        r = m.r
-        pillar_foot(m)
-        P, N = BUNDLE
-        y1 = top - (1.05 if top > 2 else .55)                           # where the break begins
-        if y1 > 1.2:
-            shaft_courses(m, .9, y1)
-        else:
-            y1 = .9
-        a = math.pi * (.78 if top > 2 else 1.3)                         # the splinter stands at the back, the break falls towards the front
-        d = np.array([math.sin(a), math.cos(a)])
-        # sheared off along a slanting plane; one tall splinter of the shaft is left at the edge
-        side = np.array([d[1], -d[0]])
-        room = top - y1 - .1
+def low_foot(m, steps, deg):
+    """The octagon of the whole pillar with low steps, so that the shaft above it counts. Returns where the shaft begins.
 
-        def crown(q):
-            q3 = np.column_stack([q[:, 0], q[:, 0] * 0, q[:, 1]])
-            u, v = q @ d + .08 * noise3(q3, 71, 1.8, 2), q @ side + .08 * noise3(q3, 72, 2.0, 2)
-            low = .04 + room * (.56 if top > 2 else .4) * np.clip(.44 + u * lean, 0, 1)
-            shard = np.clip((u - .22) / .07, 0, 1) * np.clip((v + .4) / .08, 0, 1) * np.clip((.16 - v) / .1, 0, 1)
-            step = .05 * np.floor((v * .9 + u * .35) / .3)               # beds of the stone
-            return y1 + np.clip(low + step + shard * room * (.5 + .22 * np.clip(-v * 2, -1, 1)) + .016 * noise3(q3, 73, 5, 2), .04, room + .1)
-        h = crown(P)
-        h += top - h.max()
-        q = np.vstack([P, P[:1]])
-        n = np.vstack([N, N[:1]])
-        hh = np.append(h, h[0])
-        per = np.append(0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1)))
-        reg = regions()['drum0']
-        k = len(q)
-        V = np.concatenate([np.stack([q[:, 0], np.full(k, y1), q[:, 1]], 1) - np.stack([n[:, 0], np.zeros(k), n[:, 1]], 1) * .014, np.stack([q[:, 0], np.full(k, y1 + .02), q[:, 1]], 1), np.stack([q[:, 0], hh, q[:, 1]], 1)])
-        f = min(1, 3.95 / per[-1])
-        m.add(V, np.tile(np.stack([n[:, 0], np.zeros(k), n[:, 1]], 1), (3, 1)), reg.uv(np.tile(per * f, 3), np.concatenate([np.zeros(k), np.full(k, .02), np.minimum(.7, hh - y1)])), [t for g in (0, 1) for j in range(k - 1) for t in ((g * k + j, g * k + j + 1, (g + 1) * k + j + 1), (g * k + j, (g + 1) * k + j + 1, (g + 1) * k + j))], m.tone(.06))
-        split_top(m, P, h, lambda q, c=h - crown(P): crown(q) + c.mean())
-        if top > 2:
-            iron_band(m, 1.42)
-        for x, z, s, y in chunks:
-            m.stone((x, y, z), np.array([.42, .3, .34]) * s, rot(r.uniform(-90, 90), r.uniform(-25, 25), r.uniform(-25, 25)), chip=.8)
-    return make
+    It has settled towards the compass direction deg: there the snow of the yard runs over its rim, which is a clean line all round otherwise.
+    """
+    with m.at(0, -.04, 0, yaw=deg, pitch=4.5), m.at(yaw=-deg):
+        for (a, b), y in zip(((1.2, 1.12), (1.0, .93))[:steps], (0, .15)):
+            octagon(m, a, b, [(0, y - .16), (0, y + .115), (-.03, y + .15), (.55 - a, y + .16)])
+        y = .15 * steps
+        ring(m, BUNDLE, [(.085, y), (.03, y + .07), (-.015, y + .16)], 'roll', stone=0)     # it leans with the foot, so its top reaches into the upright shaft
+    return y + .03
+
+
+def torn_shaft(m, f, y0=.45, h=.56):
+    """Shaft in drums that ends in a break. f: height of the break at (x, z). Returns the rim of the break."""
+    r = m.r
+    q, n = TORN
+    # The arris is chipped all along, and the round tips have spalled: a clean outline makes petals of them.
+    far = np.linalg.norm(q, axis=1)
+    lip = r.uniform(.015, .04, len(q)) + np.clip(far - .5, 0, .25) * np.clip(.15 + .4 * noise3(np.column_stack([q[:, 0], q[:, 0] * 0, q[:, 1]]), int(r.integers(99)), 2.6, 2), 0, .3)
+    top = f(q * (1 - lip / far)[:, None])
+    wall = top - lip * 1.25
+    ys = courses(r, y0, max(top.max(), y0 + h) + .1, h, vary=.12)
+    # where the break crosses a joint the outline gets a corner, or the drums above and below would leave a gap
+    A = np.column_stack([q, n, top, wall, lip])
+    for y in ys:
+        B = np.roll(A, -1, 0)
+        out = []
+        for a, b in zip(A, B):
+            out.append(a)
+            if (a[5] - y) * (b[5] - y) < 0:
+                out.append(a + (b - a) * (y - a[5]) / (b[5] - a[5]))
+        A = np.array(out)
+    q, n, top, wall, lip = A[:, :2], unit(A[:, 2:4]), A[:, 4], A[:, 5], A[:, 6]
+    k = len(q)
+    e = np.arange(k + 1) % k
+    per = np.append(0, np.cumsum(np.linalg.norm(np.roll(q, -1, 0) - q, axis=1)))
+    n3 = np.column_stack([n[:, 0], n[:, 0] * 0, n[:, 1]])
+    at = lambda y, back=0.0: np.column_stack([q[:, 0], y, q[:, 1]]) - n3 * np.reshape(back, (-1, 1))
+    strip = np.array([((j, j + 1, k + j + 2), (j, k + j + 2, k + j + 1)) for j in range(k)])
+    for a, b in zip(ys, ys[1:]):
+        stands = (wall[e[:-1]] > a - 1e-6) & (wall[e[1:]] > a - 1e-6)       # elsewhere the break lies lower than this drum
+        t = np.asarray(m.tone(.09))
+        g = regions()[f'drum{int(r.integers(2))}']
+        off, ku = r.uniform(0, .05), min(1, (g.w - .06) / per[-1])
+        z = [np.full(k, a), np.clip(wall, a, a + .018), np.clip(wall, a, b)]
+        uv = [g.uv(off + per * ku, (y[e] - a) / (b - a) * g.h) for y in z]
+        joint = n3 + UP * .35                                           # too steep for the snow of the game, which would draw it white
+        for lo, hi, nn, shade in (((z[0], 0, 0), (z[0], .016, 0), joint, .45), ((z[0], .016, 0), (z[1], 0, 1), n3, .6), ((z[1], 0, 1), (z[2], 0, 2), n3, 1.0)):
+            m.add(np.vstack([at(*lo[:2])[e], at(*hi[:2])[e]]), np.tile(unit(nn)[e], (2, 1)), np.vstack([uv[lo[2]], uv[hi[2]]]), strip[stands], t * shade)
+    F = regions()['fracture']
+    rim = at(top, lip)
+    m.add(np.vstack([at(wall)[e], rim[e]]), np.tile(unit(n3 + UP * .5)[e], (2, 1)), F.uv(np.tile((per * .4) % 1.0 + .02, 2), np.repeat([.3, .36], k + 1)), strip, 1.25)
+    return rim
+
+
+def slanting(lo, hi, down, knee=-.3, back=.5, seed=73):
+    """One slanting break: a ledge on the low side, a steep tear from `knee` on (-1..1 across the shaft), then on to the crest.
+    back: how far the crest falls off along itself, so that it ends in one point."""
+    d = -compass(down)
+    P = BUNDLE[0]
+    a = np.arctan2(P[:, 0], P[:, 1])
+    o = np.argsort(a)
+
+    def f(q):
+        # Measured on an even circle: cut straight through the bundle, a break as steep as this one leaves every shaft its own peak.
+        q = q * SHAFT / np.interp(np.arctan2(q[:, 0], q[:, 1]), a[o], np.linalg.norm(P, axis=1)[o], period=2 * math.pi)[:, None]
+        q3 = np.column_stack([q[:, 0], q[:, 0] * 0, q[:, 1]])
+        u = q @ d / SHAFT + .16 * noise3(q3, seed + 1, 1.7, 2)
+        v = q @ np.array([d[1], -d[0]]) / SHAFT
+        rise = np.interp(u, [-1, knee, knee + .6, .95], [0, .08, .68, 1])
+        return lo + (hi - lo) * rise * (1 - back * np.clip(.5 + .55 * v, 0, 1)) + .034 * (hi - lo) * noise3(q3, seed, 3.2, 3)
+    return f
+
+
+def split_off(r, flutes):
+    """Outline of a few flutes on the +X side with a torn back, its middle at 0; normals of the flutes; how many points these have."""
+    P, N = TORN
+    k = np.arange(PER_FLUTE * flutes + 1) + PER_FLUTE * ((9 - flutes) // 2 - 3)
+    arc, n = P[k], N[k]
+    a, b = arc[-1], arc[0]
+    s = np.linspace(0, 1, 8)[1:-1, None]
+    o = np.vstack([arc, a + (b - a) * s + A3(-1, 0)[None] * (r.uniform(-.03, .05, (6, 1)) + .08 * np.sin(s * math.pi))])
+    return o - o.mean(0), n, len(arc)
+
+
+def level(q, y):
+    """Points (x, z) of an outline at a height, one for all or one for each."""
+    return np.column_stack([q[:, 0], np.broadcast_to(y, (len(q),)), q[:, 1]])
+
+
+def between(k):
+    """Triangles between two rows of k points."""
+    return np.array([t for j in range(k - 1) for t in ((j, j + 1, k + j + 1), (j, k + j + 1, k + j))])
+
+
+def fallen_piece(m, length, flutes):
+    """What split off the shaft: a few of its flutes on the +X side, torn behind and at the upper end. Middle at 0, axis along Y."""
+    o, n, c = split_off(m.r, flutes)
+    arc = o[:c]
+    f = lambda q: length / 2 - .35 * (q[:, 0] + .1) + .3 * q[:, 1] + .03 * noise3(level(q, 0.0), 9, 5, 2)
+    top = f(o)
+    per = np.append(0, np.cumsum(np.linalg.norm(np.diff(arc, axis=0), axis=1)))
+    m.add(np.vstack([level(arc, -length / 2), level(arc, top[:c])]), np.tile(level(n, 0.0), (2, 1)), regions()['drum1'].uv(np.tile(per, 2) + .4, np.concatenate([np.zeros(c), top[:c] + length / 2])), between(c), m.tone(.06))
+    back = np.vstack([o[c - 1:], o[:1]])
+    F = regions()['fracture']
+    m.add(np.vstack([level(back, -length / 2), level(back, f(back))]), (-1, 0, 0), F.uv(np.tile(np.linspace(.05, 1, len(back)), 2), np.repeat([.05, .7], len(back))), between(len(back)), 1.2)
+    rough_break(m, level(o, top), f, 90, stretch=1.0, bare=1.0)
+    m.cap(level(o, -length / 2), -UP, F, 1.0)
+
+
+def fallen_shaft(m, length, flutes, h=.62, slant=.42, rag=.12):
+    """A length of shaft that split off: flutes on the +X side, drums with their joints, torn behind and at both ends. Middle at 0, axis along Y."""
+    r = m.r
+    o, n, c = split_off(r, flutes)
+    arc, out = o[:c], level(n, 0.0)
+    # Both tears run back from the flutes, so that they are seen when the piece lies on its back.
+    head = lambda q: length / 2 - slant * q[:, 0] + .3 * q[:, 1] + rag * noise3(level(q, 0.0), 9, 2.6, 3)
+    foot = lambda q: -length / 2 + slant * q[:, 0] + .22 * q[:, 1] + rag * noise3(level(q, 0.0), 12, 2.6, 3)
+    top, low = head(o), foot(o)
+    per = np.append(0, np.cumsum(np.linalg.norm(np.diff(arc, axis=0), axis=1)))
+    ys = courses(r, low[:c].min() - .01, top[:c].max() + .01, h, vary=.1)
+    for a, b in zip(ys, ys[1:]):
+        t, g, off = np.asarray(m.tone(.09)), regions()[f'drum{int(r.integers(2))}'], r.uniform(0, .5)
+        rows = [np.minimum(np.maximum(low[:c], y), top[:c]) for y in (a, a + .018, b)]
+        uv = [g.uv(off + per, (y - a) / (b - a) * g.h) for y in rows]
+        # The normals of a joint look past the sky at any slant, or the snow of the game would draw it as a white line.
+        for (lo, i, p), (hi, j, q), nn, shade in (((rows[0], 0, 0), (rows[0], .02, 0), UP * .8 - out * .5, .4), ((rows[0], .02, 0), (rows[1], 0, 1), out * .3 - UP, .5), ((rows[1], 0, 1), (rows[2], 0, 2), out, 1.0)):
+            m.add(np.vstack([level(arc, lo) - out * i, level(arc, hi) - out * j]), np.tile(nn, (2, 1)), np.vstack([uv[p], uv[q]]), between(c), t * shade)
+    back = np.vstack([o[c - 1:], o[:1]])
+    k = len(back)
+    rows = [foot(back) * (1 - v) + head(back) * v for v in np.linspace(0, 1, 4)]
+    for lo, hi in zip(rows, rows[1:]):
+        m.add(np.vstack([level(back, lo), level(back, hi)]), (-1, 0, 0), regions()['fracture'].uv(np.tile(np.linspace(.05, 1, k), 2), np.repeat([.05, .7], k)), between(k), 1.1)
+    rough_break(m, level(o, top), head, -90, stretch=1.0)
+    with m.at(pitch=180):                                               # rough_break only knows faces that look up
+        rough_break(m, level(o * (1, -1), -low)[::-1], lambda q: -foot(q * (1, -1)), 90, stretch=1.0, bare=1.0)
+
+
+def lid(m, f, y=1.26):
+    """Floor inside a tall stub, just below the height from which the game dissolves it before the hero. Without it one sees into a hollow shaft."""
+    q = TORN[0] * .99
+    k = len(q)
+    P = np.vstack([level(q, np.minimum(y, f(q) - .06)), (0, y, 0)])
+    m.add(P, (0, .3, .95), regions()['fracture'].uv(P[:, 0] * .7 + .55, P[:, 2] * .7 + .55), [(j, (j + 1) % k, k) for j in range(k)], .7)      # leans, or snow would lie in there
+
+
+def pillar_broken_a(m):
+    y = low_foot(m, 2, -25)
+    f = slanting(1.2, 2.95, -105, knee=-.45)
+    rough_break(m, torn_shaft(m, f, y), f, -105)
+    with m.at(-.76, .3, .62, yaw=-41 + 90, pitch=8, roll=104):
+        fallen_piece(m, .5, 4)
+    lid(m, f)
+
+
+def pillar_broken_b(m):
+    y = low_foot(m, 1, -40)
+    f = slanting(.74, 1.72, 78, knee=-.35, seed=80)
+    rough_break(m, torn_shaft(m, f, y), f, 78, lumps=6.5, deep=.13)
+    with m.at(.44, .27, .64, yaw=20 + 90, pitch=-14, roll=101):
+        fallen_piece(m, .42, 4)
+
+
+def pillar_broken_c(m):
+    """Toppled: a stub with its high side at the back, and a length of the shaft that leans against it."""
+    y = low_foot(m, 1, -15)
+    f = slanting(.68, 1.5, -35, knee=-.2, back=-.1, seed=84)
+    rough_break(m, torn_shaft(m, f, y), f, -35)
+    with m.at(.71, .72, -.01, yaw=-82, roll=54):
+        fallen_shaft(m, 1.52, 3)
 
 
 def pillar_drum(m):
@@ -822,8 +1010,7 @@ def _slabs(R, r):
 
 PIECES = {
     'pillar': ('yard', pillar), 'pillar_slim': ('yard', pillar_slim),
-    'pillar_broken_a': ('yard', broken_pillar(2.6, .8, [(.98, .72, .66, .7), (-.8, .62, .88, .9), (-1.0, .4, -.5, .7)])),
-    'pillar_broken_b': ('yard', broken_pillar(1.5, .9, [(.86, .66, .7, 1.0), (.95, .4, -.7, .8), (-.9, .62, .5, .7), (-.35, .4, 1.05, .6)])),
+    'pillar_broken_a': ('yard', pillar_broken_a), 'pillar_broken_b': ('yard', pillar_broken_b), 'pillar_broken_c': ('yard', pillar_broken_c),
     'pillar_drum': ('yard', pillar_drum),
     'stair_2': ('yard', stairs(2)), 'stair_4': ('yard', stairs(4)), 'stair_side': ('yard', stair_side),
     'railing_stone': ('yard', railing_stone), 'railing_timber': ('yard', railing_timber),

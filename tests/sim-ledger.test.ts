@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Ev } from '@/game/core/events';
-import { Affix, BuffId, ClassId, DamageType, EnemyType, Reaction, Slot, Status, Tier } from '@/game/core/ids';
+import { Affix, BuffId, ClassId, ContractKind, ContractState, DamageType, EnemyType, Reaction, Slot, Status, Tier } from '@/game/core/ids';
 import { killerOf, runDetail } from '@/game/run-detail';
 import { applyStatus, damageEnemy, damageHero, grantBuff, setBlow, strikeEnemy } from '@/game/sim/combat';
 import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
@@ -161,6 +161,16 @@ describe('the ledger of a run', () => {
     expect(skillSource(1, 7)).toBeLessThan(Source.Burn);
     expect(Source.Reaction + 4).toBe(Source.Thorns);
   });
+});
+
+it('tells what came of the contract, where there was one', () => {
+  expect(runDetail(arena()).contract).toBeNull();
+  const w = arena({ contract: { kind: ContractKind.Lid, x: 9, z: 9, rotY: 0, seed: 0.4, gifts: [1, 2, 4], every: 1, bell: -1 } });
+  const seen = Object.values(ContractState).map((state) => {
+    w.contract.state = state;
+    return runDetail(w).contract;
+  });
+  expect(seen).toEqual([false, false, true, false].map((kept) => ({ name: 'The Nailed Lid', kept })));
 });
 
 describe('who struck the hero down', () => {

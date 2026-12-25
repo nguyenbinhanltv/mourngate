@@ -2,11 +2,13 @@ import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, Mesh, MeshSta
 import { atan, attribute, float, Fn, mix, normalize, normalLocal, positionGeometry, uniform, varying, vec2, vec3 } from 'three/tsl';
 import { CAP } from '../core/constants';
 import { Ev } from '../core/events';
-import { HazardKind, HazardShape, Slot } from '../core/ids';
+import { ContractKind, ContractState, HazardKind, HazardShape, Slot } from '../core/ids';
+import { clamp01 } from '../core/math';
 import type { GameSettings } from '../api';
 import type { World } from '../sim/world';
 import { NAILS, Web, type BossFight } from '../sim/boss';
 import { cordCount } from '../sim/bosses/wright';
+import { CONTRACT } from '../sim/tuning';
 import { CORD_WAX } from '../vfx/presets/cordpull';
 import { cracks } from '../vfx/presets/looks';
 import {
@@ -21,7 +23,8 @@ import { staysInWeb } from './web';
 /**
  * Draws World.hazards: one instanced draw per shape for warnings, one for ground that stays dangerous (fire, poison) or
  * belongs to the hero (frost, holy ground), one for nails. Everything is a distance field in metres, so rims keep their
- * width at any size. The web of Wystan is drawn from his fight: his nails with the walls, his cords with the ground.
+ * width at any size. The web of Wystan is drawn from his fight: his nails with the walls, his cords with the ground. So are the
+ * nails in front of a nailed coffin and the rope of a contract, which hurt nobody.
  */
 export interface Telegraphs {
   /** Once per frame, before World.events is cleared: the flash of a hazard that ends when it fires comes from the queue. */
@@ -46,6 +49,12 @@ const WALLS = 6;
 const PEG = { size: 1.8, girth: 2.1, drop: 9, fall: 0.35, sink: 0.3 } as const;
 /** Cords between his nails: metres from the middle to the edge, how far a slack one strays, seconds to lay and to tighten them, least light on them. */
 const CORD = { half: 0.065, bow: 0.34, laid: 0.35, tight: 0.12, light: 0.5 } as const;
+/** The nails that hold the lid of a contract: metres in front of the middle of the coffin and from one to the next, size like that of a peg, and how near the hero has to be to see them. */
+const HELD = { front: 0.86, apart: 0.62, size: 1.25, seen: 26 } as const;
+/** Ends of the rope between the three. */
+const ROPED = 3;
+/** Seconds the rope takes to come and to go. */
+const ROPE_FADE = 0.6;
 
 const Tone = { Danger: 0, Amber: 1 } as const;
 const Soil = { Fire: 0, Poison: 1, Frost: 2, Holy: 3, Ember: 4, Cord: 5 } as const;
@@ -105,6 +114,8 @@ class Batch {
       this.geometry.setAttribute(k, a);
       return a;
     });
+    // Flat, and only ever seen from above: three would draw both sides, one after the other.
+    material.forceSinglePass = true;
     this.mesh = new Mesh(this.geometry, material);
     this.mesh.name = name;
     this.mesh.renderOrder = order;
@@ -377,14 +388,14 @@ class NailWalls {
     }
   }
   /** One long nail. `t` = seconds since it landed, below 0 while it falls; `end` = seconds until it has sunk, or -1. */
-  peg(x: number, z: number, t: number, end: number): void {
+  peg(x: number, z: number, t: number, end: number, size: number = PEG.size): void {
     if (t < -PEG.fall || this.n >= NAILS_PER_WALL * WALLS) return;
     const drop = Math.min(0, t / PEG.fall);
     const down = end < 0 ? 0 : Math.min(1, Math.max(0, 1 - end / PEG.sink));
     const lean = Math.sin(x * 7.3 + z * 3.7);
     const shiver = t > 0 ? 0.09 * Math.exp(-7 * t) * Math.sin(70 * t) : 0;
-    this.foot.setXYZW(this.n, x, z, PEG.drop * (1 - (1 + drop) ** 2) - 0.22 - down * down * PEG.size, PEG.girth);
-    this.form.setXYZW(this.n, 0.09 * lean + shiver, 0.05 * lean, t < 0 ? 0.6 : 0.6 * Math.exp(-9 * t), PEG.size);
+    this.foot.setXYZW(this.n, x, z, PEG.drop * (1 - (1 + drop) ** 2) - 0.22 - down * down * size, PEG.girth);
+    this.form.setXYZW(this.n, 0.09 * lean + shiver, 0.05 * lean, t < 0 ? 0.6 : 0.6 * Math.exp(-9 * t), size);
     this.n++;
   }
   private show(n: number): void {
@@ -414,7 +425,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
     const { m, pos, lies } = plot();
     return {
       warnings: [HazardShape.Circle, HazardShape.Ring, HazardShape.Cone, HazardShape.Rect].map((shape) => new Batch(`warning ${shape}`, WARNINGS, Order.telegraph + 1, blended(warningLook(shape, m), pos, null, lies, true))),
-      soil: new Batch('burning ground', CAP.hazards + NAILS, Order.telegraph, blended(soilLook(m, pos), pos, null, lies, true)),
+      soil: new Batch('burning ground', CAP.hazards + NAILS + ROPED, Order.telegraph, blended(soilLook(m, pos), pos, null, lies, true)),
     };
   });
   const nails = new NailWalls();
@@ -472,6 +483,43 @@ export function createTelegraphs(stage: Stage): Telegraphs {
     }
   };
 
+  let place: World['level'] | null = null;
+  /** Seconds since each nail of the lid began to sink, and how much of the rope is there, 0..1. */
+  const sinking = new Float32Array(CONTRACT.lid.nails);
+  let rope = 0;
+  const drawContract = (w: World, dt: number): void => {
+    const def = w.level.contract;
+    const fresh = w.level !== place;
+    place = w.level;
+    if (fresh) rope = 0;
+    if (def?.kind === ContractKind.Lid) drawNails(w, def.x, def.z, def.rotY, fresh ? PEG.sink : dt, fresh);
+    else if (def?.kind === ContractKind.Rope) drawRope(w, dt);
+  };
+  const drawNails = (w: World, x: number, z: number, yaw: number, dt: number, fresh: boolean): void => {
+    const { state, count } = w.contract;
+    if ((w.hero.x - x) ** 2 + (w.hero.z - z) ** 2 > HELD.seen ** 2 && !fresh) return;
+    for (let k = 0; k < sinking.length; k++) {
+      const holds = state === ContractState.Open && k >= count;
+      sinking[k] = holds ? 0 : Math.min(PEG.sink, sinking[k]! + dt);
+      if (sinking[k]! >= PEG.sink) continue;
+      const along = HELD.front, across = (k - (sinking.length - 1) / 2) * HELD.apart;
+      nails.peg(x + Math.sin(yaw) * along + Math.cos(yaw) * across, z + Math.cos(yaw) * along - Math.sin(yaw) * across, 1e3, holds ? -1 : PEG.sink - sinking[k]!, HELD.size);
+    }
+  };
+  /** From each of the three to the next. Where one lies his two ends grow taut until the clock has run out: the time lies on the floor. */
+  const drawRope = (w: World, dt: number): void => {
+    const c = w.contract;
+    const tied = c.bodies === ROPED;
+    rope = clamp01(rope + (tied ? dt : -dt) / ROPE_FADE);
+    if (rope === 0) return;
+    const slack = c.clockMax > 0 ? c.clock / c.clockMax : 1;
+    for (let k = 0; k < ROPED; k++) {
+      const m = (k + 1) % ROPED;
+      const dx = c.x[m]! - c.x[k]!, dz = c.z[m]! - c.z[k]!;
+      soil.add(c.x[k]!, c.z[k]!, Math.atan2(dx, dz), Soil.Cord, Math.max(0.01, Math.hypot(dx, dz)), CORD.bow, 0, (k + 0.5) / ROPED, c.down[k] || c.down[m] ? slack : 1, 1, rope, 0, HazardShape.Rect);
+    }
+  };
+
   return {
     setColours(set) {
       wear(WARNING_COLOURS[set]);
@@ -512,6 +560,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
         g.age += dt;
       }
       drawWeb(w.director.boss, dt);
+      drawContract(w, dt);
       for (const b of warnings) b.flush();
       soil.flush();
       nails.flush();

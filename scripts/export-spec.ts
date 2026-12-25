@@ -1,6 +1,6 @@
 /**
- * Writes the tables of docs/blender-export-spec.md from the code that uses the files: KIT, sim/tuning.ts, the clip names
- * and the stand-ins the game draws while a file is missing. The text around the tables is written by hand.
+ * Writes the tables of docs/blender-export-spec.md from the code that uses the files: KIT, contracts/gear.ts,
+ * sim/tuning.ts, the clip names and the stand-ins the game draws while a file is missing. The text around the tables is written by hand.
  *   pnpm exec tsx scripts/export-spec.ts           rewrites the tables
  *   pnpm exec tsx scripts/export-spec.ts --check   exits 1 when a table no longer matches the code
  */
@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3 } from 'three';
 import type { AnimEventsFile } from '@/contracts/asset-manifest.schema';
+import { DEFAULT_SHAPE, GEAR_BASES, GEAR_GLOW, GEAR_HEROES, GEAR_ROOM, GEAR_SLOTS, shapeOf, type GearFile } from '@/contracts/gear';
 import { KIT, type KitFile, type KitPiece, type KitPieceId } from '@/contracts/kit';
 import { ANIM_NAMES, CLIP_FALLBACK, ClassId, ENEMY_ASSET, LOOPING, Slot } from '@/game/core/ids';
 import { HERO_ASSET, loadWeapon, standInEvents, WEAPON_BASES } from '@/game/render/character-loader';
@@ -18,7 +19,7 @@ import { leapHeight } from '@/game/sim/hero';
 import { ENEMIES, HERO, LEAP, SKILLS } from '@/game/sim/tuning';
 import { ANY_CLASS, baseOf } from '@/game/systems/item-gen';
 import {
-  ASSETS_DIR, CHARACTER_BUDGET, CHARACTERS, countTriangles, describeGlb, isMain, KIT_FLAMES, kitPivot, kitTriangles, measureBounds, readGlb, WEAPON_BUDGET, writeAtomic, type Budget, type Glb,
+  ASSETS_DIR, CHARACTER_BUDGET, CHARACTERS, countTriangles, describeGlb, GEAR_BUDGET, isMain, KIT_FLAMES, kitPivot, kitTriangles, measureBounds, readGlb, WEAPON_BUDGET, writeAtomic, type Budget, type Glb,
 } from './asset-manifest';
 
 const SPEC = fileURLToPath(new URL('../docs/blender-export-spec.md', import.meta.url));
@@ -129,6 +130,23 @@ async function weapons(): Promise<string> {
     + table(['Base', 'Item', 'Class', 'Size x, y, z', 'Reaches along y', 'Socket_Weapon_Base / _Tip at y'], rows);
 }
 
+/** Which files the wardrobe looks for, and how large a piece may be. */
+function gear(): string {
+  const rows = GEAR_HEROES.flatMap((hero) => GEAR_SLOTS.flatMap((slot) => {
+    const shapes = GEAR_BASES[slot].filter((base) => shapeOf(hero, slot, base) === base);
+    return shapes.map((shape): Row => {
+      const others = GEAR_BASES[slot].filter((base) => base !== shape && shapeOf(hero, slot, base) === shape);
+      return [`\`${hero}\``, slot, `\`${shape}\``, baseOf(shape)?.name ?? '', DEFAULT_SHAPE[hero][slot] === shape ? 'his body as it is' : `\`gear/${hero}/${shape}.glb\``, list(others)];
+    });
+  }));
+  const limits = GEAR_SLOTS.map((slot): Row => {
+    const { vertices, picture } = GEAR_ROOM[slot];
+    return [slot, int(GEAR_BUDGET[slot].triangles), int(GEAR_ROOM[slot].triangles), int(vertices), picture, GEAR_GLOW];
+  });
+  return `${table(['Slot', 'Triangles, budget', 'Triangles, room', 'Vertices, room', 'Colour, ORM, normal, px', 'Emissive, px'], limits)}\n\n`
+    + table(['Hero', 'Slot', 'Shape', 'Item', 'Drawn from', 'Also worn, in its own dye, by'], rows);
+}
+
 const PIVOT = { top: 'top surface', apex: 'tip of the wedge, front +Z', centre: 'middle, turns there', base: 'base centre' } as const;
 function kit(file: KitFile): string {
   const standIns = createKit(new Map());
@@ -161,18 +179,29 @@ function state(): string {
     const glb = load(`characters/weapon-${base}/weapon-${base}.glb`) ?? load(`characters/weapon-${base}.glb`);
     rows.push([`\`weapon-${base}\``, glb ? shape(glb) : 'stand-in', glb ? int(countTriangles(glb.json)) : '', '', '']);
   }
+  for (const hero of GEAR_HEROES) {
+    const file = join(ASSETS_DIR, `gear/${hero}/gear.json`);
+    const pieces = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as GearFile).pieces : {};
+    for (const slot of GEAR_SLOTS) for (const base of GEAR_BASES[slot]) {
+      if (shapeOf(hero, slot, base) !== base || DEFAULT_SHAPE[hero][slot] === base) continue;
+      const piece = pieces[base];
+      const glb = piece?.triangles ? load(`gear/${hero}/${base}.glb`) : null;
+      const cut = piece ? `his body is cut at \`${piece.cut}\`${piece.tail ? `; the last ${int(piece.tail.triangles)} only over ${list(piece.tail.with)}` : ''}` : '';
+      rows.push([`\`gear/${hero}/${base}\``, glb ? shape(glb) : piece && !piece.triangles ? 'only a cut' : 'his body as it is', glb ? int(countTriangles(glb.json)) : '', glb ? describeGlb(glb).joints : '', cut]);
+    }
+  }
   for (const file of ['arch', 'props'] as const) {
     const glb = load(`env/${file}.glb`);
     const ids = (Object.keys(KIT) as KitPieceId[]).filter((id) => KIT[id].file === file);
     const have = glb ? ids.filter((id) => glb.json.nodes?.some((n) => n.name === id)) : [];
     rows.push([`\`env/${file}\``, glb ? `${have.length} of ${ids.length} pieces` : 'stand-ins', glb ? int(countTriangles(glb.json)) : '', '', glb && have.length < ids.length ? `missing: ${list(ids.filter((id) => !have.includes(id)))}` : '']);
   }
-  return table(['File', 'Width x depth x height', 'Triangles', 'Joints', 'Clips'], rows);
+  return table(['File', 'Width x depth x height', 'Triangles', 'Joints', 'Clips, cuts'], rows);
 }
 
 /** Section name -> table. `state` changes with every new file, so --check leaves it out. */
-export async function buildTables(): Promise<Record<'characters' | 'clips' | 'leap' | 'weapons' | 'kit-arch' | 'kit-props' | 'state', string>> {
-  return { characters: characters(), clips: CHARACTERS.map(clipsOf).join('\n\n'), leap: leap(), weapons: await weapons(), 'kit-arch': kit('arch'), 'kit-props': kit('props'), state: state() };
+export async function buildTables(): Promise<Record<'characters' | 'clips' | 'leap' | 'gear' | 'weapons' | 'kit-arch' | 'kit-props' | 'state', string>> {
+  return { characters: characters(), clips: CHARACTERS.map(clipsOf).join('\n\n'), leap: leap(), gear: gear(), weapons: await weapons(), 'kit-arch': kit('arch'), 'kit-props': kit('props'), state: state() };
 }
 export function fillTables(text: string, tables: Readonly<Record<string, string>>): string {
   let out = text;

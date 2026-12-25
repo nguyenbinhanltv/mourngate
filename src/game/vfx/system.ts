@@ -1,17 +1,15 @@
 import type { VfxParams, VfxPreset } from '@/contracts/vfx-preset';
 import { Ev, HitFlag, type GameEvent } from '../core/events';
-import { BellEnd, BreakableKind, BuffId, ClassId, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
-import { BELL_LIGHT } from '../render/bell-look';
+import { BellEnd, BellRule, BreakableKind, BuffId, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import { BELL_LIGHT, isToll, tollRule, tollStrength } from '../render/bell-look';
 import type { Stage, Vfx } from '../render/types';
 import { staysInWeb } from '../render/web';
 import { U } from '../render/uniforms';
 import { BossMode, SCRIPTS, Web } from '../sim/boss';
-import { Source } from '../sim/ledger';
-import { BOSS, ENEMIES, LEAP, SKILLS, WRIGHT_AI } from '../sim/tuning';
-import type { World } from '../sim/world';
+import { BELL, BOSS, ENEMIES, LEAP, SKILLS, WRIGHT_AI } from '../sim/tuning';
+import { CONTRACT_GROUP, type World } from '../sim/world';
 import { E, Particles } from './particles';
 import { PRESETS } from './presets';
-import { ECHO } from './presets/belltoll';
 import { STORM_FADE } from './presets/starlesswinter';
 import footring, { RING_SIZE } from './presets/footring';
 import { createAfflictions } from './presets/live-afflictions';
@@ -39,8 +37,12 @@ const LIFTOFF = 2.1;
 const LID_SHUTS = WRIGHT_AI.deathShakes[1];
 /** Reach of the ring that runs out from a standing bell when it is struck, and from the hero when its rule is over, metres. */
 const CALL_REACH = { struck: 5.5, over: 2.4 } as const;
+/** The ring that closes on the hero when he has gathered all of the dead he has room for: from how far, metres, and how long it takes. */
+const ALL_THERE = { radius: 3.2, seconds: 0.45 } as const;
 /** Where the dead of a bell climb out: the ring closes to a bit less than half of this, metres. */
 const RISE_SIZE = 0.85;
+/** Reach of the candlelight that leaves the nailed coffin, metres. */
+const COFFIN_LIGHT = 2.6;
 /** Bursts of sparks per second under his maul while he runs along the cords, and how far ahead of him, metres. */
 const GRIND = { rate: 45, ahead: 1.9 } as const;
 
@@ -99,7 +101,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   parent.add(particles.object, bolts.object, afflictions.object, aura.object);
   setFxHost({
     emit: (s, x, y, z, n, dx, dy, dz, scale) => particles.emit(s, x, y, z, n, dx, dy, dz, scale),
-    ring: (s, x, y, z, radius, life, yaw) => particles.ring(s, x, y, z, radius, life, yaw),
+    ring: (s, x, y, z, radius, life, yaw, gain) => particles.ring(s, x, y, z, radius, life, yaw, gain),
     light: (x, y, z, color, intensity, radius, life) => stage.lights.flash(x, y, z, color, intensity, radius, life),
     decal: opts.decal ?? (() => undefined),
   });
@@ -475,8 +477,9 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         start('cindercleave', p, 0.2);
         break;
       case HazardKind.HeroPillar:
-        if (e.flags >= Source.Bell && e.flags <= Source.BellEcho) {
-          p.variant = e.flags === Source.BellEcho ? ECHO : e.flags - Source.Bell;
+        if (isToll(e)) {
+          p.variant = tollRule(e);
+          p.power = tollStrength(e);
           start('belltoll', p);
           break;
         }
@@ -502,12 +505,24 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   // ------------------------------------------------------------------------------------------------------- world
 
   /** A ring of a standing bell in the light of its rule: one that runs outwards, or one that closes for `seconds`. */
-  const bellRing = (e: GameEvent, rule: number, radius: number, seconds: number): void => {
-    const p = fill(e.x, e.z, 0, 1, radius);
+  const bellRing = (x: number, z: number, rule: number, radius: number, seconds: number): void => {
+    const p = fill(x, z, 0, 1, radius);
     p.variant = rule;
     p.power = seconds > 0 ? 0 : 1;
     p.duration = seconds;
     start('bellcall', p);
+  };
+
+  /** Bell of the Dead: how many he had gathered a frame ago. */
+  let gathered = 0;
+  /** The last one he has room for is there: a ring closes on him. That is the moment he waits for, and his flames drown among the bodies of a fight. */
+  const watchDead = (w: World): void => {
+    const was = gathered;
+    gathered = w.bells.gathered;
+    if (gathered < BELL.dead.most || was === gathered) return;
+    const { x, z } = w.hero;
+    bellRing(x, z, BellRule.Dead, ALL_THERE.radius, ALL_THERE.seconds);
+    stage.lights.flash(x, 1.6, z, BELL_LIGHT[BellRule.Dead]!, 30 * U.flashes.value, ALL_THERE.radius * 1.6, ALL_THERE.seconds);
   };
 
   const onHero = (id: string, radius: number, w: World): void => {
@@ -540,7 +555,10 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
           p.variant = e.b === EnemyType.Wright && w.director.mode !== 'bossrush' ? 0 : 1;
           p.duration = BOSS.introSeconds * SCRIPTS[e.b]!.ai.riseShare;
           start('gravespawn', p);
-        } else if (e.v > 0) start('gravespawn', fill(e.x, e.z, e.dx, e.dz, 0.9));
+        } else if (e.v > 0) {
+          start('gravespawn', fill(e.x, e.z, e.dx, e.dz, 0.9));
+          if (w.level.contract?.kind === ContractKind.Rope && w.enemies.group[e.a] === CONTRACT_GROUP) pulledUp(w, e);
+        }
         return;
       case Ev.LootDrop: {
         if (e.w !== LootKind.Item || e.b < Rarity.Rare || w.loot.hidden[e.a]) return;
@@ -585,15 +603,18 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         return;
       }
       case Ev.BellRung:
-        bellRing(e, e.b, CALL_REACH.struck, 0);
+        bellRing(e.x, e.z, e.b, CALL_REACH.struck, 0);
         stage.lights.flash(e.x, 2.2, e.z + 0.8, BELL_LIGHT[e.b]!, 42, 11, 1.1);
         return;
       case Ev.BellRise:
         // Past the moment of the climb, which the thrown earth takes over.
-        bellRing(e, w.level.bells![e.a]!.rule, RISE_SIZE, e.v + 0.05);
+        bellRing(e.x, e.z, w.level.bells![e.a]!.rule, RISE_SIZE, e.v + 0.05);
         return;
       case Ev.BellOver:
-        if (e.v !== BellEnd.HeroFell) bellRing(e, e.b, CALL_REACH.over, 0);
+        if (e.v !== BellEnd.HeroFell) bellRing(e.x, e.z, e.b, CALL_REACH.over, 0);
+        return;
+      case Ev.Contract:
+        if (e.a === ContractKind.Lid && (e.b === ContractState.Running || (e.b === ContractState.Lost && e.v === ContractEnd.HeroFell))) lidMoves(w, e);
         return;
       case Ev.BossBound: {
         const p = fill(e.x, e.z, 0, 1, w.enemies.radius[e.a]!);
@@ -612,6 +633,20 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         return;
       }
     }
+  };
+
+  /** The rope lies round whom it pulls out of the ground. */
+  const pulledUp = (w: World, e: GameEvent): void => {
+    const p = fill(e.x, e.z, 0, 1, w.enemies.radius[e.a]!);
+    p.variant = 1;
+    start('cordpull', p);
+  };
+  /** The nailed coffin opens, or he pulls it shut over the hero. The outline of a lid runs along the coffin, which is longer than it is deep. */
+  const lidMoves = (w: World, e: GameEvent): void => {
+    const { rotY } = w.level.contract!;
+    const p = fill(e.x, e.z, Math.cos(rotY), -Math.sin(rotY), COFFIN_LIGHT);
+    p.variant = 2;
+    start('coffinlid', p);
   };
 
   const place = (w: World, s: Entry): void => {
@@ -723,6 +758,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       watchMortars(w);
       followLeap(w);
       watchWright(w, dt);
+      watchDead(w);
       for (let i = running.length - 1; i >= 0; i--) {
         const s = running[i]!;
         place(w, s);

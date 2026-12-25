@@ -3,9 +3,10 @@
 // node --expose-gc --import tsx tests/sim-perf-run.ts
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { BellRule, BellState, DamageType, EnemyType, HazardKind, HazardShape, LootKind, ProjectileKind, Tier } from '@/game/core/ids';
+import { Affix, BellRule, BellState, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, LootKind, ProjectileKind, Tier } from '@/game/core/ids';
 import { ringBell } from '@/game/sim/bells';
 import { createBot } from '@/game/sim/bot';
+import { openLid, stepContract } from '@/game/sim/contracts';
 import { createWorld } from '@/game/sim/create';
 import { findSpot } from '@/game/sim/director';
 import { spawnEnemy } from '@/game/sim/enemies';
@@ -29,6 +30,9 @@ export interface PerfReport {
   kills: number;
   /** Damage by the tolls of each BellRule. */
   tolled: number[];
+  /** By ContractKind: how often it was kept, and milliseconds stepContract takes while it runs. */
+  kept: number[];
+  contractMs: number[];
   dropped: number;
 }
 
@@ -38,12 +42,15 @@ const AREAS = 20;
 const WARM_UP = 4000;
 const STEPS = 20000;
 const WINDOW = 500;
+/** stepContract is over too soon to be timed alone. A step without time moves nothing. */
+const AT_ONCE = 50;
 
 const level = buildMourngate();
 const { x, z } = level.spawns[0]!;
 /** One bell of each rule, all on one spot: they are rung in turn, so that a rule holds nearly all the time. */
 const bells = Object.values(BellRule).map((rule) => ({ x, z, rotY: 0, rule, places: [x + 3, z, x - 3, z, x, z + 3, x, z - 3] }));
-const w = createWorld({ ...level, spawns: [], boss: null, bells }, Object.assign(createStats(), { maxHp: 1e6, damageMin: 12, damageMax: 18, critChance: 0.2 }), 11);
+const contract = { kind: ContractKind.Rope as number, x, z, rotY: 0, seed: 0.5, gifts: [Affix.Hasted, Affix.Vampiric, Affix.Plagued], every: 0, bell: 0 };
+const w = createWorld({ ...level, spawns: [], boss: null, bells, contract }, Object.assign(createStats(), { maxHp: 1e6, damageMin: 12, damageMax: 18, critChance: 0.2 }), 11);
 resetHero(w);
 w.debug.god = true;
 const bot = createBot();
@@ -53,7 +60,9 @@ const { hero, enemies, projectiles, hazards, events } = w;
 
 /** Keeps the pools at the load of a very busy fight around the hero, with everything that dies and lands on the way. */
 function refill(): void {
-  while (enemies.alive < ENEMIES && findSpot(w, hero.x, hero.z, 4, 14, 1, at)) {
+  // The three on the rope only come while there is room for them.
+  const room = contract.kind === ContractKind.Rope && w.contract.bodies === 0 ? 3 : 0;
+  while (enemies.alive < ENEMIES - room && findSpot(w, hero.x, hero.z, 4, 14, 1, at)) {
     const k = w.rng.int(0, 11);
     spawnEnemy(w, k < 6 ? EnemyType.Husk : k < 9 ? EnemyType.Oathbound : k < 11 ? EnemyType.Votary : EnemyType.Hauler, at.x, at.z, k === 5 ? Tier.Elite : Tier.Normal, k === 5 ? 1 << (w.tick & 7) : 0, -1, false);
   }
@@ -80,11 +89,32 @@ function ringNext(): void {
   ringBell(w, next);
 }
 
+const kept = [0, 0, 0];
+const timed = [{ ms: 0, n: 0 }, { ms: 0, n: 0 }, { ms: 0, n: 0 }];
+/** The three contracts in turn. One Toll can be lost: whoever waited for it to be kept would time nothing any more. */
+function contractNext(): void {
+  const c = w.contract;
+  if (c.state >= ContractState.Kept) {
+    if (c.state === ContractState.Kept) kept[contract.kind]!++;
+    contract.kind = (contract.kind + 1) % kept.length;
+    c.state = c.count = c.paid = 0;
+  }
+  openLid(w);
+}
+function timeContract(): void {
+  const t = timed[contract.kind]!;
+  const t0 = performance.now();
+  for (let k = 0; k < AT_ONCE; k++) stepContract(w, 0);
+  t.ms += performance.now() - t0;
+  t.n += AT_ONCE;
+}
+
 function play(steps: number, windows: number[] | null, load: PerfReport['load']): void {
   let spent = 0;
   for (let k = 1; k <= steps; k++) {
     refill();
     ringNext();
+    contractNext();
     load.enemies += enemies.alive / steps;
     load.projectiles += projectiles.used / steps;
     load.hazards += hazards.used / steps;
@@ -95,6 +125,7 @@ function play(steps: number, windows: number[] | null, load: PerfReport['load'])
     // The game takes items out of the world when they are picked up.
     for (let i = 0; i < events.count; i++) if (events.items[i]!.type === Ev.LootPickup && events.items[i]!.w === LootKind.Item) w.lootItems.delete(events.items[i]!.v);
     events.clear();
+    if (windows && k % 20 === 0) timeContract();
     if (windows && k % WINDOW === 0) {
       windows.push(spent / WINDOW);
       spent = 0;
@@ -113,4 +144,4 @@ const heapBefore = collect();
 play(STEPS, windows, load);
 const heapAfter = collect();
 const tolled = bells.map(({ rule }) => w.run.bySource[Source.Bell + rule]!);
-console.log(JSON.stringify({ windows, heapBefore, heapAfter, load, kills: w.run.kills, tolled, dropped: events.dropped } satisfies PerfReport));
+console.log(JSON.stringify({ windows, heapBefore, heapAfter, load, kills: w.run.kills, tolled, kept, contractMs: timed.map(({ ms, n }) => ms / n), dropped: events.dropped } satisfies PerfReport));

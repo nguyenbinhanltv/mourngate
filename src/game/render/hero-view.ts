@@ -1,70 +1,26 @@
 import {
   AdditiveBlending, AnimationClip, AnimationMixer, Color, DynamicDrawUsage, InstancedBufferAttribute, LightingNode, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial,
-  Quaternion, SphereGeometry, Vector3,
-  type AnimationAction, type Bone, type DataTexture, type InstancedBufferGeometry, type MeshStandardMaterial, type Node, type NodeBuilder, type Object3D, type SkinnedMesh,
+  Quaternion, SkinnedMesh, SphereGeometry, Vector3,
+  type AnimationAction, type Bone, type DataTexture, type InstancedBufferGeometry, type MeshStandardMaterial, type Node, type NodeBuilder, type Object3D,
 } from 'three/webgpu';
 import { Fn, attribute, float, instanceIndex, int, mix, mrt, normalLocal, normalize, normalWorld, positionGeometry, positionLocal, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { bodyRange, DEFAULT_SHAPE, GEAR_HEROES, GEAR_SLOTS, pieceTriangles, type GearFile, type GearSlotId } from '@/contracts/gear';
 import { Anim, ANIM_COUNT, ClassId, DamageType, HeroState } from '../core/ids';
 import { angleDelta, clamp, clamp01, damp, lerp, lerpAngle } from '../core/math';
 import { SKILLS } from '../sim/tuning';
 import type { HeroSim, World } from '../sim/world';
 import { DEFAULT_WEAPON, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
 import { applyRows, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
+import { applyGear, gearUniforms, TAKES_DYE, type GearUniforms } from './gear';
+import { HeroShell, type Worn } from './hero-shell';
 import { HERO_ORDER, Silhouette } from './silhouette';
 import { NOISE, U } from './uniforms';
+import { Wardrobe, type GearSlot, type Look } from './wardrobe';
 import { WeaponTrail, type TrailLook } from './weapon-trail';
 
 type F = Node<'float'>;
 type V3 = Node<'vec3'>;
 type V4 = Node<'vec4'>;
-
-/* ------------------------------------------------------------------------------------------------------ equipment */
-
-/** How a base recolours its region of the body: cloth and metal keep their light and dark, the hue moves. */
-interface GearLook {
-  cloth: number;
-  metal: number;
-  /** 0 keeps the authored colours. */
-  amount: number;
-  glow: number;
-  glowPower: number;
-}
-const look = (cloth: number, metal: number, amount: number, glow = 0, glowPower = 0): GearLook => ({ cloth, metal, amount, glow, glowPower });
-const PLAIN = look(0xffffff, 0xffffff, 0);
-export const GEAR_LOOKS: Readonly<Record<string, GearLook>> = {
-  greathelm: PLAIN,
-  hood_votive: look(0xb99a5e, 0xb08a4a, 0.6, 0xffb060, 0.25),
-  crown_nails: look(0x7a3a2a, 0x9c7440, 0.7, 0xff9a4a, 0.7),
-  mask_wax: look(0xe0d2ac, 0xcdbf9a, 0.8),
-  sallet: look(0x59636b, 0xc6ced2, 0.75),
-  coif: look(0x3d3a38, 0x6d7074, 0.7),
-  plate_penitent: PLAIN,
-  robe_mourner: look(0x2f2638, 0x4b4458, 0.8),
-  hauberk: look(0x6b4a34, 0xa0592f, 0.3),
-  cuirass_bell: look(0x2f4a42, 0xa07c3e, 0.8, 0x7fd0a8, 0.15),
-  mantle_frost: look(0x9fc0d0, 0xa8c4d2, 0.75, 0x6fc4ff, 0.5),
-  rags_saint: look(0xe6dcc4, 0xc0a368, 0.8, 0xffd890, 0.35),
-};
-
-interface GearUniforms {
-  cloth: ReturnType<typeof uniform<'color', Color>>;
-  metal: ReturnType<typeof uniform<'color', Color>>;
-  amount: ReturnType<typeof uniform<'float', number>>;
-  glow: ReturnType<typeof uniform<'color', Color>>;
-}
-const gearUniforms = (): GearUniforms => ({ cloth: uniform(new Color()), metal: uniform(new Color()), amount: uniform(0), glow: uniform(new Color(0)) });
-/** How far each class takes the colours of a piece. The Rimebinder is wax and frost: only a breath of it, and no warm glow. */
-const TAKES_DYE = [1, 0.2];
-function applyGear(u: GearUniforms, base: string | null, classId: number): void {
-  const l = GEAR_LOOKS[base ?? ''] ?? PLAIN;
-  // Tints are scaled to a common brightness: gear changes the hue, not how well the hero reads against the floor.
-  for (const [to, hex] of [[u.cloth, l.cloth], [u.metal, l.metal]] as const) {
-    const c = to.value.setHex(hex);
-    c.multiplyScalar(1 / Math.max(0.05, c.r * 0.3 + c.g * 0.5 + c.b * 0.2));
-  }
-  u.amount.value = l.amount * (TAKES_DYE[classId] ?? 1);
-  u.glow.value.setHex(l.glow).multiplyScalar(classId === ClassId.Rimebinder ? 0 : l.glowPower);
-}
 
 /* ------------------------------------------------------------------------------------------------------- body halves */
 
@@ -165,7 +121,7 @@ const GHOST_LIFE = 0.24;
 /** The reference shows stretching streamers, not copies: rims only, faint and torn into streaks. 0 switches the effect off. */
 const GHOST_GAIN = 0.34;
 
-/** Poses left behind by an evade: the hero's own geometry, one texture row of bone matrices per pose, one draw. */
+/** Poses left behind by an evade: the shell of the hero, one texture row of bone matrices per pose, one draw. */
 class Afterimages {
   readonly mesh: Mesh;
   private readonly geometry: InstancedBufferGeometry;
@@ -176,11 +132,13 @@ class Afterimages {
   private next = 0;
   private readonly m = new Matrix4();
 
-  constructor(private readonly source: SkinnedMesh, tint: Color) {
+  constructor(shell: HeroShell, private readonly source: SkinnedMesh, tint: Color) {
     const n = source.skeleton.bones.length;
     this.rows = new Float32Array(n * 12 * GHOSTS);
     this.tex = boneTexture(this.rows, n, GHOSTS);
-    this.geometry = instancedFrom(source.geometry);
+    this.geometry = instancedFrom(shell.geometry);
+    // The same object: what he wears now is what he leaves behind.
+    this.geometry.drawRange = shell.geometry.drawRange;
     this.geometry.setAttribute('gFade', this.fade);
     this.geometry.instanceCount = 0;
     const alpha = attribute('gFade', 'float') as unknown as F;
@@ -242,10 +200,11 @@ class Afterimages {
 /** Puts a view material on an asset mesh and gives the asset back unchanged: its own material keeps track of the textures. */
 class MaterialSwap {
   private readonly own: Mesh['material'];
-  constructor(private readonly mesh: Mesh, private readonly material: MeshStandardNodeMaterial) {
+  constructor(private readonly mesh: Mesh, private readonly material: MeshStandardNodeMaterial, casts: boolean) {
     this.own = mesh.material;
     mesh.material = material;
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
     mesh.renderOrder = HERO_ORDER;
   }
   restore(): void {
@@ -273,9 +232,20 @@ class FrontLight extends LightingNode {
 /** The hero may be the brightest body in the picture, but a moon shaft or a brazier must not bleach the pattern off his cloth. */
 const KNEE = 1;
 const SHOULDER = 0.7;
+/** The least that a surface counts for in that limit, see surfaceBrightness. */
+const IRON = 0.12;
+/**
+ * The same for a body and its clothes, by class. The mail of the Penitent has a mean of 0.03: with IRON the flash of his own
+ * blow made one flat patch of its rings and holes, and pale ones on robe and cloak. It costs him some brightness in strong
+ * light. Nothing of the kind shows on the Rimebinder, so he does not pay for it.
+ */
+const DARKEST: readonly number[] = [0.03, IRON];
 /** Material of the hero and of what he carries. */
 class HeroMaterial extends MeshStandardNodeMaterial {
-  override outputNode: Node = limited(KNEE, SHOULDER, surfaceBrightness());
+  constructor(least = IRON) {
+    super();
+    this.outputNode = limited(KNEE, SHOULDER, surfaceBrightness(least));
+  }
 
   override setupLightMap(): LightingNode {
     return new FrontLight();
@@ -284,15 +254,22 @@ class HeroMaterial extends MeshStandardNodeMaterial {
 
 const CLASS_TINT: readonly Color[] = [new Color(1, 0.62, 0.3), new Color(0.36, 0.72, 1)];
 
-/** One hero class: skinned mesh, its materials and both body halves. */
+/** One hero class: skinned mesh, its materials, what he wears and both body halves. */
 class Figure {
   readonly clips: ClipInfo[];
   readonly lower: BodyHalf;
   readonly upper: BodyHalf;
-  readonly ghosts: Afterimages[];
+  readonly ghosts: Afterimages;
+  /** The shapes he shows now, by slot. */
+  readonly worn: Record<GearSlotId, Look>;
+  /** The items they stand for, whose colours are on him. Undefined before the first dressing. */
+  private readonly dyed: Partial<Record<GearSlotId, string | null>> = {};
+  private readonly shell: HeroShell;
   private readonly behind: Silhouette;
-  readonly helm = gearUniforms();
-  readonly armor = gearUniforms();
+  /** The dyes of the body around the head and below it, and those of the pieces. */
+  private readonly bodyDye = { helm: gearUniforms(), chest: gearUniforms() };
+  private readonly pieceDye = { helm: gearUniforms(), chest: gearUniforms() };
+  private readonly slots = {} as Record<GearSlotId, SkinnedMesh>;
   readonly flash = uniform(0);
   readonly sockets: Record<'right' | 'left' | 'chest' | 'head', Object3D>;
   private readonly mixer: AnimationMixer;
@@ -300,8 +277,9 @@ class Figure {
   private readonly hips: Bone | undefined;
   private readonly spine: Bone | undefined;
 
-  constructor(readonly asset: CharacterAsset, parent: Object3D, fx: Object3D, classId: number) {
+  constructor(readonly asset: CharacterAsset, private readonly gear: GearFile | null, slots: Readonly<Record<GearSlotId, GearSlot>>, parent: Object3D, fx: Object3D, private readonly classId: number) {
     const { root } = asset;
+    const [body] = asset.meshes as [SkinnedMesh];
     this.clips = asset.clips;
     this.mixer = new AnimationMixer(root);
     const isUpper = splitTracks(asset);
@@ -313,26 +291,44 @@ class Figure {
     this.spine = root.getObjectByName('spine') as Bone | undefined;
     const neckY = root.getObjectByName('head')?.getWorldPosition(new Vector3()).y ?? asset.height * 0.84;
     const tint = CLASS_TINT[classId] ?? CLASS_TINT[0]!;
-    this.behind = new Silhouette(asset.meshes, tint);
+    const bare = DEFAULT_SHAPE[GEAR_HEROES[classId]!];
+    this.worn = { helm: { shape: bare.helm, piece: null, model: null }, chest: { shape: bare.chest, piece: null, model: null } };
+    this.shell = new HeroShell(asset.meshes, slots, gear?.parts);
+    this.behind = new Silhouette(this.shell, body, tint);
+    this.ghosts = new Afterimages(this.shell, body, tint);
+    fx.add(this.ghosts.mesh);
+    // Pieces are painted for the strength of relief that the body of their class has.
+    const relief = (body.material as MeshStandardMaterial).normalScale.clone();
     for (const mesh of asset.meshes) {
-      this.swaps.push(new MaterialSwap(mesh, this.skin(mesh.material as MeshStandardMaterial, neckY, tint)));
+      this.swaps.push(new MaterialSwap(mesh, this.skin(mesh.material as MeshStandardMaterial, tint, this.bodyDye.chest, this.bodyDye.helm, neckY), false));
       mesh.frustumCulled = false;
     }
-    this.ghosts = asset.meshes.map((m) => new Afterimages(m, tint));
-    for (const g of this.ghosts) fx.add(g.mesh);
+    for (const id of GEAR_SLOTS) {
+      const { geometry, surface } = slots[id];
+      surface.normalScale.copy(relief);
+      const mesh = new SkinnedMesh(geometry, surface);
+      mesh.name = surface.name;
+      mesh.bind(body.skeleton, body.bindMatrix);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.swaps.push(new MaterialSwap(mesh, this.skin(surface, tint, this.pieceDye[id]), false));
+      body.add(mesh);
+      this.slots[id] = mesh;
+    }
     parent.add(root);
   }
 
-  private skin(src: MeshStandardMaterial, neckY: number, tint: Color): MeshStandardNodeMaterial {
-    const m = new HeroMaterial();
+  /** `head` and `neckY`: the dye that takes over above the neck. */
+  private skin(src: MeshStandardMaterial, tint: Color, dye: GearUniforms, head = dye, neckY = 0): MeshStandardNodeMaterial {
+    const m = new HeroMaterial(DARKEST[this.classId]);
     m.name = `hero ${src.name}`;
     m.side = src.side;
     const s = surfaceOf(src);
-    const onHead = smoothstep(float(neckY - 0.04), float(neckY + 0.02), positionGeometry.y) as F;
-    const cloth = mix(this.armor.cloth.rgb, this.helm.cloth.rgb, onHead);
-    const metal = mix(this.armor.metal.rgb, this.helm.metal.rgb, onHead);
-    const amount = mix(this.armor.amount, this.helm.amount, onHead);
-    const glow = mix(this.armor.glow.rgb, this.helm.glow.rgb, onHead);
+    const onHead = head === dye ? float(0) : (smoothstep(float(neckY - 0.04), float(neckY + 0.02), positionGeometry.y) as F);
+    const cloth = mix(dye.cloth.rgb, head.cloth.rgb, onHead);
+    const metal = mix(dye.metal.rgb, head.metal.rgb, onHead);
+    const amount = mix(dye.amount, head.amount, onHead);
+    const glow = mix(dye.glow.rgb, head.glow.rgb, onHead);
     const base = s.base.rgb;
     const dyed = mix(cloth, metal, s.metal).mul(base.dot(vec3(0.3, 0.5, 0.2)));
     const wear = bodyNoise(0.9);
@@ -347,6 +343,46 @@ class Figure {
       .add(vec3(1, 0.5, 0.38).mul(this.flash.mul(edge.mul(1.1).add(0.1))));
     copyNormalMap(src, m);
     return m;
+  }
+
+  /**
+   * Shows what he wears: `looks` by slot, null for one that is still on its way, `bases` the items they stand for. Once per
+   * change. Only numbers and contents move here, see wardrobe.ts. The game calls it for every change of his values too, a
+   * level or a ring: then the shell need not be written again.
+   */
+  dress(looks: Readonly<Record<GearSlotId, Look | null>>, bases: Readonly<Record<GearSlotId, string | null>>, wardrobe: Wardrobe): void {
+    const { classId, gear, dyed } = this;
+    let changed = false;
+    for (const id of GEAR_SLOTS) {
+      const slot = wardrobe.slots[id];
+      let now = looks[id];
+      if (now?.model) wardrobe.fill(id, now.model);
+      // What he wore stays on until the new piece is here, unless the other hero has taken its place.
+      else if (!now && this.worn[id].model !== null && slot.model !== this.worn[id].model) now = wardrobe.bare(classId, id);
+      if (!now) continue;
+      const was = this.worn[id];
+      if (now.shape === was.shape && now.model === was.model && bases[id] === dyed[id]) continue;
+      changed = true;
+      dyed[id] = bases[id];
+      this.worn[id] = now;
+      const itself = now.shape === bases[id];
+      // A piece that stands for another base than its own takes its colours whole: nothing else tells the two apart.
+      applyGear(this.pieceDye[id], itself ? null : bases[id], classId, 1);
+      applyGear(this.bodyDye[id], now.model ? null : bases[id], classId, TAKES_DYE[classId]!);
+    }
+    if (!changed) return;
+    const { helm, chest } = this.worn;
+    const drawn = (own: Look, other: Look): Worn | null => (own.model && own.piece ? { model: own.model, triangles: pieceTriangles(own.piece, other.shape) } : null);
+    const worn = { helm: drawn(helm, chest), chest: drawn(chest, helm) };
+    for (const id of GEAR_SLOTS) {
+      const w = worn[id];
+      this.slots[id].visible = w !== null;
+      if (w) this.slots[id].geometry.setDrawRange(0, w.triangles * 3);
+    }
+    if (!gear) return;
+    const { start, end } = bodyRange(gear, helm.shape, chest.shape);
+    this.asset.meshes[0]!.geometry.setDrawRange(start * 3, (end - start) * 3);
+    this.shell.write(start, end, worn);
   }
 
   /** `twist` turns the legs towards the direction of travel while the chest keeps facing the target. */
@@ -368,8 +404,11 @@ class Figure {
     this.mixer.uncacheRoot(this.asset.root);
     this.asset.root.removeFromParent();
     this.behind.dispose();
+    this.ghosts.dispose();
+    this.shell.dispose();
     for (const m of this.swaps) m.restore();
-    for (const g of this.ghosts) g.dispose();
+    for (const id of GEAR_SLOTS) this.slots[id].removeFromParent();
+    if (this.gear) this.asset.meshes[0]!.geometry.setDrawRange(0, Infinity);
   }
 }
 
@@ -443,6 +482,11 @@ const SWEEP = 2.04;
 
 const FADE: Readonly<Record<number, number>> = { [Anim.Idle]: 0.16, [Anim.Walk]: 0.12, [Anim.Run]: 0.1, [Anim.Evade]: 0.05, [Anim.Hit]: 0.05, [Anim.Death]: 0.1 };
 const FADE_SKILL = 0.06;
+/**
+ * After a change of class the old hero stays for this long, in milliseconds, until the clothes of the new one are read: a
+ * few frames when they are downloaded already. Otherwise he would stand there in other clothes and change them.
+ */
+const HOLD = 800;
 
 export class HeroView {
   /** Interpolated transform of this frame. */
@@ -454,6 +498,12 @@ export class HeroView {
   private readonly weaponSwaps: MaterialSwap[] = [];
   private weapon: WeaponAsset | null = null;
   private weaponBase: string | null = null;
+  private readonly wardrobe: Wardrobe;
+  /** The helm and the chest that he should wear. */
+  private readonly bases: Record<GearSlotId, string | null> = { helm: null, chest: null };
+  /** Something about them has changed since the last frame. */
+  private stale = true;
+  private heldSince = 0;
   private classId = -1;
   private world: World | null = null;
   private tick = 0;
@@ -470,13 +520,14 @@ export class HeroView {
   private readonly tip = new Vector3();
 
   constructor(parent: Object3D, fx: Object3D, private readonly assets: ActorAssets) {
-    this.figures = assets.heroes.map((a, i) => new Figure(a, parent, fx, i));
+    this.wardrobe = Wardrobe.of(assets, () => { this.stale = true; });
+    this.figures = assets.heroes.map((a, i) => new Figure(a, assets.gear[i] ?? null, this.wardrobe.slots, parent, fx, i));
     for (const w of assets.weapons.values()) {
       w.root.visible = false;
       w.root.traverse((o) => {
         const mesh = o as Mesh;
         if (!mesh.isMesh) return;
-        this.weaponSwaps.push(new MaterialSwap(mesh, this.weaponMaterial(mesh.material as MeshStandardMaterial, w)));
+        this.weaponSwaps.push(new MaterialSwap(mesh, this.weaponMaterial(mesh.material as MeshStandardMaterial, w), true));
         mesh.userData.shadowless = true;
       });
       this.figures[0]!.sockets.right.add(w.root);
@@ -484,7 +535,7 @@ export class HeroView {
     this.shell = new BarrierShell(fx);
     this.trail = new WeaponTrail(fx);
     this.showClass(ClassId.Penitent);
-    this.setEquipment(null, null, null);
+    this.dress(this.classId);
   }
 
   /** Metal that heats up along the blade while a strong skill winds up. */
@@ -502,21 +553,54 @@ export class HeroView {
     return m;
   }
 
+  /** The next frame shows it. Not at once, because the game says what the new class wears before it says that it is the new class. */
   setEquipment(weaponBase: string | null, helmBase: string | null, armorBase: string | null): void {
     this.weaponBase = weaponBase;
-    this.figures.forEach((f, classId) => {
-      applyGear(f.helm, helmBase, classId);
-      applyGear(f.armor, armorBase, classId);
-    });
+    this.bases.helm = helmBase;
+    this.bases.chest = armorBase;
+    this.stale = true;
+  }
+
+  /** The shapes on the screen, for tests and the pages of dev/. */
+  get shown(): Readonly<Record<GearSlotId, string>> {
+    const { helm, chest } = this.figures[this.classId]!.worn;
+    return { helm: helm.shape, chest: chest.shape };
+  }
+
+  /** When the pieces he wears are read, or known to be missing. The frame after that shows them. */
+  ready(): Promise<void> {
+    return this.wardrobe.ready();
+  }
+  /** Fetches the files of all other pieces in the background. */
+  prefetch(): void {
+    this.wardrobe.prefetch(this.classId);
+  }
+
+  private dress(classId: number): void {
+    const want = this.figures[classId] ? classId : 0;
+    const looks = { helm: this.wardrobe.look(want, 'helm', this.bases.helm), chest: this.wardrobe.look(want, 'chest', this.bases.chest) };
+    if (want !== this.classId) {
+      if (!looks.helm || !looks.chest) {
+        const now = performance.now();
+        this.heldSince ||= now;
+        if (now - this.heldSince < HOLD) return;
+      }
+      this.showClass(want);
+    }
+    this.heldSince = 0;
+    this.stale = false;
+    this.figures[want]!.dress(looks, this.bases, this.wardrobe);
     this.holdWeapon();
   }
 
   private holdWeapon(): void {
     const next = this.assets.weapons.get(this.weaponBase ?? '') ?? this.assets.weapons.get(DEFAULT_WEAPON[this.classId] ?? '') ?? null;
+    const hand = this.figures[this.classId]!.sockets.right;
+    if (next === this.weapon && next?.root.parent === hand) return;
     if (this.weapon) this.weapon.root.visible = false;
     this.weapon = next;
     if (!next) return;
-    this.figures[this.classId]!.sockets.right.add(next.root);
+    hand.add(next.root);
     next.root.visible = true;
     this.trail.clear();
   }
@@ -525,14 +609,13 @@ export class HeroView {
     this.classId = this.figures[classId] ? classId : 0;
     this.figures.forEach((f, i) => {
       f.asset.root.visible = i === this.classId;
-      for (const g of f.ghosts) g.clear();
+      f.ghosts.clear();
     });
-    this.holdWeapon();
   }
 
   sync(w: World, alpha: number, dt: number): void {
     const h = w.hero;
-    if (h.classId !== this.classId) this.showClass(h.classId);
+    if (this.stale || h.classId !== this.classId) this.dress(h.classId);
     const f = this.figures[this.classId]!;
     const { at } = this;
     const fresh = w !== this.world;
@@ -642,10 +725,10 @@ export class HeroView {
       this.ghostT -= dt;
       if (this.ghostT <= 0) {
         this.ghostT = GHOST_EVERY;
-        for (const g of f.ghosts) g.snapshot();
+        f.ghosts.snapshot();
       }
     }
-    for (const g of f.ghosts) g.update(dt);
+    f.ghosts.update(dt);
   }
 
   socket(name: 'right' | 'left' | 'chest' | 'head', out: { x: number; y: number; z: number }): void {
@@ -659,6 +742,7 @@ export class HeroView {
     for (const w of this.assets.weapons.values()) w.root.removeFromParent();
     for (const m of this.weaponSwaps) m.restore();
     for (const f of this.figures) f.dispose();
+    this.wardrobe.dispose();
     this.shell.dispose();
     this.trail.dispose();
   }

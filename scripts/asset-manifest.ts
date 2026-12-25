@@ -5,7 +5,7 @@
  * It also holds the GLB reader that sync-from-studio.ts and export-spec.ts share. docs/studio-contract.md has the rules.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Matrix4, Quaternion, Vector3 } from 'three';
@@ -15,6 +15,7 @@ import {
   type AnimEventsFile, type AssetEntry, type AssetManifest,
 } from '@/contracts/asset-manifest.schema';
 import { validateAudioManifest, type AudioManifest } from '@/contracts/audio-manifest';
+import { GEAR_GLOW, GEAR_HEROES, GEAR_ROOM, GEAR_SHAPES, DEFAULT_SHAPE, validateGear, type GearFile, type GearHero, type GearPiece, type GearSlotId } from '@/contracts/gear';
 import { KIT, type KitFile, type KitPiece, type KitPieceId } from '@/contracts/kit';
 import { ENEMY_ASSET } from '@/game/core/ids';
 import { HERO_ASSET, WEAPON_BASES } from '@/game/render/character-loader';
@@ -46,6 +47,13 @@ export const CHARACTER_BUDGET: Readonly<Record<string, Budget>> = {
 };
 
 export const WEAPON_BUDGET: Budget = { triangles: 3_000, joints: 0, materials: 1, texture: 1024 };
+/** Helms and chests, docs/gear-on-body.md 3.2. The room for them in the game (GEAR_ROOM) is a little larger, and that is a wall. */
+export const GEAR_BUDGET: Readonly<Record<GearSlotId, Budget>> = {
+  helm: { triangles: 3_600, joints: 80, materials: 1, texture: GEAR_ROOM.helm.picture },
+  chest: { triangles: 11_000, joints: 80, materials: 1, texture: GEAR_ROOM.chest.picture },
+};
+/** Bytes of all pieces and of their pictures for the character panel: a player downloads every one of them. */
+export const GEAR_DOWNLOAD = 6_000_000;
 
 /** Never in this game, whatever a record claims: the studio's private models, by content. */
 export const PRIVATE_HASHES: ReadonlySet<string> = new Set([
@@ -101,6 +109,14 @@ export interface GltfView extends GltfRange {
   byteStride?: number; target?: number;
   extensions?: { EXT_meshopt_compression?: GltfRange & { byteStride: number; count: number; mode: string; filter?: string } };
 }
+interface GltfTap { index: number; scale?: number }
+export interface GltfMaterial {
+  name?: string;
+  pbrMetallicRoughness?: { baseColorTexture?: GltfTap; metallicRoughnessTexture?: GltfTap; baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number };
+  normalTexture?: GltfTap; occlusionTexture?: GltfTap; emissiveTexture?: GltfTap; emissiveFactor?: number[];
+  doubleSided?: boolean; alphaMode?: string;
+  extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number } };
+}
 export interface GltfAnimation {
   name?: string;
   channels: { sampler: number; target: { node?: number; path: string } }[];
@@ -118,7 +134,8 @@ export interface Gltf {
   bufferViews?: GltfView[];
   buffers?: { byteLength: number; uri?: string }[];
   images?: { uri?: string; bufferView?: number; mimeType?: string }[];
-  materials?: { name?: string }[];
+  materials?: GltfMaterial[];
+  textures?: { source?: number; extensions?: { EXT_texture_webp?: { source: number } } }[];
   animations?: GltfAnimation[];
   extensionsUsed?: string[];
   extensionsRequired?: string[];
@@ -376,6 +393,112 @@ export function checkWeapon(id: string, glb: Glb): { problems: string[]; warning
   return { problems, warnings };
 }
 
+// --- gear -----------------------------------------------------------------------------------------------------------
+
+const GEAR_ATTRIBUTES = ['JOINTS_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'WEIGHTS_0'];
+/** Between two inverse bind matrices, and between the weights of a vertex and 1: what packing leaves is far below it. */
+const GEAR_LIMITS = { bind: 1e-4, weights: 0.02, relief: 1e-3 } as const;
+/**
+ * Where a rigid helm must stay to fit every collar, docs/gear-on-body.md 2.2, in the axes of the GLB: y up, his face
+ * towards +z. Below `under` it may reach `x` to the sides, and from `back` to `front`.
+ */
+const NECK: Readonly<Record<GearHero, { under: number; x: number; back: number; front: number }>> = {
+  penitent: { under: 1.7, x: 0.135, back: -0.155, front: 0.175 },
+  rimebinder: { under: 1.64, x: 0.12, back: -0.14, front: 0.14 },
+};
+const skinOf = (glb: Glb): Map<string, number[]> => {
+  const skin = glb.json.skins?.[0];
+  const bind = skin?.inverseBindMatrices === undefined ? null : readAccessor(glb, skin.inverseBindMatrices);
+  return new Map((skin?.joints ?? []).map((j, i) => [glb.json.nodes?.[j]?.name ?? '', bind ? [...bind.subarray(i * 16, i * 16 + 16)] : []]));
+};
+
+/** The game copies a piece into buffers and pictures that are there already (render/wardrobe.ts): what does not fit is not drawn. */
+export function checkGear(hero: GearHero, piece: GearPiece, glb: Glb, body: Glb): { problems: string[]; warnings: string[] } {
+  const { json } = glb;
+  const problems = glbProblems(json);
+  const meshes = (json.nodes ?? []).filter((n) => n.mesh !== undefined);
+  const primitives = json.meshes?.[meshes[0]?.mesh ?? 0]?.primitives ?? [];
+  if (meshes.length !== 1 || meshes[0]!.skin === undefined || primitives.length !== 1) problems.push(`must be one skinned mesh with one material, has ${meshes.length} meshes and ${primitives.length} parts`);
+  if (json.materials?.length !== 1) problems.push(`has ${json.materials?.length ?? 0} materials, expected 1`);
+  if (json.animations?.length) problems.push('has clips: the hero brings his own');
+  const sockets = (json.nodes ?? []).filter((n) => n.name?.startsWith('Socket_'));
+  if (sockets.length) problems.push(`has sockets: ${sockets.map((n) => n.name).join(', ')}`);
+  if (problems.length) return { problems, warnings: [] };
+
+  const [own, his] = [skinOf(glb), skinOf(body)];
+  const strange = [...own.keys()].filter((n) => !his.has(n));
+  const absent = [...his.keys()].filter((n) => !own.has(n));
+  if (strange.length || absent.length) problems.push(`has another skeleton than the ${hero}: ${[...strange.map((n) => `+${n}`), ...absent.map((n) => `-${n}`)].join(' ')}`);
+  const moved = [...own].filter(([n, m]) => m.length !== his.get(n)?.length || m.some((v, i) => Math.abs(v - his.get(n)![i]!) > GEAR_LIMITS.bind)).map(([n]) => n).filter((n) => his.has(n));
+  if (moved.length) problems.push(`was bound in another pose: ${moved.join(', ')}`);
+
+  const { attributes, indices } = primitives[0]!;
+  const room = GEAR_ROOM[piece.slot];
+  const names = Object.keys(attributes).sort();
+  if (names.join() !== GEAR_ATTRIBUTES.join()) problems.push(`has the attributes ${names.join(', ')}, expected ${GEAR_ATTRIBUTES.join(', ')}`);
+  if (indices === undefined) problems.push('has no index');
+  if (problems.length) return { problems, warnings: [] };
+  const info = describeGlb(glb);
+  const vertices = json.accessors![attributes.POSITION!]!.count;
+  if (info.triangles !== piece.triangles) problems.push(`has ${info.triangles} triangles, gear.json says ${piece.triangles}`);
+  if (info.triangles > room.triangles || vertices > room.vertices) problems.push(`has ${info.triangles} triangles and ${vertices} vertices, the game has room for ${room.triangles} and ${room.vertices}`);
+  const weights = readAccessor(glb, attributes.WEIGHTS_0!);
+  let loose = 0;
+  for (let i = 0; i < weights.length; i += 4) if (Math.abs(weights[i]! + weights[i + 1]! + weights[i + 2]! + weights[i + 3]! - 1) > GEAR_LIMITS.weights) loose++;
+  if (loose) problems.push(`the weights of ${loose} vertices do not add up to 1`);
+
+  const m = json.materials![0]!;
+  const pbr = m.pbrMetallicRoughness ?? {};
+  const picture = (what: string, tap: GltfTap | undefined, side: number): void => {
+    const t = json.textures?.[tap?.index ?? -1];
+    const view = json.images?.[t?.extensions?.EXT_texture_webp?.source ?? t?.source ?? -1]?.bufferView;
+    const size = view === undefined ? null : imageSize(viewBytes(glb, view));
+    if (size?.[0] !== side || size[1] !== side) problems.push(`its ${what} map is ${size ? size.join(' x ') : 'missing'}, expected ${side} x ${side}`);
+  };
+  picture('colour', pbr.baseColorTexture, room.picture);
+  picture('metal and roughness', pbr.metallicRoughnessTexture, room.picture);
+  picture('normal', m.normalTexture, room.picture);
+  if (m.emissiveTexture) picture('emissive', m.emissiveTexture, GEAR_GLOW);
+  if (m.occlusionTexture?.index !== pbr.metallicRoughnessTexture?.index) problems.push('its occlusion must be the red of the metal and roughness map');
+  // Only the pictures change with a piece. Everything else about the material is one for all of a class.
+  const relief = body.json.materials?.[0]?.normalTexture?.scale ?? 1;
+  if (Math.abs((m.normalTexture?.scale ?? 1) - relief) > GEAR_LIMITS.relief) problems.push(`normal scale ${(m.normalTexture?.scale ?? 1).toFixed(2)}, his body has ${relief.toFixed(2)}`);
+  const factors = [...(pbr.baseColorFactor ?? []), pbr.metallicFactor ?? 1, pbr.roughnessFactor ?? 1, ...(m.emissiveTexture ? (m.emissiveFactor ?? [0]) : [])];
+  if (factors.some((f) => f !== 1) || m.doubleSided || (m.alphaMode ?? 'OPAQUE') !== 'OPAQUE') problems.push('the material has factors, two sides or an alpha: the game takes only the pictures');
+  const strength = m.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
+  const usual = body.json.materials?.[0]?.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
+  if (m.emissiveTexture && Math.abs(strength - usual) > GEAR_LIMITS.relief) problems.push(`emissive strength ${strength.toFixed(2)}, his body has ${usual.toFixed(2)}`);
+
+  if (piece.slot === 'helm') {
+    const at = readAccessor(glb, attributes.POSITION!);
+    const { under, x, back, front } = NECK[hero];
+    const list = readAccessor(glb, indices!).subarray(0, (piece.triangles - (piece.tail?.triangles ?? 0)) * 3);
+    const out = new Set([...list].filter((v) => at[v * 3 + 1]! < under && (Math.abs(at[v * 3]!) > x || at[v * 3 + 2]! < back || at[v * 3 + 2]! > front)));
+    if (out.size) problems.push(`${out.size} vertices below ${under} m stand further out than his own helm: they would go through a collar`);
+  }
+  return { problems, warnings: overBudget(info, GEAR_BUDGET[piece.slot]) };
+}
+
+/** gear.json against the body that it cuts. */
+export function checkGearFile(v: unknown, body: Glb): { problems: string[]; warnings: string[] } {
+  const problems = validateGear(v, countTriangles(body.json));
+  if (problems.length) return { problems, warnings: [] };
+  const { hero, cuts, pieces } = v as GearFile;
+  const index = readAccessor(body, body.json.meshes![0]!.primitives[0]!.indices!);
+  for (const [name, at] of Object.entries(cuts)) {
+    // Neither side may keep a vertex of the other: its edge would hang in the air.
+    const before = new Set(index.subarray(0, at * 3));
+    const shared = new Set(index.subarray(at * 3).filter((i) => before.has(i)));
+    if (shared.size) problems.push(`cuts.${name}: ${shared.size} vertices are used on both sides`);
+  }
+  const shapes = new Set(Object.values(GEAR_SHAPES[hero]));
+  const missing = [...shapes].filter((s) => !pieces[s] && !Object.values(DEFAULT_SHAPE[hero]).includes(s));
+  const warnings = missing.length ? [`no model yet for ${missing.join(', ')}: the game draws today's look`] : [];
+  const unused = [...Object.keys(pieces), ...Object.values(pieces).flatMap((p) => p.tail?.with ?? [])].filter((b) => !shapes.has(b));
+  if (unused.length) warnings.push(`${unused.join(', ')}: never drawn, GEAR_SHAPES gives this base the shape of another one`);
+  return { problems, warnings };
+}
+
 // --- manifest -------------------------------------------------------------------------------------------------------
 
 type Kind = Pick<AssetEntry, 'id' | 'kind' | 'source'>;
@@ -384,6 +507,8 @@ const LAYOUT: readonly [RegExp, (m: RegExpMatchArray) => Kind][] = [
   [/^characters\/weapon-([a-z0-9_]+)(?:\/weapon-\1)?\.glb$/, (m) => ({ id: `weapon-${m[1]}`, kind: 'weapon', source: 'blender' })],
   [/^characters\/([a-z0-9_-]+)\/\1((?:\.lod[12])?)\.glb$/, (m) => ({ id: `${m[1]}${m[2]}`, kind: 'character', source: 'blender' })],
   [/^characters\/([a-z0-9_-]+)\/anim-events\.json$/, (m) => ({ id: `${m[1]}.anim-events`, kind: 'character', source: 'blender' })],
+  [/^gear\/([a-z]+)\/gear\.json$/, (m) => ({ id: `gear-${m[1]}`, kind: 'gear', source: 'blender' })],
+  [/^gear\/([a-z]+)\/([a-z0-9_]+)\.glb$/, (m) => ({ id: `gear-${m[1]}-${m[2]}`, kind: 'gear', source: 'blender' })],
   [/^env\/([a-z0-9_-]+)\.glb$/, (m) => ({ id: m[1] as string, kind: 'environment', source: 'blender' })],
   [/^env\/ground\/ground\.json$/, () => ({ id: 'ground', kind: 'texture', source: 'blender' })],
   [/^env\/([a-z0-9_/-]+)\.(?:png|jpg|webp|ktx2)$/, (m) => ({ id: m[1] as string, kind: 'texture', source: 'blender' })],
@@ -542,6 +667,37 @@ export function checkAssets(root: string): { problems: string[]; warnings: strin
       warnings.push(...r.warnings.map((p) => `${base}: ${p}`));
     } catch (e) { problems.push(`${base}: ${reason(e)}`); }
   }
+  for (const hero of GEAR_HEROES) {
+    const [dir, body] = [`gear/${hero}`, `characters/${hero}/${hero}.glb`];
+    // Without the body the line about it says enough.
+    if (!here.has(body)) continue;
+    if (!here.has(`${dir}/gear.json`)) { warnings.push(`${dir}/gear.json: missing, every helm and chest looks like his body`); continue; }
+    try {
+      const his = readGlb(readFileSync(join(root, body)));
+      const v = readJson(join(root, `${dir}/gear.json`));
+      const r = checkGearFile(v, his);
+      problems.push(...r.problems.map((p) => `${dir}/gear.json: ${p}`));
+      warnings.push(...r.warnings.map((p) => `${dir}: ${p}`));
+      if (r.problems.length) continue;
+      const { pieces } = v as GearFile;
+      for (const path of here) {
+        const base = path.startsWith(`${dir}/`) && path.endsWith('.glb') ? path.slice(dir.length + 1, -4) : null;
+        if (base !== null && !pieces[base]?.triangles) problems.push(`${path}: gear.json does not name it`);
+      }
+      for (const [base, piece] of Object.entries(pieces)) {
+        const path = `${dir}/${base}.glb`;
+        if (!piece.triangles) continue;
+        if (!here.has(path)) { warnings.push(`${path}: missing, the game draws today's look`); continue; }
+        try {
+          const g = checkGear(hero, piece, readGlb(readFileSync(join(root, path))), his);
+          problems.push(...g.problems.map((p) => `${path}: ${p}`));
+          warnings.push(...g.warnings.map((p) => `${path}: ${p}`));
+        } catch (e) { problems.push(`${path}: ${reason(e)}`); }
+      }
+    } catch (e) { problems.push(`${dir}: ${reason(e)}`); }
+  }
+  const weight = [...here].filter((f) => f.startsWith('gear/') || f.startsWith('ui/heroes/gear/')).reduce((n, f) => n + statSync(join(root, f)).size, 0);
+  if (weight > GEAR_DOWNLOAD) problems.push(`gear: ${(weight / 1e6).toFixed(2)} MB of pieces and pictures of them, the limit is ${GEAR_DOWNLOAD / 1e6} MB`);
   for (const file of ['arch', 'props'] satisfies KitFile[]) {
     const path = `env/${file}.glb`;
     if (!here.has(path)) continue;

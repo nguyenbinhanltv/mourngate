@@ -44,6 +44,7 @@ from mg.util import co, set_attr, smoothstep, unit  # noqa: E402
 from mg import animate as A, export as X  # noqa: E402
 
 import penitent as PN  # noqa: E402  the films and the weapon in the hand
+import gear_lib  # noqa: E402
 import rimebinder_anim as AN  # noqa: E402
 from rimebinder_weapons import small_glow  # noqa: E402
 from penitent_lib import MAPS, around, baked_mesh, bake_maps, limb, loft, paint, plates, ringline, rivets, split_bake  # noqa: E402
@@ -535,6 +536,7 @@ def anim():
     AN.sunk(arm, lo, cl)
     OUT.mkdir(parents=True, exist_ok=True)
     p = X.character(arm, lo, OUT / f'{ID}.glb', cl)
+    gear_lib.cut_base(ID, p, lo)                                           # order of the triangles and gear.json: docs/gear-on-body.md
     n, h = mg.util.tri_count(lo), float(co(lo)[:, 2].max())
     X.events(cl, OUT / 'anim-events.json', ID, h, n)
     X.check(p, cl, height=2.05, max_tris=40000, events_path=OUT / 'anim-events.json')

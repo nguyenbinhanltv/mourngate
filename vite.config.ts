@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
+import { configDefaults } from 'vitest/config';
 
 /** For the scripts and checks, which look it up under this name. The game does not ask for it. */
 const PLAIN = 'manifest.json';
@@ -56,7 +57,8 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5188 },
   // Several checks may run at the same time on one desktop. The limit is there to end a test that hangs, not to judge a busy machine.
-  test: { maxWorkers: 3, testTimeout: 20_000 },
+  // Working copies under artifacts carry tests of their own.
+  test: { maxWorkers: 3, testTimeout: 20_000, exclude: [...configDefaults.exclude, 'artifacts/**'] },
   build: {
     target: 'es2023',
     chunkSizeWarningLimit: 1600,

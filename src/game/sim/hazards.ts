@@ -1,4 +1,4 @@
-import { CAP } from '../core/constants';
+import { CAP, FIXED_DT } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
 import { BuffId, ClassId, DamageType, HazardKind, HazardShape, Life, Slot, Status } from '../core/ids';
 import { yawOf } from '../core/math';
@@ -132,7 +132,7 @@ export function spawnHazard(w: World, spec: HazardSpec): number {
   h.knock[i] = spec.knock ?? 0;
   h.weight[i] = spec.weight ?? 0;
   h.keep[i] = spec.keep ? 1 : 0;
-  h.lead[i] = 0;
+  h.lead[i] = h.toll[i] = 0;
   const by = spec.by ?? -1;
   h.by[i] = by >= 0 ? by : spec.team === 1 ? 0 : h.slot[i] === NO_SLOT ? Source.None : skillSource(w.hero.classId, h.slot[i]!);
   w.events.push(Ev.HazardSpawn, i, spec.kind, spec.x, spec.z, Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), h.windup[i], h.r[i]);
@@ -226,7 +226,7 @@ export function stepHazards(w: World, dt: number): void {
     if (!h.fired[i]) {
       if (h.t[i]! < h.windup[i]! - 1e-6) continue;
       h.fired[i] = 1;
-      w.events.push(Ev.HazardFire, i, h.kind[i]!, h.x[i]!, h.z[i]!, Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), h.r[i]!, h.dtype[i]!, h.team[i] === 0 ? h.by[i]! : 0);
+      w.events.push(Ev.HazardFire, i, h.kind[i]!, h.x[i]!, h.z[i]!, Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), h.r[i]!, h.toll[i]! || h.dtype[i]!, h.team[i] === 0 ? h.by[i]! : 0);
       strike(w, i);
       breakInHazard(w, i);
       if (h.dur[i]! <= 0) freeHazard(w, i);
@@ -308,6 +308,7 @@ function strikeEnemies(w: World, i: number): void {
         // The skill's stagger value is for the whole area, however many ticks it takes.
         if (!once) b.stagger = h.tickEvery[i]! / h.dur[i]!;
         b.source = h.by[i]!;
+        b.cast = w.tick + 1 - Math.round(h.t[i]! / FIXED_DT);
         strikeEnemy(w, t, b, ux, uz);
       }
     }

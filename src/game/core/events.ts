@@ -36,8 +36,9 @@ export const Ev = {
   /** a = hazard index, b = HazardKind. */
   HazardSpawn: 17,
   /**
-   * Hazard wind-up finished: it goes off now. v = radius, flags = Source of an area of the hero, else 0. The toll of a
-   * standing bell has Source.Bell <= flags <= Source.BellEcho: its rule is flags - Source.Bell, that of the echo Dead.
+   * Hazard wind-up finished: it goes off now. v = radius, w = DamageType, flags = Source of an area of the hero, else 0.
+   * The toll of a standing bell has flags = Source.Bell + its BellRule. One of the Dead carries in w how many of them were let
+   * go instead, 1 to BELL.dead.most, and one across the water what it is worth, in hundredths of the most.
    */
   HazardFire: 18,
   /** a = loot index, b = rarity, x/z = landing point, w = LootKind. */
@@ -78,6 +79,13 @@ export const Ev = {
   BellOver: 37,
   /** The whole pack fell in time; the rule holds on. a = bell, b = BellRule, x/z = where the last one fell. */
   BellPaid: 38,
+  /** The contract came to a new state. a = ContractKind, b = ContractState, x/z = where, v = Purse when Kept, ContractEnd when Lost, else 0. */
+  Contract: 39,
+  /**
+   * Something in it moved. a = ContractBeat, b = ContractSim.count after it, x/z = where, v = Nail: packs to the next one,
+   * Fall: seconds of the clock, Rise: bodies, Silent: dead so far.
+   */
+  ContractBeat: 40,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

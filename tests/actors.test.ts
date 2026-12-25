@@ -8,7 +8,7 @@ import { Anim, ANIM_COUNT, ANIM_NAMES, ENEMY_ASSET, EnemyType, HeroState, Life, 
 import { createActors, type ActorsView } from '@/game/render/actors';
 import { buildStandIn, HERO_ASSET, loadCharacter, loadWeapon, resolveClips, standInEvents, WEAPON_BASES, type ActorAssets, type ClipInfo } from '@/game/render/character-loader';
 import { bakeClips, CORPSES, dissolveAt, flashCurve, keepPose, stridePhase, warpStrike, type KeptPose } from '@/game/render/crowd';
-import { GEAR_LOOKS } from '@/game/render/hero-view';
+import { GEAR_LOOKS } from '@/game/render/gear';
 import { BEAM_START, beamWidth, dropHeight, SETTLE } from '@/game/render/loot-view';
 import { U } from '@/game/render/uniforms';
 import { TRAIL_LIFE, WeaponTrail } from '@/game/render/weapon-trail';
@@ -271,7 +271,7 @@ interface Setup { w: World; view: ActorsView; layers: Record<'ground' | 'props' 
 function setup(): Setup {
   const layers = { ground: new Group(), props: new Group(), actors: new Group(), fx: new Group() };
   const assets: ActorAssets = {
-    enemies: ENEMY_ASSET.map(buildStandIn), heroes: HERO_ASSET.map(buildStandIn), weapons: new Map(), dispose: () => {},
+    enemies: ENEMY_ASSET.map(buildStandIn), heroes: HERO_ASSET.map(buildStandIn), weapons: new Map(), gear: [null, null], dispose: () => {},
   };
   const { weapons } = assets;
   const w = {
@@ -425,7 +425,7 @@ describe('actors view', () => {
     s.dispose();
   });
 
-  it('draws every hero a second time for the places where something covers him, without a shadow or light of its own', () => {
+  it('draws every hero a second time for the places where something covers him, and lets this copy throw his shadow', () => {
     const s = setup();
     const bodies: SkinnedMesh[] = [];
     s.layers.actors.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) bodies.push(o as SkinnedMesh); });
@@ -433,8 +433,15 @@ describe('actors view', () => {
     expect(behind).toHaveLength(HERO_ASSET.length);
     for (const copy of behind) {
       const own = copy.parent as SkinnedMesh;
-      expect([copy.geometry, copy.skeleton]).toEqual([own.geometry, own.skeleton]);
-      expect([copy.castShadow, (copy.material as Material).depthWrite, (copy.material as Material).blending]).toEqual([false, false, CustomBlending]);
+      expect(copy.skeleton).toBe(own.skeleton);
+      // The whole body, in his own order.
+      const { index, drawRange } = copy.geometry;
+      expect(Array.from(index!.array.slice(0, drawRange.count))).toEqual(Array.from(own.geometry.index!.array));
+      expect([copy.castShadow, copy.receiveShadow, (copy.material as Material).depthWrite, (copy.material as Material).blending]).toEqual([true, false, false, CustomBlending]);
+      // One mesh per hero in the shadow maps: neither the body nor a piece of gear may be drawn there again.
+      const others = bodies.filter((b) => b !== copy && b.skeleton === own.skeleton);
+      expect(others.map((b) => [b.castShadow, b.receiveShadow])).toEqual([[false, true], [false, true], [false, true]]);
+      expect(others.filter((b) => b.visible), 'empty slots are no draws').toEqual([own]);
     }
     s.dispose();
   });

@@ -1,5 +1,5 @@
 import { Life } from '../core/ids';
-import { bellAt } from '../core/input';
+import { bellAt, lidAt } from '../core/input';
 import type { IsoCam } from '../render/types';
 import type { World } from '../sim/world';
 import { css, makeCanvas, type Rgb } from './icons';
@@ -46,6 +46,8 @@ export class Cursor {
   hoverStation = -1;
   /** Unrung standing bell under the pointer, or whose label is. */
   hoverBell = -1;
+  /** The closed coffin of a contract is under the pointer, or one of its labels. */
+  hoverLid = false;
   /** Client pixels; `inside` is false when the pointer left the window or is over a panel. */
   x = -1e4;
   y = -1e4;
@@ -108,6 +110,11 @@ export class Cursor {
   /** Standing bell that a click would ring. */
   pickBell(w: World, cam: IsoCam): number {
     return this.inside ? bellAt(w, cam, this.x, this.y) : -1;
+  }
+
+  /** The coffin that a click would open. */
+  pickLid(w: World, cam: IsoCam): boolean {
+    return this.inside && lidAt(w, cam, this.x, this.y);
   }
 
   dispose(): void {

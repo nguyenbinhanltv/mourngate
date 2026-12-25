@@ -1,7 +1,7 @@
 import { KIT, type KitPiece, type KitPieceId } from '@/contracts/kit';
 import { CellType, type LevelDef, type StationKind } from '@/contracts/level';
 import { CAP, CELL } from '../core/constants';
-import { Life } from '../core/ids';
+import { ContractKind, Life } from '../core/ids';
 import { NAV } from './tuning';
 import type { World } from './world';
 
@@ -90,6 +90,8 @@ export interface Nav {
   readonly hashH: number;
   readonly hashHead: Int16Array;
   readonly hashNext: Int16Array;
+  /** Per enemy: the cell it is filed in, -1 = none. */
+  readonly hashCell: Int32Array;
 }
 
 const FAR = 0x3fffffff;
@@ -155,6 +157,8 @@ export function createNav(level: LevelDef): Nav {
     if (piece) draftPiece(drafts, piece, s.x, s.z, s.rotY ?? 0, 1);
   }
   if (level.bells) for (const b of level.bells) draftPiece(drafts, 'bell_standing', b.x, b.z, b.rotY, 1);
+  const { contract } = level;
+  if (contract?.kind === ContractKind.Lid) draftPiece(drafts, 'sarcophagus', contract.x, contract.z, contract.rotY, 1);
   const gateFrom = drafts.length;
   for (const g of level.gates) drafts.push({ x: g.x, z: g.z, hx: g.width / 2, hz: NAV.gateThickness / 2, yaw: g.rotY, sight: true });
   const breakFrom = drafts.length;
@@ -205,7 +209,7 @@ export function createNav(level: LevelDef): Nav {
     qNext: new Int32Array(n), qPrev: new Int32Array(n), qHead: new Int32Array(BUCKETS),
     g: new Int32Array(n), f: new Int32Array(n), parent: new Int32Array(n), mark: new Uint32Array(n),
     heap: new Int32Array(n), heapAt: new Int32Array(n), heapSize: 0, search: 0, trail: new Int32Array(n),
-    hashW, hashH, hashHead: new Int16Array(hashW * hashH).fill(-1), hashNext: new Int16Array(CAP.enemies).fill(-1),
+    hashW, hashH, hashHead: new Int16Array(hashW * hashH).fill(-1), hashNext: new Int16Array(CAP.enemies).fill(-1), hashCell: new Int32Array(CAP.enemies).fill(-1),
   };
 
   for (let i = 0; i < wallFrom; i++) {
@@ -1059,15 +1063,28 @@ const hashZ = (nav: Nav, z: number): number => clampCell(Math.floor((z - nav.ori
 /** Files every living enemy by position. Called once per step, before anyone moves. */
 export function rebuildHash(w: World): void {
   w.nav.hashHead.fill(-1);
+  w.nav.hashCell.fill(-1);
   for (let i = w.enemies.cap - 1; i >= 0; i--) if (w.enemies.life[i] === Life.Alive) hashEnemy(w, i);
 }
 
 /** Files one more enemy, for units spawned after the last rebuild. */
 export function hashEnemy(w: World, i: number): void {
   const { nav, enemies } = w;
+  unfile(nav, i);
   const cell = hashZ(nav, enemies.z[i]!) * nav.hashW + hashX(nav, enemies.x[i]!);
+  nav.hashCell[i] = cell;
   nav.hashNext[i] = nav.hashHead[cell]!;
   nav.hashHead[cell] = i;
+}
+
+/** A row that was given away since the last rebuild still hangs in its old list. Filed twice, it would lead the list back to itself, and whoever walks it never ends. */
+function unfile(nav: Nav, i: number): void {
+  const cell = nav.hashCell[i]!;
+  if (cell < 0) return;
+  let before = -1;
+  for (let at = nav.hashHead[cell]!; at !== i; at = nav.hashNext[at]!) before = at;
+  if (before < 0) nav.hashHead[cell] = nav.hashNext[i]!;
+  else nav.hashNext[before] = nav.hashNext[i]!;
 }
 
 /** Living enemies whose body touches the circle, written to `out` as indices. Returns how many. */

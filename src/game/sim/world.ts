@@ -158,6 +158,8 @@ export function createHazardPool(n: number = CAP.hazards) {
     lead: new Int16Array(n),
     /** Hero's: the Source of its damage. Enemy's: blame code (sim/ledger.ts). */
     by: new Int32Array(n),
+    /** Strength of a toll that is not always alike (Ev.HazardFire): how many of the dead were let go, or hundredths of the most it can be worth. Everything else: 0. */
+    toll: u8(n),
   };
 }
 export type HazardPool = ReturnType<typeof createHazardPool>;
@@ -221,6 +223,8 @@ export interface HeroSim {
   moveX: number; moveZ: number; moving: number;
   /** Enemy / loot / station / standing bell picked by a click, -1 none. */
   targetEnemy: number; targetLoot: number; targetStation: number; targetBell: number;
+  /** 1 while he walks to the nailed coffin to open it. */
+  targetLid: number;
   killStreak: number; killStreakT: number;
   dead: number;
   /** 0 or 1: weapon stance after a swap. */
@@ -274,6 +278,8 @@ export interface HeroInput {
   hoverEnemy: number; hoverLoot: number; hoverStation: number;
   /** Unrung standing bell under the cursor, or -1. */
   hoverBell: number;
+  /** The closed coffin of a contract is under the cursor. */
+  hoverLid: boolean;
   interact: boolean;
 }
 
@@ -283,8 +289,12 @@ export interface BellSim {
   readonly state: Uint8Array;
   /** The bell that is Called or Held, -1 = none; BellRule while it holds, else -1; seconds it still holds. */
   at: number; rule: number; left: number;
-  /** Bell Across the Water: enemy index the next toll would fall on, -1 = none. */
+  /** Bell Across the Water: index of the marked enemy, whom he struck last and the next toll falls on, -1 = none. */
   far: number;
+  /** Bell Across the Water: what that toll would be worth if he struck somebody where he aims now, 0 = nothing to 1 = the most the rule gives. */
+  farWorth: number;
+  /** Bell of the Dead: how many of the fallen he has gathered and not yet let go, 0 to BELL.dead.most. */
+  gathered: number;
   // What follows belongs to sim/bells.ts alone.
   /** Seconds since the stroke; ranks marked so far; living bodies of the pack; next one of BellDef.places. */
   t: number; rank: number; pack: number; place: number;
@@ -292,16 +302,47 @@ export interface BellSim {
   marks: number; opened: number;
   readonly markX: Float32Array; readonly markZ: Float32Array; readonly markT: Float32Array;
   readonly markType: Uint8Array; readonly markTier: Uint8Array;
-  /** Bell of the Dead: tolls it may ring right now, and tolls left in this ringing. */
-  credit: number; tolls: number;
-  /** Bell Across the Water: seconds until it may toll again, and 1 once a direct blow has landed. */
-  farT: number; struck: number;
+  /**
+   * Bell of the Dead: Blow.cast of the last core skill that struck somebody, how many of the dead fly with it, the strongest it
+   * has struck so far, and seconds until they fall on him.
+   */
+  carrier: number; carried: number; prey: number; looseT: number;
+  /** Bell Across the Water: seconds until it may toll again. Of the direct blows of this step: whom they struck or -1, and how many metres from the marked one. */
+  farT: number; struck: number; apart: number;
+  /** Blow.cast of the blow that struck him, and of the last one that struck the marked foe. */
+  struckBy: number; markedBy: number;
+  /** 1 once a blow of this step has struck the marked one as well, and seconds for which others count as struck by that same blow. */
+  again: number; againT: number;
   /** Bell of Vows: 1 while a free core skill is its gift and not yet used. */
   gift: number;
   /** Seconds of warning still to be given before the end, and 1 once the pack is paid for. */
   fades: number; paid: number;
   /** Where the last of the pack fell. */
   fellX: number; fellZ: number;
+  /** World.time until which the interact key rings no bell and opens no lid, because he has just picked something up; and the latest to which pressing it can move that. */
+  deafUntil: number; deafMost: number;
+}
+
+/** EnemyPool.group of the bodies of a contract: they count for no gate and wake nobody. */
+export const CONTRACT_GROUP = -3;
+
+/** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
+export interface ContractSim {
+  /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope = rises. */
+  state: number; count: number;
+  /** Rope: seconds until it pulls and the length of the clock, 0 = it lies slack. */
+  clock: number; clockMax: number;
+  /** 1 while its bodies hunt, and how many there are: 0, 1 (Lid) or 3 (Rope). */
+  awake: number; bodies: number;
+  /** Per body, 3 long: enemy index or -1 (also once somebody else has the row of his corpse); not 0 = lies; where it stands or fell. */
+  readonly who: Int16Array; readonly down: Uint8Array; readonly x: Float32Array; readonly z: Float32Array;
+  // What follows belongs to sim/contracts.ts alone.
+  /** A bit per body that has paid; the body that fell last; packs laid to rest at the last look. */
+  paid: number; last: number; buried: number;
+  /** What the last chest still owes for it; `owedBursts`: so often more it throws what an elite leaves. */
+  owedSigils: number; owedAsh: number; owedBursts: number;
+  /** EnemyPool.seed per body. */
+  readonly seeds: Float32Array;
 }
 
 export interface RunStats {
@@ -335,6 +376,7 @@ export interface World {
   /** Encounter state, owned by sim/director.ts. */
   director: import('./director').DirectorState;
   bells: BellSim;
+  contract: ContractSim;
   zone: number;
   /** Enemy index of the active boss, or -1. */
   boss: number;
@@ -362,7 +404,7 @@ export function createHeroSim(): HeroSim {
     cooldown: f32(SLOT_COUNT), cooldownMax: f32(SLOT_COUNT), charges: u8(SLOT_COUNT), chargesMax: u8(SLOT_COUNT),
     iframes: 0, flash: 0, buffs: f32(16), buffsMax: f32(16), bufferSlot: 0, bufferT: 0,
     path: f32(256), pathLen: 0, pathAt: 0, moveX: 0, moveZ: 0, moving: 0,
-    targetEnemy: -1, targetLoot: -1, targetStation: -1, targetBell: -1, killStreak: 0, killStreakT: 0, dead: 0, stance: 0,
+    targetEnemy: -1, targetLoot: -1, targetStation: -1, targetBell: -1, targetLid: 0, killStreak: 0, killStreakT: 0, dead: 0, stance: 0,
     dirX: 0, dirZ: 1, barrierT: 0, potionT: 0, poise: 0, burnDps: 0, poisonDps: 0, dotT: 0, burnBy: 0, poisonBy: 0, lmb: 0, repathT: 0, stuckT: 0,
     bellCount: 0, stride: 0, freeCoreT: 0, lastRitesCd: 0, verseCut: 0, crowd: 0,
     evadeHits: new Uint32Array(HIT_WORDS), decoyX: 0, decoyZ: 0, decoyT: 0, atStation: -1, footDist: 0, foot: 0,
@@ -373,6 +415,6 @@ export function createHeroSim(): HeroSim {
 export function createInput(): HeroInput {
   return {
     moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, held: 0, pressed: 0, clickMove: false, stand: false,
-    hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, hoverBell: -1, interact: false,
+    hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false, interact: false,
   };
 }

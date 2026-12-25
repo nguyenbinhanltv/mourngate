@@ -1,14 +1,17 @@
 // Actor bench on a hand-made World: scripted enemies, hero and drops, no sim rules. scene=sim runs the real sim instead.
 // ?scene=parade|states|corpses|hero|gear|loot|fight|sim &mood= &gl=1 &q= &dt=0.016 &close=1 (camera near) &at=x,z (camera target) &follow=1 &stop=1.2 (freeze; window.__runTo(t) goes on)
 // parade: &type=0..5 (one type, all clips) &anim= &t=0..1 (hold a pose). hero: &class= &slot= &weapon= &helm= &armor= &hold=0..1 &barrier=1
+// gear: &class= &weapon= &helm= &armor= &yaw=0.3 (radians); without a base it goes through all of them, two outfits in a second, or &gear=3 for one of these.
+// wall=1: a wall between hero and camera, for his outline behind it. framing=normal|elite|boss.
 // fight: &enemies=40. window.__measure(): GPU and CPU cost of the actors. window.__memory(): counts after dispose and re-create.
-import { GPUTimer, Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
+import { BoxGeometry, GPUTimer, Mesh, MeshStandardNodeMaterial, PlaneGeometry, type Object3D } from 'three/webgpu';
 import { float, floor, fract, hash, max, positionWorld, smoothstep, texture, vec2 } from 'three/tsl';
 import { CAP, FIXED_DT, TAU } from '@/game/core/constants';
 import { Ev, EventQueue } from '@/game/core/events';
 import { Affix, Anim, ANIM_COUNT, EnemyState, HeroState, Life, LootKind, Rarity, Slot, Status, Tier } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import { createActors, type ActorsView } from '@/game/render/actors';
+import { CAMERA } from '@/game/render/camera';
 import { loadActorAssets } from '@/game/render/character-loader';
 import { NOISE } from '@/game/render/uniforms';
 import { AI, COMBAT, ENEMIES, HERO, LOOT, SKILLS } from '@/game/sim/tuning';
@@ -46,6 +49,13 @@ const ground = new Mesh(new PlaneGeometry(120, 120).rotateX(-Math.PI / 2), floor
 ground.receiveShadow = true;
 stage.layers.ground.add(ground);
 stage.lights.setStatic([{ kind: 'brazier', x: -5.5, y: 1.4, z: -3.5 }, { kind: 'torch', x: 6, y: 2.2, z: -4 }, { kind: 'brazier', x: 5, y: 1.4, z: 4.5 }]);
+
+if (query.get('wall') === '1') {
+  const wall = new Mesh(new BoxGeometry(5, 2.6, 0.3).translate(0, 1.3, 1.7), new MeshStandardNodeMaterial({ color: 0x3c3d36, roughness: 0.85 }));
+  wall.castShadow = wall.receiveShadow = true;
+  stage.layers.props.add(wall);
+}
+stage.cam.setFraming(CAMERA.framing[query.get('framing') as keyof typeof CAMERA.framing] ?? CAMERA.framing.normal);
 
 /* ------------------------------------------------------------------------------------------------------------ world */
 
@@ -230,7 +240,7 @@ const scenes: Record<string, () => void> = {
     };
   },
   gear() {
-    // The real view shows one hero: this scene cycles bases, capture it with --times.
+    // The real view shows one hero: without a base this scene goes through them, capture it with --times.
     const helms = BASES.filter((b) => b.slot === 1);
     const armors = BASES.filter((b) => b.slot === 2);
     const weapons = BASES.filter((b) => b.slot === 0);
@@ -241,6 +251,7 @@ const scenes: Record<string, () => void> = {
       t += dt;
       h.anim = Anim.Idle;
       h.animT += dt;
+      if (gear.some(Boolean)) return;
       const k = num('gear', Math.floor(t / 0.5));
       if (k === shown) return;
       shown = k;
@@ -375,7 +386,6 @@ function walk(dt: number, speed: number, offset: number): void {
 
 const assets = await loadActorAssets();
 let actors: ActorsView = createActors(stage, assets);
-actors.setEquipment(...gear);
 if (!real) {
   h.classId = num('class', 0);
   h.yaw = h.pyaw = num('yaw', 0.3);
@@ -426,8 +436,17 @@ function frame(seconds: number): void {
     camAt.z = actors.hero.z;
   }
 }
+/** Dresses him behind the curtain, as Views.warm does. */
+async function dress(): Promise<void> {
+  actors.setEquipment(...gear);
+  actors.sync(w, 0, 0);
+  await actors.ready();
+  actors.sync(w, 0, 0);
+}
 const g = window as unknown as Record<string, unknown>;
+await dress();
 await stage.precompile();
+actors.prefetch();
 onFrame((seconds) => {
   frame(seconds);
   // The clock of the harness already runs while the actors load: captures wait for this one, --ready "window.__age > 1".
@@ -462,7 +481,7 @@ g.__memory = async () => {
     await frames(3);
     out.push(read());
     actors = createActors(stage, assets);
-    actors.setEquipment(...gear);
+    await dress();
     await frames(10);
     out.push(read());
   }
@@ -485,9 +504,12 @@ g.__measure = async (rounds = 5) => {
   const draws: Record<string, number[]> = {};
   const sync: number[] = [];
   const BATCH = 6;
+  // Not everybody throws one: the shell of the hero does it for all he wears.
+  const casters: Object3D[] = [];
+  layer.traverse((o) => { if (o.castShadow) casters.push(o); });
   for (let r = 0; r < rounds; r++) for (const [name, on] of Object.entries(variants)) {
     [layer.visible, glow.visible, loot.visible] = on as [boolean, boolean, boolean];
-    layer.traverse((o) => { o.castShadow = on[3]!; });
+    for (const o of casters) o.castShadow = on[3]!;
     for (let pass = 0; pass < 2; pass++) {
       await frames(1);
       timer.begin();

@@ -866,6 +866,11 @@ export const BELL = {
   /** Seconds a rule holds, and seconds from the stroke until it begins and the first rank climbs out. */
   seconds: 20,
   delay: 1.1,
+  /** So long after something was picked up with the interact key, or an item by walking over it, that key rings no bell. Pressed before that, it waits as long again, but never more than `tapping` seconds in all: an impatient hand would wait for ever. */
+  afterLoot: 0.5,
+  tapping: 2,
+  /** An item that comes down within this many metres holds that key back as well: he is tapping for it already. */
+  fallsNear: 4,
   /** Between two bodies of one rank. */
   bodyGap: 0.06,
   /** The second rank is marked when this few of the pack live, or this long after the first one climbed. */
@@ -887,13 +892,45 @@ export const BELL = {
   /** No place closer to the hero than this is marked, and nobody climbs out closer than that. */
   markFrom: 3,
   riseFrom: 1.5,
-  /** Share of the victim's life, held between two amounts; `echo`: share of a toll for whoever a toll has killed. */
-  dead: { radius: 3.2, share: 0.4, least: 0.3, most: 2.5, echo: 0.6, knock: 2, delay: 0.16, perSecond: 3, perRinging: 40 },
+  /**
+   * Whoever falls is gathered, up to `most`; the next core skill looses all of them in one toll on the strongest it strikes.
+   * `most` of them are worth `amount`, fewer that times (their share ** growth): five a third of it, four next to nothing.
+   * It has to be so steep, because he who never waits has three to five at hand with every cast. `wait`: seconds after its
+   * first blow in which a cast still looks for somebody stronger, as long as the wave of Cinder Cleave runs.
+   */
+  dead: { radius: 2.6, amount: 4, growth: 6, most: 6, wait: 0.26, knock: 2, delay: 0.12 },
   /** `cooldown`: the longest one of the swap here, of the evade below. */
   vow: { radius: 3.6, amount: 0.75, knock: 1, delay: 0.06, cooldown: 0.7, freeCore: 2.5 },
   step: { radius: 3.8, amount: 0.6, knock: 4, delay: 0.05, cooldown: 1.1 },
-  /** Falls on the farthest enemy between `from` and `to` metres, at most once every `every` seconds. */
-  far: { radius: 1.4, amount: 0.15, perMetre: 0.035, knock: 1, delay: 0.1, every: 0.25, from: 2, to: 11 },
+  /**
+   * The foe he struck last is marked, and a direct blow on another one tolls on him: worth nothing when the two stand closer
+   * than `from` metres, the share `least` of `amount` there and all of it from `full` metres on, at most once every `every`
+   * seconds. What a blow strikes up to `sameBlow` seconds after the marked one still belongs to that blow, and tolls nothing.
+   */
+  far: { radius: 3.2, amount: 2.5, least: 0.4, from: 5, full: 8.5, sameBlow: 0.3, knock: 1, delay: 0.1, every: 0.4 },
+} as const;
+
+/**
+ * Contracts of the ringers (sim/contracts.ts, docs/contracts.md), measured by tests/contracts-report.ts. Six numbers = by tier
+ * 0 to 5, four = by nails gone, three = by Purse.
+ */
+export const CONTRACT = {
+  /** Dead between the stroke of a bell and its end. `beside`: so many bodies its hall must hold for the task to be offered. */
+  toll: { goal: 18, beside: [10, 10, 10, 8, 8, 8] },
+  /**
+   * `life`: share of what an elite has, `perNail` of it more for each nail. `xp`: share of his experience a nail adds, for the
+   * time the wait takes. `size`: share a nail adds to his size, not to his radius. `out`: metres in front of the coffin where
+   * he climbs out.
+   */
+  lid: { nails: 3, life: [1, 1, 1, 0.8, 0.8, 0.7], perNail: 0.25, xp: 1, gifts: [1, 2, 2, 3], size: 0.04, out: 2 },
+  /**
+   * `clock`: seconds from the first who falls until the rope pulls. `life` and `blow`: share of what a champion has and
+   * deals; two soldiers at once fell whoever fights hand to hand. `rise`: share of his life each comes back with. `side` of
+   * the triangle they stand in. They are put there when the hero is closer than `place` and wake at `trigger`.
+   */
+  rope: { clock: [4, 4, 4, 5, 5, 6], life: [1, 1, 1, 0.7, 0.7, 0.7], blow: [1, 1, 1, 0.7, 0.7, 0.7], rise: 0.5, side: 2.1, place: 24, trigger: 6 },
+  /** Ash and sigils by Purse, out of the last chest; `perTier` more ash for each tier, `rich` sigils from tier `richFrom` on. */
+  purse: { ash: [4, 8, 12], perTier: [1, 2, 2], sigils: [0, 1, 1], rich: [0, 1, 2], richFrom: 3 },
 } as const;
 
 /** Wave survival. A wave is a purse of points; every enemy type has a price. */
@@ -1006,9 +1043,19 @@ export const BOT = {
   /**
    * Rings a standing bell with this share of life, when no living pack has its middle closer than `clear` metres: one within
    * `near` before the next pack, the others after all of them. `reach`: from here it rings. `into`: evades into enemies this
-   * close when every landing tolls.
+   * close when every landing tolls. Bell of the Dead: it keeps its core skill back until `enough` of them are gathered or fewer
+   * than `last` seconds are left, but never for `spare` or less: those are worth next to nothing, and whoever falls to the cast
+   * is gathered anew. Bell Across the Water: it evades when more than `dash` metres are missing. For either it walks up to
+   * `pull` metres, and strikes with its core skill from the share `wave` of that one's reach.
    */
-  bell: { life: 0.7, clear: 14, near: 22, reach: 1.9, into: 6 },
+  bell: { life: 0.7, clear: 14, near: 22, reach: 1.9, into: 6, enough: 6, spare: 3, last: 3, pull: 4, dash: 1, wave: 0.9 },
+  /**
+   * Goes to a contract with this share of life: to the coffin when so many `nails` are gone, by tier, to the rope when no pack
+   * lives within `alone` metres of it. For One Toll it runs through a pack to the bell above the share `run` of life: with
+   * less it does not live to hear the end. Leaves a roped one below the share `spare` of his life while another has over
+   * `strike`.
+   */
+  contract: { life: 0.7, run: 0.75, nails: [3, 3, 3, 1, 1, 1], alone: 40, spare: 0.4, strike: 0.5 },
   /** Weight of toughness against attack when it compares items. */
   toughness: 0.7,
 } as const;

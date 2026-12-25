@@ -1,6 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { DEFAULT_SHAPE, GEAR_HEROES, shapeOf } from '@/contracts/gear';
 import { assetUrl } from '../../core/asset-url';
-import { ClassId } from '../../core/ids';
 import { TAU } from '../../core/constants';
 import { makeCanvas, noise2, Relief, type Ctx, type MaterialId } from '../icons';
 import { loadItemFile } from '../item-files';
@@ -430,7 +430,91 @@ function Picture({ name, className }: { name: string; className: string }): Reac
   return <canvas ref={ref} className={className} aria-hidden="true" />;
 }
 export const ItemPicture = ({ base }: { base: string }): ReactNode => <Picture name={base} className="item-pic" />;
-/** The hero as he stands in the game: tools/blender/characters/effigies.py takes the picture from his model. */
-export const Effigy = ({ classId }: { classId: number }): ReactNode => (
-  <img className="effigy" src={assetUrl(`ui/heroes/${classId === ClassId.Rimebinder ? 'rimebinder' : 'penitent'}.webp`) ?? undefined} width={600} height={1170} alt="" draggable={false} />
-);
+
+/** Addresses of the pictures that lie on each other, the lowest first. */
+type Outfit = readonly string[];
+/** The hero as he starts, in one picture. */
+export const plainOutfit = (classId: number): Outfit => [assetUrl(`ui/heroes/${GEAR_HEROES[classId]!}.webp`)].filter((url) => url !== null);
+/**
+ * The hero in a chest, and on it what the helm changes in that picture. The first has an open neck and the second fits
+ * no other chest, so they are shown together or not at all: null when he looks as he starts, or when a build lacks one.
+ */
+export function wornOutfit(classId: number, helm: string | null, chest: string | null): Outfit | null {
+  const hero = GEAR_HEROES[classId]!;
+  const [head, body] = [shapeOf(hero, 'helm', helm), shapeOf(hero, 'chest', chest)];
+  if (head === DEFAULT_SHAPE[hero].helm && body === DEFAULT_SHAPE[hero].chest) return null;
+  const layers = [assetUrl(`ui/heroes/gear/${hero}-${body}.webp`), assetUrl(`ui/heroes/gear/${hero}-${body}-${head}.webp`)];
+  return layers.every((url) => url !== null) ? layers : null;
+}
+
+/** Pictures that were decoded once. The browser shows them again without a gap only as long as somebody holds them. */
+const decoded = new Map<string, HTMLImageElement>();
+const isReady = (outfit: Outfit): boolean => outfit.every((url) => decoded.has(url));
+async function decode(url: string): Promise<void> {
+  if (decoded.has(url)) return;
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  decoded.set(url, image);
+}
+/** Loads what a hero wears before somebody looks at him. A picture that fails is asked for again when he is shown. */
+export function warmOutfit(classId: number, helm: string | null, chest: string | null): void {
+  for (const url of wornOutfit(classId, helm, chest) ?? []) decode(url).catch(() => {});
+}
+
+/** Milliseconds for which a figure keeps its old clothes while new ones load: as long as the game does (HOLD in render/hero-view.ts). */
+const PATIENCE = 800;
+
+/** What one figure shows: always the pictures of one outfit, and in the end those of the outfit it was given last. */
+export class Figure {
+  outfit: Outfit;
+  private next: Outfit;
+  /** His first look, by which one hero is told from the other. */
+  private hero: string | undefined;
+  private changed: (() => void) | null = null;
+
+  constructor(first: Outfit, plain: Outfit) {
+    this.outfit = this.next = isReady(first) ? first : plain;
+    this.hero = plain[0];
+  }
+
+  readonly watch = (changed: () => void): (() => void) => {
+    this.changed = changed;
+    return () => { this.changed = null; };
+  };
+
+  /**
+   * Keeps the old pictures until all new ones can be drawn. `plain` takes their place when one fails, and until they
+   * come when they take too long, because a request may hang without failing. It does so at once for another hero:
+   * the one before would stand there under his name.
+   */
+  async wear(next: Outfit, plain: Outfit): Promise<void> {
+    this.next = next;
+    if (this.hero !== plain[0] && !isReady(next)) this.show(plain);
+    this.hero = plain[0];
+    const late = setTimeout(() => { if (this.next === next) this.show(plain); }, PATIENCE);
+    const whole = await Promise.all(next.map(decode)).then(() => true, () => false);
+    clearTimeout(late);
+    if (this.next === next) this.show(whole ? next : plain);
+  }
+
+  private show(outfit: Outfit): void {
+    this.outfit = outfit;
+    this.changed?.();
+  }
+}
+
+/**
+ * The hero as he stands in the game, in the helm and the chest of these item bases: tools/blender/characters/effigies.py
+ * takes the pictures from his models, all in one frame, so they lie on each other without any offset.
+ */
+export function Effigy({ classId, helm = null, chest = null }: { classId: number; helm?: string | null; chest?: string | null }): ReactNode {
+  const plain = plainOutfit(classId);
+  const next = wornOutfit(classId, helm, chest) ?? plain;
+  const [figure] = useState(() => new Figure(next, plain));
+  const outfit = useSyncExternalStore(figure.watch, () => figure.outfit);
+  // Before the browser paints: pictures that are decoded already change in the same frame as the slots beside them.
+  useLayoutEffect(() => void figure.wear(next, plain), [figure, classId, helm, chest]);
+  // `sync`: otherwise the browser may draw a frame without a picture that it has to decode again.
+  return outfit.map((url) => <img key={url} className="effigy" src={url} width={600} height={1170} alt="" decoding="sync" draggable={false} />);
+}
