@@ -25,7 +25,7 @@ SPECIAL = ('sw', 'grip', 'open')
 
 # (windup, active, recover, cancelAt) from src/game/sim/tuning.ts
 TIMING = dict(attack1=(.13, .05, .32, .5), attack2=(.13, .05, .32, .5), attack3=(.23, .067, .40, .5), core=(.23, .05, .40, .55),
-              tactical=(.2, .2, .3, .3), guard=(.12, .06, .2, .2), ultimate=(.61, .9, .39, .5))
+              tactical=(.2, .2, .3, .3), guard=(.12, .06, .2, .2), ultimate=(.61, .09, .30, 1.0))
 
 
 def strike(name, extra=()):
@@ -222,11 +222,16 @@ def solve(R, clip, report=None):
             pauldron(R, P, s, lim)
     A._springs(R, clip, fr)
     ripple(R, clip, fr)
+    sway(R, clip, fr)
     if clip.loop:
         fr[N] = {b: M.copy() for b, M in fr[0].items()}
     if report is not None:
         zs = [round((M @ Vector((0, 0, 1.33))).z, 2) for M in real]
-        report[clip.name] = {k: round(max(v), 2 if 'miss' in k else 0) for k, v in rep.items()} | {'tip_z': (min(zs), max(zs)), 'tip_z_all': zs}
+        hs = next((e['t'] for e in clip.events if e['type'] == 'hit_start'), None)
+        if hs is not None:                                               # 1 = the flat faces the camera, mean over all directions he may look to
+            w = [real[max(0, min(N, round(hs * N) + k))].to_3x3() @ Vector((0, 1, 0)) for k in (-1, 0, 1, 2)]
+            rep['flat'] = [float(np.mean([abs(n.x * math.sin(q) * .673 + n.y * math.cos(q) * .673 + n.z * .74) for q in np.radians(range(0, 360, 15))])) for n in w]
+        report[clip.name] = {k: [round(q, 2) for q in v] if k == 'flat' else round(max(v), 2 if 'miss' in k else 0) for k, v in rep.items()} | {'tip_z': (min(zs), max(zs)), 'tip_z_all': zs}
     return fr
 
 
@@ -269,6 +274,48 @@ def ripple(R, clip, fr):
                 M = Quaternion(LEFT, math.radians(a)).to_matrix() @ P[b].to_3x3()
                 P[b] = Matrix.Translation(R.carry(P, b).translation) @ M.to_4x4()
 
+
+def sway(R, clip, fr):
+    """The tabard hangs on the belt but is late: it follows the turn of the hips through a soft spring, trails to the side and swings past.
+    Without this the panel turns with the pelvis like a board. In a run every step also sends a wave down the cloth."""
+    N, sub = len(fr) - 1, 6
+    psi = []
+    for P in fr:
+        F = P['hips'].to_3x3() @ R.rest['hips'].to_3x3().inverted() @ FWD
+        psi.append(math.atan2(F.dot(LEFT), F.dot(FWD)))
+    psi = np.unwrap(psi)
+    th, v, late = psi[0], 0.0, np.zeros(N + 1)
+    for lap in range(3 if clip.loop else 1):
+        for f in range(1 if lap or not clip.loop else 0, N + 1):
+            for k in range(sub):
+                goal = psi[max(f - 1, 0)] + (psi[f] - psi[max(f - 1, 0)]) * (k + 1) / sub
+                v += (SWAY[0] ** 2 * (goal - th) - 2 * SWAY[1] * SWAY[0] * v) / 30 / sub
+                th += v / 30 / sub
+            late[f] = th - psi[f]
+    if clip.loop:
+        late[0] = late[N]
+    amp, laps, side = STEPS.get(clip.name, (0, 0, SWAY[2]))
+    for c, sgn, k0 in (('tabF', 1, 1.0), ('tabB', -1, .7)):
+        bones = [b for b in R.order if R.t[b]['chain'] == c]
+        for f, P in enumerate(fr):
+            H = P['hips'].to_3x3() @ R.rest['hips'].to_3x3().inverted()
+            fwd = H @ FWD
+            fwd.z = 0
+            if fwd.length < .35:
+                continue                                                # he lies on it
+            fwd.normalize()
+            for i, b in enumerate(bones):
+                g = (.45, .85, 1.15)[min(i, 2)] * k0
+                e = late[min(max(f - i, 0), N)] if not clip.loop else late[(f - i) % N]
+                a = max(min(side * g * e, .75), -.75) * sgn
+                q = Quaternion(fwd, a) @ Quaternion(UP, .45 * g * e)
+                if amp:
+                    q = Quaternion(LEFT, math.radians(amp * (.3 + .5 * i)) * math.sin(6.2832 * (laps * f / N - .17 * i))) @ q
+                P[b] = Matrix.Translation(R.carry(P, b).translation) @ (q.to_matrix() @ P[b].to_3x3()).to_4x4()
+
+
+SWAY = 15.0, .38, .95                                                     # rad/s of the spring, damping, metres of side swing per radian of delay (as an angle)
+STEPS = dict(run=(15, 2, 1.7), walk=(5, 2, 1.4))                          # degrees of the wave, waves per loop, side swing
 
 RIPPLE = dict(run=(11, 2), evade=(15, 1.5), walk=(3, 2))                  # degrees, waves per clip
 
@@ -378,11 +425,11 @@ def moves():
 
 def combo():
     c = []
-    wind1 = dict(hips=(2, -36, 0), hips_pos=(-.05, -.10, -.13), spine=(2, -17, -3), chest=(0, -32, -7), neck=(0, 22, 0), head=(0, 50, 0), foot_L=(.03, .16, .07, 12, 8), foot_R=(-.06, -.22, 0, 0, 44), sw=(-.34, .03, -.07, -150, 28, 0))
-    end1 = dict(hips=(13, 28, 0), hips_pos=(.05, .17, -.19), spine=(9, 13, 4), chest=(12, 32, 9), neck=(-2, -14, 0), head=(-10, -36, 0), foot_L=(.05, .46, 0, 0, 16), foot_R=(-.05, -.25, 0, -36, 40), sw=(.29, .28, -.31, 120, -12, 0))
-    c.append(Act('attack1', .5, [(0, {**mix(STANCE, wind1, .4), 'sw': (-.35, .13, -.27, -86, -4, -40), 'grip': .5}), (.13, wind1, 'out'), (.20, {**wind1, 'chest': (-3, -37, -8), 'sw': (-.35, -.01, -.04, -158, 31, 0)}, 'linear'),
-                                 (.26, dict(hips=(8, -4, 0), hips_pos=(.0, .06, -.15), spine=(6, 0, 0), chest=(8, -2, 0), head=(-4, 6, 0), foot_L=(.04, .40, .02, 14, 10), foot_R=(-.05, -.22, 0, -16, 40), sw=(-.17, .47, -.18, -62, 7, 0)), 'in'),
-                                 (.36, dict(hips=(12, 18, 0), hips_pos=(.03, .15, -.18), spine=(8, 8, 2), chest=(11, 18, 5), head=(-8, -22, 0), foot_L=(.05, .46, 0, 0, 14), foot_R=(-.05, -.23, 0, -30, 40), sw=(.15, .49, -.26, 50, -4, 0)), 'linear'),
+    wind1 = dict(hips=(15, -38, -7), hips_pos=(-.06, -.07, -.25), spine=(9, -17, -10), chest=(7, -32, -8), neck=(-4, 22, 0), head=(-16, 50, 0), foot_L=(.03, .18, .07, 12, 8), foot_R=(-.06, -.22, 0, 0, 44), sw=(-.34, .03, -.07, -150, 28, 0))
+    end1 = dict(hips=(16, 30, 0), hips_pos=(.05, .19, -.23), spine=(10, 13, 4), chest=(13, 34, 9), neck=(-2, -14, 0), head=(-10, -36, 0), foot_L=(.05, .50, 0, 0, 16), foot_R=(-.05, -.25, 0, -36, 40), sw=(.29, .28, -.31, 120, -12, 0))
+    c.append(Act('attack1', .5, [(0, {**mix(STANCE, wind1, .4), 'sw': (-.35, .13, -.27, -86, -4, -40), 'grip': .5}), (.13, wind1, 'out'), (.20, {**wind1, 'hips': (21, -37, -10), 'hips_pos': (-.05, .0, -.28), 'chest': (10, -37, -9), 'sw': (-.35, -.01, -.04, -158, 31, 0)}, 'linear'),
+                                 (.26, dict(hips=(22, -4, 0), hips_pos=(.0, .11, -.27), spine=(12, 0, 0), chest=(13, -2, 0), head=(-20, 6, 0), foot_L=(.04, .48, .02, 14, 10), foot_R=(-.05, -.22, 0, -16, 40), sw=(-.17, .47, -.18, -62, 7, 0)), 'in'),
+                                 (.36, dict(hips=(19, 18, 0), hips_pos=(.03, .18, -.25), spine=(11, 8, 2), chest=(13, 18, 5), head=(-15, -22, 0), foot_L=(.05, .50, 0, 0, 14), foot_R=(-.05, -.23, 0, -30, 40), sw=(.15, .49, -.26, 50, -4, 0)), 'linear'),
                                  (.47, end1, 'out'), (.64, {**end1, 'chest': (13, 35, 9), 'sw': (.30, .25, -.34, 129, -17, 0)}, 'out'),
                                  (.83, {**mix(end1, STANCE, .55), 'sw': (-.06, .42, -.30, 18, -14, -30), 'grip': .8}, 'inout'), (1, STANCE, 'out')],
                  base=FIGHT, overlap=.012, springs=FAST, events=strike('attack1', [cue(.14, 'hero.swing1'), step(.32), vfx(.26, 'penance', SW)])))
@@ -397,24 +444,27 @@ def combo():
     # finisher: gathered low, swung up over the right shoulder, thrown through to the left hip with a long step
     gather = dict(hips=(9, -28, 0), hips_pos=(-.05, -.09, -.21), spine=(8, -11, 0), chest=(9, -26, 0), head=(-6, 40, 0), foot_L=(.03, .12, 0, 0, 8), foot_R=(-.07, -.22, 0, 0, 44), sw=(-.40, .02, -.30, -146, -2, -40))
     high = dict(hips=(-7, -32, 0), hips_pos=(-.04, -.07, .01), spine=(-9, -15, -4), chest=(-15, -28, -9), neck=(4, 18, 0), head=(4, 46, 0), foot_L=(.03, .24, .18, 18, 6), foot_R=(-.06, -.20, 0, -20, 44), sw=(-.17, .13, .34, -168, 42, -30))
-    deep = dict(hips=(24, 28, 0), hips_pos=(.05, .26, -.36), spine=(16, 12, 6), chest=(18, 28, 10), neck=(-6, -10, 0), head=(-26, -30, 0), foot_L=(.06, .70, 0, 0, 14), foot_R=(-.05, -.36, 0, -54, 36), sw=(.29, .36, -.44, 110, -20, -10))
+    deep = dict(hips=(24, 28, 0), hips_pos=(.05, .26, -.36), spine=(16, 12, 6), chest=(18, 28, 10), neck=(-6, -10, 0), head=(-26, -30, 0), foot_L=(.06, .70, 0, 0, 14), foot_R=(-.05, -.36, 0, -54, 36), sw=(.29, .36, -.44, 96, -20, 20))
     c.append(Act('attack3', .7, [(0, {**mix(STANCE, gather, .6), 'sw': (-.40, .10, -.32, -118, -14, -50)}), (.09, gather, 'out'), (.21, high, 'inout'), (.27, {**high, 'chest': (-19, -33, -10), 'sw': (-.18, .10, .39, -176, 47, -30)}, 'linear'),
-                                 (.33, dict(hips=(6, -4, 0), hips_pos=(.0, .13, -.19), spine=(4, 0, 0), chest=(6, -2, 0), head=(-8, 6, 0), foot_L=(.05, .62, .05, 16, 8), foot_R=(-.05, -.28, 0, -34, 40), sw=(-.13, .52, .04, -58, 20, -24)), 'in'),
+                                 (.33, dict(hips=(6, -4, 0), hips_pos=(.0, .13, -.19), spine=(4, 0, 0), chest=(6, -2, 0), head=(-8, 6, 0), foot_L=(.05, .62, .05, 16, 8), foot_R=(-.05, -.28, 0, -34, 40), sw=(-.13, .53, -.06, -50, 3, -26)), 'in'),
                                  (.42, dict(hips=(19, 17, 0), hips_pos=(.04, .24, -.33), spine=(12, 8, 3), chest=(14, 17, 6), head=(-18, -16, 0), foot_L=(.06, .70, 0, 0, 12), foot_R=(-.05, -.35, 0, -48, 38), sw=(.15, .54, -.30, 44, -18, -18)), 'linear'),
-                                 (.52, deep, 'out'), (.70, {**deep, 'hips_pos': (.05, .24, -.385), 'chest': (20, 31, 11), 'sw': (.30, .33, -.46, 121, -24, -10)}, 'out'),
+                                 (.52, deep, 'out'), (.70, {**deep, 'hips_pos': (.05, .24, -.385), 'chest': (20, 31, 11), 'sw': (.30, .33, -.46, 107, -24, 20)}, 'out'),
                                  (.86, {**mix(deep, STANCE, .55), 'sw': (-.06, .42, -.34, 14, -22, -30), 'grip': .8}, 'inout'), (1, STANCE, 'out')],
                  base=FIGHT, overlap=.015, springs=FAST, events=strike('attack3', [cue(.2, 'hero.swing3'), step(.37), vfx(.33, 'penance', SW)])))
     return c
 
 
+FLAT, OVER = -42, 20                                          # an overhead cut lies aslant: seen from above, a blade with its edge straight down is a line
+
+
 def skills():
     c = []
-    over = dict(hips=(-9, -4, 0), hips_pos=(0, -.10, .015), spine=(-11, 0, 0), chest=(-19, 0, 0), neck=(6, 0, 0), head=(10, 2, 0), foot_L=(.02, .28, .22, 20, 4), foot_R=(-.05, -.20, 0, -24, 34), sw=(-.02, .16, .42, 0, 128, -90))
-    slam = dict(hips=(30, -2, 0), hips_pos=(0, .22, -.42), spine=(22, 0, 0), chest=(22, 0, 0), neck=(-10, 0, 0), head=(-34, 2, 0), foot_L=(.05, .64, 0, 0, 10), foot_R=(-.06, -.42, 0, -56, 26), sw=(-.03, .47, -.42, 0, -27, -90))
-    c.append(Act('core', .68, [(0, {**mix(STANCE, over, .3), 'sw': (-.14, .36, -.12, -16, 26, -90), 'grip': .7}), (.17, over, 'inout'), (.27, {**over, 'chest': (-23, 0, 0), 'hips_pos': (0, -.11, .025), 'sw': (-.02, .13, .45, 0, 138, -90)}, 'linear'),
-                               (.338, {**mix(over, slam, .72), 'foot_L': (.05, .62, .02, 8, 8), 'sw': (-.03, .57, -.16, 0, 4, -90)}, 'in'), (.40, slam, 'out'),
-                               (.45, {**slam, 'hips_pos': (0, .21, -.39), 'chest': (17, 0, 0), 'sw': (-.03, .47, -.40, 0, -25, -90)}, 'out'), (.66, {**slam, 'hips_pos': (0, .22, -.43), 'sw': (-.03, .46, -.43, 0, -28, -90)}, 'inout'),
-                               (.84, {**mix(slam, STANCE, .55), 'sw': (-.18, .38, -.42, -16, -24, -80), 'grip': .7}, 'inout'), (1, STANCE, 'out')],
+    over = dict(hips=(-9, -4, 0), hips_pos=(0, -.10, .015), spine=(-11, 0, 0), chest=(-19, 0, 0), neck=(6, 0, 0), head=(10, 2, 0), foot_L=(.02, .28, .22, 20, 4), foot_R=(-.05, -.20, 0, -24, 34), sw=(-.02, .16, .42, 0, 128, OVER))
+    slam = dict(hips=(30, -2, 0), hips_pos=(0, .22, -.42), spine=(22, 0, 0), chest=(22, 0, 0), neck=(-10, 0, 0), head=(-34, 2, 0), foot_L=(.05, .64, 0, 0, 10), foot_R=(-.06, -.42, 0, -56, 26), sw=(-.03, .47, -.38, 0, -23, FLAT))
+    c.append(Act('core', .68, [(0, {**mix(STANCE, over, .3), 'sw': (-.14, .36, -.12, -16, 26, FLAT), 'grip': .7}), (.17, over, 'inout'), (.27, {**over, 'chest': (-23, 0, 0), 'hips_pos': (0, -.11, .025), 'sw': (-.02, .13, .45, 0, 138, OVER)}, 'linear'),
+                               (.338, {**mix(over, slam, .72), 'foot_L': (.05, .62, .02, 8, 8), 'sw': (-.03, .57, -.16, 0, 4, FLAT)}, 'in'), (.40, slam, 'out'),
+                               (.45, {**slam, 'hips_pos': (0, .21, -.39), 'chest': (17, 0, 0), 'sw': (-.03, .47, -.40, 0, -21, FLAT)}, 'out'), (.66, {**slam, 'hips_pos': (0, .22, -.43), 'sw': (-.03, .46, -.43, 0, -24, FLAT)}, 'inout'),
+                               (.84, {**mix(slam, STANCE, .55), 'sw': (-.18, .38, -.42, -16, -24, -50), 'grip': .7}, 'inout'), (1, STANCE, 'out')],
                  base=FIGHT, overlap=.01, springs=FAST, events=strike('core', [cue(.02, 'skill.cindercleave.cast'), cue(.345, 'skill.cindercleave.impact'), step(.35), vfx(.345, 'cindercleave')])))
     # chains: the left hand gathers at the hip, is thrown out flat, closes and hauls up
     coil = dict(hips=(4, 24, 0), hips_pos=(.02, -.10, -.16), spine=(2, 14, 0), chest=(2, 30, 6), neck=(0, -10, 0), head=(0, -42, 0), foot_L=(.03, .14, 0, 0, 14), foot_R=(-.05, -.18, 0, 0, 38), open=0.0, reach_L=(.30, -.16, 1.02), reach_w_L=1.0, sw=(-.38, .10, -.42, -96, -28, -60))
@@ -423,20 +473,22 @@ def skills():
     c.append(Act('tactical', .7, [(0, {**mix(STANCE, coil, .5), 'reach_L': (.36, .05, 1.0), 'reach_w_L': .5}), (.13, coil, 'out'), (.19, {**coil, 'chest': (1, 34, 7)}, 'linear'), (.286, throw, 'in'), (.35, {**throw, 'hips_pos': (0, .19, -.215), 'reach_L': (.02, 1.16, 1.27)}, 'out'),
                                   (.42, {**throw, 'open': .3, 'hand_L': (-10, 0, 0), 'reach_L': (.03, 1.10, 1.24)}, 'inout'), (.54, haul, 'in'), (.68, {**haul, 'hips_pos': (0, -.08, -.17), 'reach_L': (.21, .46, 1.88)}, 'out'), (1, {**STANCE, 'reach_L': (.38, .16, .98)}, 'inout')],
                  base=STANCE, overlap=.012, springs=FAST, events=strike('tactical', [cue(.05, 'skill.gallowschains.cast', 'Socket_LeftHand'), cue(.29, 'skill.gallowschains.impact', SG), step(.28), vfx(.286, 'gallowschains')])))
-    lift = dict(hips=(-2, -8, 0), hips_pos=(0, -.02, -.02), spine=(-4, -2, 0), chest=(-8, -8, -4), head=(-4, 14, 0), foot_L=(.05, .14, 0, 0, 14), foot_R=(-.07, -.12, 0, 0, 34), sw=(-.34, .32, .10, -20, -82, 10), reach_L=(.22, .40, 1.40), reach_w_L=1.0, open=0.0)
-    plant = dict(hips=(5, -12, 0), hips_pos=(0, .02, -.15), spine=(0, -4, 0), chest=(-4, -12, -4), neck=(0, 8, 0), head=(4, 18, 0), foot_L=(.10, .20, 0, 0, 20), foot_R=(-.13, -.17, 0, 0, 40), sw=(-.40, .33, -.10, -20, -86, 10), reach_L=(.03, .27, 1.26), reach_w_L=1.0, open=0.0)
-    c.append(Act('guard', .38, [(0, {**mix(STANCE, lift, .55), 'sw': (-.36, .28, -.12, -28, -62, -20), 'reach_L': (.30, .32, 1.2), 'reach_w_L': .7}), (.17, lift, 'out'), (.316, plant, 'in'), (.42, {**plant, 'hips_pos': (0, .02, -.175), 'sw': (-.40, .33, -.075, -20, -86, 10)}, 'out'),
+    lift = dict(hips=(-2, -8, 0), hips_pos=(0, -.02, -.02), spine=(-4, -2, 0), chest=(-8, -8, -4), head=(-4, 14, 0), foot_L=(.05, .14, 0, 0, 14), foot_R=(-.07, -.12, 0, 0, 34), sw=(-.34, .24, .02, -12, -58, 0), reach_L=(.22, .40, 1.40), reach_w_L=1.0, open=0.0)
+    plant = dict(hips=(5, -12, 0), hips_pos=(0, .02, -.15), spine=(0, -4, 0), chest=(-4, -12, -4), neck=(0, 8, 0), head=(4, 18, 0), foot_L=(.10, .20, 0, 0, 20), foot_R=(-.13, -.17, 0, 0, 40), sw=(-.38, .22, -.30, -12, -47, 0), reach_L=(.03, .27, 1.26), reach_w_L=1.0, open=0.0)
+    c.append(Act('guard', .38, [(0, {**mix(STANCE, lift, .55), 'sw': (-.36, .28, -.12, -28, -62, -20), 'reach_L': (.30, .32, 1.2), 'reach_w_L': .7}), (.17, lift, 'out'), (.316, plant, 'in'), (.42, {**plant, 'hips_pos': (0, .02, -.175), 'sw': (-.38, .22, -.275, -12, -47, 0)}, 'out'),
                                 (.74, plant, 'inout'), (1, {**mix(plant, STANCE, .7), 'sw': (-.35, .20, -.32, -32, -50, -40), 'reach_L': (.22, .26, 1.12), 'reach_w_L': .4}, 'inout')],
                  base=STANCE, overlap=.01, springs=SPR, events=strike('guard', [cue(.0, 'skill.reliquaryward.cast', 'Socket_Chest'), cue(.316, 'skill.reliquaryward.impact', SG), vfx(.316, 'reliquaryward')])))
-    kneel = dict(hips=(4, 0, 0), hips_pos=(0, .02, -.47), spine=(4, 0, 0), chest=(4, 0, 0), neck=(0, 0, 0), foot_L=(.05, .34, 0, 0, 10), foot_R=(-.03, -.42, .05, -58, 8), head=(0, 0, 0))
-    bow = {**kneel, 'spine': (14, 0, 0), 'chest': (16, 0, 0), 'head': (26, 0, 0), 'sw': (0, .36, -.02, 0, 74, -15)}
-    raise_ = {**kneel, 'hips_pos': (0, .02, -.40), 'hips': (-3, 0, 0), 'spine': (-7, 0, 0), 'chest': (-12, 0, 0), 'neck': (-6, 0, 0), 'head': (-18, 0, 0), 'sw': (0, .24, .44, 0, 87, 0)}
-    rel = {**kneel, 'hips_pos': (0, .10, -.52), 'hips': (18, 0, 0), 'spine': (18, 0, 0), 'chest': (20, 0, 0), 'head': (8, 0, 0), 'sw': (0, .47, -.34, 0, -31, -90)}
-    jolt = {**rel, 'hips_pos': (0, .12, -.49), 'chest': (6, 0, 0), 'spine': (12, 0, 0), 'head': (-16, 0, 0), 'sw': (0, .47, -.29, 0, -29, -90)}
-    c.append(Act('ultimate', 1.9, [(0, {**STANCE, 'grip': .3}), (.09, bow, 'inout'), (.13, {**bow, 'chest': (18, 0, 0)}, 'linear'), (.215, raise_, 'inout'), (.285, {**raise_, 'hips_pos': (0, .015, -.375), 'chest': (-15, 0, 0), 'sw': (0, .22, .475, 0, 96, 0)}, 'linear'),
-                                   (.321, {**mix(raise_, rel, .8), 'sw': (0, .55, -.10, 0, -2, -70)}, 'in'), (.342, rel, 'out'), (.38, jolt, 'out'), (.47, rel, 'inout'), (.505, rel, 'linear'), (.54, jolt, 'out'), (.66, rel, 'inout'), (.742, rel, 'linear'),
-                                   (.775, {**jolt, 'chest': (0, 0, 0), 'head': (-22, 0, 0)}, 'out'), (.87, {**mix(rel, STANCE, .4), 'sw': (-.12, .42, -.36, -14, -34, -80), 'grip': .8}, 'inout'), (1, STANCE, 'inout')],
-                 base=FIGHT, overlap=.02, noise=.3, springs=FAST, events=strike('ultimate', [cue(.02, 'skill.requiem.cast', 'Socket_Chest'), cue(.321, 'skill.requiem.impact', SG), cue(.505, 'skill.requiem.impact', SG), cue(.742, 'skill.requiem.impact', SG), vfx(.321, 'requiem'), step(.08), step(.95)])))
+    # requiem: the body of the leap only. The game lifts him by 1.6 m between .117 and .61 and carries him to the aim (docs/blender-export-spec.md)
+    sink = dict(hips=(24, -12, 0), hips_pos=(0, -.06, -.36), spine=(15, -4, 0), chest=(13, -12, 0), neck=(-6, 6, 0), head=(-26, 12, 0), foot_L=(.04, .17, 0, 0, 10), foot_R=(-.06, -.17, 0, -8, 30), sw=(-.20, .30, -.36, -34, -18, -50), grip=.8)
+    off = dict(hips=(4, -8, 0), hips_pos=(0, .02, .015), spine=(-5, -2, 0), chest=(-12, -8, 0), neck=(2, 4, 0), head=(-8, 6, 0), foot_L=(.03, .08, .055, -46, 8), foot_R=(-.05, -.12, .05, -50, 18), sw=(-.08, .30, .22, -10, 84, OVER))
+    rise = dict(hips=(8, -4, 0), hips_pos=(0, .0, .0), spine=(-10, 0, 0), chest=(-18, 0, 0), neck=(4, 0, 0), head=(-4, 2, 0), foot_L=(.03, .10, .10, -56, 6), foot_R=(-.05, -.26, .12, -64, 14), sw=(-.02, .18, .42, 0, 122, OVER))
+    top = dict(hips=(22, -2, 0), hips_pos=(0, -.02, -.03), spine=(-9, 0, 0), chest=(-20, 0, 0), neck=(2, 0, 0), head=(-14, 2, 0), foot_L=(.05, .30, .50, -22, 6), foot_R=(-.06, -.16, .40, -58, 14), sw=(-.02, .13, .46, 0, 138, OVER))
+    land = dict(hips=(36, -2, 0), hips_pos=(0, .07, -.53), spine=(22, 0, 0), chest=(20, 0, 0), neck=(-10, 0, 0), head=(-38, 2, 0), foot_L=(.10, .38, 0, 0, 14), foot_R=(-.12, -.30, 0, -42, 30), sw=(-.03, .47, -.30, 14, -21, FLAT))
+    c.append(Act('ultimate', 1.0, [(0, {**STANCE, 'grip': .2}), (.066, sink, 'out'), (.117, off, 'in'), (.19, rise, 'smooth'), (.28, top, 'smooth'), (.42, {**top, 'hips_pos': (0, -.02, -.045), 'chest': (-22, 0, 0), 'foot_L': (.05, .31, .53, -18, 6), 'sw': (-.02, .12, .47, 0, 142, OVER)}, 'inout'),
+                                   (.53, {**top, 'chest': (-24, 0, 0), 'sw': (-.02, .11, .48, 0, 145, OVER)}, 'inout'), (.575, {**mix(top, land, .5), 'foot_L': (.09, .40, .16, 6, 12), 'foot_R': (-.10, -.24, .14, -40, 26), 'sw': (-.03, .50, .16, 14, 44, FLAT / 2)}, 'in'), (.61, land, 'linear'),
+                                   (.65, {**land, 'hips_pos': (0, .07, -.545), 'chest': (23, 0, 0)}, 'out'), (.70, {**land, 'hips_pos': (0, .07, -.52)}, 'inout'), (.85, {**mix(land, STANCE, .55), 'sw': (-.18, .40, -.42, -16, -28, -50), 'grip': .7}, 'inout'), (1, STANCE, 'out')],
+                 base=FIGHT, overlap=.01, springs=springs(cape=dict(stiffness=80, damping=9, gravity=.30, inertia=.95), spread=.15),
+                 events=strike('ultimate', [cue(.02, 'skill.requiem.cast', 'Socket_Chest'), step(.117), cue(.61, 'skill.requiem.impact', SG), vfx(.61, 'requiem'), step(.61)])))
     return c
 
 
@@ -455,14 +507,14 @@ def body():
     c.append(Act('stun', 1.4, [(0, dict(hips_pos=(.05, -.02, -.17), chest=(15, 8, 6), head=(20, 6, 9))), (.25, dict(hips_pos=(.0, .03, -.19), chest=(20, 4, 0), head=(26, 0, 0), sw=(-.24, .30, .05, 0, -84, 20))), (.5, dict(hips_pos=(-.04, -.02, -.17), chest=(15, 2, -6), head=(18, -6, -9))), (.75, dict(hips_pos=(.0, -.05, -.155), chest=(10, 5, 0), head=(14, 0, 0), sw=(-.25, .38, .0, 0, -84, 20)))],
                  base={**STANCE, **st}, loop=True, overlap=.10, springs=SPR))
     knees = dict(hips=(6, 10, 0), hips_pos=(.02, .02, -.55), spine=(12, 6, 2), chest=(16, 8, 4), neck=(10, 0, 0), head=(24, -4, 6), foot_L=(.05, -.36, .04, -62, 14), foot_R=(-.05, -.42, .04, -62, 20), sw=(-.36, .34, -.52, -34, -22, -50), upperarm_L=(10, 0, -34), forearm_L=(26, 0, 0), open=.7)
-    prone = dict(hips=(86, 6, 3), hips_pos=(.02, .0, -.785), spine=(-4, 3, 4), chest=(-4, 4, 6), neck=(-4, 14, 4), head=(-4, 34, 6), foot_L=(.09, -1.04, .02, -80, 14), foot_R=(-.13, -1.0, .02, -80, 24), open=.7,
+    prone = dict(hips=(86, 6, 3), hips_pos=(.02, .0, -.735), spine=(-4, 3, 4), chest=(-4, 4, 6), neck=(-4, 14, 4), head=(-4, 34, 6), foot_L=(.09, -1.04, .06, -80, 14), foot_R=(-.13, -1.0, .06, -80, 24), open=.7,
                  sw=(-.46, .30, -.10, -40, -3, 0), reach_L=(.52, .92, .10), reach_w_L=1.0)
     c.append(Act('death', .9, [(0, {**STANCE, 'chest': (0, 2, 0)}), (.13, dict(hips=(-10, 6, 0), hips_pos=(.02, -.12, -.10), spine=(-10, 8, 4), chest=(-18, 14, 8), neck=(-8, 0, 0), head=(-20, 8, 8), foot_R=(-.06, -.28, 0, 0, 40), sw=(-.42, .16, -.34, -62, -24, -55), open=.5, upperarm_L=(20, 0, -4), forearm_L=(40, 0, 0)), 'out3'),
                                (.24, dict(hips=(-4, 8, 0), hips_pos=(.02, -.10, -.18), spine=(-2, 8, 4), chest=(-4, 12, 6), head=(0, 6, 6), foot_L=(.05, .02, 0, -10, 16), foot_R=(-.06, -.24, 0, -14, 36), sw=(-.38, .24, -.44, -52, -28, -55)), 'inout'), (.44, knees, 'in'),
                                (.55, {**knees, 'hips_pos': (.02, .04, -.54), 'chest': (20, 10, 6), 'head': (30, -4, 8)}, 'out'), (.70, {**mix(knees, prone, .5), 'hips': (48, 8, 2), 'hips_pos': (.02, .10, -.55), 'foot_L': (.07, -.64, .07, -72, 14), 'foot_R': (-.09, -.64, .07, -72, 22), 'head': (-10, 14, 8), 'reach_L': (.44, .80, .42), 'reach_w_L': .8, 'sw': (-.42, .34, -.34, -36, -14, -20)}, 'in'),
-                               (.82, {**prone, 'hips_pos': (.02, .02, -.75), 'spine': (-8, 3, 4), 'head': (-18, 30, 6), 'sw': (-.46, .30, -.05, -38, 0, -4), 'reach_L': (.50, .90, .14)}, 'linear'), (.89, prone, 'out'),
-                               (.93, {**prone, 'hips_pos': (.02, .0, -.765)}, 'out'), (1, prone, 'in')],
-                 base={**STANCE, 'reach_L': (.50, .60, .30)}, overlap=0, springs=springs(cape=dict(stiffness=70, damping=11, gravity=.42, inertia=.5, floor=.10), spread=.25, tab=dict(stiffness=110, damping=14, gravity=.1, inertia=.2, floor=.05)),
+                               (.82, {**prone, 'hips_pos': (.02, .02, -.70), 'spine': (-8, 3, 4), 'head': (-18, 30, 6), 'sw': (-.46, .30, -.05, -38, 0, -4), 'reach_L': (.50, .90, .14)}, 'linear'), (.89, prone, 'out'),
+                               (.93, {**prone, 'hips_pos': (.02, .0, -.715)}, 'out'), (1, prone, 'in')],
+                 base={**STANCE, 'reach_L': (.50, .60, .30)}, overlap=0, springs=springs(cape=dict(stiffness=70, damping=11, gravity=.42, inertia=.5, floor=.10), spread=.25, tab=dict(stiffness=110, damping=14, gravity=.1, inertia=.2, floor=.11), bells=dict(stiffness=120, damping=9, gravity=.7, inertia=.5, floor=.09)),
                  events=[cue(.0, 'hero.death', 'Socket_Chest'), vfx(.0, 'herodeath'), step(.44)]))
     rest_ = dict(hips=(4, 0, 0), hips_pos=(0, .0, -.49), spine=(12, 0, 0), chest=(14, 0, 0), neck=(8, 0, 0), head=(22, 0, 0), foot_L=(.05, .30, 0, 0, 12), foot_R=(-.03, -.42, .05, -58, 8), sw=(-.03, .44, .26, 0, -86, 10), grip=1.0, open=0.0)
     c.append(Act('spawn', .9, [(0, rest_), (.22, {**rest_, 'chest': (16, 0, 0), 'head': (18, 0, 0)}, 'inout'), (.42, {**rest_, 'hips_pos': (0, .10, -.40), 'chest': (18, 0, 0), 'hips': (14, 0, 0), 'head': (-6, 0, 0)}, 'inout'),

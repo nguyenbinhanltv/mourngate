@@ -1,5 +1,5 @@
 """Oathbound Soldier: an upright skeleton in rotten mail and a torn, parted surcoat. The lid of his own coffin is his shield, his oath is nailed to it;
-nails are driven through the sallet, two spare spears hang on his back. He throws one and draws the next.
+nails are driven through the sallet; a spare spear and a broken shaft hang low across his back. He throws one and draws the next.
 
 BL="node scripts/slot.mjs blender 1 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python tools/blender/characters/oathbound.py --"
 $BL high ; $BL bake ; $BL rig                 # rebuilds the asset, one short job each
@@ -29,6 +29,10 @@ OUT = mg.ROOT / 'public/assets/characters/oathbound'
 SQ = [(1, .8), (.8, 1), (-.8, 1), (-1, .8), (-1, -.8), (-.8, -1), (.8, -1), (1, -.8)]
 HC = np.array([0, -.052, 1.708])                                       # middle of the sallet
 SK = np.array([0, -.072, 1.682])                                       # middle of the skull
+# On his back, butt to tip. More than 45 degrees off the upright: steeper, the heads stand beside the helmet like ears.
+SPARE = ((.50, .245, .73), (-.56, .225, 1.22))
+STUMP = ((.35, .265, .80), (-.32, .255, 1.22))
+QUIVER = np.array([-.07, .235, .993])
 
 
 # --- skeleton --------------------------------------------------------------------------------------------------------
@@ -37,7 +41,7 @@ def bones():
     R.add_bone(t, 'jaw', 'head', SK + (0, .01, -.055), SK + (0, -.085, -.125))
     R.add_bone(t, 'spear', 'hand_R', fist(t, -1), fist(t, -1) + (0, -.4, 0))
     R.add_bone(t, 'shield', 'forearm_L', fist(t, 1), fist(t, 1) + (0, 0, .35))
-    R.add_bone(t, 'quiver', 'chest', (0, .19, 1.20), (-.18, .20, 1.50))
+    R.add_bone(t, 'quiver', 'chest', QUIVER, QUIVER + .30 * unit(np.array(SPARE[1]) - SPARE[0]))
     R.add_chain(t, 'surF', 'hips', [(.01, -.125, 1.02), (.015, -.19, .80), (.015, -.215, .60), (.015, -.225, .40)])
     R.add_chain(t, 'surB', 'hips', [(0, .145, 1.02), (0, .215, .78), (0, .255, .54), (0, .275, .30)])
     R.add_chain(t, 'surL', 'hips', [(.145, .01, 1.01), (.205, .02, .78), (.225, .03, .55)])
@@ -187,17 +191,18 @@ def mats():
     iron = dict(grime_amount=0, base='#523f36', dark='#2f2724', light='#754b36', edge='#aba093', edge_amount=.8, metal=.25)
     return dict(
         bone=MT.bone('bone', **bone),
-        skull=MT.bone('skull', **{**bone, 'base': '#ada07e', 'light': '#cbbf9b', 'edge': '#e4d9b6', 'grime_amount': 0}),
+        skull=MT.bone('skull', **{**bone, 'base': '#c4b794', 'dark': '#6e614a', 'light': '#ddd1ab', 'edge': '#f0e7ca', 'grime_amount': 0}),
         hollow=MT.smart('hollow', None, base='#15100d', dark='#0c0908', light='#1e1713', rough=.95, edge_amount=0, grime_amount=0, streaks=0, bump=0),
         mail=with_mail(MT.rusted_iron('mail', base='#67625a', dark='#45403b', light='#8b857a', tint='#6b4230', tint_amount=.45, patina='#6b4029', patina_amount=.35, patina_scale=8, metal=.3, rough=.6, edge='#aaa396', edge_amount=.4, grime_amount=0, bump=.2, streaks=.3)),
         steel=MT.blackened_steel('steel', base='#76746c', dark='#4d4b47', light='#949086', tint='#634433', tint_amount=.35, edge='#c9c2b0', edge_amount=.6, metal=.35, rough=.48, patina='#70432c', patina_amount=.42, patina_scale=9, grime_amount=0, scratches=.6),
         iron=MT.rusted_iron('iron', detail=2, **iron),
         nail=MT.rusted_iron('nail', detail=3, **{**iron, 'base': '#6a5c53', 'light': '#8a7362', 'edge': '#c4b9a8'}),
         brown=MT.wool('brown', base='#4d3026', dark='#2c1a13', light='#6a4231', pattern_scale=2, **cloth),
-        drab=MT.wool('drab', base='#7e725d', dark='#4f4638', light='#998b71', pattern_scale=2, **{**cloth, 'edge': '#b1a184', 'tint': '#4a3a31'}),
+        drab=MT.wool('drab', base='#9a8d74', dark='#63584a', light='#b4a68a', pattern_scale=2, **{**cloth, 'edge': '#c6b798', 'tint': '#5c493d'}),
         wood=MT.wood('wood', base='#6b5744', dark='#3c2e24', light='#8d765d', tint='#513d31', edge='#b09c80', edge_amount=.65, grime_amount=0, detail=1.3, dirt='#0d0907'),
         rim=MT.wood('rim', base='#5a4738', dark='#33271f', light='#75604b', edge='#9d886b', edge_amount=.6, grime_amount=0, detail=1.3, dirt='#0d0907'),
-        shaft=MT.wood('shaft', base='#55442f', dark='#33271b', light='#6f5b41', edge='#917c59', grime_amount=0, detail=2),
+        shaft=MT.wood('shaft', base='#a4926d', dark='#6b5a40', light='#bfae87', tint='#7d684a', edge='#d8c9a2', dirt='#2b2117', grime_amount=0, detail=2),     # dry ash: the weapon to dodge is paler than the man
+        honed=MT.blackened_steel('honed', base='#b9b4a5', dark='#8d887b', light='#d2cdbe', tint='#7d5f4a', tint_amount=.2, edge='#e8e3d4', edge_amount=.7, metal=.12, rough=.42, patina='#70432c', patina_amount=.12, patina_scale=14, grime_amount=0, scratches=.6),
         leather=MT.leather('leather', base='#3a2920', light='#553d2e', edge='#80644a', grime_amount=.3, detail=1.5),
         vellum=MT.linen('vellum', base='#b9aa84', dark='#85744f', light='#d3c6a0', edge='#ded3b0', tint='#6b4d31', tint_amount=.45, dirt='#2f2115', grime_amount=0, pattern=None, detail=2, streaks=.3),
         ink=MT.linen('ink', base='#3b2c20', dark='#2a1e16', light='#4e3c2b', grime_amount=0, pattern=None, edge_amount=0),
@@ -274,7 +279,14 @@ def helm(M):
     K.chip(o, 26, (.010, .022), .45, 13, lambda P, N: (P[:, 2] < HC[2] - .05).astype(float))
     K.displace(o, .006, 6, 2, 14, vector=True)
     K.displace(o, .0014, 40, 3, 15)
-    return o
+    return pushed_back(o)
+
+
+def pushed_back(o, deg=8):
+    """The sallet sits towards the neck: the brim clears brow and teeth for a camera above."""
+    a = math.radians(-deg)
+    T = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+    return S.deform(o, lambda p, n: (p - HC) @ T.T + HC)
 
 
 CROWN = [(18, .64, .115), (-31, .60, .090), (58, .62, .135), (-78, .66, .125), (101, .58, .100), (-122, .60, .140), (148, .62, .120), (-167, .60, .095), (-10, .22, .085)]
@@ -287,7 +299,7 @@ def helm_nails(M):
         d = unit((p - HC) * (1, 1, .85) + (0, 0, .055))
         d = unit(d + S.rng(40 + i).normal(0, .13, 3))
         ob.append(S.nail('n', p + d * L, -d, L + .05, .019 if i != 5 else .023, bend=.22, seed=60 + i, mat=M['nail']))
-    return ob
+    return [pushed_back(o) for o in ob]
 
 
 # --- torso -----------------------------------------------------------------------------------------------------------
@@ -679,64 +691,82 @@ def oath(M):
     return c, s
 
 
-def spear(M, length=1.0, seed=0, nails=True):
-    """Tip +Z, grip at the origin, blade wide in X. Two coffin nails through the socket are the lugs."""
+GRIP_UP, GRIP_DOWN = .80, .90                                          # shaft above and below the fist
+BLADE = 1.45, 1.30                                                     # width and length of the head against its outline
+
+
+def spear(M, length=1.0, seed=0, nails=True, fat=1.0, big=1.0):
+    """Tip +Z, grip at the origin, blade wide in X. A pole as thick as a wrist, whittled down where he holds it; two coffin nails through the socket are the lugs."""
     r = S.rng(70 + seed)
-    j = lambda: r.normal(0, .005)
-    top = .88 * length
-    sh = S.tube('shaft', [(0, 0, -.90 * length), (j(), j(), -.5 * length), (j(), j(), 0), (j(), j(), .45 * length), (0, 0, top)], [.0185, .0215, .0225, .0210, .0185], seg=12, sub=90, mat=M['shaft'])
-    K.remesh(sh, .0062)
-    K.displace(sh, .0028, 26, 3, 71 + seed, 'ridged', stretch=(1, 1, .12))
+    j = lambda: r.normal(0, .007)
+    top = GRIP_UP * length
+    sh = S.tube('shaft', [(0, 0, -GRIP_DOWN * length), (j(), j(), -.5 * length), (0, 0, -.13), (0, 0, 0), (0, 0, .13), (j(), j(), .45 * length), (0, 0, top)], np.array([.0275, .0325, .0315, .0265, .0315, .0325, .0290]) * fat, seg=12, sub=90, mat=M['shaft'])
+    K.remesh(sh, .0068)
+    K.displace(sh, .0040, 22, 3, 71 + seed, 'ridged', stretch=(1, 1, .12))
     z0 = top + .02
-    o = [(.010, z0 + .02), (.030, z0 + .075), (.066, z0 + .120), (.060, z0 + .185), (.034, z0 + .285), (.0, z0 + .375), (-.032, z0 + .280), (-.058, z0 + .185), (-.065, z0 + .115), (-.030, z0 + .075), (-.010, z0 + .02)]
-    bl = S.plate('blade', o, .022, voxel=.0050, bevel=.001, wobble=.004, seed=72 + seed, mat=M['steel'])
+    kx, kz = BLADE[0] * big, BLADE[1] * big
+    o = [(.010, .02), (.030, .075), (.066, .120), (.060, .185), (.034, .285), (.0, .375), (-.032, .280), (-.058, .185), (-.065, .115), (-.030, .075), (-.010, .02)]
+    bl = S.plate('blade', [(x * kx, z0 + z * kz) for x, z in o], .032 * big, voxel=.0056, bevel=.001, wobble=.004, seed=72 + seed, mat=M['steel'])
+    half = lambda p: np.maximum(np.interp((p[:, 2] - z0) / kz, [.02, .120, .185, .375], [.012, .066, .060, .002]) * kx, .004)
 
     def lens(p, n):
-        h = np.interp(p[:, 2], [z0 + .02, z0 + .120, z0 + .185, z0 + .375], [.012, .066, .060, .002])
-        p[:, 1] *= np.interp(np.abs(p[:, 0]) / np.maximum(h, .004), [0, .14, .22, 1], [1.45, 1.3, .8, .16])
+        p[:, 1] *= np.interp(np.abs(p[:, 0]) / half(p), [0, .14, .22, 1], [1.45, 1.3, .8, .16])
         return p
     S.deform(bl, lens)
-    K.chip(bl, 16, (.010, .024), .5, 73 + seed)
-    ob = [sh, bl, K.fuse([S.tube('socket', [(0, 0, top - .10), (0, 0, top), (0, 0, z0 + .08)], [.027, .0245, .015], seg=12, sub=20), S.ball('col', (0, 0, top - .095), (.032, .032, .014))], .0052, 'socket', mat=M['iron'])]
+    K.chip(bl, 16, (.012, .028), .5, 73 + seed)
+    paint(bl, M['honed'], lambda P: (np.abs(P[:, 0]) / half(P) > .56 + .16 * noise.fbm(P, 26, 2, 74 + seed)).astype(float))      # whetted along both edges
+    ob = [sh, bl, K.fuse([S.tube('socket', np.array([(0, 0, top - .12), (0, 0, top), (0, 0, z0 + .08 * kz)]), np.array([.038, .034, .022]) * fat, seg=12, sub=20), S.ball('col', (0, 0, top - .115), (.044 * fat, .044 * fat, .017))], .0056, 'socket', mat=M['iron'])]
     if nails:
-        for i, (x, zz, k) in enumerate(((1, .012, .24), (-1, -.030, -.18))):
+        for i, (x, zz, k) in enumerate(((1, .012, .24), (-1, -.036, -.18))):
             d = unit(np.array([x, .10, k]))
-            ob.append(S.nail('lug', np.array([0, 0, top + zz]) - d * .075, d, .165, .020, bend=.12, seed=74 + i, mat=M['nail']))
-        w = np.linspace(0, 2 * np.pi * 7, 90)
-        ob.append(S.tube('bind', np.stack([np.cos(w) * .0245, np.sin(w) * .0245, np.linspace(top - .25, top - .12, 90)], 1), .0072, seg=6, sub=200, mat=M['cord']))
+            ob.append(S.nail('lug', np.array([0, 0, top + zz]) - d * .100, d, .215, .026, bend=.12, seed=74 + i, mat=M['nail']))
+        w = np.linspace(0, 2 * np.pi * 6, 90)
+        ob.append(S.tube('bind', np.stack([np.cos(w) * .0345, np.sin(w) * .0345, np.linspace(top - .23, top - .14, 90)], 1), .0090, seg=6, sub=200, mat=M['cord']))
         w = np.linspace(0, 2 * np.pi * 9, 90)
-        ob.append(S.tube('grip', np.stack([np.cos(w) * .0255, np.sin(w) * .0255, np.linspace(-.10, .09, 90)], 1), .0078, seg=6, sub=220, mat=M['leather']))
-        ob.append(S.tube('butt', [(0, 0, -.955), (0, 0, -.90), (0, 0, -.84)], [.006, .023, .0235], seg=10, sub=12, mat=M['iron']))
-        rag = S.cloth('rag', [[(-.02, -.018, top - .19), (.0, -.028, top - .19), (.02, -.018, top - .19)], [(-.032, -.030, top - .30), (0, -.040, top - .30), (.028, -.026, top - .30)], [(-.05, -.034, top - .46), (-.01, -.044, top - .46), (.022, -.026, top - .45)]],
-                      res=(36, 50), folds=2, fold_amp=.006, torn=.42, rips=2, thick=.011, seed=76, mat=M['brown'])
+        ob.append(S.tube('grip', np.stack([np.cos(w) * .0290, np.sin(w) * .0290, np.linspace(-.10, .09, 90)], 1), .0078, seg=6, sub=220, mat=M['leather']))
+        ob.append(S.tube('butt', [(0, 0, -.965), (0, 0, -.90), (0, 0, -.83)], [.008, .032, .0335], seg=10, sub=12, mat=M['iron']))
+        rag = S.cloth('rag', [[(-.024, -.028, top - .19), (.0, -.040, top - .19), (.024, -.028, top - .19)], [(-.036, -.042, top - .24), (0, -.054, top - .24), (.030, -.040, top - .24)], [(-.05, -.046, top - .31), (-.01, -.058, top - .31), (.022, -.040, top - .30)]],
+                      res=(36, 30), folds=2, fold_amp=.006, torn=.42, rips=2, thick=.011, seed=76, mat=M['brown'])
         ob.append(K.remesh(rag, .0062))
     return ob
 
 
-SPARES = [((.250, .215, .640), (-.315, .235, 1.800), 2), ((.300, .245, .735), (-.415, .215, 1.700), 5)]
+def stump(M, L, seed=5):
+    """What came back from a thrown spear: a shaft without its head, the break in long splinters."""
+    r = S.rng(80 + seed)
+    ob = [S.tube('st', [(0, 0, 0), (.006, -.004, L * .5), (0, 0, L * .84)], [.0245, .0275, .0250], seg=12, sub=50)]
+    for i, q in enumerate(np.arange(6) * 1.05):
+        d = np.array([math.cos(q), math.sin(q), 0]) * .013
+        ob.append(S.tube('sp', [d + (0, 0, L * .78), d * 1.1 + (0, 0, L * .86), d * r.uniform(.8, 1.9) + (0, 0, L * (1.0 if i == 1 else r.uniform(.87, .95)))], [.013, .011, .0035], seg=6, sub=12))
+    o = K.fuse(ob, .0056, 'stump', mat=M['shaft'])
+    return K.displace(o, .0035, 22, 3, 81 + seed, 'ridged', stretch=(1, 1, .12))
 
 
 def spares(M):
+    """Loops on the bandolier hold a whole spear and a broken one, low across the back; the head comes out behind the right arm, at the height of the shoulder."""
     ob = []
-    for a, b, seed in SPARES:
+    for (a, b), whole in ((SPARE, True), (STUMP, False)):
         a, b = np.array(a), np.array(b)
         L = np.linalg.norm(b - a)
-        s = spear(M, L / (1.0 * (.90 + .88) + .385) * 1.0, seed, nails=False)
         z = unit(b - a)
         Q = frame(z, np.array([z[2], 0, -z[0]]))
-        q = mg.util.join(s, 'spare')
-        p = co(q)
-        p[:, 2] = (p[:, 2] - p[:, 2].min()) / np.ptp(p[:, 2]) * L
+        if whole:
+            big = .80
+            k = (L - .02 - .375 * BLADE[1] * big) / (GRIP_UP + GRIP_DOWN)
+            q = mg.util.join(spear(M, k, 2, nails=False, fat=.85, big=big), 'spare')
+            p = co(q) + (0, 0, GRIP_DOWN * k)
+        else:
+            q = stump(M, L)
+            p = co(q)
         set_co(q, p @ Q.T + a)
         ob.append(q)
-    mid = [np.array(SPARES[k][0]) * .46 + np.array(SPARES[k][1]) * .54 for k in (0, 1)]
-    c = (mid[0] + mid[1]) / 2
-    z = unit(np.array(SPARES[0][1]) - SPARES[0][0])
+    z = unit(np.array(SPARE[1]) - SPARE[0])
     s = frame(z, np.array([z[2], 0, -z[0]]))
-    a = np.linspace(0, 2 * np.pi, 14, endpoint=False)
-    for k in (-.02, .30):
+    a = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    c = QUIVER + (0, .012, .030)
+    for k in (-.09, .20):
         e = c - z * k
-        ob.append(S.tube('loop', [e + s[:, 0] * math.cos(q) * .050 + s[:, 1] * math.sin(q) * .036 for q in a], [(.012, .007)] * 14, seg=8, sub=40, closed=True, up=z, mat=M['leather']))
+        ob.append(S.tube('loop', [e + s[:, 0] * math.cos(q) * .088 + s[:, 1] * math.sin(q) * .044 for q in a], [(.014, .008)] * 16, seg=8, sub=40, closed=True, up=z, mat=M['leather']))
     return ob
 
 
@@ -809,17 +839,18 @@ def bake():
 
 # --- animation -------------------------------------------------------------------------------------------------------
 # Weapons lead, hands follow. (side, forward, up) in metres in front of the figure: sp = right fist on the shaft, sd = where the tip points, ov = 1 overhand,
-# ss = size of the spear (0.01 = thrown away); shp = handle of the shield, shn = where its face looks, shu = where its upper end points.
+# ss = size of the spear (0.01 = thrown away), dq = 1 the fist is on the spare across his back, wherever that is; shp = handle of the shield, shn = where its face looks, shu = where its upper end points.
 # sw, shw = 1 weapon leads .. 0 the arm is posed by its joints and carries it; eR, eL = where the elbows point.
-EXTRA = dict(sp=(-.42, .10, 1.00), sd=(.10, 1, .42), sw=1.0, ov=0.0, ss=1.0, shp=(.40, .32, .92), shn=(.70, .80, .16), shu=(-.06, 0, 1), shw=1.0, eR=(-.6, -.5, -.6), eL=(.7, -.4, -.6))
+EXTRA = dict(sp=(-.42, .10, 1.00), sd=(-.38, 1, .18), sw=1.0, ov=0.0, ss=1.0, dq=0.0, shp=(.40, .32, .92), shn=(.70, .80, .16), shu=(-.06, 0, 1), shw=1.0, eR=(-.6, -.5, -.6), eL=(.7, -.4, -.6))
 UPV = Vector((0, 0, 1))
 
 
 class Act(A.Clip):
-    """Clip with the channels of EXTRA. post(R, clip, frames) runs last."""
+    """Clip with the channels of EXTRA. post(R, clip, frames) runs last. flat: where the wide side of the blade looks while the shaft stands upright."""
 
-    def __init__(self, *a, post=None, **k):
+    def __init__(self, *a, post=None, flat=None, **k):
         super().__init__(*a, **k)
+        self.flat = flat
         base = {b: v for b, v in (k.get('base') or {}).items()}
         full = [(t, {**EXTRA, **base, **p}, e) for t, p, e in self.keys]
         self.x = SimpleNamespace(keys=full, loop=self.loop)
@@ -883,9 +914,17 @@ def hold(Rg, clip, frames):
         bob = math.sin(2 * math.pi * clip.breathe[1] * t - 1.0) * .004 * clip.breathe[0] if clip.breathe else 0
         d = vec(g('sd')).normalized()
         w = min(num('sw'), 1)
-        at, Q = grab(Rg, P, '_R', vec(g('sp')) + UPV * bob, d, w, vec(g('eR')), num('ov'))
-        e = d.cross(UPV)
-        e = e.normalized() if e.length > .15 else (edge or e.normalized())
+        sp = vec(g('sp')) + UPV * bob
+        k = min(num('dq'), 1)
+        if k > .001:
+            D = P['quiver'] @ Rg.rest['quiver'].inverted()
+            a, b = Vector(SPARE[0]), Vector(SPARE[1])
+            sp = sp.lerp(D @ a.lerp(b, .66), k)
+            d = d.lerp((D.to_3x3() @ (b - a)).normalized(), k).normalized()
+        at, Q = grab(Rg, P, '_R', sp, d, w, vec(g('eR')), num('ov'))
+        # an upright shaft has no level side: a side carried over from the last frame would not come back to where the loop began
+        e = Vector(clip.flat) if clip.flat else d.cross(UPV)
+        e = e.normalized() if clip.flat or e.length > .15 else (edge or e.normalized())
         if edge is not None and e.dot(edge) < 0:
             e = -e
         e = (e - d * e.dot(d)).normalized()
@@ -951,7 +990,7 @@ def write(arm, clip, frames):
             fc.update()
 
 
-STANCE = dict(hips_pos=(-.01, -.03, -.055), hips=(4, -16, 0), spine=(4, -5, 1), chest=(5, -9, 2), neck=(0, 9, 0), head=(-15, 19, 3), jaw=(4, 0, 0),
+STANCE = dict(hips_pos=(-.01, -.03, -.055), hips=(4, -16, 0), spine=(4, -5, 1), chest=(5, -9, 2), neck=(0, 9, 0), head=(-26, 19, 3), jaw=(6, 0, 0),
               foot_L=(.05, .19, 0, 0, 2), foot_R=(-.06, -.19, 0, 0, 38), upperarm_L=(20, 0, -30), forearm_L=(50, 0, 0), upperarm_R=(10, 0, -30), forearm_R=(50, 0, 0))
 CLOTH = {'*': dict(stiffness=75, damping=9, gravity=.30, inertia=.55, floor=.04), 'surF': dict(stiffness=80, damping=9.5, gravity=.25, inertia=.45, collide=.10, floor=.04), 'surB': dict(stiffness=60, damping=7.5, gravity=.25, inertia=.65, floor=.04, collide=.09),
          'knell': dict(stiffness=60, damping=2.8, gravity=.9, inertia=.9, floor=.04)}
@@ -990,65 +1029,70 @@ def clips():
     # guard: the weight goes from leg to leg; the skull snaps round at a sound, the jaw chatters, the shaft raps the rim twice
     clip('idle', 3.2, [
         (0, {}),
-        (.17, dict(hips_pos=(.035, -.02, -.075), hips=(5, -13, 3), spine=(5, -4, 1), chest=(7, -9, 0), head=(-13, 21, 6), sp=(-.41, .08, .97), sd=(.12, 1, .38), shp=(.42, .33, .89))),
-        (.27, dict(hips_pos=(.035, -.02, -.075), hips=(5, -13, 3), chest=(7, -9, 0), head=(-13, 20, 7), sp=(-.41, .08, .97), sd=(.12, 1, .38), shp=(.42, .33, .89)), 'hold'),
-        (.295, dict(hips_pos=(.03, -.03, -.065), hips=(4, -12, 2), chest=(4, -2, -2), head=(-18, -26, -9), jaw=(16, 0, 0), sp=(-.41, .09, 1.0), sd=(.09, 1, .44), shp=(.41, .33, .93)), 'snap'),
-        (.325, dict(chest=(4, -2, -2), head=(-17, -24, -8), jaw=(2, 0, 0))), (.345, dict(chest=(4, -2, -2), head=(-17, -24, -7), jaw=(13, 0, 0))), (.37, dict(chest=(4, -2, -2), head=(-17, -23, -7), jaw=(3, 0, 0))),
-        (.50, dict(hips_pos=(-.03, -.035, -.06), hips=(3, -19, -3), spine=(3, -6, -1), chest=(3, -11, 3), head=(-16, 26, -2), sp=(-.43, .12, 1.03), sd=(.08, 1, .46), shp=(.39, .33, .95))),
-        (.60, dict(hips_pos=(-.03, -.03, -.06), hips=(4, -18, -3), chest=(5, -12, 2), head=(-12, 14, 6), sp=(-.34, .16, 1.10), sd=(.26, 1, .30), shp=(.33, .36, .95), shn=(.60, .85, .14))),
-        (.625, dict(hips_pos=(-.03, -.03, -.065), hips=(4, -17, -3), chest=(7, -9, 1), head=(-10, 12, 7), sp=(-.24, .20, 1.10), sd=(.50, 1, .20), shp=(.31, .36, .95), shn=(.55, .88, .14)), 'in'),
-        (.66, dict(hips_pos=(-.03, -.03, -.06), hips=(4, -18, -3), chest=(5, -12, 2), head=(-12, 14, 6), sp=(-.33, .17, 1.10), sd=(.30, 1, .28), shp=(.33, .36, .95), shn=(.60, .85, .14)), 'out'),
-        (.685, dict(hips_pos=(-.03, -.03, -.065), hips=(4, -17, -3), chest=(7, -9, 1), head=(-10, 12, 7), sp=(-.24, .20, 1.10), sd=(.50, 1, .20), shp=(.31, .36, .95), shn=(.55, .88, .14)), 'in'),
-        (.76, dict(hips_pos=(-.02, -.03, -.05), hips=(3, -17, -2), chest=(3, -11, 2), head=(-16, 18, 2), sp=(-.42, .11, 1.02), sd=(.10, 1, .44), shp=(.39, .33, .94)), 'out')],
+        (.17, dict(hips_pos=(.035, -.02, -.075), hips=(5, -13, 3), spine=(5, -4, 1), chest=(7, -9, 0), head=(-24, 21, 6), sp=(-.41, .08, .97), sd=(-.36, 1, .14), shp=(.42, .33, .89))),
+        (.27, dict(hips_pos=(.035, -.02, -.075), hips=(5, -13, 3), chest=(7, -9, 0), head=(-24, 20, 7), sp=(-.41, .08, .97), sd=(-.36, 1, .14), shp=(.42, .33, .89)), 'hold'),
+        (.295, dict(hips_pos=(.03, -.03, -.065), hips=(4, -12, 2), chest=(4, -2, -2), head=(-27, -26, -9), jaw=(16, 0, 0), sp=(-.41, .09, 1.0), sd=(-.39, 1, .20), shp=(.41, .33, .93)), 'snap'),
+        (.325, dict(chest=(4, -2, -2), head=(-26, -24, -8), jaw=(2, 0, 0))), (.345, dict(chest=(4, -2, -2), head=(-26, -24, -7), jaw=(13, 0, 0))), (.37, dict(chest=(4, -2, -2), head=(-26, -23, -7), jaw=(3, 0, 0))),
+        (.50, dict(hips_pos=(-.03, -.035, -.06), hips=(3, -19, -3), spine=(3, -6, -1), chest=(3, -11, 3), head=(-26, 26, -2), sp=(-.43, .12, 1.03), sd=(-.40, 1, .22), shp=(.39, .33, .95))),
+        (.60, dict(hips_pos=(-.03, -.03, -.06), hips=(4, -18, -3), chest=(5, -12, 2), head=(-23, 14, 6), sp=(-.34, .16, 1.10), sd=(.10, 1, .22), shp=(.33, .36, .95), shn=(.60, .85, .14))),
+        (.625, dict(hips_pos=(-.03, -.03, -.065), hips=(4, -17, -3), chest=(7, -9, 1), head=(-21, 12, 7), sp=(-.24, .20, 1.10), sd=(.50, 1, .20), shp=(.31, .36, .95), shn=(.55, .88, .14)), 'in'),
+        (.66, dict(hips_pos=(-.03, -.03, -.06), hips=(4, -18, -3), chest=(5, -12, 2), head=(-23, 14, 6), sp=(-.33, .17, 1.10), sd=(.30, 1, .28), shp=(.33, .36, .95), shn=(.60, .85, .14)), 'out'),
+        (.685, dict(hips_pos=(-.03, -.03, -.065), hips=(4, -17, -3), chest=(7, -9, 1), head=(-21, 12, 7), sp=(-.24, .20, 1.10), sd=(.50, 1, .20), shp=(.31, .36, .95), shn=(.55, .88, .14)), 'in'),
+        (.76, dict(hips_pos=(-.02, -.03, -.05), hips=(3, -17, -2), chest=(3, -11, 2), head=(-26, 18, 2), sp=(-.42, .11, 1.02), sd=(-.38, 1, .20), shp=(.39, .33, .94)), 'out')],
         loop=True, overlap=.05, breathe=(1.5, 3), noise=.5, events=[ev('sfx_cue', .30, id='enemy.oathbound.voice', socket=HEAD)])
 
     # march behind the lid: the spear lies level beside it
-    W = {**STANCE, 'foot_L': (0, 0, 0, 0, 3), 'foot_R': (0, 0, 0, 0, 10), 'hips_pos': (0, -.01, -.065), 'hips': (8, -9, 0), 'spine': (4, -3, 0), 'chest': (5, -6, 0), 'neck': (2, 6, 0), 'head': (-19, 12, 0),
+    W = {**STANCE, 'foot_L': (0, 0, 0, 0, 3), 'foot_R': (0, 0, 0, 0, 10), 'hips_pos': (0, -.01, -.065), 'hips': (8, -9, 0), 'spine': (4, -3, 0), 'chest': (5, -6, 0), 'neck': (2, 6, 0), 'head': (-29, 12, 0),
          'sp': (-.38, .16, 1.10), 'sd': (.05, 1, .16), 'shp': (.17, .47, .96), 'shn': (.22, 1, .16), 'shu': (-.03, 0, 1)}
     clip('walk', .967, [
-        (0, dict(hips_pos=(-.018, -.01, -.075), hips=(9, -20, -4), chest=(5, 8, 5), head=(-19, 11, -4), sp=(-.37, .26, 1.08), sd=(.05, 1, .12), shp=(.19, .43, .95), shn=(.30, 1, .16))),
-        (.13, dict(hips_pos=(.030, -.01, -.115), hips=(12, -15, 6), chest=(10, 2, -6), head=(-22, 12, 5), jaw=(12, 0, 0), sp=(-.37, .21, 1.03), shp=(.20, .45, .885), shn=(.28, 1, .12))),
-        (.34, dict(hips_pos=(.030, -.01, -.030), hips=(6, -6, 3), chest=(2, -9, -3), head=(-16, 12, 2), sp=(-.38, .12, 1.14), shp=(.17, .48, .995), shn=(.20, 1, .22))),
-        (.5, dict(hips_pos=(.014, -.01, -.075), hips=(9, 2, 4), chest=(5, -19, -5), head=(-19, 13, 4), sp=(-.40, .06, 1.08), sd=(.05, 1, .20), shp=(.15, .51, .95), shn=(.14, 1, .16))),
-        (.63, dict(hips_pos=(-.030, -.01, -.115), hips=(12, -3, -6), chest=(10, -14, 6), head=(-22, 12, -5), jaw=(12, 0, 0), sp=(-.40, .10, 1.03), shp=(.15, .50, .885), shn=(.16, 1, .12))),
-        (.84, dict(hips_pos=(-.030, -.01, -.030), hips=(6, -14, -3), chest=(2, -2, 3), head=(-16, 12, -2), sp=(-.38, .20, 1.14), shp=(.17, .45, .995), shn=(.24, 1, .22)))],
+        (0, dict(hips_pos=(-.018, -.01, -.075), hips=(9, -20, -4), chest=(5, 8, 5), head=(-29, 11, -4), sp=(-.37, .26, 1.08), sd=(.05, 1, .12), shp=(.19, .43, .95), shn=(.30, 1, .16))),
+        (.13, dict(hips_pos=(.030, -.01, -.115), hips=(12, -15, 6), chest=(10, 2, -6), head=(-32, 12, 5), jaw=(12, 0, 0), sp=(-.37, .21, 1.03), shp=(.20, .45, .885), shn=(.28, 1, .12))),
+        (.34, dict(hips_pos=(.030, -.01, -.030), hips=(6, -6, 3), chest=(2, -9, -3), head=(-26, 12, 2), sp=(-.38, .12, 1.14), shp=(.17, .48, .995), shn=(.20, 1, .22))),
+        (.5, dict(hips_pos=(.014, -.01, -.075), hips=(9, 2, 4), chest=(5, -19, -5), head=(-29, 13, 4), sp=(-.40, .06, 1.08), sd=(.05, 1, .20), shp=(.15, .51, .95), shn=(.14, 1, .16))),
+        (.63, dict(hips_pos=(-.030, -.01, -.115), hips=(12, -3, -6), chest=(10, -14, 6), head=(-32, 12, -5), jaw=(12, 0, 0), sp=(-.40, .10, 1.03), shp=(.15, .50, .885), shn=(.16, 1, .12))),
+        (.84, dict(hips_pos=(-.030, -.01, -.030), hips=(6, -14, -3), chest=(2, -2, 3), head=(-26, 12, -2), sp=(-.38, .20, 1.14), shp=(.17, .45, .995), shn=(.24, 1, .22)))],
         loop=True, base=W, gait=dict(stride=1.35, lift=.10, duty=.61, width=1.05, heel=34, toe=16), overlap=.05, noise=.3)
 
     # run: low behind the lid, the spear couched and pumping
-    Q = {**W, 'hips_pos': (0, -.04, -.11), 'hips': (19, -8, 0), 'spine': (7, -2, 0), 'chest': (8, -4, 0), 'neck': (0, 5, 0), 'head': (-36, 9, 0), 'sp': (-.40, .12, .98), 'sd': (.10, 1, .10), 'shp': (.28, .46, .95), 'shn': (.55, 1, .24), 'shu': (-.12, .10, 1)}
+    Q = {**W, 'hips_pos': (0, -.04, -.11), 'hips': (19, -8, 0), 'spine': (7, -2, 0), 'chest': (8, -4, 0), 'neck': (0, 5, 0), 'head': (-43, 9, 0), 'sp': (-.40, .12, .98), 'sd': (.10, 1, .10), 'shp': (.28, .46, .95), 'shn': (.55, 1, .24), 'shu': (-.12, .10, 1)}
     clip('run', .533, [
-        (0, dict(hips_pos=(-.015, -.04, -.115), hips=(19, -24, -4), chest=(8, 16, 5), head=(-36, 8, -3), sp=(-.38, .30, .96), sd=(.08, 1, .06), shp=(.31, .38, .95))),
-        (.17, dict(hips_pos=(.025, -.04, -.165), hips=(24, -14, 5), chest=(12, 6, -5), head=(-42, 9, 4), jaw=(12, 0, 0), sp=(-.39, .20, .90), shp=(.30, .42, .89))),
-        (.41, dict(hips_pos=(.015, -.03, -.045), hips=(15, 4, 3), chest=(3, -14, -3), head=(-30, 10, 2), sp=(-.42, .02, 1.03), shp=(.26, .50, 1.00))),
-        (.5, dict(hips_pos=(.015, -.04, -.115), hips=(19, 10, 4), chest=(8, -24, -5), head=(-36, 10, 3), sp=(-.43, -.06, .99), sd=(.12, 1, .14), shp=(.25, .53, .95))),
-        (.67, dict(hips_pos=(-.025, -.04, -.165), hips=(24, 0, -5), chest=(12, -14, 5), head=(-42, 9, -4), jaw=(12, 0, 0), sp=(-.42, .02, .90), shp=(.26, .50, .89))),
-        (.91, dict(hips_pos=(-.015, -.03, -.045), hips=(15, -20, -3), chest=(3, 10, 3), head=(-30, 8, -2), sp=(-.39, .24, 1.03), shp=(.30, .41, 1.00)))],
+        (0, dict(hips_pos=(-.015, -.04, -.115), hips=(19, -24, -4), chest=(8, 16, 5), head=(-43, 8, -3), sp=(-.38, .30, .96), sd=(.08, 1, .06), shp=(.31, .38, .95))),
+        (.17, dict(hips_pos=(.025, -.04, -.165), hips=(24, -14, 5), chest=(12, 6, -5), head=(-49, 9, 4), jaw=(12, 0, 0), sp=(-.39, .20, .90), shp=(.30, .42, .89))),
+        (.41, dict(hips_pos=(.015, -.03, -.045), hips=(15, 4, 3), chest=(3, -14, -3), head=(-37, 10, 2), sp=(-.42, .02, 1.03), shp=(.26, .50, 1.00))),
+        (.5, dict(hips_pos=(.015, -.04, -.115), hips=(19, 10, 4), chest=(8, -24, -5), head=(-43, 10, 3), sp=(-.43, -.06, .99), sd=(.12, 1, .14), shp=(.25, .53, .95))),
+        (.67, dict(hips_pos=(-.025, -.04, -.165), hips=(24, 0, -5), chest=(12, -14, 5), head=(-49, 9, -4), jaw=(12, 0, 0), sp=(-.42, .02, .90), shp=(.26, .50, .89))),
+        (.91, dict(hips_pos=(-.015, -.03, -.045), hips=(15, -20, -3), chest=(3, 10, 3), head=(-37, 8, -2), sp=(-.39, .24, 1.03), shp=(.30, .41, 1.00)))],
         loop=True, base=Q, gait=dict(stride=2.3, lift=.22, duty=.38, width=.85, heel=60, toe=14), overlap=.035)
 
     # spear: over the shoulder, a long hold with the lid as sight, then the whole frame goes after the shaft. The next one comes off the back.
     T = .65 + .08 + .55
     hit = .65 / T
+    F = lambda k: k / round(T * 30)                                    # frame -> share of the clip
     up_ = dict(hips_pos=(-.02, -.08, -.03), hips=(0, -24, 0), spine=(-2, -9, -2), chest=(-3, -16, -5), neck=(0, 12, 0), head=(-12, 34, 4), sp=(-.42, .02, 1.42), sd=(.08, 1, .34), ov=.5, shp=(.34, .44, 1.02), shn=(.45, 1, .24), foot_L=(.05, .24, .05, 10, 0), foot_R=(-.08, -.23, 0, 0, 46), eR=(-1, -.3, -.2))
     wind = dict(hips_pos=(-.04, -.15, -.05), hips=(-7, -33, -3), spine=(-9, -13, -5), chest=(-11, -25, -9), neck=(0, 18, 0), head=(-8, 50, 7), jaw=(18, 0, 0), sp=(-.42, -.30, 1.70), sd=(.05, 1, .30), ov=1.0, eR=(-1, .1, -.1),
                 shp=(.26, .56, 1.14), shn=(.26, 1, .34), shu=(-.10, 0, 1), foot_L=(.05, .30, .035, 14, 0), foot_R=(-.09, -.26, 0, 0, 52))
     coil = {**wind, 'hips_pos': (-.045, -.21, -.085), 'hips': (-10, -39, -3), 'chest': (-15, -32, -11), 'head': (-8, 60, 8), 'sp': (-.43, -.42, 1.62), 'sd': (.05, 1, .40), 'shp': (.25, .53, 1.18), 'foot_L': (.05, .31, .07, 20, 0)}
-    rel = dict(hips_pos=(.03, .20, -.10), hips=(13, 14, 2), spine=(9, 9, 2), chest=(11, 24, 6), neck=(0, -12, 0), head=(-30, -30, 0), jaw=(26, 0, 0), sp=(-.14, .86, 1.52), sd=(.02, 1, -.03), ov=1.0, eR=(-1, -.2, -.3),
-               shp=(.52, -.02, .98), shn=(1, .10, .12), shu=(-.10, -.25, 1), foot_L=(.05, .46, 0, 0, 0), foot_R=(-.07, -.22, 0, -34, 34))
-    over = {**rel, 'hips_pos': (.05, .26, -.17), 'hips': (17, 24, 4), 'spine': (9, 12, 4), 'chest': (12, 32, 9), 'head': (-40, -44, -4), 'jaw': (10, 0, 0), 'sp': (.20, .66, .80), 'sd': (.6, .6, -.6), 'ss': .01, 'shp': (.58, -.04, .86), 'foot_R': (-.07, -.20, 0, -44, 30)}
-    draw = dict(hips_pos=(-.0, .06, -.06), hips=(2, -8, -2), spine=(-2, -6, -4), chest=(-4, -14, -8), neck=(0, 8, 0), head=(-14, 20, 2), sp=(-.27, -.16, 1.60), sd=(-.42, -.04, .90), ov=0, ss=.01, eR=(-1, .2, .3), shp=(.36, .36, .98), foot_L=(.05, .34, 0, 0, 2), foot_R=(-.06, -.18, 0, -8, 36))
-    clip('attack1', T, [(0, {}), (.13, up_, 'inout'), (.26, wind, 'out'), (.42, coil, 'inout'), (.455, {**mix(coil, rel, .30), 'sp': (-.44, .02, 1.74), 'sd': (.03, 1, .06), 'foot_L': (.05, .42, .06, 10, 0)}, 'in'), (hit, rel, 'linear'), (hit + .012, {**mix(rel, over, .12), 'sp': (-.12, .88, 1.46), 'ss': .01}, 'linear'), (hit + .028, {**mix(rel, over, .32), 'sp': (-.10, .88, 1.36), 'ss': .01}, 'linear'),
-                        (.61, over, 'out'), (.69, {**over, 'hips_pos': (.05, .24, -.16), 'chest': (11, 29, 8), 'sp': (.18, .64, .83)}, 'inout'), (.80, draw, 'inout'), (.83, {**draw, 'ss': 1.0}, 'linear'), (.90, {**mix(draw, STANCE, .45), 'sp': (-.46, .04, 1.40), 'sd': (-.62, .62, .50), 'foot_L': (.05, .28, .04, 6, 2)}, 'inout'), (1, {}, 'out')],
+    # the arm ends long and level, the chest open, the face up: the whole man points at whom he threw at
+    rel = dict(hips_pos=(.02, .19, -.09), hips=(8, 8, 2), spine=(4, 7, 2), chest=(5, 18, 4), neck=(-3, -8, 0), head=(-28, -22, 0), jaw=(28, 0, 0), sp=(-.36, .96, 1.54), sd=(-.05, 1, -.04), ov=1.0, eR=(-1, -.2, -.3),
+               shp=(.48, .14, .90), shn=(.42, .78, .46), shu=(-.10, -.15, 1), foot_L=(.05, .46, 0, 0, 0), foot_R=(-.07, -.22, 0, -34, 34))
+    over = {**rel, 'hips_pos': (.03, .24, -.13), 'hips': (10, 14, 3), 'spine': (5, 9, 3), 'chest': (6, 24, 6), 'head': (-31, -32, -3), 'jaw': (18, 0, 0), 'sp': (-.42, 1.00, 1.38), 'sd': (-.10, 1, -.35), 'ss': .01, 'shp': (.52, .08, .85), 'foot_R': (-.07, -.20, 0, -42, 30)}
+    draw = dict(hips_pos=(-.0, .06, -.06), hips=(3, -10, -2), spine=(0, -8, -3), chest=(-2, -18, -6), neck=(0, 10, 0), head=(-20, 28, 2), jaw=(8, 0, 0), sp=(-.42, -.14, 1.22), sd=(-.80, -.20, .50), ov=0, ss=.01, dq=1.0, eR=(-1, -.5, .1), shp=(.38, .34, .96), shn=(.42, .90, .30),
+                foot_L=(.05, .34, 0, 0, 2), foot_R=(-.06, -.18, 0, -8, 36))
+    clip('attack1', T, [(0, {}), (.13, up_, 'inout'), (.26, wind, 'out'), (.42, coil, 'inout'), (.455, {**mix(coil, rel, .30), 'sp': (-.44, .02, 1.74), 'sd': (.03, 1, .06), 'foot_L': (.05, .42, .06, 10, 0)}, 'in'), (hit, rel, 'linear'), (hit + .012, {**mix(rel, over, .15), 'ss': .01}, 'linear'), (hit + .028, {**mix(rel, over, .35), 'ss': .01}, 'linear'),
+                        (.60, over, 'out'), (.67, {**over, 'hips_pos': (.03, .22, -.12), 'chest': (5, 22, 5), 'sp': (-.44, .92, 1.28), 'jaw': (8, 0, 0)}, 'inout'),
+                        # the next spear is there at full size from one frame to the next, along the spare and behind his back
+                        (F(30), draw, 'inout'), (F(31), {**draw, 'ss': 1.0}, 'linear'), (.90, {**mix(draw, STANCE, .5), 'ss': 1.0, 'dq': 0.0, 'sp': (-.50, .02, 1.24), 'sd': (-.85, .62, .36), 'foot_L': (.05, .28, .04, 6, 2)}, 'inout'), (1, {}, 'out')],
          overlap=.016, events=attack_events(.65, .08, .55, ev('sfx_cue', .02, id='enemy.oathbound.windup', socket=HEAD), ev('sfx_cue', hit - .012, id='enemy.oathbound.attack', socket=RIGHT), ev('vfx_spawn', hit, id='hitspark', socket=RIGHT), ev('footstep', hit, socket=GROUND), ev('footstep', .92, socket=GROUND)))
 
-    # stab: ducks behind the lid with the spear drawn far back, then throws the lid open and lunges through the gap
+    # stab: ducks behind the lid with the spear drawn far back, then drops the lid to his hip, face up, and lunges past it
     T = .35 + .08 + .45
     hit = .35 / T
     duck = dict(hips_pos=(-.02, -.19, -.17), hips=(10, -36, 0), spine=(4, -10, 0), chest=(6, -20, -2), neck=(0, 18, 0), head=(-20, 46, 4), jaw=(0, 0, 0), sp=(-.40, -.40, 1.00), sd=(.09, 1, .08), eR=(-.5, -1, .2), shp=(.16, .40, .90), shn=(.12, 1, .22), foot_L=(.04, .20, .02, 8, 0), foot_R=(-.08, -.30, 0, 0, 48))
     duck2 = {**duck, 'hips_pos': (-.025, -.24, -.20), 'hips': (11, -41, 0), 'chest': (7, -25, -3), 'sp': (-.41, -.49, .98), 'head': (-22, 55, 4), 'foot_L': (.04, .20, .05, 14, 0)}
-    lunge = dict(hips_pos=(.02, .30, -.20), hips=(18, 18, 2), spine=(9, 8, 2), chest=(10, 26, 5), neck=(-4, -12, 0), head=(-36, -34, 0), jaw=(28, 0, 0), sp=(-.10, 1.04, 1.12), sd=(.02, 1, -.02), eR=(-1, -.3, -.4), shp=(.60, .06, .92), shn=(1, .02, .16), shu=(-.12, -.35, 1),
+    lunge = dict(hips_pos=(.02, .30, -.19), hips=(11, 13, 2), spine=(5, 7, 2), chest=(5, 21, 4), neck=(-3, -10, 0), head=(-32, -28, 0), jaw=(28, 0, 0), sp=(-.24, 1.00, 1.10), sd=(-.17, 1, -.14), eR=(-1, -.3, -.4), shp=(.45, .22, .84), shn=(.50, .74, .46), shu=(-.10, -.40, 1),
                  foot_L=(.04, .60, 0, 0, 0), foot_R=(-.07, -.30, 0, -36, 34))
-    deep = {**lunge, 'hips_pos': (.03, .35, -.24), 'hips': (22, 23, 3), 'chest': (12, 31, 6), 'sp': (-.07, 1.12, 1.04), 'sd': (.03, 1, -.06), 'shp': (.62, .02, .90)}
-    clip('attack2', T, [(0, {}), (.17, duck, 'out3'), (.31, duck2, 'inout'), (.35, {**mix(duck2, lunge, .35), 'foot_L': (.04, .42, .09, 8, 0)}, 'in'), (hit, lunge, 'linear'), (.47, deep, 'out'), (.56, {**deep, 'hips_pos': (.03, .33, -.23), 'sp': (-.08, 1.09, 1.05)}, 'inout'),
+    deep = {**lunge, 'hips_pos': (.03, .35, -.23), 'hips': (13, 17, 3), 'chest': (6, 25, 5), 'sp': (-.22, 1.09, 1.03), 'sd': (-.18, 1, -.18), 'shp': (.47, .19, .82)}
+    clip('attack2', T, [(0, {}), (.17, duck, 'out3'), (.31, duck2, 'inout'), (.35, {**mix(duck2, lunge, .35), 'foot_L': (.04, .42, .09, 8, 0)}, 'in'), (hit, lunge, 'linear'), (.47, deep, 'out'), (.56, {**deep, 'hips_pos': (.03, .33, -.23), 'sp': (-.23, 1.06, 1.04)}, 'inout'),
                         (.72, {**mix(deep, STANCE, .55), 'sp': (-.42, .14, 1.02), 'foot_L': (.045, .40, .05, 4, 2), 'jaw': (6, 0, 0)}, 'inout'), (.86, {**mix(deep, STANCE, .9), 'foot_L': (.05, .20, 0, 0, 2)}, 'inout'), (1, {}, 'inout')],
          overlap=.014, events=attack_events(.35, .08, .45, ev('sfx_cue', .02, id='enemy.oathbound.windup', socket=HEAD), ev('sfx_cue', hit - .02, id='enemy.oathbound.attack', socket=RIGHT), ev('vfx_spawn', hit, id='hitspark', socket=RIGHT), ev('footstep', hit, socket=GROUND)))
 
@@ -1059,7 +1103,7 @@ def clips():
     Z = {**STANCE, 'hips_pos': (-.03, .02, -.11), 'hips': (10, 0, 0), 'spine': (8, 0, 0), 'chest': (10, 0, 0), 'neck': (12, 0, 0), 'head': (14, 0, 0), 'jaw': (26, 0, 0), 'sp': (-.34, .36, 1.00), 'sd': (.02, .06, 1), 'eR': (-1, -.2, -.6), 'shp': (.46, .14, .755), 'shn': (.95, .45, .22), 'foot_L': (.08, .10, 0, 0, 8), 'foot_R': (-.07, -.14, 0, 0, 24)}
     clip('stun', 1.4, [(0, dict(hips_pos=(.05, .01, -.10), hips=(8, 8, 8), chest=(8, 9, 11), head=(8, 12, 26), jaw=(20, 0, 0), sp=(-.33, .36, 1.00), sd=(.10, .05, 1), shp=(.50, .14, .755))), (.25, dict(hips_pos=(.0, .08, -.14), hips=(17, 0, 0), chest=(17, 0, 0), head=(20, 0, 2), jaw=(34, 0, 0), sd=(.02, .16, 1), shp=(.46, .19, .755))),
                        (.5, dict(hips_pos=(-.08, .0, -.10), hips=(8, -8, -7), chest=(8, -10, -10), head=(6, -14, -28), jaw=(22, 0, 0), sd=(-.07, .05, 1), shp=(.42, .14, .755))), (.75, dict(hips_pos=(-.02, -.06, -.08), hips=(0, 0, 0), chest=(-2, 0, 0), head=(-10, 0, -4), jaw=(38, 0, 0), sd=(.02, -.06, 1), shp=(.46, .10, .755)))],
-         loop=True, base=Z, overlap=.10, noise=.5)
+         loop=True, base=Z, overlap=.10, noise=.5, flat=(-1, 0, 0))
 
     # the oath breaks: joints let go from the bottom up, mail and lid come down on the heap, the helmet rolls away
     clip('death', .75, [(0, mix(STANCE, rec, .5)), (.09, {**rec, 'leg_ik': .8}, 'out'), (.24, dict(hips_pos=(.02, -.10, -.42), hips=(-10, -10, 8), spine=(4, 0, 8), chest=(10, -6, 14), head=(20, -10, -10), jaw=(40, 0, 0), sw=.3, shw=.5, leg_ik=0, thigh_L=(50, 0, 14), shin_L=(80, 0, 0), thigh_R=(44, 0, 20), shin_R=(90, 0, 0)), 'in'),
@@ -1207,6 +1251,16 @@ def press(Rg, frames, chain, heights, t0, t1):
                     P[c] = M @ P[c]
 
 
+def keep_up(Rg, frames, b, t0=0.0):
+    """A stiff thing on bone b is lifted when it would go through the floor."""
+    pts = np.column_stack([SKIN.of(b), np.ones(len(SKIN.of(b)))])
+    inv = np.array(Rg.rest[b].inverted())
+    for f, P in enumerate(frames):
+        low = float((pts @ (np.array(P[b]) @ inv).T)[:, 2].min())
+        if low < 0 and f / (len(frames) - 1) >= t0:
+            P[b].translation.z -= low
+
+
 TRUNK = ('ribs', 'mail', 'pelvis')
 
 
@@ -1237,6 +1291,7 @@ def close_lid(Rg, clip, frames):
         for b in ('upperarm', 'forearm', 'hand', 'thigh', 'shin'):
             settle(Rg, frames, b + s, .22, .46)
     press(Rg, frames, 'surF', (.22, .15, .10), .3, .5)
+    keep_up(Rg, frames, 'quiver')
     lay(Rg, frames, 'head', .30, .58, (.10, -.80), (.25, -.9, .10), 66, lift=-.05, spin=90, hop=.06)
     lay(Rg, frames, 'shield', .14, .60, (.05, .04), (.24, -.95, .06), 4, lift=.30, hop=.46, bounce=.55)
     lay(Rg, frames, 'spear', .14, .56, (-.52, -.02), (-.10, .99, 0), 0, hop=.10, spin=60)
@@ -1279,9 +1334,13 @@ def write_checked(arm, lo, cl):
         fr = A.solve(Rg, c)
         q = [sk.verts(P) for P in fr]
         z = np.array([v[:, 2].min() for v in q])
+        if c.loop:
+            mg.log(f'{c.name}: first and last frame differ by {np.linalg.norm(q[0] - q[-1], axis=1).max() * 1000:.1f} mm')
         if c.name in ('death', 'death2'):
             v = q[-1]
             far = np.linalg.norm(v[:, :2], axis=1)
+            R_ = np.array([np.linalg.norm(x[:, :2], axis=1).max() for x in q])
+            mg.log(c.name, 'on the way: reach', R_.max().round(2), sk.names[sk.part[int(np.linalg.norm(q[int(R_.argmax())][:, :2], axis=1).argmax())]], 'body', max(np.linalg.norm(x[~np.isin(sk.part, [sk.names.index('spear')]), :2], axis=1).max() for x in q).round(2), 'at', round(float(R_.argmax() / (len(q) - 1)), 2), 'lowest', z.min().round(2), 'at', round(float(z.argmin() / (len(q) - 1)), 2), 'per frame', [(round(float(a), 2), sk.names[sk.part[int(x[:, 2].argmin())]]) for a, x in zip(z, q) if a < -.03])
             mg.log(c.name, 'middle: top of', {n: round(float(v[(sk.part == i) & (np.abs(v[:, 1]) < .5), 2].max()), 2) for i, n in enumerate(sk.names) if n in ('mail', 'sur_front', 'strap', 'spaulder')})
             mg.log(c.name, 'rests: top', round(float(v[:, 2].max()), 2), 'reach', round(float(far.max()), 2), sk.names[sk.part[int(far.argmax())]], 'low', {n: round(float(v[sk.part == i, 2].min()), 2) for i, n in enumerate(sk.names) if v[sk.part == i, 2].min() < -.03 or v[sk.part == i, 2].min() > .12})
         elif c.name != 'spawn':

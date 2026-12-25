@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { Box3 } from 'three';
 import type { AnimEventsFile } from '@/contracts/asset-manifest.schema';
 import { KIT, type KitFile, type KitPiece, type KitPieceId } from '@/contracts/kit';
-import { ANIM_NAMES, CLIP_FALLBACK, ClassId, ENEMY_ASSET, LOOPING } from '@/game/core/ids';
+import { ANIM_NAMES, CLIP_FALLBACK, ClassId, ENEMY_ASSET, LOOPING, Slot } from '@/game/core/ids';
 import { HERO_ASSET, loadWeapon, standInEvents, WEAPON_BASES } from '@/game/render/character-loader';
 import { createKit } from '@/game/render/kit-loader';
-import { ENEMIES, HERO, SKILLS } from '@/game/sim/tuning';
+import { leapHeight } from '@/game/sim/hero';
+import { ENEMIES, HERO, LEAP, SKILLS } from '@/game/sim/tuning';
 import { ANY_CLASS, baseOf } from '@/game/systems/item-gen';
 import {
   ASSETS_DIR, CHARACTER_BUDGET, CHARACTERS, countTriangles, describeGlb, isMain, KIT_FLAMES, kitPivot, kitTriangles, measureBounds, readGlb, WEAPON_BUDGET, writeAtomic, type Budget, type Glb,
@@ -93,6 +94,22 @@ function clipsOf(id: string): string {
   return `### \`${id}\`\n\n${table(['Clip', 'Plays for', 'Length, s', 'Loop', 'hit_start', 'hit_end', 'cancel_window from', 'Stride, m', 'If left out'], rows)}`;
 }
 
+/** Requiem's way through the air, for the clip `ultimate` of the Penitent. */
+function leap(): string {
+  const { windup, active, recover } = SKILLS[ClassId.Penitent]![Slot.Ultimate]!.steps[0]!;
+  const total = windup + active + recover;
+  const row = (moment: string, t: number, body: string): Row => [moment, String(Math.round(t * 1000)), n3(t / total), n2(leapHeight(t)), body];
+  return table(['Moment', 'ms', 't', 'Lifted by, m', 'Body'], [
+    row('key press', 0, 'first pose, close to `idle`: sinks into a crouch'),
+    row('lift-off', LEAP.liftOff, 'feet leave the ground, legs long, blade drawn back'),
+    row('top of the rise', LEAP.top, 'knees drawn up, blade over the head'),
+    row('dive', LEAP.dive, 'holds the pose above until here, then the blade leads the way down'),
+    row('impact, `hit_start`', windup, 'both feet and the blade on the ground, deepest crouch'),
+    row('`hit_end`', windup + active, 'crouch held'),
+    row('control back, end', total, 'standing, ready for `idle` and `run`'),
+  ]);
+}
+
 async function weapons(): Promise<string> {
   const rows: Row[] = [];
   for (const base of WEAPON_BASES) {
@@ -149,8 +166,8 @@ function state(): string {
 }
 
 /** Section name -> table. `state` changes with every new file, so --check leaves it out. */
-export async function buildTables(): Promise<Record<'characters' | 'clips' | 'weapons' | 'kit-arch' | 'kit-props' | 'state', string>> {
-  return { characters: characters(), clips: CHARACTERS.map(clipsOf).join('\n\n'), weapons: await weapons(), 'kit-arch': kit('arch'), 'kit-props': kit('props'), state: state() };
+export async function buildTables(): Promise<Record<'characters' | 'clips' | 'leap' | 'weapons' | 'kit-arch' | 'kit-props' | 'state', string>> {
+  return { characters: characters(), clips: CHARACTERS.map(clipsOf).join('\n\n'), leap: leap(), weapons: await weapons(), 'kit-arch': kit('arch'), 'kit-props': kit('props'), state: state() };
 }
 export function fillTables(text: string, tables: Readonly<Record<string, string>>): string {
   let out = text;

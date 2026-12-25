@@ -212,9 +212,11 @@ def bank(n=1024):
     for k in range(4):
         s = 1000 + k * 57
         big = fbm(sh, .7, 4, s)
-        # bedding: the skin comes off in layers, each with one long ragged lip
-        lay = big * F(1.1) + fbm(sh, .16, 5, s + 1, .6) * F(.42)
-        f1, f2 = ss(.1, .125, lay), ss(.42, .445, lay)
+        # bedding: broad worn hollows. Only here and there does the skin still end in a sharp lip, which runs out again:
+        # a lip along the whole contour would draw a coastline on every stone
+        lay = big * F(1.1) + fbm(sh, .16, 5, s + 1, .6) * F(.3)
+        lip = ss(.2, .5, fbm(sh, .5, 3, s + 18))
+        f1, f2 = (ss(a - .3, a + .34, lay) * (1 - lip) + ss(a - .01, a + .05, lay) * lip for a in (.1, .46))
         # chisel strokes, only where the mason's hand still shows
         a = gn(sh, (170, 11), s + 2) + gn(sh, (97, 23), s + 15) * F(.6)
         chis = warp(a, fbm(sh, .5, 2, s + 3) * F(14), 0 * u) * ss(-.1, .4, fbm(sh, .45, 3, s + 16))
@@ -224,7 +226,7 @@ def bank(n=1024):
         spots = ss(.02, .38, fbm(sh, .34, 3, s + 8))
         pits = np.maximum(ss(.62, .85, gn(sh, (120, 120), s + 7)), ss(.68, .88, gn(sh, (61, 61), s + 17)) * F(.9)) * spots
         lumps = fbm(sh, .1, 4, s + 9, .55)
-        r = big * F(.0055) + lumps * F(.0021) - f1 * F(.0034) - f2 * F(.0036) + chis * F(.0005) * (1 - f1) + grain * F(.00035) - pits * F(.0026)
+        r = big * F(.0062) + lumps * F(.0019) - f1 * F(.0034) - f2 * F(.0036) + chis * F(.0005) * (1 - f1) + grain * F(.00035) - pits * F(.0026)
         r += (f1 * fbm(sh, .05, 3, s + 10)) * F(.0014)
         rel.append(r.astype(F))
         mot.append((fbm(sh, .45, 5, s + 11, .6) * F(.8) + fbm(sh, .06, 4, s + 12, .6) * F(.45) + grain * F(.22)).astype(F))
@@ -244,6 +246,7 @@ class Patch:
     def __init__(s, w, h, seed=0, bed=-.017, ppm=WORK, bed_rough=.004, fold=False):
         s.w, s.h, s.ppm, s.seed = w, h, ppm, seed
         s.shape = (int(round(h * ppm / 2)) * 2, int(round(w * ppm / 2)) * 2)
+        s.bed = -bed
         s.X = ((np.arange(s.shape[1], dtype=F) + F(.5)) / F(ppm))[None, :]
         s.Y = ((np.arange(s.shape[0], dtype=F) + F(.5)) / F(ppm))[:, None]
         s.fold = fold                                                    # True: borders match under every quarter turn, whatever variant lies next to it
@@ -253,21 +256,16 @@ class Patch:
         s.metal, s.paint, s.paint_c = z(), z(), None
         s.k = 0
 
-    def _folded(s, a, rows=None, cols=None):
-        n = s.shape[0]
-        i = np.abs(np.arange(n) - (n - 1) / 2).astype(int)
-        r, c = i[rows if rows is not None else slice(None)][:, None], i[cols if cols is not None else slice(None)][None, :]
-        return a[np.minimum(r, c) % a.shape[0], np.maximum(r, c) % a.shape[1]]
-
-    def _seam(s, rows=slice(None), cols=slice(None)):
+    def _inner(s, reach, rows=slice(None), cols=slice(None)):
+        """0 at the border of the patch, 1 from `reach` metres inwards. Every mark ends before the border: a stone that two
+        tiles share then has its own marks on either half, not the same ones mirrored."""
         x, y = s.X[:, cols], s.Y[rows]
-        d = np.minimum(np.minimum(x, s.w - x), np.minimum(y, s.h - y))
-        return 1 - ss(.03, .2, d)
+        return ss(.004, reach, np.minimum(np.minimum(x, s.w - x), np.minimum(y, s.h - y)))
 
     def noise(s, feat, oct, seed, gain=.5, **kw):
         a = fbm(s.shape, feat, oct, s.seed + seed, gain, ppm=s.ppm, **kw)
         if s.fold:
-            a = a + s._seam() * (s._folded(fbm(s.shape, feat, oct, 9000 + seed, gain, ppm=s.ppm, **kw)) - a)
+            a = a * s._inner(min(.3, max(.05, feat * .4)))
         return a.astype(F)
 
     def window(s, x0, y0, x1, y1, pad=.02):
@@ -289,9 +287,9 @@ class Patch:
             return a[ix][:, iy].T if turn else a[iy][:, ix]
         out = [get(B[q][k]) for q in ('rel', 'mot', 'flake', 'pit')] + [get(B['edge'][(k + 1) % 4])]
         if s.fold:
-            w = s._seam(*win)
-            if w.max() > 0:
-                out = [a + w * (s._folded(B[q][0], *win) - a) for a, q in zip(out, ('rel', 'mot', 'flake', 'pit', 'edge'))]
+            w = s._inner(.11, *win)
+            if w.min() < 1:
+                out = [a * w for a in out]
         return out
 
     def stone(s, poly, seed=None, z=0.0, tilt=(0, 0), bevel=.011, relief=1.0, chips=1.0, corners=.25, cracks=0, tone=1.0, hue=0.0, rough=.82, worn=0.0, dish=0.0, dist=None, soft=0.0, edge=1.0, hard=.35,
@@ -314,6 +312,7 @@ class Patch:
         size = math.sqrt(max(1e-6, centroid([tuple(p) for p in poly])[2]))
         d = d + en * F(.0042 * edge)
         c = P.mean(0)
+        low = F(z - max(.011, .7 * s.bed))                               # broken edges end above the bed, or they read as holes
         top = F(z) + (X - F(c[0])) * F(tilt[0]) + (Y - F(c[1])) * F(tilt[1]) + rel * F(relief) * F(1 - .75 * worn)
         if dish:
             top = top - F(dish) * ss(0, size * .45, d)
@@ -341,7 +340,7 @@ class Patch:
             dx, dy = X - F(p[0]), Y - F(p[1])
             a, e = dx * F(nx) + dy * F(ny), dx * F(ny) - dy * F(nx)
             q = 1 - np.sqrt((a / F(R)) ** 2 + (e * F(ax) / F(R)) ** 2) + en * F(.28)
-            top = np.where(q > 0, np.minimum(top, F(z - .0015) - F(R * hard) * np.sqrt(np.maximum(q, 0)) + rel * F(.8)), top)
+            top = np.where(q > 0, np.minimum(top, np.maximum(F(z - .0015) - F(R * hard) * np.sqrt(np.maximum(q, 0)), low) + rel * F(.8)), top)
         # knocked-off corners: a sloping facet
         for i in range(len(P)):
             if r.random() > corners or (s.fold and min(P[i][0], P[i][1], s.w - P[i][0], s.h - P[i][1]) < .14):
@@ -352,7 +351,8 @@ class Patch:
             nx, ny = into[0] * math.cos(turn) - into[1] * math.sin(turn), into[0] * math.sin(turn) + into[1] * math.cos(turn)
             R = r.uniform(.03, .1) * min(1, size / .33)
             f = (X - F(P[i][0])) * F(nx) + (Y - F(P[i][1])) * F(ny) - F(R) + en * F(.012)
-            top = np.where(f < 0, np.minimum(top, F(z - .002) + f * F(r.uniform(.35, .9)) + rel * F(1.2)), top)
+            top = np.where(f < 0, np.minimum(top, np.maximum(F(z - .002) + f * F(r.uniform(.35, .9)), low + en * F(.003)) + rel * F(1.2)), top)
+            flake = np.maximum(flake, ss(.0, -.012, f) * F(.7))
         # hairline and open cracks right through the stone, one side a touch lower
         for _ in range(cracks):
             a = r.uniform(0, math.pi)
@@ -361,8 +361,11 @@ class Patch:
             t = (X - F(o[0])) * F(nx) + (Y - F(o[1])) * F(ny)
             path = t + en * F(.03) + (s.wander((X - F(o[0])) * F(-ny) + (Y - F(o[1])) * F(nx), seed + _)) * F(.05)
             w = F(crack_w) * (1 + .6 * mot)
-            top = np.where(path < 0, top - F(r.uniform(.001, .005)), top)
-            top = top - F(.014) * (1 - ss(w * F(.4), w * F(1.3), np.abs(path))) - F(.003) * (1 - ss(0, .012, np.abs(path)))
+            on = 1.0                                                     # it opens at one end, and stops before the border of the patch
+            if s.fold:
+                on = s._inner(.1, *win) * ss(-.42, -.1, ((X - F(o[0])) * F(-ny) + (Y - F(o[1])) * F(nx)) / F(max(size, .1)))
+            top = top - F(r.uniform(.001, .005)) * (path < 0) * on
+            top = top - (F(.014) * (1 - ss(w * F(.4), w * F(1.3), np.abs(path))) + F(.003) * (1 - ss(0, .012, np.abs(path)))) * on
         fall = np.where(d < 0, d * F(3) - b, 0)
         top = top + fall
         H = s.H[win]
@@ -403,7 +406,7 @@ class Patch:
 
     # --- reading the relief ---------------------------------------------------------------------------------------------
     def finish(s, base='#75725f', wrap=True, strength=1.0, dirt='#17140e', dirt_amount=1.0, edge='#a5a18a', edge_amount=.55, warm='#8a7350', cool='#63695f', stain=.35, stain_c='#2a251b', ao_mul=.6, streak=0.0,
-               joint='#1a1712', earth='#3a3226', rim_soil=.45, sat=1.0, macro=.14, wet=0.0, damp_edge=.0):
+               joint='#1a1712', earth='#3a3226', rim_soil=.45, sat=1.0, macro=.14, wet=0.0, tide=.12, tread=.0):
         """Relief and stone data -> dict of maps at OUT texels per metre: color (sRGB), normal, ao, rough, metal, height."""
         H, ppm = s.H, s.ppm
         px = ppm / 512
@@ -424,6 +427,7 @@ class Patch:
         c += np.maximum(hue, 0) * F(.55) * (lum * (w / w.mean()) - c) + np.maximum(-hue, 0) * F(.6) * (lum * (l / l.mean()) - c)
         if sat != 1:
             c = lum + (c - lum) * F(sat)
+        c *= (1 + s.wear * F(tread))[..., None]                          # feet keep the way clean
         # fresh breaks are paler, pits hold dirt
         c *= (1 + s.flake * F(.16) - s.pit * F(.32))[..., None]
         # rim light of worn arrises, broken up by noise
@@ -432,7 +436,7 @@ class Patch:
         # soaked and sooty patches with a darker tide line
         t = n_big + n_mid * F(.35) + s.mot * F(.1)
         st = ss(.08, .5, t) * F(stain)
-        line = np.exp(-((t - F(.14)) / F(.035)) ** 2) * F(stain * .5)
+        line = np.exp(-((t - F(.14)) / F(.035)) ** 2) * F(stain * tide)
         c += np.clip(st + line, 0, .8)[..., None] * (lin(stain_c) * F(1.2) - c) * F(.75)
         if streak:
             stv = fbm(sh, .06, 4, s.seed + 35, .6, ppm=ppm, aniso=(14, 1))

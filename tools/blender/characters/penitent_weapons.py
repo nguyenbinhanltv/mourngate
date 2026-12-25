@@ -26,7 +26,7 @@ N0 = dict(grime_amount=0)
 
 def mats():
     m = dict(
-        blade=M.blackened_steel('blade', base='#6c6f70', dark='#46494b', light='#8d908e', edge='#d6d0bd', edge_amount=.95, edge_lo=.22, edge_hi=.7, metal=.85, rough=.42, detail=2, patina_amount=.16, streaks=.25, **N0),
+        blade=M.blackened_steel('blade', base='#959893', dark='#636765', light='#b7b9b1', edge='#f0e9d7', edge_amount=1.0, edge_lo=.15, edge_hi=.55, metal=.62, rough=.44, detail=2, patina_amount=.16, streaks=.25, **N0),
         iron=M.rusted_iron('iron', detail=2.5, base='#54483f', light='#75604c', edge='#aaa08c', edge_amount=.8, metal=.65, **N0),
         dark=M.blackened_steel('dark', base='#45484b', dark='#2b2d30', light='#606366', edge='#aaa492', metal=.8, rough=.5, detail=2, **N0),
         bronze=M.bronze('bronze', detail=2.5, patina_amount=.5, base='#7d6538', light='#9a7a44', **N0), leather=M.leather('leather', detail=2, **N0), wood=M.wood('wood', detail=2, **N0),

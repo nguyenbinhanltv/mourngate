@@ -1,6 +1,6 @@
 import type { LevelDef, ZoneMood } from '@/contracts/level';
 import { BreakableKind } from '../../core/ids';
-import { DRESSING, LevelBuilder, candleNook, graveRow, pillarBay, regularOutline, rubbleHeap, type Side } from './builder';
+import { ARENA_RIMS, DRESSING, LevelBuilder, candleNook, graveRow, pillarBay, regularOutline, rubbleHeap, type Side } from './builder';
 
 /** Free floor radius; the outer two metres hold the dressing. */
 const RADIUS = 14;
@@ -97,7 +97,7 @@ const DRESS: Readonly<Record<ZoneMood, (b: LevelBuilder) => void>> = {
       const deg = i * 30;
       // The kit wedge has a 13 m radius; the last metre is under the rim.
       b.prop(i % 2 ? 'arena_wedge_b' : 'arena_wedge_a', 0, 0, (deg * Math.PI) / 180, { y: 0.015, scale: RADIUS / 13 });
-      b.prop('arena_rim', ...polar(deg, RADIUS + 0.7), inward(deg) + Math.PI, { scale: RADIUS / 13 });
+      b.prop(ARENA_RIMS[i % 3]!, ...polar(deg, RADIUS + 0.7), inward(deg) + Math.PI, { scale: RADIUS / 13 });
     }
     b.inlay('arena_center', 0, 0);
     for (const deg of [-50, 50, 130, 230]) b.brazier(...polar(deg, 12.8));

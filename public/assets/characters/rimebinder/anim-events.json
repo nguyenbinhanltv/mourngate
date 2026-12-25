@@ -1,0 +1,392 @@
+{
+  "version": 1,
+  "character": "rimebinder",
+  "height": 2.065,
+  "triangles": 31837,
+  "clips": {
+    "idle": {
+      "duration": 3.2,
+      "loop": true,
+      "events": []
+    },
+    "walk": {
+      "duration": 0.9667,
+      "loop": true,
+      "stride": 1.5,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "run": {
+      "duration": 0.6,
+      "loop": true,
+      "stride": 3.6,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack1": {
+      "duration": 0.4,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.3,
+          "id": "skill.rimeshards.cast",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.35
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.35,
+          "id": "rimeshards",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.42,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.575
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.615,
+          "end": 1.0
+        }
+      ]
+    },
+    "attack2": {
+      "duration": 0.4,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.28,
+          "id": "skill.rimeshards.cast",
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.333,
+          "id": "rimeshards",
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3333
+        },
+        {
+          "type": "footstep",
+          "t": 0.42,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5641
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.6051,
+          "end": 1.0
+        }
+      ]
+    },
+    "attack3": {
+      "duration": 0.5333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.32,
+          "id": "skill.rimeshards.cast",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3636
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.364,
+          "id": "rimeshards",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.37,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5273
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.6182,
+          "end": 1.0
+        }
+      ]
+    },
+    "core": {
+      "duration": 0.6,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "skill.hollowstar.cast",
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.4
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.4,
+          "id": "hollowstar",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.41,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.55
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.7,
+          "end": 1.0
+        }
+      ]
+    },
+    "tactical": {
+      "duration": 0.5667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "skill.wintersgrasp.cast",
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.4286
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.429,
+          "id": "wintersgrasp",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.43,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.6071
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.725,
+          "end": 1.0
+        }
+      ]
+    },
+    "guard": {
+      "duration": 0.3667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "skill.shroudoffrost.cast",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3158
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.316,
+          "id": "skill.shroudoffrost.impact",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.316,
+          "id": "shroudoffrost",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5526
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.5789,
+          "end": 1.0
+        }
+      ]
+    },
+    "ultimate": {
+      "duration": 1.0667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "skill.starlesswinter.cast",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "footstep",
+          "t": 0.47,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.476,
+          "id": "skill.starlesswinter.impact",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.476,
+          "id": "starlesswinter",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.4762
+        },
+        {
+          "type": "hit_end",
+          "t": 0.6667
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.8333,
+          "end": 1.0
+        }
+      ]
+    },
+    "evade": {
+      "duration": 0.3333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "hero.evade",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.05,
+          "id": "evade",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.8,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "hit": {
+      "duration": 0.3,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "hero.hurt",
+          "socket": "Socket_Chest"
+        }
+      ]
+    },
+    "stun": {
+      "duration": 1.4,
+      "loop": true,
+      "events": []
+    },
+    "death": {
+      "duration": 0.7333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "hero.death",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.0,
+          "id": "herodeath",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.47,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "spawn": {
+      "duration": 0.9,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "hero.respawn",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.0,
+          "id": "gravespawn",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.66,
+          "socket": "Socket_Ground"
+        }
+      ]
+    }
+  }
+}

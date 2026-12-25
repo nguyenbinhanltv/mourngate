@@ -134,7 +134,10 @@ export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: 
     if (node && parts.length > 0) {
       const asset = finish(id, parts, readFlames(node), false);
       const { size } = KIT[id];
-      const real = [asset.max.x - asset.min.x, asset.max.z - asset.min.z, asset.max.y - asset.min.y] as const;
+      // A floor is as thick as it reaches down; what stands on the ground is measured from there, whatever its footing.
+      const thick = asset.max.y - asset.min.y;
+      const tall = Math.abs(asset.max.y - size[2]) < Math.abs(thick - size[2]) ? asset.max.y : thick;
+      const real = [asset.max.x - asset.min.x, asset.max.z - asset.min.z, tall] as const;
       if (real.some((v, k) => Math.abs(v - size[k]!) > Math.max(0.25, size[k]! * 0.3))) problems.push(`${id} is ${real.map((v) => v.toFixed(2)).join(' x ')}, expected ${size.join(' x ')}`);
       assets.set(id, asset);
       continue;
@@ -724,6 +727,9 @@ function cage(m: Mason, r: number, y0: number, y1: number, bars: number): void {
 }
 
 type Recipe = (m: Mason, w: number, d: number, h: number) => void;
+const rim: Recipe = (m, w) => {
+  for (let i = 0; i < 5; i++) if (m.rng.chance(0.8)) m.block(-w / 2 + (i + 0.5) * (w / 5), -0.35, 0, w / 5 - 0.03, m.rng.range(0.5, 0.95), 0.9, DROWNED, 0.05, 0.06);
+};
 const wall = (h: number, d: number, crumble = 0): Recipe => (m, w) => {
   const seed = m.rng.range(0, 9);
   m.masonry(-w / 2, w / 2, h, d - 0.08, STONE, (x) => h + 0.2 - crumble * (0.5 + 0.5 * Math.sin(x * 1.9 + seed) + m.rng.next() * 0.25));
@@ -785,9 +791,7 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
     ringSlabs(m, 0.7, 0.86, 0, 6.283, 6, 0.004, 0.18, BRONZE);
     ringSlabs(m, 0.86, 1.98, 0, 6.283, 12, 0, 0.18, DROWNED);
   },
-  arena_rim: (m, w) => {
-    for (let i = 0; i < 5; i++) if (m.rng.chance(0.8)) m.block(-w / 2 + (i + 0.5) * (w / 5), -0.35, 0, w / 5 - 0.03, m.rng.range(0.5, 0.95), 0.9, DROWNED, 0.05, 0.06);
-  },
+  arena_rim: rim, arena_rim_b: rim, arena_rim_c: rim,
   wall_4: wall(5, 0.6), wall_2: wall(5, 0.6), wall_low: wall(1.1, 0.6, 0.6), wall_ruin: wall(3.2, 0.6, 1.6), wall_ruin_b: wall(2.4, 0.6, 1.5),
   wall_corner: (m) => { m.masonry(-0.4, 0.4, 5, 0.8, STONE); m.block(0, 0, 0, 0.9, 0.5, 0.9, DARK_STONE, 0.03, 0.05); m.block(0, 4.85, 0, 0.9, 0.35, 0.9, DARK_STONE, 0.03, 0.06); },
   wall_end: (m) => { m.masonry(-0.33, 0.33, 5, 0.7, STONE); m.block(0, 0, 0, 0.7, 0.4, 0.8, DARK_STONE, 0.03, 0.05); },

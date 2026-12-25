@@ -34,7 +34,9 @@ The script refuses:
 
 * no licence record, `user-private`, `unrecorded`, or any other word than `project-made` and `third-party`;
 * `project-made` without `approvedOn`, except from a published release;
-* `third-party` without `terms`; terms that forbid what a game does (GPL family, NC, ND, "all rights reserved"); terms other than CC0, PDDL or Unlicense without a `credit` line;
+* `third-party` without `terms`, or with terms that are not on this list, in any usual spelling. It is a list of good names, so a licence nobody has thought of is refused too, and so are GPL, NC, ND and SA terms, choices ("MIT or GPL") and names with extra conditions:
+  * free to use: CC0-1.0, PDDL-1.0, Unlicense;
+  * with a `credit` line in the record: CC-BY (1.0 to 4.0), MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, OFL-1.0 and OFL-1.1;
 * a VRM whose own metadata forbids redistribution, changes or commercial use, whatever the record says. The studio's default is to forbid redistribution, so the maker must finish the character again with the right terms;
 * the four private studio models by content hash, under any name and with any record. `asset-manifest.ts` and the tests refuse them too.
 

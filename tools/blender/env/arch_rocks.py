@@ -58,8 +58,9 @@ def cube_sphere(n):
     return np.concatenate(D), np.concatenate(F), np.concatenate(UV), np.array(T)
 
 
-def boulder(m, c, size, seed, n=9, cuts=16, reg='rock', yaw=0.0, sink=None, tone=1.0, round_=.028, rough=.045, bedded=0.0, density=1.0, lean=0.0, tall=False, top=None):
-    """Block split out of the rock: planes cut a ball, edges stay a little round, every side takes its own bit of rock face."""
+def boulder(m, c, size, seed, n=9, cuts=16, reg='rock', yaw=0.0, sink=None, tone=1.0, round_=.007, rough=.03, bedded=0.0, density=1.0, lean=0.0, tall=False, top=None):
+    """Block split out of the rock: planes cut a ball. Every split plane keeps its own light and value, the arris between two is
+    narrow and pale, the seams and the foot are dark. Each side of the block takes its own bit of rock face."""
     r = rng(seed, 9)
     D, F, UV, T = cube_sphere(n)
     N = r.normal(size=(cuts, 3))
@@ -72,7 +73,10 @@ def boulder(m, c, size, seed, n=9, cuts=16, reg='rock', yaw=0.0, sink=None, tone
     h = r.uniform(.62, 1.0, cuts)
     q = D @ N.T
     d = np.where(q > .05, h / np.maximum(q, .05), 9)
-    rad = -round_ * np.log(np.exp(-np.minimum(d, 4) / round_).sum(1))   # soft minimum over the planes
+    d = d + .035 * noise3(D, seed + 21, 1.9, 2)[:, None] * r.uniform(-1, 1, cuts)                # no split runs quite straight
+    rad = -round_ * np.log(np.exp(-np.minimum(d, 4) / round_).sum(1))   # nearly hard minimum over the planes
+    face = np.argmin(d, 1)
+    near = np.sort(d, 1)
     P = D * np.minimum(rad, 1.25)[:, None]
     lo, hi = P.min(0), P.max(0)
     P = (P - (lo + hi) / 2) / (hi - lo)                                 # unit box
@@ -101,9 +105,22 @@ def boulder(m, c, size, seed, n=9, cuts=16, reg='rock', yaw=0.0, sink=None, tone
         q_ = regions()[top] if top and k == 2 else g                     # soil on the ledges
         uv[on] = q_.uv(*(o + (w - lo) * f).T)
     t = tone * m.tone(.07)
-    # rime and light catch the top, the foot is damp
-    shade = .82 + .2 * np.clip(N_[:, 1], 0, 1)
-    m.add(P, N_, uv, T, np.asarray(t)[None] * shade[:, None])
+    # flat facets: three corners of one plane share its normal, triangles across an arris keep their own
+    a, b, c_ = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+    G = unit(np.cross(b - a, c_ - a))
+    G = np.where((G * N_[T].sum(1)).sum(1, keepdims=True) < 0, -G, G)
+    fT = face[T]
+    one = (fT == fT[:, :1]).all(1)
+    mean = np.zeros((cuts, 3))
+    np.add.at(mean, fT[one, 0], G[one] * np.linalg.norm(np.cross(b - a, c_ - a), axis=1)[one, None])
+    mean = unit(mean + 1e-9)
+    N3 = np.where(one[:, None, None], unit(mean[fT] * .72 + N_[T] * .28), unit(G[:, None] * .7 + N_[T] * .3))
+    own = r.uniform(.8, 1.12, cuts)                                     # how weathered each plane is
+    seam = 1 - np.clip(np.abs(noise3(P, seed + 31, 2.4 / max(size.min(), .5), 3)) / .055, 0, 1)      # open seams through the block
+    v = np.where(one[:, None], own[fT], 1.16 * own[fT].mean(1, keepdims=True))
+    v = v * (.72 + .3 * np.clip(N3[..., 1], 0, 1)) * (1 - .5 * seam[T]) * (.62 + .38 * ss(-.05, .3 * size[1], P[T][..., 1]))      # rime on top, damp at the foot
+    k = len(T) * 3
+    m.add(P[T].reshape(-1, 3), N3.reshape(-1, 3), uv[T].reshape(-1, 2), np.arange(k).reshape(-1, 3), np.asarray(t)[None] * v.reshape(-1, 1))
 
 
 def envelope(U, V, n, box, tilt, depth, seed, stretch=(1, 1)):
@@ -198,7 +215,7 @@ def cliff(w, h, depth, seed, nu, nv, ledges, blocks):
 
 
 def rock_a(m):
-    boulder(m, (-.2, .55, -.12), (1.95, 1.98, 1.65), 11, n=11, cuts=20, yaw=12, lean=5)
+    boulder(m, (-.2, .55, -.12), (1.95, 1.98, 1.65), 11, n=11, cuts=14, yaw=12, lean=5)
     boulder(m, (.72, .22, .32), (.98, 1.0, 1.05), 12, n=7, cuts=14, yaw=-30)
     boulder(m, (-.78, .08, .55), (.75, .55, .7), 13, n=6, cuts=12, yaw=50)
     boulder(m, (.5, .05, -.72), (.6, .4, .5), 14, n=4, cuts=10, yaw=80)
@@ -206,46 +223,53 @@ def rock_a(m):
 
 
 def rock_b(m):
-    boulder(m, (-.1, .3, -.04), (1.24, 1.17, 1.02), 21, n=9, cuts=18, yaw=-18, lean=-7)
+    boulder(m, (-.1, .325, -.04), (1.26, 1.13, 1.12), 21, n=10, cuts=12, yaw=-18, lean=-7)
     boulder(m, (.42, .08, .28), (.56, .5, .52), 22, n=6, cuts=12, yaw=35)
     boulder(m, (-.45, .03, .4), (.36, .3, .34), 23, n=4, cuts=10, yaw=60)
 
 
 def drift(w, d, h, seed, crest=(.3, .1), tail=.25):
-    """Heap with a wind-cut crest: long slope to the back, a steeper lee at the front, tongues that run out."""
+    """Heap cut by the wind: a long flat slope to windward (-Z), one sharp crest that bends back at its ends, a short hollow lee, and
+    tongues along the wind. The snow shader of the game cuts everything below 0 to 13 cm with noise, so both slopes run down
+    evenly to the edge: flat places in that range would turn to lace."""
     def make(m):
         r = rng(seed, 4)
-        nx, nz = int(w * 9), max(12, int(d * 11))
+        nx, n0, n1 = int(w * 10), max(8, int(d * 6)), max(7, int(d * 5))
         a = np.linspace(-1, 1, nx + 1)
-        b = np.linspace(-1, 1, nz + 1)
+        # rows: windward edge .. crest .. lee edge; one row of points lies on the crest
+        b = np.concatenate([-(np.linspace(1, 0, n0 + 1) ** 1.15), np.linspace(0, 1, n1 + 1)[1:] ** 1.35])
         A_, B_ = np.meshgrid(a, b)
-        # map the square to an ellipse with a ragged edge
-        X, Z = A_ * np.sqrt(1 - B_ ** 2 / 2), B_ * np.sqrt(1 - A_ ** 2 / 2)
-        rad = np.sqrt(X ** 2 + Z ** 2)
-        th = np.arctan2(Z, X)
-        S = np.stack([X * w / 2, np.zeros_like(X), Z * d / 2], -1)
-        edge = 1 + (.05 * np.sin(3 * th + r.uniform(0, 6)) + .04 * np.sin(5 * th + r.uniform(0, 6)) - .015) * ss(.4, 1, rad)
-        X, Z = X * edge, Z * edge
-        cz = crest[1] + .16 * np.sin(X * 2.2 + r.uniform(0, 6)) + crest[0] * X
-        t = Z - cz
-        prof = np.where(t < 0, np.exp(-(t / .62) ** 2), np.exp(-(t / .4) ** 2))
-        along = .55 + .45 * np.cos(np.clip(X - r.uniform(-.25, .25), -1, 1) * 2.1)
-        H = prof * along * (1 - ss(.62, 1.02, rad)) + .16 * (1 - ss(.7, 1.0, rad))
-        S = np.stack([X * w / 2, np.zeros_like(X), Z * d / 2], -1).reshape(-1, 3)
-        n = noise3(S, seed + 3, 1.7, 3).reshape(X.shape)
-        rip = np.sin((S[:, 2] * 1.0 + S[:, 0] * .35).reshape(X.shape) * 2 * math.pi / .6 + n * 4) * .014
-        H = H * (1 + .4 * n) + .07 * noise3(S, seed + 6, 4.0, 2).reshape(X.shape) * (1 - ss(.75, 1, rad)) + rip * h / .5 * (1 - ss(.7, 1, rad)) * (H > .1)
-        H = H / H.max() * h
-        H = np.where(rad > .97, -.12, H - .05 * ss(.8, .97, rad))
+        ph = r.uniform(0, 6.28, 6)
+        span = np.sqrt(np.clip(1 - np.abs(a) ** 1.9, 0, 1))              # outline of the heap
+        cz = crest[1] + crest[0] * a + .07 * np.sin(a * 4.2 + ph[0]) - .3 * a * a      # crest line, its horns trail to windward
+        back = -span * (.92 + .05 * np.sin(a * 7 + ph[1]) + .03 * np.sin(a * 15 + ph[2]))
+        front = span * (.86 + .09 * np.sin(a * 6 + ph[3]) + .05 * np.sin(a * 13 + ph[4]))      # tongues
+        cz = np.clip(cz, back * .8, front * .55)
+        Z = np.where(B_ < 0, cz + (cz - back) * B_, cz + (front - cz) * B_)
+        X = A_ * (1 + .012 * np.sin(B_ * 9 + ph[5]))
+        ridge = np.clip(1 - np.abs(a - r.uniform(-.18, .18)) ** 1.7 * 1.02, 0, 1) * (1 + .1 * np.sin(a * 5 + ph[2]))
+        t = np.abs(B_)
+        wind = (1 - t) ** 1.12 + .1 * np.sin(math.pi * t)
+        lee = .4 * (1 - t) ** 1.9 + .6 * (1 - t) ** .95
+        H = ridge[None, :] * np.where(B_ < 0, wind, lee)
+        n = noise3(np.stack([X * w / 2 * .5, X * 0, Z * d / 2], -1), seed + 3, 2.2, 3)
+        rip = np.sin((X * w / 2 * .5 + Z * d / 2 * 1.1) * 2 * math.pi / .34 + n * 5) * .022 * np.where(B_ < 0, 1, .3) * ss(.05, .35, H) * (1 - ss(.6, 1, H))
+        H = np.maximum(H * (1 + .16 * n) + rip, 0)
+        H = H / H.max() * h - .004
+        H = np.where((t > .999) | (np.abs(A_) > .999), -.05, H)
         P = np.stack([X * w / 2, H, Z * d / 2], -1).reshape(-1, 3)
-        c = nx + 1
+        c, nz = nx + 1, len(b) - 1
         T = np.array([t for j in range(nz) for i in range(nx) for t in ((j * c + i, (j + 1) * c + i, (j + 1) * c + i + 1), (j * c + i, (j + 1) * c + i + 1, j * c + i + 1))])
         g = regions()['snow_soft']
-        N = smooth_normals(P, T)
-        N = np.where(N[:, 1:2] < 0, -N, N)
         o = r.uniform(.05, max(.06, 4 - w - .1)), r.uniform(.05, 4 - d - .1)
-        shade = .8 + .14 * np.clip(P[:, 1] / h, 0, 1) ** .5 + .05 * n.ravel()
-        m.add(P, N, g.uv(np.clip(o[0] + P[:, 0] + w / 2, .02, 3.98), np.clip(o[1] + d / 2 - P[:, 2], .02, 3.98)), T, shade[:, None] * np.ones(3))
+        lit = .84 + .1 * np.clip(H / h, 0, 1) + .05 * n
+        lit = lit + .1 * np.exp(-((B_ + .03) / .07) ** 2) * ridge[None, :] - .13 * np.exp(-((B_ - .2) / .16) ** 2) * ridge[None, :]      # pale crest, shade under it
+        uv = g.uv(np.clip(o[0] + P[:, 0] + w / 2, .02, 3.98), np.clip(o[1] + d / 2 - P[:, 2], .02, 3.98))
+        for lo, hi in ((0, n0), (n0, nz)):                               # both sides of the crest keep their own light
+            on = T[(T.min(1) >= lo * c) & (T.max(1) < (hi + 1) * c)]
+            N = smooth_normals(P, on)
+            N = np.where(N[:, 1:2] < 0, -N, N)
+            m.add(P, np.where(np.linalg.norm(N, axis=1, keepdims=True) > .5, N, UP), uv, on, lit.reshape(-1, 1) * np.ones(3))
     return make
 
 

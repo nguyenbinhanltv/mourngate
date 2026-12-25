@@ -5,6 +5,8 @@ import numpy as np
 
 from arch_geo import A3, regions, rot, unit
 from arch_mason import (BACK, FRONT, UP, Arch, Side, ashlar, bell, collar, colonette, coping, corbels, courses, ends, infill, lid, line, moulding, nails_on, part, pier, plinth, ruined, string, topping)
+from arch_paving import value
+from arch_rocks import noise3
 from arch_walls import ORDER, arch_mould, sill
 
 Z3 = A3(0, 0, 1)
@@ -124,20 +126,86 @@ def _oct(a, b):
     return [(k, a), (a, k), (a, -k), (k, -a), (-k, -a), (-a, -k), (-a, k), (-k, a)]
 
 
+def split_top(m, outline, y, f, rings=4):
+    """Break across a shaft. f: height of the surface at (x, z). Points of neighbouring rings stand between each other, so no lines
+    run to the middle, and every facet keeps its own light."""
+    r = m.r
+    n = len(outline)
+    c = outline.mean(0)
+    per = np.linspace(0, 1, n, endpoint=False)
+    P, first = [np.column_stack([outline[:, 0], y, outline[:, 1]])], [0]
+    counts = [n]
+    for k in range(1, rings):
+        g = 1 - k / rings
+        w = max(5, int(round(n * g * .8)))
+        at = (np.arange(w) + r.uniform(0, 1) + r.uniform(-.28, .28, w)) / w % 1
+        at.sort()
+        q = np.stack([np.interp(at, np.append(per, 1), np.append(outline[:, a], outline[0, a])) for a in (0, 1)], 1)
+        q = c + (q - c) * (g + r.uniform(-.045, .045, w))[:, None]
+        first.append(first[-1] + counts[-1]); counts.append(w)
+        P.append(np.column_stack([q[:, 0], f(q), q[:, 1]]))
+    first.append(first[-1] + counts[-1])
+    P.append(np.array([[c[0], float(f(c[None])[0]), c[1]]]))
+    P = np.concatenate(P)
+    ang = np.arctan2(P[:, 0] - c[0], P[:, 2] - c[1])
+    tri = []
+    for k in range(rings - 1):                                          # zip two rings of different count by angle
+        A, B = (np.arange(first[e], first[e] + counts[e]) for e in (k, k + 1))
+        A, B = A[np.argsort(ang[A])], B[np.argsort(ang[B])]
+        i = j = 0
+        while i < len(A) or j < len(B):
+            ai = ang[A[(i + 1) % len(A)]] + (2 * math.pi if i + 1 >= len(A) else 0) if i < len(A) else 99
+            bj = ang[B[(j + 1) % len(B)]] + (2 * math.pi if j + 1 >= len(B) else 0) if j < len(B) else 99
+            if ai <= bj:
+                tri.append((A[i % len(A)], A[(i + 1) % len(A)], B[j % len(B)])); i += 1
+            else:
+                tri.append((A[i % len(A)], B[(j + 1) % len(B)], B[j % len(B)])); j += 1
+    B = np.arange(first[rings - 1], first[rings - 1] + counts[-1])
+    B = B[np.argsort(ang[B])]
+    tri += [(B[i], B[(i + 1) % len(B)], first[rings]) for i in range(len(B))]
+    tri = np.array(tri)
+    g = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]])
+    g = np.where(g[:, 1:2] < 0, -g, g)
+    keep = np.linalg.norm(g, axis=1) > 1e-7
+    tri, g = tri[keep], unit(g[keep])
+    F = regions()['fracture']
+    Q = P[tri].reshape(-1, 3)
+    soft = np.zeros_like(P)
+    for j in range(3):
+        np.add.at(soft, tri[:, j], g)
+    N = unit(np.repeat(g, 3, 0) * .6 + unit(soft + 1e-9)[tri].reshape(-1, 3) * .4)
+    steep = 1 - np.clip(g[:, 1], 0, 1)
+    tone = np.repeat((.92 - .24 * steep + r.uniform(-.07, .07, len(g))), 3)[:, None] * np.ones(3)
+    U = Q[:, [0, 2]] - c + .6
+    m.add(Q, N, F.uv(np.clip(U[:, 0] * .92 + Q[:, 1] * .02, .01, F.w - .01), np.clip(U[:, 1] * .92, .01, F.h - .01)), np.arange(len(Q)).reshape(-1, 3), tone)
+
+
 def broken_pillar(top, lean, chunks):
     """Stump of a pillar: split along a slanting plane, bits of the drum around its foot."""
     def make(m):
         r = m.r
         pillar_foot(m)
         P, N = BUNDLE
-        y1 = top - .55
+        y1 = top - (1.05 if top > 2 else .55)                           # where the break begins
         if y1 > 1.2:
             shaft_courses(m, .9, y1)
         else:
             y1 = .9
-        a = r.uniform(0, 2 * math.pi)
+        a = math.pi * (.78 if top > 2 else 1.3)                         # the splinter stands at the back, the break falls towards the front
         d = np.array([math.sin(a), math.cos(a)])
-        h = y1 + .06 + (top - y1 - .16) * np.clip(.5 + (P @ d) * lean + r.uniform(-.09, .09, len(P)), 0, 1)
+        # sheared off along a slanting plane; one tall splinter of the shaft is left at the edge
+        side = np.array([d[1], -d[0]])
+        room = top - y1 - .1
+
+        def crown(q):
+            q3 = np.column_stack([q[:, 0], q[:, 0] * 0, q[:, 1]])
+            u, v = q @ d + .08 * noise3(q3, 71, 1.8, 2), q @ side + .08 * noise3(q3, 72, 2.0, 2)
+            low = .04 + room * (.56 if top > 2 else .4) * np.clip(.44 + u * lean, 0, 1)
+            shard = np.clip((u - .22) / .07, 0, 1) * np.clip((v + .4) / .08, 0, 1) * np.clip((.16 - v) / .1, 0, 1)
+            step = .05 * np.floor((v * .9 + u * .35) / .3)               # beds of the stone
+            return y1 + np.clip(low + step + shard * room * (.5 + .22 * np.clip(-v * 2, -1, 1)) + .016 * noise3(q3, 73, 5, 2), .04, room + .1)
+        h = crown(P)
+        h += top - h.max()
         q = np.vstack([P, P[:1]])
         n = np.vstack([N, N[:1]])
         hh = np.append(h, h[0])
@@ -147,7 +215,7 @@ def broken_pillar(top, lean, chunks):
         V = np.concatenate([np.stack([q[:, 0], np.full(k, y1), q[:, 1]], 1) - np.stack([n[:, 0], np.zeros(k), n[:, 1]], 1) * .014, np.stack([q[:, 0], np.full(k, y1 + .02), q[:, 1]], 1), np.stack([q[:, 0], hh, q[:, 1]], 1)])
         f = min(1, 3.95 / per[-1])
         m.add(V, np.tile(np.stack([n[:, 0], np.zeros(k), n[:, 1]], 1), (3, 1)), reg.uv(np.tile(per * f, 3), np.concatenate([np.zeros(k), np.full(k, .02), np.minimum(.7, hh - y1)])), [t for g in (0, 1) for j in range(k - 1) for t in ((g * k + j, g * k + j + 1, (g + 1) * k + j + 1), (g * k + j, (g + 1) * k + j + 1, (g + 1) * k + j))], m.tone(.06))
-        m.scree(P, h, rise=.1, rough=.07, rings=4, tone=1.0)
+        split_top(m, P, h, lambda q, c=h - crown(P): crown(q) + c.mean())
         if top > 2:
             iron_band(m, 1.42)
         for x, z, s, y in chunks:
@@ -600,52 +668,152 @@ def facade(m):
 
 
 # --- arena rim -------------------------------------------------------------------------------------------------------------------------
-def arena_rim(m):
-    """30 degrees of the broken kerb. +Z looks outwards; the middle of the arena lies 13.7 m behind."""
+# What is left of the railing round the choir, by variant. Angles in degrees along the ring (1 degree = 0.24 m), heights in metres.
+# curb: (from, to, height, lean outwards); post: (at, height, lean, ring); bell: (at, height) of the slim stone bells that carried the
+# rail, below 0.55 they are broken; pin: (at, height) of iron dowels without a stone; rail: (from, to) still in place;
+# fallen: (at, metres outwards, yaw) lengths of rail and bells on the ground; chain: (from, height, to, height, outwards, sag)
+RIM = {
+    'a': dict(curb=[(-14.0, -11.5, .17, -5), (-11.3, -7.9, .24, 0), (-7.7, -4.6, .22, 1), (-4.4, -1.9, .2, 3), (-.5, 2.1, .13, 15), (3.6, 6.9, .2, -2), (7.1, 9.0, .25, 1), (9.2, 12.2, .22, 0), (12.5, 13.9, .11, 9)],
+              post=[(-9.9, .76, 3, False), (10.6, .56, -5, True)], bell=[(-7.9, .62), (-6.3, .62), (-4.8, .62), (-3.2, .27), (4.6, .4), (6.1, .2), (8.1, .33)],
+              pin=[(-2.5, .3), (5.4, .24), (7.4, .34), (12.9, .3), (-12.7, .26)], rail=[(-9.0, -4.0)], fallen=[('rail', 1.6, -.3, 24), ('bell', 3.0, -.42, -50)], chain=[(10.6, .42, 5.2, .0, -.32, -.02), (-12.7, .3, -9.9, .52, 0, .14)]),
+    'b': dict(curb=[(-13.9, -10.8, .22, 1), (-10.6, -8.2, .15, 10), (-5.7, -2.7, .21, -2), (-2.5, .9, .25, 0), (1.1, 4.3, .22, 0), (4.5, 7.2, .2, 2), (9.0, 11.4, .12, 13), (11.6, 14.0, .23, -1)],
+              post=[(-.9, .78, -4, True), (12.9, .45, 6, False)], bell=[(-12.9, .5), (-11.6, .24), (-4.3, .36), (2.4, .56), (3.6, .22), (5.7, .44)],
+              pin=[(-9.4, .2), (-3.3, .32), (6.6, .3), (10.2, .26)], rail=[], fallen=[('rail', -7.0, -.18, 76), ('rail', 7.7, .16, -20), ('bell', -8.0, -.45, 15)], chain=[(-.9, .62, -5.0, .24, 0, .1), (-.9, .5, 3.4, .0, -.4, -.02)]),
+    'c': dict(curb=[(-14.0, -12.2, .12, 8), (-12.0, -9.0, .23, 0), (-3.6, -1.3, .14, 18), (2.6, 4.8, .19, 4), (5.0, 8.2, .24, 0), (8.4, 11.3, .23, 0), (11.5, 13.9, .2, -3)],
+              post=[(6.4, .78, 2, False)], bell=[(-10.9, .3), (-9.8, .45), (8.0, .62), (9.4, .62), (10.8, .62), (12.6, .25), (4.0, .3)],
+              pin=[(-11.6, .32), (13.3, .28), (3.2, .22)], rail=[(7.2, 11.6)], fallen=[('rail', -5.6, .1, 38), ('bell', -.2, -.4, 80), ('bell', -7.4, -.2, -20)], chain=[(6.4, .55, .6, -.12, .25, .1)]),
+}
+BELL_STEM = [(.135, 0), (.135, .1), (.09, .15), (.125, .24), (.112, .32), (.08, .39), (.058, .43), (.088, .465), (.06, .5), (.12, .53), (.12, .57)]
+
+
+def stem(m, h, tone, whole=.55):
+    """Slim stone bell standing on its mouth, at the origin of the local frame; broken off slantwise at height h."""
     r = m.r
-    R0 = 13.7
-    H = math.pi / 12 * .962
-    c = A3(0, 0, -R0 + .1)
-    P = lambda rad, a, y: c + A3(math.sin(a) * rad, y, math.cos(a) * rad)
     R = regions()
-    # curved bed under paving and kerb; it meets the next piece at the inner side
-    t = np.linspace(-math.pi / 12, math.pi / 12, 9)
-    c0 = A3(0, 0, -R0)
-    m.sweep(np.array([c0 + A3(math.sin(q) * 12.94, 0, math.cos(q) * 12.94) for q in t]), np.array([A3(math.sin(q), 0, math.cos(q)) for q in t]), UP, [(0, -.42), (0, -.03), (.62, -.03), (.7, -.1), (.74, -.42)], R['cope'], stone=.9, loose=.004, caps=(True, True), hard=30, tone=None, scale=.42)
-    # foundation: long stones, one of them tilted towards the water
-    cuts = [-H, -H * .42, H * .1, H * .5, H]
-    for i, (a, b) in enumerate(zip(cuts, cuts[1:])):
-        am = (a + b) / 2
-        w = (b - a) * R0
-        drop = (.0, .03, .16, .01)[i]
-        m.stone(P(R0 - .02, am, .02 - drop), (w - .03, .34, 1.12 - (i == 2) * .12), rot(math.degrees(am), (0, 0, 11, -2)[i], (0, 1, -3, 1.5)[i]), chip=.45, big=.2, jitter=.03, regs=_slabs(R, r))
-    # kerb: moulded blocks with nail heads, a gap in the middle
-    for a, b, top, tip in ((-.985, -.66, .82, 0), (-.64, -.3, .9, 0), (-.28, -.08, .5, 8), (.42, .66, .62, -5), (.68, .985, .86, 0)):
-        a, b = a * H, b * H
-        am = (a + b) / 2
-        n = 3
-        t = np.linspace(a, b, n)
-        path = np.array([P(R0 + .16, q, .1) for q in t])
-        out = np.array([-A3(math.sin(q), 0, math.cos(q)) for q in t])
-        h = top - .1
-        lean = math.tan(math.radians(tip))
-        up = unit(UP + out[1] * lean)
-        k = max(1, round((b - a) * R0 / .62))
-        for j in range(k):                                              # upright blocks
-            q = a + (j + .5) / k * (b - a)
-            m.stone(P(R0 + .16, q, .1 + h * .34), ((b - a) * R0 / k - .014, h * .7, .5), rot(math.degrees(q) + r.uniform(-1.5, 1.5), tip * .6, r.uniform(-1, 1)), chip=.4, big=.14, tone=m.tone(.1) * 1.05)
-        off = math.tan(math.radians(tip)) * h
-        path = path - np.array([A3(math.sin(q), 0, math.cos(q)) for q in t]) * -off
-        m.sweep(path, out, up, [(-.3, h * .62), (-.35, h * .7), (-.35, h * .82), (-.2, h * .99), (.2, h * .99), (.35, h * .82), (.35, h * .7), (.3, h * .62)][::-1], R['cope'], stone=.7, loose=.012, caps=(True, True), hard=20, tone=None, scale=.52)
-        for q in np.arange(a + .012, b - .008, .0235):                  # great nail heads along the ridge
-            if r.random() < .86:
-                m.nail(P(R0 + .16 + off, q, .1 + h * .985), UP + A3(r.uniform(-.1, .1), 0, r.uniform(-.1, .1)), .062, .05)
-    for a, y, z, s in ((-.03, .24, .1, .95), (.08, .2, -.22, .7), (.26, .1, .25, .9), (.36, .16, -.1, .6), (-.5, .2, -.33, .5), (.8, .2, -.32, .45)):
-        p = P(R0 + z, a * H, y)
-        m.stone(p, np.array([.5, .3, .4]) * s, rot(r.uniform(-90, 90), r.uniform(-22, 22), r.uniform(-22, 22)), chip=.8, big=.12)
-    # a ring in the kerb with its chain going down into the water
-    p = P(R0 + .0, -.47 * H, .55)
-    m.chain(p, P(R0 - .55, -.36 * H, .2), sag=.05, link=.16, wire=.02)
+    pr = np.array(BELL_STEM)
+    if h < whole:
+        w = np.interp(h, pr[:, 1], pr[:, 0])
+        pr = np.vstack([pr[pr[:, 1] < h - .012], [(w, h)]])
+    n = 8
+    m.lathe(0, 0, pr, n, R['dark'], tone=tone, hard=45, wob=.012)
+    if h >= whole:
+        return
+    a = np.arange(n) * 2 * math.pi / n                                   # a slanting break with its own ragged lip
+    d = r.uniform(0, 6.28)
+    lip = h + .012 + w * .55 * np.clip(np.cos(a - d) + r.uniform(-.35, .35, n), -.3, 1.1)
+    o = np.stack([np.sin(a), np.cos(a)], 1) * w * .985
+    k = np.arange(n + 1) % n
+    P = np.concatenate([np.column_stack([o[k, 0], np.full(n + 1, h - .012), o[k, 1]]), np.column_stack([o[k, 0] * .95, lip[k], o[k, 1] * .95])])
+    m.add(P, np.tile(np.column_stack([np.sin(a[k]), a[k] * 0, np.cos(a[k])]), (2, 1)), R['fracture'].uv(np.tile(np.arange(n + 1) * .1, 2) + .1, np.repeat([.2, .32], n + 1)), [t for i in range(n) for t in ((i, i + 1, n + 2 + i), (i, n + 2 + i, n + 1 + i))], tone)
+    m.scree(o * .95, lip, rise=.0, rough=.012, rings=2, tone=tone * 1.12)
+
+
+def dowel(m, h, R=.021):
+    """Iron pin that held a stone: bent, with the lead still round its foot."""
+    r = m.r
+    I = regions()['iron1']
+    a, b = r.uniform(0, 6.28), r.uniform(.25, .8) * h
+    q = [(0, -.03, 0), (0, h * .4, 0), (math.sin(a) * b * .3, h * .75, math.cos(a) * b * .3), (math.sin(a) * b, h, math.cos(a) * b)]
+    m.tube(q, R, 5, I, tone=1.35)
+    m.lathe(0, 0, [(.075, -.01), (.068, .012), (.03, .026)], 6, regions()['plate'], tone=1.5 * np.ones(3), hard=60)
+
+
+def hoop(m, R=.13, wire=.024, n=12):
+    """Iron ring, flat on XY of the local frame."""
+    g = np.linspace(0, 2 * math.pi, n + 1)
+    m.tube([(math.sin(q) * R, math.cos(q) * R, 0) for q in g], wire, 5, regions()['iron1'], tone=1.3, caps=(False, False))
+
+
+def handrail(m, path, out, tone=None, caps=(True, True)):
+    """Length of the rail, worn round on top. path: underside."""
+    m.sweep(path, out, UP, [(-.12, 0), (-.125, .035), (-.175, .06), (-.175, .115), (-.12, .165), (.1, .17), (.175, .12), (.175, .06), (.125, .035), (.12, 0)][::-1], regions()['cope'], stone=.7, loose=.012, caps=caps, hard=24, tone=tone, scale=.6)
+
+
+def arena_rim(v='a'):
+    """30 degrees of the edge of the choir: footing stones, a low curb, what still stands of the railing, iron without its stones.
+    +Z looks outwards to the water; the middle of the arena lies 13.7 m behind."""
+    W = RIM[v]
+
+    def make(m):
+        r = m.r
+        R0 = 13.7
+        R = regions()
+        c = A3(0, 0, -R0)
+        D = math.radians
+        P = lambda rad, a, y=0.0: c + A3(math.sin(D(a)) * rad, y, math.cos(D(a)) * rad)
+        n = lambda a: A3(math.sin(D(a)), 0, math.cos(D(a)))
+        # bed under paving and curb; it meets the next piece at both ends
+        t = np.linspace(-15, 15, 9)
+        m.sweep(np.array([P(12.95, q) for q in t]), np.array([n(q) for q in t]), UP, [(0, -.4), (0, -.03), (.3, -.03), (.42, -.09), (.46, -.4)], R['cope'], stone=.9, loose=.004, caps=(True, True), hard=30, tone=None, scale=.42)
+        # footing: long flat stones, some have slid towards the water
+        q = -14.1
+        while q < 13.2:
+            w = min(r.uniform(2.0, 5.2), 14.1 - q)
+            if 14.1 - q - w < 1.6:
+                w = 14.1 - q
+            am = q + w / 2
+            slid = r.random() < .4
+            deep = r.uniform(.64, .88)
+            m.stone(P(13.7 + (deep - .8) / 2 - .02 + slid * .05, am, -.17 - slid * .05 + r.uniform(-.025, .02)), (D(w) * 13.6 - .035, .42, deep), rot(am + r.uniform(-2, 2) * (1 + slid), r.uniform(3, 9) if slid else r.uniform(-1, 1.5), r.uniform(-2.5, 2.5)), chip=.75, big=.24, jitter=.04, bevel=.014, regs=_slabs(R, r), tone=value(r, .17) * .94)
+            q += w
+        top = lambda a: next((h for a0, a1, h, _ in W['curb'] if a0 <= a <= a1), .06)
+        lean = lambda a: next((k for a0, a1, _, k in W['curb'] if a0 <= a <= a1), 0)
+        for a0, a1, h, k in W['curb']:                                   # curb: low, worn blocks, no two of one height
+            am = (a0 + a1) / 2
+            m.stone(P(13.66 + max(0, k) * .008, am, h / 2 - .03 - max(0, k) * .003), (D(a1 - a0) * 13.66, h + .08, r.uniform(.4, .5)), rot(am + r.uniform(-1.6, 1.6), k, r.uniform(-1.5, 1.5)), chip=.6, big=.15, jitter=.02, bevel=.035, regs=_slabs(R, r), tone=value(r, .14) * 1.06)
+        for a, h, k, ring in W['post']:                                  # square posts, the caps are gone
+            with m.at(*P(13.66, a, top(a) - .03), yaw=a + r.uniform(-3, 3), pitch=k, roll=r.uniform(-2, 2)):
+                y = h - top(a)
+                m.stone((0, .06, 0), (.4, .14, .4), chip=.3, big=.08, tone=value(r, .1))
+                m.stone((0, .1 + (y - .1) / 2, 0), (.3, y - .1, .3), chip=.2, big=.07, tone=(t0 := value(r, .1)))
+                q_ = np.array([(-.142, .142), (0, .15), (.142, .142), (.15, 0), (.142, -.142), (0, -.15), (-.142, -.142), (-.15, 0)])
+                s = r.uniform(0, 6.28)
+                m.scree(q_, y + np.clip(.04 + (q_ @ (math.sin(s), math.cos(s))) * .45 + r.uniform(-.02, .02, 8), -.03, .12), rise=.015, rough=.02, rings=2, tone=t0 * 1.1)
+                lo = y + np.clip(.04 + (q_ @ (math.sin(s), math.cos(s))) * .45, -.03, .12)
+                for i in range(8):                                       # faces of the broken end
+                    j = (i + 1) % 8
+                    A, B = q_[i], q_[j]
+                    nn = unit(A3(A[0] + B[0], 0, A[1] + B[1]))
+                    m.add([(A[0], y - .03, A[1]), (B[0], y - .03, B[1]), (B[0], lo[j] + .01, B[1]), (A[0], lo[i] + .01, A[1])], nn, R['fracture'].uv([.1, .25, .25, .1], [.1, .1, .3, .3]), [(0, 1, 2), (0, 2, 3)], t0)
+                if ring:                                                 # chain ring on a staple, on the side of the arena
+                    m.tube([(-.05, y * .72, -.14), (-.05, y * .74, -.2), (.05, y * .74, -.2), (.05, y * .72, -.14)], .018, 4, R['iron1'], tone=1.3)
+                    with m.at(0, y * .74 - .12, -.2, pitch=9):
+                        hoop(m)
+        for a, h in W['bell']:
+            whole = h >= .55
+            with m.at(*P(13.66, a, top(a) - .005), yaw=r.uniform(0, 360), pitch=lean(a) + (0 if whole else r.uniform(-5, 5)), roll=0 if whole else r.uniform(-5, 5)):
+                stem(m, .57 if whole else h, m.tone(.1) * .98)
+                if not whole and r.random() < .6:
+                    with m.at(0, h - .02, 0):
+                        dowel(m, r.uniform(.14, .24), .017)
+        for a, h in W['pin']:
+            with m.at(*P(13.66 + r.uniform(-.05, .05), a, top(a) - .01), pitch=lean(a)):
+                dowel(m, h)
+        for a0, a1 in W['rail']:
+            g = np.linspace(a0, a1, 4)
+            y = top((a0 + a1) / 2) + .535
+            handrail(m, np.array([P(13.66, q, y + .01 * math.sin(i * 2)) for i, q in enumerate(g)]), np.array([n(q) for q in g]), tone=value(r, .08))
+            for q, s in ((a0, -1), (a1, 1)):                             # the broken ends
+                m.stone(P(13.66, q + s * .15, y + .085), (.1, .13, .24), rot(q + r.uniform(-8, 8), r.uniform(-6, 6), r.uniform(-14, 14)), chip=.9, big=.07, regs={k: R['fracture'] for k in 'xXyYzZ'})
+        for kind, a, off, yaw in W['fallen']:
+            if kind == 'rail':
+                with m.at(*P(13.62 + off, a, .015), yaw=a + yaw, pitch=0, roll=r.uniform(-4, 4)):
+                    l = r.uniform(.4, .58)
+                    with m.at(0, .085, 0, pitch=r.uniform(68, 80)):
+                        handrail(m, np.array([(-l, -.09, 0), (0, -.085, 0), (l, -.09, 0)]), np.array([(0, 0, 1.0)] * 3), tone=value(r, .1))
+                        for s in (-1, 1):
+                            m.stone((s * l, 0, 0), (.09, .13, .24), rot(r.uniform(-8, 8), r.uniform(-9, 9), r.uniform(-14, 14)), chip=.9, big=.07, regs={k: R['fracture'] for k in 'xXyYzZ'})
+            else:
+                with m.at(*P(13.62 + off, a, .11), yaw=a + yaw, pitch=0, roll=88 + r.uniform(-4, 4)):
+                    with m.at(0, -.28, 0):
+                        stem(m, .46, m.tone(.1))
+                        m.cap([(math.sin(q) * .133, .0, math.cos(q) * .133) for q in np.arange(8) * math.pi / 4], -UP, R['dark'], .8)
+        for a, y, b, z, off, sag in W['chain']:
+            m.chain(P(13.62 + off * .5, a, y), P(13.62 + off, b, max(z, -.2) + .03), sag=sag, link=.17, wire=.023, tone=1.25)
+        for _ in range(7):                                               # crumbs
+            a, off, s = r.uniform(-13, 13), r.choice([-.36, -.3, .3]) + r.uniform(-.06, .08), r.uniform(.3, .75)
+            m.stone(P(13.62 + off, a, .03 * s), np.array([.34, .22, .26]) * s, rot(r.uniform(-90, 90), r.uniform(-22, 22), r.uniform(-22, 22)), chip=.8, big=.08)
+    return make
 
 
 def _slabs(R, r):
@@ -659,5 +827,6 @@ PIECES = {
     'pillar_drum': ('yard', pillar_drum),
     'stair_2': ('yard', stairs(2)), 'stair_4': ('yard', stairs(4)), 'stair_side': ('yard', stair_side),
     'railing_stone': ('yard', railing_stone), 'railing_timber': ('yard', railing_timber),
-    'cornice_broken': ('yard', cornice_broken), 'finial': ('yard', finial), 'buttress': ('yard', buttress), 'facade': ('yard', facade), 'arena_rim': ('yard', arena_rim),
+    'cornice_broken': ('yard', cornice_broken), 'finial': ('yard', finial), 'buttress': ('yard', buttress), 'facade': ('yard', facade), 
+    'arena_rim': ('yard', arena_rim('a')), 'arena_rim_b': ('yard', arena_rim('b')), 'arena_rim_c': ('yard', arena_rim('c')),
 }

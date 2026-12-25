@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T01:06:46.013Z",
+  "generatedAt": "2026-12-25T03:09:08.877Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -114,8 +114,8 @@
       "id": "audio-manifest",
       "kind": "audio",
       "path": "audio/audio-manifest.json",
-      "bytes": 55171,
-      "sha256": "17a8aea2b606b9e36b52574b5dd0f6e0f51dc6c4847ca0cb57da3e88b59d560b",
+      "bytes": 55189,
+      "sha256": "db67ac4b4294131e7dafd752fb2a0525f5d912d1c05a20434d483f70f8068f2f",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -2797,7 +2797,7 @@
       "kind": "character",
       "path": "characters/husk/anim-events.json",
       "bytes": 4412,
-      "sha256": "71e65afd1c8b38df939b2d3a083f24355686ce230b0fedcc8936b1b233285b60",
+      "sha256": "81e13ee526380671ec9981e74b41b9fa1d02e69542548254055653eb81927699",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2805,8 +2805,8 @@
       "id": "husk",
       "kind": "character",
       "path": "characters/husk/husk.glb",
-      "bytes": 1302812,
-      "sha256": "962d6c53913789ccef4343f0bfde1aa20049a6eecf24e7a7f98f772e13fc92b5",
+      "bytes": 1324672,
+      "sha256": "61ec573f9f6e138e7b6599fad804cd04809a33dbc1d7eb76f69ed55f2aefdd89",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2815,7 +2815,7 @@
       "kind": "character",
       "path": "characters/oathbound/anim-events.json",
       "bytes": 4586,
-      "sha256": "48bfe49abe11d3edbae583c748ef8e20d58fcb57955ec29813c1baa0a70cff14",
+      "sha256": "921aca488b8a171e71456451c8a3331a8a1f380a172c6fa9316989a5d153ccd8",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2823,8 +2823,8 @@
       "id": "oathbound",
       "kind": "character",
       "path": "characters/oathbound/oathbound.glb",
-      "bytes": 1728156,
-      "sha256": "6aaf9c2ea24cedd3b6f2f0c39c6705a1c5ef25ca1b96753e38a8ca5ee84219c7",
+      "bytes": 1724644,
+      "sha256": "3e61f0cdc938bd080f13fbf66d0efc9bc65f093de906ffddf802eb9af789e608",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2832,8 +2832,8 @@
       "id": "penitent.anim-events",
       "kind": "character",
       "path": "characters/penitent/anim-events.json",
-      "bytes": 8586,
-      "sha256": "58ab73c48b919416d279026a5bd672470ffc07252602d460a0c29d0d44fff172",
+      "bytes": 8282,
+      "sha256": "48b2159d58a1bf2b7a5da043ffda0255fe19e35fa4130327ed8158b0b4c7476b",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2841,8 +2841,26 @@
       "id": "penitent",
       "kind": "character",
       "path": "characters/penitent/penitent.glb",
-      "bytes": 4326672,
-      "sha256": "4950b90b8abdec865e9c28343a86d68293956e09bc5aafb333d7487bc65b223c",
+      "bytes": 4131456,
+      "sha256": "651a1ce029acf23c7aeb7c10add0780e1820b86b7ff079e96f5e67a8dcd925d4",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "rimebinder.anim-events",
+      "kind": "character",
+      "path": "characters/rimebinder/anim-events.json",
+      "bytes": 7940,
+      "sha256": "e7d34b72ac40db4ca3c87c47f970543ee08ec5261cc25891999fbc4af21a8bbb",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "rimebinder",
+      "kind": "character",
+      "path": "characters/rimebinder/rimebinder.glb",
+      "bytes": 3953852,
+      "sha256": "b99a315cbbe6bd8cca61871484eedff0f91534bbcab326a5c3cca87189ceb5a5",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2868,8 +2886,8 @@
       "id": "weapon-falchion",
       "kind": "weapon",
       "path": "characters/weapon-falchion/weapon-falchion.glb",
-      "bytes": 310908,
-      "sha256": "9fdb55db38ef8de72a8ee8d51aae3fd2721eab372a3e8fb07475cae01af8ffd8",
+      "bytes": 310928,
+      "sha256": "0e22b9661a0f999264ec80eff7c61cc040161eeaed9ae352ca3cd14aa5268996",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2886,8 +2904,35 @@
       "id": "weapon-greatsword",
       "kind": "weapon",
       "path": "characters/weapon-greatsword/weapon-greatsword.glb",
-      "bytes": 366540,
-      "sha256": "a3c93b1a0fb2dc2174e9111948fbed0d2dc63fd505aa6deda2412c3526daf8f5",
+      "bytes": 367560,
+      "sha256": "bee020761626f936c08195f73863bf048b96ec3a9afb27c4c4ccc215878a3832",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "weapon-orb_umbral",
+      "kind": "weapon",
+      "path": "characters/weapon-orb_umbral/weapon-orb_umbral.glb",
+      "bytes": 553280,
+      "sha256": "6758d2b7fd2ef92e579b05ee053bf29e8a13b5a524d7fe372f40e43990076721",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "weapon-scythe_choir",
+      "kind": "weapon",
+      "path": "characters/weapon-scythe_choir/weapon-scythe_choir.glb",
+      "bytes": 396732,
+      "sha256": "d02980312940a413adad4834585ba6c9d9682de6a7e780676a7df76cc2fc9326",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "weapon-staff_rime",
+      "kind": "weapon",
+      "path": "characters/weapon-staff_rime/weapon-staff_rime.glb",
+      "bytes": 484956,
+      "sha256": "617907de40ee8c0a00da2a7a8a38b78f52f12c2658a6b8a2bade23ef2f315a4a",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2904,8 +2949,8 @@
       "id": "arch",
       "kind": "environment",
       "path": "env/arch.glb",
-      "bytes": 7937020,
-      "sha256": "7654ed4d08c3314fd28b4279899ef748972f531110c77e2f629c4b0ed7eddcc1",
+      "bytes": 8447464,
+      "sha256": "cfcd9b938d677d01ced046521d4a985ea7dd6342d8896d004e589f98bcac2659",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2913,8 +2958,8 @@
       "id": "ground/earth_frozen_color",
       "kind": "texture",
       "path": "env/ground/earth_frozen_color.webp",
-      "bytes": 275084,
-      "sha256": "bb6be31ce5ec8f91f71ce0292dd54ff938cf0e9b6354811aed0b501b240fcfbb",
+      "bytes": 275686,
+      "sha256": "8a8ada85dd4b0bd5860372b3af9a1e19ae73be1259aad13d5b6dc36eb8090632",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2922,8 +2967,8 @@
       "id": "ground/earth_frozen_normal",
       "kind": "texture",
       "path": "env/ground/earth_frozen_normal.webp",
-      "bytes": 513608,
-      "sha256": "06d176da0fa7a1dbe83f42d052f29be53db7ffbb3e63b39701140fcad75e459c",
+      "bytes": 513094,
+      "sha256": "ffa9b849bf37a84b135893457a27a1049352a3c0afb7e37ef549b8d1c23af579",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2931,8 +2976,8 @@
       "id": "ground/earth_frozen_orh",
       "kind": "texture",
       "path": "env/ground/earth_frozen_orh.webp",
-      "bytes": 174804,
-      "sha256": "48991b37c512c70b09bc00a5e2a369ed9a3a8240be2d46fa305b753a0f1421aa",
+      "bytes": 174582,
+      "sha256": "a7aea745f80575f67a4b7a0148718660cf39c905f207eb631b2bd911dd794211",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2941,7 +2986,7 @@
       "kind": "texture",
       "path": "env/ground/ground.json",
       "bytes": 660,
-      "sha256": "65d29f725fc95937cdec96c102ee8ce38aebdd6249fcd3f58bfe2bf78a17034e",
+      "sha256": "48639111cc6a4db806dc3be86b32a85baf711e4747be868c965232a67b0edbc5",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2949,8 +2994,8 @@
       "id": "ground/snow_drift_color",
       "kind": "texture",
       "path": "env/ground/snow_drift_color.webp",
-      "bytes": 80442,
-      "sha256": "88a6cecb4c49d9f8ed941484514b9b0656a073177eb4d93e0ae9c6fe8776ae4c",
+      "bytes": 80294,
+      "sha256": "b1b3a4df4fb2444d33d819c0fbd0f71357aa1554144920b83d22aa15c1511e6b",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2958,8 +3003,8 @@
       "id": "ground/snow_drift_normal",
       "kind": "texture",
       "path": "env/ground/snow_drift_normal.webp",
-      "bytes": 242636,
-      "sha256": "a42fbb0db3970127c814467e906c0e059c7a6b417d95dedd28308f04570ea742",
+      "bytes": 242788,
+      "sha256": "a126cc5a0ee149f78add82dc32eb9c41af02c32bfec8bc5c35ff7fd541a01e12",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2967,8 +3012,8 @@
       "id": "ground/snow_drift_orh",
       "kind": "texture",
       "path": "env/ground/snow_drift_orh.webp",
-      "bytes": 72436,
-      "sha256": "44eaf634587d72cb5ab44492949dd8273864acc60cba47509ea37be16fa97751",
+      "bytes": 72482,
+      "sha256": "ba45f35571936e9928770fcf9ba93ddfb471a25c6e672573cc0e5975e8475b4d",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2976,8 +3021,8 @@
       "id": "ground/snow_trampled_color",
       "kind": "texture",
       "path": "env/ground/snow_trampled_color.webp",
-      "bytes": 128532,
-      "sha256": "30ce034c6ca409b30413d9e6b54112a75e74b7ac5d2dbe260be558a4f9b5b10b",
+      "bytes": 127608,
+      "sha256": "655968bc56af41c2bc75f014d4b70cd345fa7d57ea1ea831b1a96c3766178031",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2985,8 +3030,8 @@
       "id": "ground/snow_trampled_normal",
       "kind": "texture",
       "path": "env/ground/snow_trampled_normal.webp",
-      "bytes": 326964,
-      "sha256": "a5003b37143cc767f517187d95b1d1b303935f1eaa735f08d97e26dcaf03bfe7",
+      "bytes": 326094,
+      "sha256": "91490e4074fcc054a0082089270fe97c56cfb7f7a120d0fd3e6a1dd95859b0b4",
       "source": "blender",
       "licence": "project-made"
     },
@@ -2994,8 +3039,8 @@
       "id": "ground/snow_trampled_orh",
       "kind": "texture",
       "path": "env/ground/snow_trampled_orh.webp",
-      "bytes": 90980,
-      "sha256": "87226ed279ac99bdc8e557df40f0a81d975543885b43aaaefd9a69af23f5d9f0",
+      "bytes": 91026,
+      "sha256": "7c099d188048be813fe52fe5274b0a246a2c72e0bb33ecc92c5ba38aaa7b481e",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3003,8 +3048,8 @@
       "id": "ground/stone_wet_dark_color",
       "kind": "texture",
       "path": "env/ground/stone_wet_dark_color.webp",
-      "bytes": 218308,
-      "sha256": "4ed315f533a2d2abf1b56e9f020b3ff83efbf5a98f22e18cffeb683c486874c5",
+      "bytes": 164894,
+      "sha256": "5fad81c2234c7d0824e61d114cb2fec992e82eb83dd7ff8a6bcf9904d61e51de",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3012,8 +3057,8 @@
       "id": "ground/stone_wet_dark_normal",
       "kind": "texture",
       "path": "env/ground/stone_wet_dark_normal.webp",
-      "bytes": 340234,
-      "sha256": "85cf4a76763664c68c772c6de06168cbf4769ed6f7c3ef234559e7992a9db7b9",
+      "bytes": 290226,
+      "sha256": "5db074e10b651e6fa3be40d6ac045fb498989c4c541268ab8f0e5f3c0f35198a",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3021,8 +3066,8 @@
       "id": "ground/stone_wet_dark_orh",
       "kind": "texture",
       "path": "env/ground/stone_wet_dark_orh.webp",
-      "bytes": 174154,
-      "sha256": "dce23e3100b80f976c8e06883fdc7b8f53d07f6aedf19edfdf4afe55b169b02f",
+      "bytes": 159638,
+      "sha256": "a7e10081a750bee1cd7b84723182777eff23612960022f9bdb21bcfb7cc925aa",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3033,6 +3078,24 @@
       "bytes": 13050788,
       "sha256": "4dde842e85be4d8de82edf438708c45021ea807b2c488f03143a632e5bc5b4d7",
       "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/penitent",
+      "kind": "icon",
+      "path": "ui/heroes/penitent.webp",
+      "bytes": 91872,
+      "sha256": "ba5ea444c8a2bae77754856b32f54417614f55a8f8362def333e445dd5372481",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "heroes/rimebinder",
+      "kind": "icon",
+      "path": "ui/heroes/rimebinder.webp",
+      "bytes": 63864,
+      "sha256": "971ff6dd906388010405ab5c551e0f236943a8fbdcd7a580a397ae7241bcd785",
+      "source": "procedural",
       "licence": "project-made"
     },
     {

@@ -1,6 +1,6 @@
 import type { LevelDef } from '@/contracts/level';
 import { BreakableKind, EnemyType, Tier } from '../../core/ids';
-import { DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pillarBay, rubbleHeap } from './builder';
+import { ARENA_RIMS, DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pillarBay, rubbleHeap } from './builder';
 
 /**
  * The campaign level, three zones in one map (x right, z towards the camera):
@@ -601,7 +601,7 @@ function dressArena(b: LevelBuilder): void {
     const a = (i * Math.PI) / 6;
     b.inlay(i % 2 ? 'arena_wedge_b' : 'arena_wedge_a', x, z, a);
     // The west segment is the way in.
-    if (i !== 9) b.prop('arena_rim', x + Math.sin(a) * (r + 0.7), z + Math.cos(a) * (r + 0.7), a);
+    if (i !== 9) b.prop(ARENA_RIMS[i % 3]!, x + Math.sin(a) * (r + 0.7), z + Math.cos(a) * (r + 0.7), a);
   }
   b.inlay('arena_center', x, z);
 

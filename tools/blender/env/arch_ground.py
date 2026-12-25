@@ -149,7 +149,7 @@ def fresh(seed):
     return p
 
 
-SNOWY = dict(dirt='#566063', dirt_amount=.55, edge='#d0d1cc', edge_amount=.35, warm='#b2a996', cool='#98a4a8', stain=.12, stain_c='#6d7577', rim_soil=0, macro=.05, ao_mul=.45, joint='#566063')
+SNOWY = dict(dirt='#566063', dirt_amount=.55, edge='#d0d1cc', edge_amount=.35, warm='#b2a996', cool='#98a4a8', stain=.12, stain_c='#6d7577', rim_soil=0, macro=.05, ao_mul=.45, joint='#566063', tide=.5)
 
 
 def wave(x0, amp, phase, along=0):
@@ -275,7 +275,7 @@ def earth_frozen():
             p.H[w] = np.where(k, p.H[w] + F(.006), p.H[w])
             paint(p, w, k, '#8b7c5c', .85, tone=float(r.uniform(.7, 1.15)))
     rime = ss(.12, .5, (p.H - low) / F(.03) + p.noise(.2, 4, 12) * F(.5)) * (1 - ice) * F(.33)
-    m = p.finish('#4b3f33', dirt='#120e0a', dirt_amount=.85, edge='#7d6f5d', edge_amount=.45, warm='#6a4a30', cool='#4c4a44', stain=.35, stain_c='#1c1712', rim_soil=0, macro=.22, ao_mul=.6, wet=.25)
+    m = p.finish('#4b3f33', dirt='#120e0a', dirt_amount=.85, edge='#7d6f5d', edge_amount=.45, warm='#6a4a30', cool='#4c4a44', stain=.35, stain_c='#1c1712', rim_soil=0, macro=.22, ao_mul=.6, wet=.25, tide=.5)
     k = hf.down(rime, 2)[..., None]
     c = m['color']
     m['color'] = c + (np.array([.62, .65, .65], F) - c) * k
@@ -299,12 +299,12 @@ def stone_wet_dark():
             w = r.uniform(0, math.pi)
             parts = [x for x in hf.cut_poly(c, (cx, cy), (math.cos(w), math.sin(w))) if len(x) > 2]
         for j, q in enumerate(parts):
-            lay(p, shrink(q, .006 + .006 * r.random()), 9000 + i * 5 + j, z=r.uniform(-.008, .006) - .006 * j, tilt=r.uniform(-.014, .014, 2), bevel=.016, relief=1.25, dish=.008 if slick else .002, chips=.9, corners=.35, cracks=int(len(parts) == 1 and r.random() < .16),
+            lay(p, shrink(q, .006 + .006 * r.random()), 9000 + i * 5 + j, z=r.uniform(-.008, .006) - .006 * j, tilt=r.uniform(-.014, .014, 2), bevel=.016, relief=1.25, dish=.008 if slick else .002, chips=.9, corners=.16, cracks=int(len(parts) == 1 and r.random() < .13),
                 tone=t * (.82 if slick else 1), hue=h, rough=.38 if slick else r.uniform(.62, .78), worn=.6 if slick else .15, soft=.012, edge=1.4)
     p.H += sag * F(.012)
     p.pebbles((p.mask < .5).astype(F), 90, .008, .02, seed=3)
     pool = ss(.05, .32, -sag * F(.8) - p.noise(.4, 3, 5) * F(.35) - (p.H - hf.blur(p.H, 30, True)) * F(18))
-    m = p.finish('#626762', dirt='#0d0f0c', edge='#8b928c', edge_amount=.4, warm='#77694f', cool='#566660', stain=.5, stain_c='#23271f', joint='#15150f', earth='#2a2820', macro=.2, wet=.7)
+    m = p.finish('#626762', dirt='#1c1d17', dirt_amount=.85, edge='#8b928c', edge_amount=.4, warm='#77694f', cool='#566660', stain=.5, stain_c='#23271f', joint='#2d2b22', earth='#3b372b', macro=.2, wet=.7, rim_soil=.28, ao_mul=.42)
     k = hf.down(pool.astype(F), 2)
     m['rough'] = np.clip(m['rough'] * (1 - k * F(.72)), .1, 1)
     m['color'] = m['color'] * (1 - k * F(.22))[..., None]
@@ -314,23 +314,27 @@ def stone_wet_dark():
 
 
 # --- rock for cliffs and boulders (atlas only) ------------------------------------------------------------------------------------
-ROCKY = dict(dirt='#141517', dirt_amount=1.0, edge='#92958c', edge_amount=.32, warm='#6d6250', cool='#545e5e', stain=.35, stain_c='#25271f', rim_soil=0, macro=.2)
+ROCKY = dict(dirt='#141517', dirt_amount=1.0, edge='#92958c', edge_amount=.32, warm='#6d6250', cool='#545e5e', stain=.35, stain_c='#25271f', rim_soil=0, macro=.2, tide=.5)
 
 
 def rock():
-    """Split slate: large hollow faces, smaller breaks on their edges, a few open cracks."""
+    """Coarse split stone: long slanting breaks, splinters where they meet, gritty all over. No net of lines: the planes come from
+    the mesh, and cracks that close into cells make stone look like polished marble."""
     p = fresh(6500)
-    a, ta = facets(p, 26, .75, .42, .12, 1, warp=.12)
-    b, tb = facets(p, 300, .22, .5, .05, 2, warp=.05)
-    c, tc = facets(p, 2600, .075, .5, .012, 3, warp=.02)
-    broken = ss(-.1, .45, p.noise(.7, 4, 4))
+    a, ta = facets(p, 20, .8, .3, .05, 1, stretch=(.55, 1.6), warp=.2)
+    b, tb = facets(p, 420, .17, .55, .045, 2, stretch=(.6, 1.7), warp=.06)
+    c, tc = facets(p, 3000, .065, .6, .014, 3, stretch=(.7, 1.5), warp=.02)
+    broken = ss(-.25, .4, p.noise(.7, 4, 4))
     p.H = (np.minimum(a, a.mean() - (b - b.mean()) * F(1.1) + F(.03)) * (1 - broken * F(.3)) - (b - b.mean()) * broken * F(.55) - (c - c.mean()) * F(.5) * broken).astype(F)
-    p.H += p.noise(.3, 5, 5, .6) * F(.008) + p.noise(.04, 3, 6) * F(.0016)
-    k = crackle(p, 16, 7, .03, .0035, where=ss(-.3, .1, p.noise(.8, 3, 8)))
-    p.tone[:] = 1 + ta * F(.13) + tb * F(.1) * (F(.4) + broken * F(.6)) + tc * F(.05) - k * F(.3)
-    p.hue = p.hue + ta * F(.25)
+    grit = p.noise(.035, 4, 6, .7)
+    p.H += p.noise(.3, 5, 5, .6) * F(.01) + grit * F(.0042)
+    k = crackle(p, 7, 7, .03, .004, where=ss(.12, .4, p.noise(.6, 3, 8)))     # a few open cracks, none of them runs through
+    p.tone[:] = 1 + ta * F(.06) + tb * F(.12) * broken + tc * F(.07) + grit * F(.1) - k * F(.35)
+    p.hue = p.hue + p.noise(.8, 3, 10) * F(.3)
     p.mot = p.noise(.15, 5, 9, .6)
-    return p.finish('#5d605b', **ROCKY), None
+    m = p.finish('#5d605b', **{**ROCKY, 'edge_amount': .2, 'stain': .5, 'macro': .26, 'tide': 0})
+    m['rough'] = np.clip(m['rough'] * F(1.12), .72, 1)                   # dry: nothing on it shines
+    return m, None
 
 
 def cliff():

@@ -60,6 +60,40 @@ def sheet(name, fn, nu=60, nv=24, thick=.012, mat=None):
     return S.solidify(mg.util.new_obj(name, p, f, mat), thick, 0)
 
 
+def drape(name, rings, hem, relief, lay=None, res=(260, 96), thick=.012, mat=None):
+    """Cloth lofted through closed rings (top to bottom, first point in front, on towards his left). Column u of 0..1 ends at the share hem(u) of the way.
+    relief(P, u, V) -> metres along the outside normal, + = ridge, - = the bottom of a fold. lay(P) may move the finished grid (cloth lying on something).
+    The relief is kept as mg_fold (0 crest .. 1 bottom of a fold), so that the paint knows where the dirt collects."""
+    nu, nv = res
+    C = np.stack([S.spline(c, nu, True) for c in rings])
+    u, k = np.linspace(0, 1, nu, endpoint=False), len(C)
+    V = np.linspace(0, 1, nv)[:, None] * hem(u)[None, :]
+    s = V * (k - 1)
+    i = np.clip(np.floor(s).astype(int), 0, k - 2)
+    t = (s - i)[..., None]
+    a, b, c, d = (C[np.clip(i + j, 0, k - 1), np.arange(nu)[None, :].repeat(nv, 0)] for j in (-1, 0, 1, 2))
+    P = .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3)
+    if lay:
+        P = lay(P)
+    N = unit(np.cross(np.roll(P, -1, 1) - np.roll(P, 1, 1), np.gradient(P, axis=0)))
+    N *= np.sign(np.sum(N * (P - P.mean((0, 1))), -1).mean())
+    h = relief(P, u, V)
+    P = P + N * h[..., None]
+    f = [(j * nu + m, j * nu + (m + 1) % nu, (j + 1) * nu + (m + 1) % nu, (j + 1) * nu + m) for j in range(nv - 1) for m in range(nu)]
+    ob = S._fix(mg.util.new_obj(name, P.reshape(-1, 3), f, mat))
+    return S.solidify(ob, thick, 0), P.reshape(-1, 3), h.ravel()
+
+
+def near_field(ob, pts, val, k=3):
+    """Values of a point cloud at the vertices of ob, mean of the k nearest."""
+    from mathutils.kdtree import KDTree
+    kd = KDTree(len(pts))
+    for i, q in enumerate(pts):
+        kd.insert(q, i)
+    kd.balance()
+    return np.array([np.mean([val[j] for _, j, _ in kd.find_n(q, k)]) for q in co(ob)])
+
+
 def ringline(c, rx, ry, n=18, front=1.0, dz=0.0):
     a = np.linspace(0, 2 * np.pi, n, endpoint=False) - np.pi / 2
     return np.stack([c[0] + np.cos(a) * rx, c[1] + np.sin(a) * ry * np.where(np.sin(a) < 0, front, 1), c[2] + dz * np.cos(a) ** 2], 1)

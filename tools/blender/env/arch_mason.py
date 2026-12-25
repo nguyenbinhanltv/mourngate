@@ -198,13 +198,22 @@ def coping(m, a, b, y=4.66, n=.3, h=.34, stone=.85, missing=.0, roof=.62, S=FRON
     if b - cut[-1] > 1e-6:
         cut[-1] = b
     for i, (p, q) in enumerate(zip(cut, cut[1:])):
-        if missing and 0 < i < len(cut) - 2 and r.random() < missing:
+        if missing and 0 < i < len(cut) - 2 and r.random() < missing:   # gone: rubble of the core, with a stone or two still on it
+            for _ in range(int(r.integers(1, 3))):
+                from arch_geo import rot
+                w = r.uniform(.2, .34)
+                m.stone(S.p(r.uniform(p + .16, q - .16), y + .07, r.uniform(-.08, .08)), (w, r.uniform(.12, .2), r.uniform(.24, .4)), rot(r.uniform(-30, 30), r.uniform(-9, 9), r.uniform(-9, 9)), chip=.7)
             continue
-        dy, dn = r.uniform(-.03, .0), r.uniform(-.014, .014)
+        dy, dn = r.uniform(-.035, .0), r.uniform(-.02, .02)
+        wild = .3 if 0 < i < len(cut) - 2 else 0                         # some have slipped or tipped; those at the ends meet the next piece
+        tip = r.uniform(.035, .07) * r.choice([-1, 1]) if r.random() < wild else 0
+        dn += r.uniform(.03, .05) * r.choice([-1, 1]) if r.random() < wild else 0
         t = h * roof
         g0, g1 = (.0 if i == 0 else .009), (.0 if q == b else .009)     # open joints; the ends meet the next piece
         pr = [(-n + .07 + dn, y - .02), (-n + dn, y + .04), (-n + dn, y + h - t), (-.05, y + h + dy), (.05, y + h + dy), (n + dn, y + h - t), (n + dn, y + .04), (n - .07 + dn, y - .02)][::-1]
-        m.sweep(line(S, p + g0, q - g1), S.N, UP, pr, regions()['cope'], stone=0, sub=.4, loose=.007, caps=(True, True), hard=50, tone=m.tone(.12), scale=.6)
+        path = np.array(line(S, p + g0, q - g1), float)
+        path[:, 1] += tip * (np.arange(len(path)) / max(1, len(path) - 1) - .5) - abs(tip) * .3
+        m.sweep(path, S.N, UP, pr, regions()['cope'], stone=0, sub=.4, loose=.007, caps=(True, True), hard=50, tone=m.tone(.12), scale=.6)
 
 
 def lid(m, a, b, y, n=.2, reg='rubble', tone=.7):

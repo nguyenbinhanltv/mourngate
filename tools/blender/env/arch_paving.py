@@ -1,7 +1,8 @@
 """Floor and arena pieces of arch.glb: real stones over the sculpted height fields of the atlas.
 
 Plan view: x of the patch = +X, y of the patch = -Z, so a floor reads the right way round from the camera. The normal map
-already holds the rounded arrises, so all paving vertices point straight up.
+already holds the rounded arrises; the vertex normals only lean with the stone. How light or dark a stone is lies in its
+vertex colours, because the floor shader of the game flattens what is painted into the texture.
 """
 import json
 import math
@@ -32,8 +33,10 @@ def plane(h, poly):
     v = np.array([np.median(h[max(0, y - 3):y + 4, max(0, x - 3):x + 4]) for x, y in i])
     a = np.column_stack([np.ones(len(pts)), pts - c])
     k = np.linalg.lstsq(a, v, rcond=None)[0]
-    k[1:] = np.clip(k[1:], -.03, .03)
-    return lambda q: np.clip(k[0] + (np.asarray(q) - c) @ k[1:], -.06, .05)
+    k[1:] = np.clip(k[1:], -.045, .045)
+    f = lambda q: np.clip(k[0] + (np.asarray(q) - c) @ k[1:], -.06, .05)
+    f.lean = k[1:]
+    return f
 
 
 def inset(poly, ks):
@@ -62,14 +65,33 @@ def inside(poly, w, h):
     return q if len(q) > 2 else []
 
 
-def paving(m, name, w, h, ring=.011, bed=-.02, stones=True, top=None, turn=False, steps=2):
-    """Lays all stones of a region: flat tops with their own tilt, two rounded steps down into the joint, a bed below."""
+def value(r, spread):
+    """How light one stone of a floor is, with a hint of warm or cold. One in seven is clearly darker."""
+    k = 1 + r.uniform(-spread, spread)
+    if r.random() < .14:
+        k *= 1 - spread * r.uniform(.6, 1.1)
+    w = r.uniform(-.3, .3) * spread
+    return k * A3(1 + w, 1, 1 - 1.2 * w)
+
+
+def paving(m, name, w, h, ring=.011, bed=-.02, stones=True, top=None, turn=False, steps=2, spread=.13, settle=None):
+    """Lays all stones of a region: flat tops with their own tilt, two rounded steps down into the joint, a bed below.
+    A stone that runs on in the next piece keeps the common value and level along that border and changes from there.
+    settle(): how far a stone went up or down, and its extra tilt."""
     out, H = sculpt(name)
     reg = regions()[name]
     put = (lambda q, y: np.column_stack([-(np.asarray(q)[:, 1] - h / 2), y, -(np.asarray(q)[:, 0] - w / 2)])) if turn else (lambda q, y: np.column_stack([np.asarray(q)[:, 0] - w / 2, y, h / 2 - np.asarray(q)[:, 1]]))
     lim = np.array([w, h])
 
-    def one(poly, z, inner, mid):
+    def lay(q, y, tri, z, t):
+        """Corners q at height y; t: value of the stone."""
+        q = np.asarray(q)
+        own = (np.minimum(q, lim - q).min(1) > .003).astype(float)[:, None]
+        a, b = z.lean * 1.8
+        N = np.array([b, 1, a] if turn else [-a, 1, b])
+        m.add(put(q, y), UP + (N - UP) * own, reg.uv(q[:, 0], q[:, 1]), tri, 1 + (t - 1) * own, shade=False)
+
+    def one(poly, z, inner, mid, t):
         n = len(poly)
         P = np.clip(np.array(poly), 0, lim)
         zi = z(inner) if top is None else np.minimum(z(inner), top)
@@ -81,7 +103,7 @@ def paving(m, name, w, h, ring=.011, bed=-.02, stones=True, top=None, turn=False
             for i in range(n):
                 j = (i + 1) % n
                 tri += [(a + i, a + j, a + n + j), (a + i, a + n + j, a + n + i)]
-        m.add(np.concatenate([put(q, y) for q, y in rows]), UP, reg.uv(T[:, 0], T[:, 1]), tri, 1.0, shade=False)
+        lay(T, np.concatenate([y for _, y in rows]), tri, z, t)
 
     for kind, s in out if stones else ():
         if kind == 'hole':
@@ -91,6 +113,7 @@ def paving(m, name, w, h, ring=.011, bed=-.02, stones=True, top=None, turn=False
             n = max(3, int(math.ceil((a1 - a0) * r1 / .32)))
             e = .007 / max(r1, .1)
             full = a1 - a0 > 6.2
+            t = value(m.r, spread * .7)
             z = plane(H, [(cx + math.cos(a) * r, cy + math.sin(a) * r) for r in (max(r0, .02), r1) for a in np.linspace(a0, a1, 4)])
             for i in range(n):                                          # sectors: only the outer ones get side faces
                 b0, b1 = a0 + (a1 - a0) * i / n, a0 + (a1 - a0) * (i + 1) / n
@@ -104,18 +127,24 @@ def paving(m, name, w, h, ring=.011, bed=-.02, stones=True, top=None, turn=False
                 if r0 > .01 and not full:
                     tri += [(0, 3, 4), (0, 4, 7)] if i == 0 else []
                     tri += [(1, 6, 5), (1, 5, 2)] if i == n - 1 else []
-                m.add(put(O, zz), UP, reg.uv(O[:, 0], O[:, 1]), tri, 1.0, shade=False)
+                lay(O, zz, tri, z, t)
             continue
         if len(s) < 3:
             continue
         s = inside([tuple(q) for q in s], w, h)
         if not s:
             continue
+        if settle:
+            dy, tx, ty = settle()
+            f, c = plane(H, s), np.mean(s, 0)
+            z = lambda q: f(q) + dy + (np.asarray(q) - c) @ (tx, ty)
+            z.lean = f.lean + (tx, ty)
         r = min(ring, .2 * math.sqrt(abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(s, s[1:] + s[:1]))) / 2))
-        z = plane(H, s)
+        z = z if settle else plane(H, s)
         rim = lambda p, q: any(abs(p[a] - v) < 1e-6 and abs(q[a] - v) < 1e-6 for a, v in ((0, 0), (0, w), (1, 0), (1, h)))
         free = np.array([0.0 if rim(a, b) else 1.0 for a, b in zip(s, s[1:] + s[:1])])   # half stones run on in the next piece
-        one(s, z, inset(s, free * r), inset(s, free * r * .35))
+        t = value(m.r, spread)
+        one(s, z, inset(s, free * r), inset(s, free * r * .35), t if free.all() else 1 + (t - 1) * .5)
     return reg, put
 
 
@@ -157,21 +186,33 @@ def shards(m, reg, put, spots, n, r0=.03, r1=.07, bed=-.03):
         m.add(P, N, reg.uv(np.clip(U[:, 0], .01, reg.w - .01), np.clip(U[:, 1], .01, reg.h - .01)), tri, float(r.uniform(.8, 1)), shade=False)
 
 
+def centre(poly):
+    return tuple(np.mean(np.asarray(poly), 0))
+
+
 # --- pieces ------------------------------------------------------------------------------------------------------------
 def square(name, w=2, h=2, **kw):
     def make(m):
+        kw.setdefault('spread', .19 if 'slab' in name else .12)
         reg, put = paving(m, name, w, h, **kw)
         box_base(m, reg, -w / 2, w / 2, -h / 2, h / 2)
-        spots = {'floor_tile_d': [(1.5, 1.2, .12), (1.5, 1.5, .1), (.5, .84, .07)], 'floor_slab_d': [(.62, 1.05, .1), (.3, 1.1, .07), (1.0, .6, .08)], 'floor_cobble_b': [(1.25, .75, .1)], 'floor_tile_c': [(1.5, 1.84, .06)]}.get(name)
+        gone = [centre(s) for kind, s in sculpt(name)[0] if kind == 'hole'] if name[-1] in 'bd' and 'tile' in name or name == 'floor_slab_d' else []
+        spots = {'floor_cobble_b': [(1.25, .75, .1)]}.get(name) or [(x, y, .07) for x, y in gone]
         if spots:
             shards(m, reg, put, spots, 9 if name[-1] in 'd' else 5)
     return make
 
 
 def border(m):
-    # laid over the seam between two floors, so its joints stay above them
-    reg, _ = paving(m, 'floor_border', 2, .5, bed=-.004)
-    box_base(m, reg, -1, 1, -.25, .25, y0=-.004)
+    # Laid over the seam between two floors or on trodden snow. Every stone settled on its own; what sank, or is gone, lies under the
+    # ground there, so the kerb breaks off and comes up again.
+    r = m.r
+
+    def settle():
+        if r.random() < .3:
+            return -.03, *r.choice([-1, 1], 2) * (r.uniform(.03, .07), r.uniform(.05, .12))
+        return r.uniform(-.006, .016), r.uniform(-.015, .015), r.uniform(-.05, .05)
+    paving(m, 'floor_border', 2, .5, bed=-.13, settle=settle)              # no bed of its own: snow or floor shows between the stones
 
 
 def border_corner(m):
@@ -301,35 +342,73 @@ def polar(r, a, y):
     return np.stack([np.sin(a) * r, np.broadcast_to(y, np.shape(a)), np.cos(a) * r], -1)
 
 
-def slab(m, r0, r1, a0, a1, reg, y=0.0, lean=(0, 0), tone=1.0, gap=.006, depth=-.12, flip=False):
-    """Curved paving stone: top in strips along the arc, two steps down into the joint."""
-    n = max(1, int(round((a1 - a0) * r1 / .5)))
-    am, rm = (a0 + a1) / 2, (r0 + r1) / 2
-    lev = lambda a, r: y + lean[0] * (r - rm) + lean[1] * (a - am) * rm
-    P, T = [], []
-    rings = [(gap, depth, 0), (gap + .006, -.012, 1), (gap + .02, 0, 1)]
-    for g, d, on in rings:
-        for r, side in ((r0 + g, 0), (r1 - g, 1)):
-            a = np.linspace(a0 + g / r, a1 - g / r, n + 1)
-            yy = np.array([lev(q, r) + d if on else d for q in a])
-            P.append(polar(r, a, yy))
-            u, v = (a - a0) / (a1 - a0), np.full(n + 1, (r - r0) / (r1 - r0))
-            T.append(np.stack([1 - u if flip else u, 1 - v if not flip else v], 1))
-    P, T = np.concatenate(P), np.concatenate(T)
-    k = n + 1
-    I = lambda ring, side, i: (ring * 2 + side) * k + i
-    tri = []
-    for i in range(n):
-        tri += [(I(2, 0, i), I(2, 1, i), I(2, 1, i + 1)), (I(2, 0, i), I(2, 1, i + 1), I(2, 0, i + 1))]
-        for g in (0, 1):
-            for s in (0, 1):
-                tri += [(I(g, s, i), I(g, s, i + 1), I(g + 1, s, i + 1)), (I(g, s, i), I(g + 1, s, i + 1), I(g + 1, s, i))]
-    for g in (0, 1):
-        for e in (0, n):
-            tri += [(I(g, 0, e), I(g, 1, e), I(g + 1, 1, e)), (I(g, 0, e), I(g + 1, 1, e), I(g + 1, 0, e))]
-    N = np.repeat(unit(A3(0, 1, 0) - polar(1, np.array(am), 0) * lean[0])[None], len(P), 0)
-    c = np.where(np.arange(len(P)) < 2 * k, .35, 1.0)[:, None] * np.asarray(tone) * np.ones(3)
-    m.add(P, N, reg.frac(T[:, 0], T[:, 1]), tri, c, shade=False)
+def block(m, box, poly, reg, y=0.0, lean=(0, 0), tone=1.0, gap=.006, depth=-.07, flip=False, soft=.02):
+    """Paving stone of the choir, whole or a piece of one. box: (r0, r1, a0, a1) of the whole stone; poly: outline in metres
+    from the middle of the box, along the arc and outwards."""
+    r0, r1, a0, a1 = box
+    rm, am = (r0 + r1) / 2, (a0 + a1) / 2
+    L, W = (a1 - a0) * rm, r1 - r0
+    n = len(poly)
+    area = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(poly, poly[1:] + poly[:1]))) / 2
+    soft = min(soft, .12 * math.sqrt(area))
+    seg = [max(1, int(round(math.dist(p, q) / .5))) if abs(p[1] - q[1]) < .4 * math.dist(p, q) else 1 for p, q in zip(poly, poly[1:] + poly[:1])]
+    P, C = [], []
+    for g, d, on, c in ((gap, depth, 0, .5), (gap + soft * .3, -.013, 1, .86), (gap + soft, 0, 1, 1.0)):
+        q = inset(poly, [g] * n)
+        q = np.concatenate([q[i] + (q[(i + 1) % n] - q[i]) * (np.arange(seg[i]) / seg[i])[:, None] for i in range(n)])
+        P.append(np.column_stack([q, (y + q[:, 1] * lean[0] + q[:, 0] * lean[1]) * on + d])); C.append(np.full(len(q), c))
+    k = len(P[0])
+    mid = P[2].mean(0)
+    Q = np.concatenate(P + [mid[None]])
+    a, r = am + Q[:, 0] / rm, rm + Q[:, 1]
+    tri = [(3 * k, 2 * k + i, 2 * k + (i + 1) % k) for i in range(k)]
+    for e in (0, k):
+        for i in range(k):
+            j = (i + 1) % k
+            tri += [(e + i, e + j, e + k + j), (e + i, e + k + j, e + k + i)]
+    out, along = polar(1.0, a, 0), np.stack([np.cos(a), a * 0, -np.sin(a)], -1)
+    N = UP - out * lean[0] * 2 - along * lean[1] * 2
+    u, v = np.clip(Q[:, 0] / L + .5, .004, .996), np.clip(Q[:, 1] / W + .5, .004, .996)
+    m.add(polar(r, a, Q[:, 2]), N, reg.frac(1 - u if flip else u, 1 - v if flip else v), tri, np.append(np.concatenate(C), 1.0)[:, None] * np.asarray(tone) * np.ones(3), shade=False)
+
+
+def slab(m, r0, r1, a0, a1, reg, y=0.0, lean=(0, 0), tone=1.0, flip=False, corners=.0, parts=1, sink=.012, **kw):
+    """One stone of a row. corners: chance of each corner to be knocked off; parts: into how many pieces it broke."""
+    r = m.r
+    L, W = (a1 - a0) * (r0 + r1) / 2, r1 - r0
+    box = (r0, r1, a0, a1)
+    q = [(-L / 2, -W / 2), (L / 2, -W / 2), (L / 2, W / 2), (-L / 2, W / 2)]
+    whole, bits = [q], []
+    while len(whole) < parts:
+        p = whole.pop(int(np.argmax([hull(x) for x in whole])))
+        c, t = np.mean(p, 0), r.uniform(-.7, .7) + (0 if np.ptp(np.array(p)[:, 0]) > np.ptp(np.array(p)[:, 1]) else math.pi / 2)
+        whole += [x for x in cut_poly(p, (c[0] + r.uniform(-.12, .12), c[1] + r.uniform(-.08, .08)), (math.cos(t), math.sin(t))) if len(x) > 2]
+    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        if r.random() < corners:
+            R, t = r.uniform(.1, .24), math.atan2(sy, sx) + r.uniform(-.45, .45)
+            nn = (math.cos(t), math.sin(t))
+            o = (sx * L / 2 - nn[0] * R, sy * W / 2 - nn[1] * R)
+            i = next((i for i, p in enumerate(whole) if any(math.dist(v, (sx * L / 2, sy * W / 2)) < 1e-6 for v in p)), None)
+            if i is not None:
+                off, rest = cut_poly(whole[i], o, nn)
+                if len(rest) > 2 and hull(rest) > .06 and len(off) > 2:
+                    whole[i] = rest
+                    bits.append(off)
+    for i, p in enumerate(whole):
+        own = (y, lean) if len(whole) == 1 else (y - r.uniform(0, sink), (lean[0] + r.uniform(-.02, .02), lean[1] + r.uniform(-.02, .02)))
+        block(m, box, p, reg, own[0], own[1], np.asarray(tone) * (1 if i == 0 else r.uniform(.9, 1.06)), flip=flip, **kw)
+    for p in bits:                                                       # the corner has sunk, or only its bed is left
+        if r.random() < .72 and hull(p) > .004:
+            block(m, box, p, reg, y - r.uniform(.01, .024), r.uniform(-.09, .09, 2), np.asarray(tone) * r.uniform(.86, 1.12), gap=.008, soft=.03, flip=flip)
+
+
+def hull(p):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, list(p[1:]) + [p[0]]))) / 2
+
+
+def trodden(r):
+    """Value of the choir floor by distance from the middle: a pale ring worn by feet, wet and dark towards the edge."""
+    return (.912 + .07 * math.exp(-((r - 6.4) / 2.4) ** 2) - .09 * min(1, max(0, (r - 9.5) / 3))) * A3(.985, 1, 1)
 
 
 def wedge(v):
@@ -337,7 +416,7 @@ def wedge(v):
     def make(m):
         R = regions()
         r = m.r
-        slick, split, plain = [2, 6, 9], [4, 11], [0, 1, 3, 5, 7, 8, 10]
+        slick, plain = [2, 6, 9], [0, 1, 3, 8, 10] * 4 + [5]
         nr = 0
         for row, sh in zip(ROWS, SHIFT):
             if row == 'B':
@@ -349,7 +428,7 @@ def wedge(v):
                     a0, a1 = -HALF + 2 * HALF * i / seg, -HALF + 2 * HALF * (i + 1) / seg
                     bz = R['bronze']
                     if lost == i:                                        # torn out: the bed shows
-                        slab(m, c - .15, c + .15, a0, a1, R['rubble'], y=-.03, tone=.6, gap=.002, depth=-.1)
+                        slab(m, c - .15, c + .15, a0, a1, R['rubble'], y=-.02, tone=.8, gap=.002)
                         continue
                     n = max(1, int(round((a1 - a0) * c / .5)))
                     a = np.linspace(a0, a1, n + 1)
@@ -361,33 +440,46 @@ def wedge(v):
                         m.add(P, UP, bz.uv(np.tile(o + L, 2), np.repeat([.3 - va, .3 - vb], n + 1)), [t for j in range(n) for t in ((j, j + 1, n + 2 + j), (j, n + 2 + j, n + 1 + j))], 1.0, shade=False)
                 continue
             r0, r1 = row
+            rim = r0 > 12
             a0, a1 = -HALF + sh, HALF + sh
             L = (a1 - a0) * (r0 + r1) / 2
             k = max(1, int(round(L / 1.28)))
-            w = r.uniform(.8, 1.2, k)
+            w = r.uniform(.72, 1.3, k)
             cut = a0 + (a1 - a0) * np.append(0, np.cumsum(w) / w.sum())
             for i in range(k):
+                b0, b1 = cut[i], cut[i + 1]
+                size = (b1 - b0) * r1
                 x = r.random()
-                rim = r0 > 12
-                kind = split if x < (.22 if rim else .1) else slick if x < .3 else plain
-                reg = R[f'slab{kind[int(r.integers(len(kind)))]}']
-                t = m.tone(.13)
-                if kind is slick:
-                    t = t * .8
-                sunk = r.random() < (.2 if rim else .06)
-                y = -.03 - .03 * r.random() if sunk else r.uniform(-.009, .003)
-                lean = r.uniform(-.006, .006, 2) if not rim else (r.uniform(-.05, .004), r.uniform(-.012, .012))
-                if (cut[i + 1] - cut[i]) * r1 > 1.0 and r.random() < .14 and not rim:      # two half stones instead of one
-                    h = (r0 + r1) / 2 + r.uniform(-.1, .1)
-                    for q0, q1 in ((r0, h), (h, r1)):
-                        slab(m, q0, q1, cut[i], cut[i + 1], R[f'slab{int(r.choice(plain))}'], r.uniform(-.008, .003), r.uniform(-.006, .006, 2), m.tone(.13), flip=r.random() < .5)
+                own = lambda: R[f'slab{int(r.choice(plain))}']
+                val = lambda: value(r, .14) * trodden((r0 + r1) / 2)
+                kw = dict(flip=r.random() < .5, corners=.2 if rim else .08)
+                if rim:                                                  # the last row has settled towards the water
+                    q0 = r1 - (r.uniform(.08, .2) if r.random() < .3 else 0)
+                    slab(m, r0, q0, b0, b1, own(), r.uniform(-.03, -.004), (r.uniform(-.06, -.004), r.uniform(-.02, .02)), val(), parts=1 + int(r.random() < .4), sink=.03, **kw)
                     continue
-                slab(m, r0, r1, cut[i], cut[i + 1], reg, y, lean, t, flip=r.random() < .5)
-        # dark water below the joints, and the broken outer edge
-        a = np.linspace(-HALF, HALF, 9)
-        P = np.concatenate([polar(0.0, a, -.1), polar(12.96, a, -.1)])
-        m.add(P, UP, R['dark'].uv(np.full(18, .3), np.full(18, .3)), [t for j in range(8) for t in ((j, 9 + j, 10 + j), (j, 10 + j, j + 1))], .12, shade=False)
+                if x < .07:                                              # broken across, the parts lie at different levels
+                    slab(m, r0, r1, b0, b1, own(), -.002, r.uniform(-.006, .006, 2), val(), parts=int(r.integers(2, 4)), sink=.02, **kw)
+                elif x < .1:                                             # one long crack
+                    slab(m, r0, r1, b0, b1, R['slab7'], r.uniform(-.009, .003), r.uniform(-.008, .008, 2), val(), **kw)
+                elif x < .24:                                            # smooth, holds water
+                    slab(m, r0, r1, b0, b1, R[f'slab{int(r.choice(slick))}'], r.uniform(-.014, -.004), (0, 0), val() * .84, **kw)
+                elif x < .32:                                            # sunk on one side
+                    slab(m, r0, r1, b0, b1, own(), -.018, r.choice([-1, 1], 2) * r.uniform(.012, .026, 2), val() * .94, **kw)
+                elif x < .5 and size > 1.0:                              # smaller stones in place of one
+                    h = (r0 + r1) / 2 + r.uniform(-.14, .14)
+                    g = b0 + (b1 - b0) * r.uniform(.36, .64)
+                    for q0, q1, e0, e1 in ((r0, h, b0, b1), (h, r1, b0, g), (h, r1, g, b1)) if r.random() < .6 else ((r0, h, b0, b1), (h, r1, b0, b1)):
+                        slab(m, q0, q1, e0, e1, own(), r.uniform(-.014, .003), r.uniform(-.014, .014, 2), val(), **kw)
+                else:
+                    slab(m, r0, r1, b0, b1, own(), r.uniform(-.009, .003), r.uniform(-.009, .009, 2), val(), **kw)
+        # silt under the joints, dark but not black; every ring takes its own bit of stone
+        a = np.linspace(-HALF, HALF, 7)
+        for j, (q0, q1) in enumerate(zip((0, 4, 8, 11), (4, 8, 11, 12.97))):
+            P = np.concatenate([polar(q0, a, -.045), polar(q1, a, -.045)])
+            u = np.linspace(.1, 2.1, 7)
+            m.add(P, UP, R['dark'].uv(np.tile(u, 2), np.repeat([.1, 1.0], 7)), [t for e in range(6) for t in ((e, 7 + e, 8 + e), (e, 8 + e, e + 1))], np.array([.62, .6, .5]) * (1 - .06 * j), shade=False)
         reg = R['cope']
+        a = np.linspace(-HALF, HALF, 9)
         for j in range(8):
             A, B = a[j], a[j + 1]
             jut = r.uniform(-.05, .0, 2)

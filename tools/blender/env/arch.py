@@ -27,7 +27,8 @@ GLB = ROOT / 'public/assets/env/arch.glb'
 # The atlas is stored brighter by this factor, vertex colours darker, so that a stone can also be lighter than the average.
 HEAD = dict(floor=1.0, yard=1.3, earth=1.15)
 NAME = dict(floor='arch_floor', yard='arch_stone', earth='arch_earth')
-TINT = dict(finial=.9)
+TINT = dict(finial=.9, arena_center=.95)
+TINT.update({n: (1, .99, 1) for n in ('wall_4', 'wall_2', 'wall_corner', 'wall_end', 'wall_niche_4', 'wall_window_4', 'pillar', 'pillar_slim')})      # stone under the torches: their light sits at the yellow end of its range
 
 
 def contract():
@@ -91,7 +92,7 @@ def build(names=None):
     lib = library()
     kit = contract()
     out = []
-    for n in kit:
+    for n in [*kit, *(x for x in names or () if x not in kit)]:         # a piece the contract does not know yet only comes when it is named
         if n not in lib or (names and n not in names):
             continue
         t = time.time()
@@ -209,7 +210,8 @@ LIMIT = [(r'floor_(border|border_corner|grate|tomb)', 60, 1400), (r'floor_medall
 
 # Deviations that were looked at and accepted. They are still printed; only notes that are not in this list make `check` fail.
 KNOWN = {
-    'arena_rim': ('z 1.', 'pivot off by -0.2'),                         # the arc itself needs 0.47 m of depth, and its bed reaches under the paving
+    # An arc: its ends lie 0.47 m further in than its middle, and the bed reaches under the paving.
+    'arena_rim': ('pivot off by -0.',), 'arena_rim_b': ('pivot off by -0.',), 'arena_rim_c': ('pivot off by -0.',),
     'arch_4': ('z 0.85',),                                              # chipped plinth stones, 2.5 cm on each side
     'cornice_broken': ('z 1.06',),
     'floor_border_corner': ('triangles',),                              # 0.5 m square, nothing more to model

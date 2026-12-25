@@ -364,7 +364,8 @@ export function checkWeapon(id: string, glb: Glb): { problems: string[]; warning
   const span = `y ${box.min.y.toFixed(2)} to ${box.max.y.toFixed(2)} m`;
   if (Math.max(size.x, size.y, size.z) > 3) problems.push(`${size.toArray().map((v) => v.toFixed(2)).join(' x ')} m (x, y, z): check the scale`);
   else if (size.y < 0.7 * Math.max(size.x, size.z)) problems.push(`must stand along +Y, it measures ${size.toArray().map((v) => v.toFixed(2)).join(' x ')} m (x, y, z)`);
-  if (box.min.y > 0.2 || box.max.y < -box.min.y) problems.push(`the grip must be at the origin and the blade must point to +Y, it spans ${span}`);
+  // A staff is held in the middle: as much of it hangs below the fist as stands above.
+  if (box.min.y > 0.2 || box.max.y < -box.min.y * 0.9) problems.push(`the grip must be at the origin and the blade must point to +Y, it spans ${span}`);
   const world = worldMatrices(glb.json);
   const y = (name: string): number | undefined => world[(glb.json.nodes ?? []).findIndex((n) => n.name === name)]?.elements[13];
   const [from, to] = [y('Socket_Weapon_Base'), y('Socket_Weapon_Tip')];

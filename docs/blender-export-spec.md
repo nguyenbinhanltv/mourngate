@@ -66,11 +66,11 @@ Metres. "Height" is the highest point in the rest pose and goes into `anim-event
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `penitent` | hero, Penitent | 2.05 | shoulders 0.85 |  | 0.42 | 45,000 | 80 | 2 | 2048 |
 | `rimebinder` | hero, Rimebinder | 2.05 | slim, under 0.7 |  | 0.42 | 45,000 | 80 | 2 | 2048 |
-| `husk` | Starved Husk | 1.55 | arms reach the knees | 1.6 | 0.36 | 8,000 | 40 | 1 | 1024 |
-| `votary` | Wax Votary | 2.3 | candle rack 0.6 | 2 | 0.4 | 10,000 | 40 | 1 | 1024 |
-| `hauler` | Ossuary Hauler | 2.6 | back 1.5 | 2.9 | 0.85 | 16,000 | 40 | 1 | 1024 |
-| `oathbound` | Oathbound Soldier | 1.9 | shield 0.6 x 1.3 | 1.85 | 0.36 | 14,000 | 40 | 1 | 1024 |
-| `cantor` | Osmund, the Drowned Cantor | 7 | arm span 8.5 | 5 | 1.5 | 80,000 | 80 | 3 | 2048 |
+| `husk` | Starved Husk | 1.55 | arms reach the knees | 1.55 | 0.36 | 8,000 | 40 | 1 | 1024 |
+| `votary` | Wax Votary | 2.3 | candle rack 0.6 | 1.7 | 0.4 | 10,000 | 40 | 1 | 1024 |
+| `hauler` | Ossuary Hauler | 2.6 | back 1.5 | 2.6 | 0.85 | 16,000 | 40 | 1 | 1024 |
+| `oathbound` | Oathbound Soldier | 1.9 | shield 0.6 x 1.3 | 1.9 | 0.36 | 14,000 | 40 | 1 | 1024 |
+| `cantor` | Osmund, the Drowned Cantor | 7 | arm span 8.5 | 7 | 1.8 | 80,000 | 80 | 3 | 2048 |
 <!-- /table:characters -->
 
 * `oathbound` is both the soldier and the elite: the game scales champions by 1.12 and elites by 1.28 and adds the rim light. Model the soldier.
@@ -125,7 +125,7 @@ Lengths are for attack speed 1. Times are shares of the clip, seconds in bracket
 | `core` | Cinder Cleave | 0.68 |  | 0.338 (0.23 s) | 0.471 (0.32 s) | 0.735 (0.5 s) |  | `attack1` |
 | `tactical` | Gallows Chains | 0.7 |  | 0.286 (0.2 s) | 0.571 (0.4 s) | 0.7 (0.49 s) |  | `core` |
 | `guard` | Reliquary Ward, Change of Vow | 0.38 |  | 0.316 (0.12 s) | 0.553 (0.21 s) | 0.579 (0.22 s) |  | `attack1` |
-| `ultimate` | Requiem | 1.9 |  | 0.321 (0.61 s) | 0.795 (1.51 s) | 0.897 (1.71 s) |  | `core` |
+| `ultimate` | Requiem | 1 |  | 0.61 (0.61 s) | 0.7 (0.7 s) | 1 (1 s) |  | `core` |
 | `evade` | evade | 0.35 |  |  |  |  |  | `run` |
 | `hit` | flinch | 0.3 |  |  |  |  |  | `idle` |
 | `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
@@ -175,7 +175,7 @@ Lengths are for attack speed 1. Times are shares of the clip, seconds in bracket
 | `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
 | `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
 | `spawn` | entering | 0.9 |  |  |  |  |  | `idle` |
-| `special1` | mortar | 1.83 |  | 0.628 (1.15 s) | 0.678 (1.24 s) |  |  | `attack1` |
+| `special1` | mortar, ring | 1.83 |  | 0.628 (1.15 s) | 0.678 (1.24 s) |  |  | `attack1` |
 | `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
 
 ### `hauler`
@@ -185,7 +185,7 @@ Lengths are for attack speed 1. Times are shares of the clip, seconds in bracket
 | `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
 | `walk` | slow way | 1.07 | yes |  |  |  | 1.5 | `run` |
 | `run` | fast way | 0.53 | yes |  |  |  | 2.4 | `walk` |
-| `attack1` | slam | 1.95 |  | 0.462 (0.9 s) | 0.538 (1.05 s) |  |  | must exist |
+| `attack1` | slam, ring | 1.95 |  | 0.462 (0.9 s) | 0.538 (1.05 s) |  |  | must exist |
 | `attack2` | sweep | 1.48 |  | 0.473 (0.7 s) | 0.534 (0.79 s) |  |  | `attack1` |
 | `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
 | `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
@@ -200,7 +200,7 @@ Lengths are for attack speed 1. Times are shares of the clip, seconds in bracket
 | `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
 | `walk` | slow way | 0.96 | yes |  |  |  | 1.35 | `run` |
 | `run` | fast way | 0.51 | yes |  |  |  | 2.3 | `walk` |
-| `attack1` | spear | 1.28 |  | 0.508 (0.65 s) | 0.578 (0.74 s) |  |  | must exist |
+| `attack1` | spear, ring | 1.28 |  | 0.508 (0.65 s) | 0.578 (0.74 s) |  |  | must exist |
 | `attack2` | stab | 0.88 |  | 0.398 (0.35 s) | 0.5 (0.44 s) |  |  | `attack1` |
 | `hit` | flinch | 0.3 |  |  |  |  |  | `idle` |
 | `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
@@ -227,6 +227,22 @@ Lengths are for attack speed 1. Times are shares of the clip, seconds in bracket
 | `roar` | mourners, phase change | 2.2 |  | 0.5 (1.1 s) | 0.591 (1.3 s) |  |  | `idle` |
 | `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
 <!-- /table:clips -->
+
+#### The leap: `ultimate` of the `penitent`
+
+Requiem is a leap slam. The clip is 1 s long and shows the body only: **on the spot, soles at 0 when the feet are down.** The game lifts the whole figure by the height below and carries it up to 6 m over the ground between lift-off and impact, so `hips` and `root` must not travel, neither up nor forward. The later tolls ring by themselves after the clip has ended: no bell pose after the impact.
+
+<!-- table:leap -->
+| Moment | ms | t | Lifted by, m | Body |
+| --- | --- | --- | --- | --- |
+| key press | 0 | 0 | 0 | first pose, close to `idle`: sinks into a crouch |
+| lift-off | 117 | 0.117 | 0 | feet leave the ground, legs long, blade drawn back |
+| top of the rise | 280 | 0.28 | 1.6 | knees drawn up, blade over the head |
+| dive | 530 | 0.53 | 1.6 | holds the pose above until here, then the blade leads the way down |
+| impact, `hit_start` | 610 | 0.61 | 0 | both feet and the blade on the ground, deepest crouch |
+| `hit_end` | 700 | 0.7 | 0 | crouch held |
+| control back, end | 1000 | 1 | 0 | standing, ready for `idle` and `run` |
+<!-- /table:leap -->
 
 ### 4.5 anim-events.json
 
@@ -326,6 +342,8 @@ Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth
 | `arena_wedge_b` | 6.8 x 13 x 0.35 | tip of the wedge, front +Z |  |  |  | 15,000 |
 | `arena_center` | 4 x 4 x 0.2 | top surface |  |  |  | 6,000 |
 | `arena_rim` | 6.8 x 1.6 x 0.9 | base centre |  |  |  | 15,000 |
+| `arena_rim_b` | 6.8 x 1.6 x 0.9 | base centre |  |  |  | 15,000 |
+| `arena_rim_c` | 6.8 x 1.6 x 0.9 | base centre |  |  |  | 15,000 |
 | `wall_4` | 4 x 0.6 x 5 | base centre | 4 x 0.6 | yes |  | 8,000 |
 | `wall_2` | 2 x 0.6 x 5 | base centre | 2 x 0.6 | yes |  | 8,000 |
 | `wall_corner` | 0.9 x 0.9 x 5.2 | base centre | 0.9 x 0.9 | yes |  | 8,000 |
@@ -443,21 +461,21 @@ Written by the script. "Stand-in" means that the code still draws it.
 <!-- table:state -->
 | File | Width x depth x height | Triangles | Joints | Clips |
 | --- | --- | --- | --- | --- |
-| `penitent` | stand-in |  |  |  |
-| `rimebinder` | stand-in |  |  |  |
-| `husk` | stand-in |  |  |  |
-| `votary` | stand-in |  |  |  |
-| `hauler` | stand-in |  |  |  |
-| `oathbound` | stand-in |  |  |  |
-| `cantor` | stand-in |  |  |  |
-| `weapon-greatsword` | stand-in |  |  |  |
-| `weapon-flail_censer` | stand-in |  |  |  |
-| `weapon-warhammer` | stand-in |  |  |  |
-| `weapon-falchion` | stand-in |  |  |  |
-| `weapon-staff_rime` | stand-in |  |  |  |
-| `weapon-orb_umbral` | stand-in |  |  |  |
-| `weapon-scythe_choir` | stand-in |  |  |  |
+| `penitent` | 1.46 x 0.73 x 2.07 | 38,517 | 53 | attack1 0.5 s strike 0.26, attack2 0.5 s strike 0.26, attack3 0.7 s strike 0.33, core 0.67 s strike 0.34, death 0.9 s, evade 0.33 s, guard 0.37 s strike 0.32, hit 0.3 s, idle 3.2 s, run 0.53 s, spawn 0.9 s, stun 1.4 s, tactical 0.7 s strike 0.29, ultimate 1 s strike 0.61, walk 1.07 s |
+| `rimebinder` | 1.32 x 0.7 x 2.06 | 31,837 | 52 | attack1 0.4 s strike 0.35, attack2 0.4 s strike 0.33, attack3 0.53 s strike 0.36, core 0.6 s strike 0.4, death 0.73 s, evade 0.33 s, guard 0.37 s strike 0.32, hit 0.3 s, idle 3.2 s, run 0.6 s, spawn 0.9 s, stun 1.4 s, tactical 0.57 s strike 0.43, ultimate 1.07 s strike 0.48, walk 0.97 s |
+| `husk` | 1.83 x 1.15 x 1.57 | 6,489 | 38 | attack1 0.9 s strike 0.39, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.47 s, spawn 0.9 s, special1 1.43 s strike 0.35, stun 1.4 s, walk 0.8 s |
+| `votary` | 1.34 x 1.09 x 2.3 | 8,931 | 40 | attack1 1.37 s strike 0.43, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.47 s, spawn 0.9 s, special1 1.83 s strike 0.63, stun 1.4 s, walk 0.73 s |
+| `hauler` | 2.94 x 2.65 x 2.74 | 12,924 | 37 | attack1 1.93 s strike 0.46, attack2 1.47 s strike 0.47, death 0.9 s, death2 0.9 s, hit 0.33 s, idle 3.2 s, run 0.8 s, spawn 0.9 s, special1 2.6 s strike 0.35, stun 1.4 s, walk 1.07 s |
+| `oathbound` | 1.59 x 2.26 x 1.93 | 9,310 | 38 | attack1 1.27 s strike 0.51, attack2 0.87 s strike 0.4, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.53 s, spawn 0.9 s, stun 1.4 s, walk 0.97 s |
+| `cantor` | 8.98 x 5.29 x 7.1 | 43,463 | 63 | attack1 1.73 s strike 0.49, attack2 2.27 s strike 0.51, attack3 1.87 s strike 0.51, death 3.6 s, hit 0.37 s, idle 3.2 s, roar 2.2 s strike 0.5, run 0.97 s, spawn 3.2 s, special1 3.8 s strike 0.34, special2 4.1 s strike 0.22, special3 3 s strike 0.33, stun 1.4 s, walk 1.2 s |
+| `weapon-greatsword` | 0.42 x 0.08 x 1.72 | 2,970 |  |  |
+| `weapon-flail_censer` | 0.34 x 0.35 x 1.22 | 2,700 |  |  |
+| `weapon-warhammer` | 0.46 x 0.29 x 1.52 | 2,586 |  |  |
+| `weapon-falchion` | 0.25 x 0.04 x 1.26 | 2,316 |  |  |
+| `weapon-staff_rime` | 0.31 x 0.23 x 2.02 | 2,849 |  |  |
+| `weapon-orb_umbral` | 0.3 x 0.3 x 0.45 | 2,630 |  |  |
+| `weapon-scythe_choir` | 0.83 x 0.09 x 1.86 | 2,807 |  |  |
 | `weapon-mace_nail` | stand-in |  |  |  |
-| `env/arch` | stand-ins |  |  |  |
-| `env/props` | stand-ins |  |  |  |
+| `env/arch` | 57 of 57 pieces | 101,620 |  |  |
+| `env/props` | 58 of 58 pieces | 148,691 |  |  |
 <!-- /table:state -->

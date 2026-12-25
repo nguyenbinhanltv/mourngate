@@ -1,8 +1,8 @@
 {
   "version": 1,
   "character": "penitent",
-  "height": 2.11,
-  "triangles": 37916,
+  "height": 2.071,
+  "triangles": 38517,
   "clips": {
     "idle": {
       "duration": 3.2,
@@ -273,7 +273,7 @@
       ]
     },
     "ultimate": {
-      "duration": 1.9,
+      "duration": 1.0,
       "loop": false,
       "events": [
         {
@@ -284,50 +284,38 @@
         },
         {
           "type": "footstep",
-          "t": 0.08,
+          "t": 0.117,
           "socket": "Socket_Ground"
         },
         {
+          "type": "hit_start",
+          "t": 0.61
+        },
+        {
           "type": "sfx_cue",
-          "t": 0.321,
+          "t": 0.61,
           "id": "skill.requiem.impact",
           "socket": "Socket_Ground"
         },
         {
           "type": "vfx_spawn",
-          "t": 0.321,
+          "t": 0.61,
           "id": "requiem",
           "socket": "Socket_Ground"
         },
         {
-          "type": "hit_start",
-          "t": 0.3211
-        },
-        {
-          "type": "sfx_cue",
-          "t": 0.505,
-          "id": "skill.requiem.impact",
-          "socket": "Socket_Ground"
-        },
-        {
-          "type": "sfx_cue",
-          "t": 0.742,
-          "id": "skill.requiem.impact",
+          "type": "footstep",
+          "t": 0.61,
           "socket": "Socket_Ground"
         },
         {
           "type": "hit_end",
-          "t": 0.7947
+          "t": 0.7
         },
         {
           "type": "cancel_window",
-          "t": 0.8974,
+          "t": 1.0,
           "end": 1.0
-        },
-        {
-          "type": "footstep",
-          "t": 0.95,
-          "socket": "Socket_Ground"
         }
       ]
     },

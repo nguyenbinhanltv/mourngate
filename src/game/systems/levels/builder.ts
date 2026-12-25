@@ -130,6 +130,9 @@ const DOOR_PIECE: Readonly<Record<Exclude<DoorKind, 'gap'>, KitPieceId>> = { arc
 
 const MOONLIGHT: Readonly<Record<ZoneMood, number>> = { snow: 0xb9c9cc, crypt: 0xc9d2a0, boss: 0x7fb0a6 };
 
+/** The curb around an arena, one per wedge. No piece meets its own copy. */
+export const ARENA_RIMS: readonly KitPieceId[] = ['arena_rim', 'arena_rim_b', 'arena_rim_c'];
+
 /** Ground litter and free-standing pieces that suit each mood. */
 export const DRESSING: Readonly<Record<ZoneMood, { litter: Weighted<KitPieceId>; standing: Weighted<KitPieceId> }>> = {
   snow: {

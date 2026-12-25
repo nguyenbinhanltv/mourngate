@@ -25,7 +25,8 @@ export const KIT = {
   floor_medallion: P('arch', 4, 4, 0.15), floor_tomb: P('arch', 0.85, 2.2, 0.15), floor_grate: P('arch', 1, 1, 0.15),
   /** 30 degree wedge, apex at the pivot, radius 13; twelve make the arena. */
   arena_wedge_a: P('arch', 6.8, 13, 0.35), arena_wedge_b: P('arch', 6.8, 13, 0.35), arena_center: P('arch', 4, 4, 0.2),
-  arena_rim: P('arch', 6.8, 1.6, 0.9),
+  /** Low broken curb behind a wedge. Its footing reaches under the water. */
+  arena_rim: P('arch', 6.8, 1.6, 0.9), arena_rim_b: P('arch', 6.8, 1.6, 0.9), arena_rim_c: P('arch', 6.8, 1.6, 0.9),
   // walls: wall face on z = 0 centre line
   wall_4: P('arch', 4, 0.6, 5, box(4, 0.6)), wall_2: P('arch', 2, 0.6, 5, box(2, 0.6)),
   wall_corner: P('arch', 0.9, 0.9, 5.2, box(0.9, 0.9)), wall_end: P('arch', 0.7, 0.8, 5, box(0.7, 0.8)),

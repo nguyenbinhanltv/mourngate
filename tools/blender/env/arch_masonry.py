@@ -27,33 +27,39 @@ def block(w, h, k):
     return p, p.finish(STONE, stain=.4, streak=.28, stain_c='#28241b', joint='#15130e', edge_amount=.6)
 
 
+SILT = dict(joint='#2c2d25', dirt='#23251e', dirt_amount=.85, rim_soil=.28, ao_mul=.4)      # what the water left in the joints of the choir
+
+
 def slab(k):
-    """1.3 x 0.95 m paving of the drowned choir: silted, smoothed by water, cracked."""
+    """1.3 x 0.95 m paving of the drowned choir: silted, hollowed by feet and water. One in seven is cracked or split
+    (which one lies where is decided in arch_paving.py)."""
     w, h = 1.3 - 2 * G, .95 - 2 * G
-    p = Patch(1.3, .95, seed=2300 + k * 11, bed=-.03)
+    p = Patch(1.3, .95, seed=2300 + k * 11, bed=-.024)
     r = rng(2300, k)
     q = [(G, G), (G + w, G), (G + w, G + h), (G, G + h)]
     slick = k in (2, 6, 9)
     o = dict(z=0, bevel=.016, relief=1.3, tone=r.uniform(.94, 1.06), hue=r.uniform(-.3, .15), soft=.008)
-    if k in (4, 11):                                                    # split in three
+    if k in (4, 11):                                                    # split, one part a little lower
         parts = [q]
-        for i in range(2):
+        for i in range(1 if k == 4 else 2):
             a = parts.pop(int(np.argmax([centroid(x)[2] for x in parts])))
             c = centroid(a)
             t = r.uniform(0, math.pi)
-            parts += [x for x in hf.cut_poly(a, (c[0] + r.uniform(-.12, .12), c[1] + r.uniform(-.1, .1)), (math.cos(t), math.sin(t))) if len(x) > 2]
+            parts += [x for x in hf.cut_poly(a, (c[0] + r.uniform(-.16, .16), c[1] + r.uniform(-.1, .1)), (math.cos(t), math.sin(t))) if len(x) > 2]
         for x in parts:
-            p.stone(shrink(x, .003), **{**o, 'z': -r.uniform(0, .008), 'tilt': r.uniform(-.012, .012, 2), 'corners': .3, 'chips': 1.4, 'edge': 1.7, 'bevel': .008, 'rough': .8, 'tone': o['tone'] * r.uniform(.93, 1.05)})
+            p.stone(shrink(x, .003), **{**o, 'z': -r.uniform(0, .009), 'tilt': r.uniform(-.014, .014, 2), 'corners': .2, 'chips': 1.1, 'edge': 1.7, 'bevel': .008, 'rough': .8, 'tone': o['tone'] * r.uniform(.9, 1.06)})
     else:
-        p.stone(q, tilt=(0, 0), chips=.9, corners=.25, cracks={1: 1, 7: 2, 10: 1}.get(k, 0), worn=.65 if slick else .12, rough=.42 if slick else r.uniform(.7, .82), dish=.008 if slick else .003, **o)
-    if k in (3, 8):                                                     # a rubbed line of waves
-        en = p.noise(.1, 4, 41)
-        for y in (.3, .38):
-            d = np.abs(p.Y - F(y) - F(.03) * np.sin(p.X * F(2 * math.pi / 1.3 * 5)) + en * F(.004))
-            p.H -= F(.007) * ss(-.3, .25, p.noise(.4, 3, 42)) * (1 - ss(.004, .013, d)) * p.mask
+        p.stone(q, tilt=(0, 0), chips=.8, corners=.3, cracks=int(k == 7), worn=.65 if slick else .15, rough=.42 if slick else r.uniform(.7, .82), dish=.01 if slick else .006, **o)
+    # hollows where water stood: broad, off centre, never two alike
+    x, y, a = r.uniform(.3, 1.0), r.uniform(.25, .7), r.uniform(0, math.pi)
+    X, Y = p.X - F(x), p.Y - F(y)
+    d = np.sqrt((X * F(math.cos(a)) + Y * F(math.sin(a))) ** 2 + ((Y * F(math.cos(a)) - X * F(math.sin(a))) * F(1.7)) ** 2) / F(r.uniform(.3, .5)) + p.noise(.3, 3, 43) * F(.45)
+    hollow = ss(1.05, .15, d) * p.mask
+    p.H -= hollow * F(.007)
+    p.tone *= 1 - hollow * F(.1)
     if k == 5:
-        nail(p, .65, .475, .05, seed=3, h=.018)
-    return p, p.finish(ARENA, stain=.5, stain_c='#23271f', warm='#77694f', cool='#5c6862', edge='#8f9188', edge_amount=.4, dirt='#12140f', joint='#10120e', macro=.18, wet=.6)
+        nail(p, .93, .3, .045, seed=3, h=.016)
+    return p, p.finish(ARENA, stain=.5, stain_c='#23271f', warm='#77694f', cool='#5c6862', edge='#8f9188', edge_amount=.4, macro=.18, wet=.6, **SILT)
 
 
 def drum(k):
@@ -253,7 +259,7 @@ def center():
         b = min(a + r.uniform(.44, .62), .3 + 2 * math.pi)
         if .3 + 2 * math.pi - b < .3:
             b = .3 + 2 * math.pi
-        ring_stone(p, r, c, c, 1.2, 1.95, a, b, tone=r.uniform(.88, 1.12), hue=r.uniform(-.4, .2), rough=r.choice([.45, .72, .78, .8]), corners=.3, chips=1.2, cracks=int(i in (2, 6, 9)), z=r.uniform(-.008, .006), worn=.2)
+        ring_stone(p, r, c, c, 1.2, 1.95, a, b, tone=r.uniform(.88, 1.12), hue=r.uniform(-.4, .2), rough=r.choice([.45, .72, .78, .8]), corners=.3, chips=1.0, cracks=int(i == 6), z=r.uniform(-.008, .006), worn=.2)
         a, i = b, i + 1
     X, Y = p.X - F(c), p.Y - F(c)
     R, A = np.sqrt(X * X + Y * Y), np.arctan2(Y, X)
@@ -293,4 +299,4 @@ def center():
     p.metal *= 1 - gap
     p.mask[R > 1.96] = 0
     p.paint[R > 1.96] = 0
-    return p, p.finish(ARENA, stain=.5, stain_c='#23271f', warm='#77694f', cool='#5c6862', edge='#8f9188', edge_amount=.4, dirt='#12140f', joint='#10120e', macro=.18, wet=.5)
+    return p, p.finish(ARENA, stain=.5, stain_c='#23271f', warm='#77694f', cool='#5c6862', edge='#8f9188', edge_amount=.4, macro=.18, wet=.5, **SILT)

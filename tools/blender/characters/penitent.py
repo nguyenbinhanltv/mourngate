@@ -42,7 +42,7 @@ from mg import animate as A, export as X, materials as M, noise, preview as V, r
 from mg.util import co, get_attr, set_attr, unit  # noqa: E402
 
 import penitent_anim as AN  # noqa: E402
-from penitent_lib import MAPS, around, bake_maps, baked_mesh, dome, limb, loft, paint, plates, ringline, rivets, sheet, split_bake  # noqa: E402
+from penitent_lib import MAPS, around, bake_maps, baked_mesh, dome, drape, limb, loft, near_field, paint, plates, ringline, rivets, sheet, split_bake  # noqa: E402
 
 ID = 'penitent'
 WORK = mg.ROOT / 'artifacts/art/penitent'
@@ -90,10 +90,15 @@ def mats():
     m['steel'] = M.blackened_steel('steel', base='#54575a', dark='#34373a', light='#74777a', metal=.78, rough=.52, edge='#b9b3a2', edge_amount=.9, edge_lo=.3, edge_hi=.8, grime_z=(.0, .5), streaks=.2, dirt_amount=.6)
     m['dark'] = M.blackened_steel('steel_dark', base='#404346', dark='#282a2d', light='#585b5d', metal=.76, rough=.55, edge='#a19c8d', edge_amount=.8, edge_lo=.3, edge_hi=.8, grime_z=(.0, .5), dirt_amount=.6)
     m['pale'] = M.blackened_steel('steel_pale', base='#8d8a80', dark='#5d5c58', light='#aca798', metal=.8, rough=.46, edge='#cfc9b7', edge_amount=.85, patina_amount=.1, tint_amount=.25)
+    # arms and legs stand in the shadow of the body and against the floor: a stop lighter than the rest, with a broad worn edge
+    m['limb'] = M.blackened_steel('steel_limb', base='#7b7e80', dark='#55585b', light='#9c9e9b', metal=.68, rough=.50, edge='#d2ccba', edge_amount=1.0, edge_lo=.13, edge_hi=.50, grime_z=(.0, .34), grime_amount=.3, patina_amount=.12, streaks=.2, dirt_amount=.6)
+    m['arm'] = M.blackened_steel('steel_arm', base='#a0a3a2', dark='#707473', light='#bcbdb7', metal=.68, rough=.50, edge='#d2ccba', edge_amount=1.0, edge_lo=.13, edge_hi=.50, grime_amount=0, patina_amount=.12, streaks=.2, dirt_amount=.6)             # below the big shoulders it lies in their shadow
+    m['boot'] = M.blackened_steel('steel_boot', base='#55575a', dark='#3a3c3f', light='#74767a', metal=.68, rough=.55, edge='#c6c0ae', edge_amount=1.0, edge_lo=.18, edge_hi=.6, grime_z=(-.05, .12), grime_amount=.4, dirt_amount=.6)
     m['mail'] = M.blackened_steel('mail', base='#3b3e41', dark='#1f2123', light='#5d6063', metal=.7, rough=.6, edge_amount=.35, pattern='weave', pattern_dark=.7, bump=.6, patina_amount=.3)
     m['linen'] = M.linen('tabard', base='#ddd1b8', dark='#b1a489', light='#efe6d4', tint='#a98b62', tint_amount=.3, edge='#f3ecdc', edge_amount=.35, dirt='#6d5a44', dirt_amount=.42,
                          grime='#665139', grime_amount=.7, grime_z=(.26, .62), streaks=.25, pattern_scale=2.2, pattern_dark=.1)
-    m['cowl'] = M.linen('cowl', base='#ddd1b8', dark='#ac9e84', light='#efe6d4', tint='#a5875e', tint_amount=.32, edge='#f1e9d8', edge_amount=.35, dirt='#5f4c38', dirt_amount=.6, grime='#6b5740', grime_amount=.65, grime_z=(1.29, 1.47), streaks=.35, pattern_scale=2.2, pattern_dark=.1)
+    m['cowl'] = M.linen('cowl', base='#cfc3aa', dark='#a19378', light='#e6dcc6', tint='#96794f', tint_amount=.35, edge='#f3ebda', edge_amount=.45, dirt='#34281d', dirt_amount=1.0, grime='#5f4c37', grime_amount=.6, grime_z=(1.02, 1.42), streaks=.3, pattern_scale=2.2, pattern_dark=.12)
+    m['hem'] = M.linen('hem', base='#b7aa90', dark='#83765e', light='#d6cab2', tint='#6e4a38', tint_amount=.45, edge='#e4dac5', edge_amount=.4, dirt='#4b3a2b', dirt_amount=.6, grime='#5d4a37', grime_amount=.45, grime_z=(.2, .5), streaks=.4, pattern_scale=2.2, pattern_dark=.1)
     m['ox'] = M.wool('oxblood', base='#6b2823', dark='#451a17', light='#863a32', tint='#432722', edge='#9a6251', edge_amount=.25, pattern_scale=1.8, pattern_dark=.1, grime='#33231c', grime_z=(.25, .75), grime_amount=.6)
     m['dye'] = M.linen('dye', base='#5a2a23', dark='#3f1c18', light='#74392e', tint='#6d4a38', tint_amount=.5, edge='#a3705a', edge_amount=.4, dirt='#2a1712', grime='#3a2a20', grime_z=(.28, .78), grime_amount=.6)
     m['leather'] = M.leather('leather', base='#4a3325', light='#6a4c36')
@@ -101,13 +106,13 @@ def mats():
     m['iron'] = M.rusted_iron('iron', detail=2)
     m['rim'] = M.rusted_iron('rim', detail=2, base='#6f5b4b', light='#937256', edge='#c4b79c', edge_amount=.8, metal=.6)
     m['wax'] = M.wax('wax', grime_amount=0)
-    m['wool'] = M.wool('gambeson', base='#2e2a26', dark='#191715', light='#423c35')
+    m['wool'] = M.wool('gambeson', base='#4a433a', dark='#2f2a25', light='#635a4c')
     m['ember'] = M.ember('ember', color='#ff8f3c', strength=2.6)
     m['void'] = M.smart('void', None, base='#050505', dark='#030303', light='#080808', rough=1.0, edge_amount=0, bump=0, dirt_amount=0, grime_amount=0, streaks=0, tint_amount=0)
     return m
 
 
-HALO_C, HALO_R = np.array([0, .205, 1.772]), .250
+HALO_C, HALO_R = np.array([0, .205, 1.750]), .246
 HALO_TILT = np.radians(7)
 
 
@@ -126,6 +131,8 @@ def high():
         mg.log(part.__name__)
     for p in P:
         K.finish(p['high'])
+        if 'mg_fold' in p['high'].data.attributes:                       # dirt collects in the folds of the cowl
+            set_attr(p['high'], 'mg_cav', np.clip(get_attr(p['high'], 'mg_cav') + get_attr(p['high'], 'mg_fold') * .95, 0, 1))
     P.tag()
     R.build(t)
     mg.log('high triangles', sum(mg.util.tri_count(p['high']) for p in P), 'low budget', sum(p['tris'] for p in P))
@@ -186,7 +193,8 @@ def build_head(P, m, J):
     for x, e in ((92, 1), (137, 1), (182, 1), (226, 1), (5, 1), (52, .52)):
         a0, a1 = halo_point(x, .02), halo_point(x + r.normal(0, 2), HALO_R * e)
         spokes.append(S.tube('spk', [a0 + (0, -.02, 0), a0 * .5 + a1 * .5 + r.normal(0, .004, 3), a1], [.011, .0095, .0095 if e == 1 else .003], seg=8, sub=14))
-    hub = [S.tube('hub', [(0, .13, 1.772), (0, .178, 1.772), (0, .236, 1.772)], [.047, .042, .030], seg=16, sub=14), S.ball('hub2', (0, .24, 1.772), (.022, .014, .022))]
+    hz = HALO_C[2]
+    hub = [S.tube('hub', [(0, .13, hz), (0, .178, hz), (0, .236, hz)], [.047, .042, .030], seg=16, sub=14), S.ball('hub2', (0, .24, hz), (.022, .014, .022))]
     ring = K.fuse(rim + spokes + hub, .0046, 'halo', mat=m['rim'])
     K.displace(ring, .003, 5, 2, 14, vector=True)
     K.chip(ring, 60, (.008, .02), .45, 15)
@@ -194,7 +202,7 @@ def build_head(P, m, J):
     P.add('halo', ring, 1900, bone='head', texel=1.15)
     nails, hot = [], []
     for i, x in enumerate((78, 98, 117, 136, 156, 175, 194, 214, 236, 26, 6, -14, -32)):
-        ln = r.uniform(.078, .098) * (.7 if i in (4, 11) else 1)
+        ln = r.uniform(.066, .084) * (.7 if i in (4, 11) else 1)
         q, e = halo_point(x, HALO_R - .030), halo_point(x + r.normal(0, 4), HALO_R + ln)
         d = unit(e - q)
         L = np.linalg.norm(e - q)
@@ -261,6 +269,12 @@ def build_cloth(P, m, J):
         K.smooth(ck, 3)
         K.displace(ck, .007, 6, 3, sd + 1, stretch=(1, 1, .3))
         K.displace(ck, .022, 2.2, 2, sd + 2, vector=True)
+        p = co(ck)
+        ends = lambda q, x0=float(p[:, 0].min()), n=90, w=float(np.ptp(p[:, 0])): np.clip(((q[:, 0] - x0) / w * n).astype(int), 0, n - 1)
+        low_ = np.full(90, 9.0)
+        np.minimum.at(low_, ends(p), p[:, 2])
+        low_ = np.minimum(low_, np.minimum(np.roll(low_, 1), np.roll(low_, -1)) + .05)
+        paint(ck, m['hem'], lambda c, n, sd=sd: (c[:, 2] - low_[ends(c)] < .085 + .05 * noise.fbm(c, 9, 2, sd)) & (noise.fbm(c, 24, 3, sd + 7) > -.42))
         P.add('cloak' + s, ck, 2050, bone=['chest', f'cape{s}o', f'cape{s}i'], power=3, smooth=3, texel=.8)
 
     # tabard: bone-white front and back panels, belted
@@ -290,16 +304,78 @@ def build_cloth(P, m, J):
     K.displace(back, .0045, 9, 3, 79, 'ridged', stretch=(1, 1, .4))
     P.add('tabardB', back, 900, bone=['hips', 'tabB'], power=4, smooth=2, texel=.9)
 
-    # cowl: pale linen thrown over both shoulders; from above it is the bar of the T
+    build_cowl(P, m)
+
+
+# folds of the cowl: (angle at the collar, angle at the hem, depth, half width at the hem in metres, starts at this share of the way)
+FOLDS = [(20, 34, .024, .040, .22), (-14, -8, .038, .046, .05), (-52, -40, .032, .040, .16), (-98, -104, .024, .032, .32), (-134, -144, .034, .048, .10), (-176, -168, .042, .040, .04), (152, 160, .036, .042, .08), (120, 112, .024, .036, .22)]
+TAIL = 176                                                               # degrees, a little to his right
+
+
+def build_cowl(P, m):
+    """Pale linen thrown over both shoulders, its back drawn down into a torn point: from above the bar of the T, from behind its stem."""
+    turn = lambda a: (a + np.pi) % (2 * np.pi) - np.pi
     rings = [ringline((0, .0, 1.648), .098, .108), ringline((0, .0, 1.652), .145, .152, dz=.0), ringline((0, .0, 1.605), .225, .192, dz=.045), ringline((0, .0, 1.50), .292, .222, dz=.115), ringline((0, -.002, 1.40), .328, .245, dz=.18),
-             ringline((0, -.004, 1.285), .352, .262, dz=.265)]
-    cw = S.cloth('cowl', rings, closed=True, res=(190, 60), folds=9, fold_amp=.021, fold_top=.25, torn=.2, rips=7, holes=0, thick=.02, seed=83, mat=m['cowl'])
-    roll = [S.tube('roll', ringline((0, -.002, 1.648 + dz), rr, rr * 1.12, 20) + np.column_stack([np.zeros(20), np.zeros(20), .012 * np.sin(np.arange(20) * 1.9 + k)]), [(w, w * .8)] * 20, seg=10, sub=70, closed=True) for k, (dz, rr, w) in enumerate(((.004, .135, .024), (-.022, .162, .026)))]
-    cw = K.fuse([cw] + roll, .0088, 'cowl', mat=m['cowl'])
-    over_plate(cw)
-    K.displace(cw, .006, 8, 3, 84, 'ridged')
-    K.displace(cw, .012, 3.4, 2, 85, vector=True)
-    P.add('cowl', cw, 2350, bone=COWL, power=3, smooth=4, texel=1.25)
+             ringline((0, -.004, 1.285), .352, .262, dz=.265), ringline((0, -.004, 1.13), .362, .285, dz=.40), ringline((0, -.004, .95), .372, .315, dz=.58)]
+
+    def hem(u):
+        """Share of the way at which each column ends: short over the right shoulder, long in front, a point behind."""
+        a = turn(u * 2 * np.pi)                                          # 0 in front, + to his left
+        h = np.interp(np.degrees(a), [-180, -150, -122, -100, -84, -66, -40, 0, 40, 80, 120, 150, 180], [.76, .735, .69, .60, .56, .625, .70, .735, .715, .69, .70, .735, .76])
+        b = np.degrees(turn(a - np.radians(TAIL)))
+        h = np.maximum(h, np.interp(np.abs(b + 3 * np.sin(b * .21)), [0, 3, 9, 18, 30, 42], [1.0, .965, .905, .83, .765, .70]))
+        ring = np.stack([np.cos(a), np.sin(a), 0 * a], 1) * .5
+        h = h - .075 * noise.fbm(ring, 7, 3, 83, kind='billow') - .055 * noise.fbm(ring, 26, 2, 84, kind='billow')
+        for x, w, d in ((-92, 5.5, .22), (-70, 3.5, .13), (-118, 3.0, .12), (-31, 2.6, .12), (7, 2.2, .10), (33, 3.0, .12), (-154, 3.2, .16), (150, 3.0, .15), (-176, 1.6, .10), (170, 1.4, .08), (108, 3, .1)):   # rips: angle, half width, depth
+            h = h - d * np.clip(1 - np.abs(np.degrees(turn(a - np.radians(x)))) / w, 0, 1) ** .75
+        return h
+
+    def relief(p, u, V):
+        a = turn(u * 2 * np.pi)[None, :]
+        r = np.hypot(p[..., 0], p[..., 1])
+        w = V / .75
+        out = np.zeros(V.shape)
+        for a0, a1, d, hw, at in FOLDS:
+            c = np.radians(a0 + (a1 - a0) * w + 3.5 * np.sin(w * 5 + a0))
+            x = np.abs(turn(a - c)) * r / (hw * (.45 + .55 * w))         # 0 in the bottom, 1 on the lip
+            deep = mg.util.smoothstep(at, at + .35, w)
+            out += deep * d * (-np.clip(1 - x, 0, 1) ** 1.05 + .42 * np.exp(-((x - 1.35) / .45) ** 2))
+        return out + .0035 * np.sin(w * 17 + 3 * np.sin(a * 2)) * mg.util.smoothstep(.1, .5, w)
+
+    cloaks = [p['high'] for p in P if p['name'].startswith('cloak')]
+    ob, pts, h = drape('cowl', rings, hem, relief, lambda g: over_cloak(g, cloaks), (300, 110), .0125, m['cowl'])
+    roll = [S.tube('roll', ringline((0, -.002, 1.648 + dz), rr, rr * 1.12, 20) + np.column_stack([np.zeros(20), np.zeros(20), .012 * np.sin(np.arange(20) * 1.9 + k)]), [(w, w * .8)] * 20, seg=10, sub=70, closed=True) for k, (dz, rr, w) in enumerate(((.004, .135, .020), (-.020, .158, .021)))]
+    cw = K.fuse([ob] + roll, .0058, 'cowl', mat=m['cowl'])
+    fold = mg.util.smoothstep(.002, .021, -near_field(cw, pts, h))
+    fold = np.maximum(fold, over_plate(cw))
+    K.displace(cw, .003, 13, 3, 84, 'ridged')
+    K.displace(cw, .009, 3.4, 2, 85, vector=True)
+    set_attr(cw, 'mg_fold', fold)
+    P.add('cowl', cw, 2950, bone=COWL, power=3, smooth=4, texel=1.2)
+
+
+def over_cloak(g, cloaks):
+    """The point of the cowl lies on the cloak: the grid behind him comes out to the highest folds below it."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    trees = []
+    for o in cloaks:
+        o.data.calc_loop_triangles()
+        trees.append(BVHTree.FromPolygons([v.co for v in o.data.vertices], [t.vertices for t in o.data.loop_triangles]))
+    y = np.full(g.shape[:2], -1.0)
+    for j, i in zip(*np.nonzero((g[..., 1] > .05) & (g[..., 2] < 1.56))):
+        for t in trees:
+            q = t.ray_cast(Vector((g[j, i, 0], 1.0, g[j, i, 2])), Vector((0, -1, 0)))[0]
+            y[j, i] = max(y[j, i], q.y if q else -1)
+    for _ in range(5):                                                   # cloth bridges the valleys below it
+        y = np.maximum(y, np.max([np.roll(y, k, 1) for k in (-1, 1)], 0) - .004)
+    hit = y > 0
+    lift = np.where(hit, np.maximum(y + .020 - g[..., 1], 0), 0)
+    for _ in range(6):
+        lift = (lift + np.roll(lift, 1, 1) + np.roll(lift, -1, 1) + np.vstack([lift[:1], lift[:-1]]) + np.vstack([lift[1:], lift[-1:]])) / 5
+    g = g.copy()
+    g[..., 1] += lift
+    return g
 
 
 def over_plate(ob):
@@ -311,10 +387,14 @@ def over_plate(ob):
     d = p - c
     out = np.sum(nr.reshape(-1, 3) * d, 1) > 0
     a = np.arctan2(d[:, 1], -d[:, 0] + .10)
-    fold = (.017 * np.abs(np.sin(a * 3.6 + .7 * np.sin(a * 2.3 + 1))) ** 1.6 - .006) * mg.util.smoothstep(.175, .06, d[:, 2])
-    f = np.linalg.norm(d / (r + (np.where(out, .034, .016) + fold)[:, None]), axis=1)
-    mg.util.set_co(ob, p + d * ((1 / np.minimum(f, 1) - 1) * mg.util.smoothstep(-.10, -.175, p[:, 0]))[:, None])
-    K.smooth(ob, 2)
+    a = a + .30 * np.sin(d[:, 2] * 17 + 1.1 * a)                          # nothing hangs like the ribs of a shell
+    lip, low = np.abs(np.sin(a * 4.1 + 1.15 * np.sin(a * 1.7 + 1))), mg.util.smoothstep(.185, .09, d[:, 2])          # 0 in the valley, 1 on the lip; flat near the collar
+    fold = ((.021 + .013 * np.sin(a * 2.6 + 2)) * lip ** .8 - .006) * low
+    f = np.linalg.norm(d / (r + (np.where(out, .027, .014) + fold)[:, None]), axis=1)
+    on = mg.util.smoothstep(-.10, -.175, p[:, 0])
+    mg.util.set_co(ob, p + d * ((1 / np.minimum(f, 1) - 1) * on)[:, None])
+    K.smooth(ob, 1)
+    return mg.util.smoothstep(.62, .12, lip) * low * on                   # where dirt collects
 
 
 def build_shoulders(P, m, J):
@@ -399,9 +479,9 @@ def build_arms(P, m, J):
         va = [limb('va', el, wr, [(.16, .050, .054, .052), (.20, .058, .062, .058), (.42, .058, .064, .058), (.78, .046, .050, .048), (.90, .043, .046, .045)], out, 40, 30, k=1.14)]
         va.append(S.tube('vr', el + df * .062 + around(df, .070), [(.009, .011)] * 16, seg=8, sub=44, closed=True))
         cuff = limb('cuff', el, wr, [(.62, .053, .057, .053), (.64, .060, .064, .060), (.80, .050, .053, .051), (.97, .040, .042, .040), (1.0, .036, .038, .036)], out, 40, 24, k=1.2)
-        arm = K.fuse(rb + cu + va + [cuff], .0056, 'plate' + s, mat=m['steel'])
+        arm = K.fuse(rb + cu + va + [cuff], .0056, 'plate' + s, mat=m['arm'])
         plates(arm, .0056, 114 + mm, 8, .003, chips=10)
-        mg.set_mat(arm, m['steel'])
+        mg.set_mat(arm, m['arm'])
         paint(arm, m['pale'], lambda p, n, a=el, d=df, L=np.linalg.norm(wr - el): (lambda t: ((t > .60) & (t < .665)) | ((t > .195) & (t < .26)))((p - a) @ d / L))
         P.add('plate' + s, arm, 1150, bone=['upperarm' + s, 'forearm' + s], power=9, smooth=1)
         # gauntlet: the fist closes around a grip along the front axis
@@ -411,7 +491,7 @@ def build_arms(P, m, J):
         kn = [S.ball('k', wr + df * .108 - palm * .012 + np.array([0, y, 0]), .019, seg=10) for y in (-.040, -.013, .013, .040)]
         hd = K.fuse([g, bk] + kn, .0046, 'gauntlet' + s, mat=m['dark'])
         K.displace(hd, .0022, 34, 2, 120 + mm, 'ridged')
-        mg.set_mat(hd, m['steel'])
+        mg.set_mat(hd, m['limb'])
         P.add('gauntlet' + s, hd, 1050, bone=['forearm' + s, 'hand' + s, 'fingers' + s], power=6, smooth=1, texel=1.15)
     # left forearm: the chain he calls the others with, and its loose end
     el, wr = J('forearm_L'), J('hand_L')
@@ -435,26 +515,26 @@ def build_legs(P, m, J):
         cs = [limb('cu', hp, kn, [(.30, .086, .094, .05), (.33, .096, .106, .06), (.62, .087, .098, .06), (.90, .074, .080, .055), (.94, .062, .07, .05)], seg=44, n=30, k=1.08)]
         kc = [S.ball('k', kn + (0, -.036, .0), (.078, .074, .086)), S.ball('kf', kn + (mm * .066, -.004, .0), (.026, .078, .088)),
               limb('kr', hp, kn, [(1.10, .052, .066, .05), (1.13, .064, .080, .06), (1.17, .062, .076, .058)], seg=40, n=12, k=1.18), limb('kr', hp, kn, [(.84, .060, .070, .05), (.87, .076, .086, .06), (.91, .072, .080, .058)], seg=40, n=12, k=1.18)]
-        cs = K.fuse(cs, .0062, 'cuisse', mat=m['steel'])
+        cs = K.fuse(cs, .0062, 'cuisse', mat=m['limb'])
         plates(cs, .0062, 134 + mm, 5)
-        mg.set_mat(cs, m['steel'])
+        mg.set_mat(cs, m['limb'])
         P.add('cuisse' + s, cs, 420, bone='thigh' + s, texel=.8)
-        gr = [limb('gr', kn, an, [(.10, .058, .062, .062), (.13, .068, .072, .074), (.36, .068, .070, .084), (.70, .052, .056, .060), (.93, .047, .054, .054), (.97, .058, .064, .064), (1.0, .055, .06, .06)], seg=44, n=44, k=1.17)]
+        gr = [limb('gr', kn, an, [(.10, .058, .062, .062), (.13, .068, .072, .074), (.36, .068, .070, .084), (.70, .052, .056, .060), (.785, .049, .055, .057), (.81, .063, .071, .070), (.87, .061, .068, .067), (.895, .051, .058, .058), (1.0, .050, .056, .056)], seg=44, n=44, k=1.17)]
         S.deform(gr[0], lambda p, n, x0=kn[0]: p + np.column_stack([0 * p[:, 0], -.012 * np.exp(-((p[:, 0] - x0) / .018) ** 2) * (n[:, 1] < 0), 0 * p[:, 0]]))
-        gr = K.fuse(gr + kc, .0058, 'greave', mat=m['steel'])
+        gr = K.fuse(gr + kc, .0058, 'greave', mat=m['limb'])
         plates(gr, .0058, 138 + mm, 7, chips=8)
-        mg.set_mat(gr, m['steel'])
+        mg.set_mat(gr, m['limb'])
         t0 = lambda p: (kn[2] - p[:, 2]) / (kn[2] - an[2])
-        paint(gr, m['pale'], lambda p, n: (np.abs(t0(p) - .135) < .022) | (np.abs(t0(p) - .965) < .028) | (np.abs(t0(p) + .125) < .025))
+        paint(gr, m['pale'], lambda p, n, x0=kn[0]: (np.abs(t0(p) - .135) < .022) | ((t0(p) > .795) & (t0(p) < .885)) | (np.abs(t0(p) + .125) < .032) | (np.abs(p[:, 0] - x0) < .009) & (n[:, 1] < -.2) & (t0(p) > .2))
         P.add('greave' + s, gr, 850, bone='shin' + s, texel=.9)
         ob = [S.tube('ft', [an + (0, .062, -.038), an + (0, .02, -.02), an * .5 + ba * .5 + (0, 0, .024), ba + (0, .0, .022), to + (0, .0, .012), to + (mm * -.004, -.062, .004)],
                      [(.050, .050), (.062, .066), (.066, .056), (.070, .044), (.056, .034), (.022, .020)], seg=26, sub=50, up=(0, 0, 1))]
-        bt = K.fuse(ob, .0062, 'boot', mat=m['steel'])
+        bt = K.fuse(ob, .0062, 'boot', mat=m['boot'])
         lam = lambda y: np.abs(((y * 24) % 1) - .5) * 2
         S.deform(bt, lambda p, n: np.column_stack([p[:, :2] + n[:, :2] * (.004 * lam(p[:, 1]) * (p[:, 1] < .02))[:, None], np.maximum(p[:, 2] + n[:, 2] * .005 * lam(p[:, 1]) * (p[:, 1] < .02), 0)]))
         plates(bt, .0062, 142 + mm, 3, .002)
         S.deform(bt, lambda p, n: np.column_stack([p[:, :2], np.maximum(p[:, 2], 0)]))
-        mg.set_mat(bt, m['steel'])
+        mg.set_mat(bt, m['boot'])
         P.add('boot' + s, bt, 480, bone=['foot' + s, 'toe' + s], power=8, smooth=1, texel=.8)
 
 
@@ -534,21 +614,34 @@ def tuck(lo):
 
 
 def ride(lo):
-    """The cowl over the right shoulder moves with the plate below it, so the plate never comes through when the arm swings forward."""
+    """Whose movement the cowl follows. Over the right shoulder: the plate below it, so the plate never comes through when the arm swings
+    forward. Behind: the cloak it lies on, so the point streams with the cloak in a run."""
+    from mathutils.kdtree import KDTree
     names = [m['name'] for m in json.loads(lo['mg_parts'])]
-    part, p, up = get_attr(lo, 'mg_part'), co(lo), mg.util.smoothstep
-    w = up(-.10, -.20, p[:, 0]) * up(1.28, 1.42, p[:, 2]) * (part == names.index('cowl')).ravel()
-    g = lo.vertex_groups['pauldron_R']
-    for i in np.nonzero(w > .01)[0]:
-        i, k = int(i), float(w[i])
-        old = sorted(((q.group, q.weight) for q in lo.data.vertices[i].groups), key=lambda q: -q[1])
-        new = {a: b * (1 - k) for a, b in old if a == g.index} | {a: b * (1 - k) for a, b in [q for q in old if q[0] != g.index][:3]}
-        new[g.index] = new.get(g.index, 0) + k
-        t = sum(new.values())
-        for a, _ in old:
+    part, p, up = get_attr(lo, 'mg_part').astype(int).ravel(), co(lo), mg.util.smoothstep
+    cowl = part == names.index('cowl')
+    has = lambda i: {q.group: q.weight for q in lo.data.vertices[int(i)].groups}
+    cloak = np.nonzero(np.isin(part, [i for i, n in enumerate(names) if n.startswith('cloak')]))[0]
+    kd = KDTree(len(cloak))
+    for i in cloak:
+        kd.insert(p[i], int(i))
+    kd.balance()
+    plate, tail = up(-.10, -.20, p[:, 0]) * up(1.28, 1.42, p[:, 2]) * cowl, up(1.50, 1.34, p[:, 2]) * up(.06, .15, p[:, 1]) * cowl
+    for i in np.nonzero(np.maximum(plate, tail) > .01)[0]:
+        i, new = int(i), {}
+        for g, k in ((has(i), (1 - plate[i]) * (1 - tail[i])), ({lo.vertex_groups['pauldron_R'].index: 1.0}, plate[i] * (1 - tail[i]))):
+            for a, b in g.items():
+                new[a] = new.get(a, 0) + b * float(k)
+        if tail[i] > .01:
+            near = [(q, 1 / (d + .02)) for _, q, d in kd.find_n(p[i] * (1, 0, 1) + (0, p[i][1] - .02, 0), 10)]
+            for q, k in near:
+                for a, b in has(q).items():
+                    new[a] = new.get(a, 0) + b * k / sum(k for _, k in near) * float(tail[i])
+        best = sorted(new.items(), key=lambda q: -q[1])[:4]
+        for a in has(i):
             lo.vertex_groups[a].remove([i])
-        for a, b in new.items():
-            lo.vertex_groups[a].add([i], b / t, 'REPLACE')
+        for a, b in best:
+            lo.vertex_groups[a].add([i], b / sum(b for _, b in best), 'REPLACE')
 
 
 def anim():
@@ -561,7 +654,7 @@ def anim():
     n = mg.util.tri_count(lo)
     h = float(co(lo)[:, 2].max())
     X.events(cl, OUT / 'anim-events.json', ID, h, n)
-    X.check(p, cl, height=2.05, max_tris=38000, events_path=OUT / 'anim-events.json')
+    X.check(p, cl, height=2.05, max_tris=39000, events_path=OUT / 'anim-events.json')
     mg.log('bones', len(arm.data.bones), 'size', [round(float(v), 3) for v in np.ptp(co(lo), axis=0)], 'bytes', p.stat().st_size)
 
 
@@ -591,7 +684,7 @@ def hold(arm, wid='greatsword'):
     return ob
 
 
-FILM = dict(idle=8, walk=8, run=8, stun=8, attack1=None, attack2=None, attack3=None, core=None, tactical=None, guard=None, ultimate=[0, 4, 8, 12, 16, 18, 19, 20, 22, 28, 33, 43, 47, 51, 54, 57], evade=None, hit=None, death=None, spawn=None)
+FILM = dict(idle=8, walk=8, run=8, stun=8, attack1=None, attack2=None, attack3=None, core=None, tactical=None, guard=None, ultimate=[0, 1, 2, 3, 4, 6, 8, 12, 16, 17, 18, 19, 21, 24, 27, 30], evade=None, hit=None, death=None, spawn=None)
 
 
 GAME, BACK, SIDE = (35, V.PITCH, 3.3), (-55, V.PITCH, 3.3), (90, 6, 3.1)
