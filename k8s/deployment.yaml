@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mourngate
+  labels: { app: mourngate }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector: { matchLabels: { app: mourngate } }
+  # An update starts the new pod before it stops the old one, so there are two until the last download has ended.
+  strategy: { type: RollingUpdate, rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }
+  template:
+    metadata:
+      labels: { app: mourngate }
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: { kubernetes.io/arch: amd64 }
+      securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: { type: RuntimeDefault } }
+      # A model of 11 MB on a slow line must not be cut off: 5 s of preStop, then the 110 s of deploy/nginx.conf.
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: web
+          image: ghcr.io/nguyenbinhanltv/mourngate:RELEASE # CI writes the commit here
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 10, periodSeconds: 15 }
+          lifecycle: { preStop: { exec: { command: [sleep, "5"] } } } # let the ingress drop the pod before nginx stops
+          resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: { sizeLimit: 16Mi } }]

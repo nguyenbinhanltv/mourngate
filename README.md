@@ -47,6 +47,26 @@ pnpm build && pnpm verify    # plays the game in headless Chromium, writes scree
 pnpm verify --url http://localhost:8080    # the same against a container or the live site
 ```
 
+## Release
+
+A push to `main` runs [`release.yml`](.github/workflows/release.yml): types, tests, assets and build; then the image, tried the way the cluster runs it, published as `ghcr.io/nguyenbinhanltv/mourngate:<commit>`; then the branch `deploy` gets the manifest rendered from `k8s/`, and Argo CD puts it into the cluster. The image also carries the assets of the release before, for tabs that are still open.
+
+To try the image here, without publishing anything:
+
+```bash
+docker build -t mourngate-local .
+docker run --rm -d --name mourngate -p 8080:8080 --read-only --tmpfs /tmp --user 101:101 --cap-drop ALL --security-opt no-new-privileges --memory 128m mourngate-local
+bash scripts/check-http.sh http://localhost:8080    # headers, and every file with its size
+pnpm verify --url http://localhost:8080
+docker stop mourngate
+```
+
+Going back to an earlier release, and how the cluster is set up: [`docs/deployment.md`](docs/deployment.md), section 6.
+
 ## Sound
 
 `pnpm audio` synthesises every sound offline. `pnpm audio:elevenlabs` replaces them with generated ones; it needs `ELEVENLABS_API_KEY` in `.env` and runs on a developer's machine only. The game never calls the service.
+
+## Licence
+
+The source code is under the MIT License. The models, pictures, sounds and texts of the game are not: all rights reserved. [`LICENSE`](LICENSE) has the terms of both.

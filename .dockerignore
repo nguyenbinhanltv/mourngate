@@ -1,0 +1,11 @@
+# Only what the Dockerfile copies.
+*
+!package.json
+!pnpm-lock.yaml
+!index.html
+!tsconfig.json
+!vite.config.ts
+!public
+!src
+!deploy/nginx.conf
+**/.DS_Store

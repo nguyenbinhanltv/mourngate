@@ -281,6 +281,8 @@ describe('arena', () => {
 
 describe('dungeon generator', () => {
   const SEEDS = 200;
+  /** Processor time in ms. On a shared machine a pause of 50 ms in the middle of a dungeon is nothing special, and the clock counts it. */
+  const spent = (): number => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
 
   it('is deterministic, and different for another seed or tier', () => {
     expect(generateDungeon(77, 4)).toEqual(generateDungeon(77, 4));
@@ -306,9 +308,9 @@ describe('dungeon generator', () => {
       const name = `seed ${seed} tier ${tier}`;
       let time = Infinity;
       for (let run = 0; run < 3; run++) {
-        const t0 = performance.now();
+        const t0 = spent();
         generateDungeon(seed, tier);
-        time = Math.min(time, performance.now() - t0);
+        time = Math.min(time, spent() - t0);
       }
       times.push({ name, time });
       const level = generateDungeon(seed, tier);
@@ -320,8 +322,8 @@ describe('dungeon generator', () => {
       if (level.gates.some((g) => g.id === 'vault')) vaults++;
       if (level.stations.some((s) => s.kind === 'shrine')) shrines++;
     }
-    // Alone a dungeon takes 3 ms, the slowest of these 6 ms. The tests run at a low priority on a machine that may be busy
-    // and then take twenty times as long, all of them alike: so each is measured against the middle one.
+    // Alone a dungeon takes 3 ms, the slowest of these 6 ms. Slow cores need several times as long, for all of them alike:
+    // so each is measured against the middle one.
     times.sort((a, b) => a.time - b.time);
     const middle = times[SEEDS >> 1]!.time, slowest = times.at(-1)!;
     expect(middle, 'the middle one').toBeLessThan(60);

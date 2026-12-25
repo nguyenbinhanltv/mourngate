@@ -2,14 +2,14 @@
 
 Goal: the game runs at **https://mourngate.alandev.io.vn**, served from the k3s cluster, namespace `indie-game-libraries`, kept in step by Argo CD.
 
-State: a plan, read by three independent reviewers on 2026-12-25 (cluster, web delivery, publishing) and corrected after their findings. Nothing has been applied.
+State: a plan, read by three independent reviewers on 2026-12-25 (cluster, web delivery, publishing) and corrected after their findings. The files of section 3 are written and were tried on one machine, for arm64 and amd64, on 2026-12-25. The owner approved the plan and took the decisions of section 7 on the same day. Nothing has been pushed, published or applied.
 
 ## 1. What is there already
 
 | Part | State |
 |---|---|
 | Cluster | k3s 1.37, one amd64 node, about a third of its memory in use |
-| Argo CD | project `default`; follows public GitHub repositories, and one private one with a deploy key |
+| Argo CD | project `default`; follows public GitHub repositories without a key |
 | Namespace | `indie-game-libraries` holds five games, no quota, no network policy |
 | Ingress, certificates | ingress-nginx, class `nginx`; cert-manager, issuer `letsencrypt-prod`, DNS challenge through Cloudflare |
 | Name | `mourngate.alandev.io.vn` goes through Cloudflare and reaches the cluster: 404, because no Ingress knows the name yet |
@@ -31,26 +31,28 @@ Done before the first release:
 1. **Names with a hash.** `cantor.glb` becomes `cantor.1a2b3c4d.glb`, computed from the bytes in `dist`. The build puts one table (plain path to hashed name, about 5 KB) into `index.html`, as data: the page is asked for on every visit, so it always has the names of its own release, and a changed sound changes no script. JSON files are never rewritten: every name, also one read from `ground.json` or `audio-manifest.json`, goes through one function `assetUrl(path)`. Without a table (dev server, tests, scripts) it returns the plain path. A path that is not in the table is not requested.
 2. **Compressed once, at build time**, for `.js`, `.css`, `.json`, `.glb`; nginx sends the `.gz` files.
 3. **The assets of the release before stay in the image**, in a layer of their own. A tab that was open during a release still finds its files.
-4. **A cache rule at Cloudflare** for this host and `/assets/`: eligible for cache, edge time "use the origin's header, otherwise bypass"; and Smart Tiered Cache, which applies to the whole zone.
+4. **A cache rule at Cloudflare** for this host and `/assets/`: eligible for cache, edge time "use the origin's header, otherwise bypass", browser time "respect origin"; and Smart Tiered Cache, which applies to the whole zone.
 
 After the first release, by size: smaller pictures inside the models (22.6 MB, the largest part); the second hero, the great enemy and the weapons not worn loaded later (about 10 MB); meshes and clips compressed (12 MB as sent). Under 20 MB is only possible with the first.
 
-## 3. Files to add or change
+## 3. Files added or changed
 
 | File | What it is |
 |---|---|
-| `Dockerfile`, `.dockerignore` | Stage 1: node 24, `pnpm install --frozen-lockfile`, `pnpm build`, gzip. Stage 2: `nginx-unprivileged`, uid 101, port 8080, plus the previous release's assets (build argument, empty the first time). About 105 MB. |
-| `deploy/nginx.conf` | `/healthz`. Names that match `.<8 hex digits>.ext`, and Vite's own, are `public, max-age=31536000, immutable`; everything else is `no-cache`; a 404 below `/assets/` is `no-store`, or Cloudflare keeps it for three minutes. The page is `no-cache, no-transform`. Types for `glb`, `ogg`, `webp`, and `text/plain; charset=utf-8` for `licenses.md`, which the settings link to. |
-| `k8s/{deployment,service,ingress,kustomization}.yaml` | One replica, the new pod before the old one stops, `terminationGracePeriodSeconds: 120` so that a large model is not cut off; read-only root, no capabilities, no service account token; requests 10m CPU and 32 Mi, limit 128 Mi (a trial with 20 downloads at once peaked at 69 MB) |
+| `Dockerfile`, `.dockerignore` | Stage 1: node 24, `pnpm install --frozen-lockfile`, `pnpm build`, gzip, and a list of the hashed names of this release (`/srv/own-assets.txt`, not served). Stage 2 takes from the release before what is on its list and not in the new build, so nothing is handed on twice; the build argument `PREVIOUS` names that image and is empty the first time. Stage 3: `nginx-unprivileged`, uid 101, port 8080, the site in `/srv/www`. 108 MB to pull, plus what changed since the release before. |
+| `deploy/nginx.conf` | The whole configuration, because `worker_shutdown_timeout` has no place in a part of it. `/healthz`. Names that match `.<8 hex digits>.ext`, and Vite's own, are `public, max-age=31536000, immutable`; `manifest.json` and `licenses.md` are `no-cache`, the page is `no-cache, no-transform`. Every 404 is `no-store`, or Cloudflare keeps it for three minutes. Types for `glb`, `ogg`, `webp`, and `text/plain; charset=utf-8` for `licenses.md`, which the settings link to. Only GET and HEAD, no body above 1 KB. |
+| `k8s/{deployment,service,ingress,kustomization}.yaml` | One replica, the new pod before the old one stops. `terminationGracePeriodSeconds: 120`: 5 s until the ingress has dropped the pod, then nginx has 110 s to end the running downloads (one of 99 s survived a stop). While both pods get requests, the ingress asks the other one for a file that the first does not have (`proxy-next-upstream` with `http_404`). Read-only root, no capabilities, no service account token; requests 10m CPU and 32 Mi, limit 128 Mi (20 downloads of the largest model at once peaked at 56 MB) |
 | `deploy/argocd-application.yaml` | Application `mourngate`, branch `deploy`, automated with prune and self-heal |
-| `.github/workflows/release.yml` | Actions pinned by commit. The release job runs only for `refs/heads/main`. `sim-perf.test.ts` measures time, so it runs in a step of its own that cannot stop a release; the 200-dungeon test gets a longer limit. |
-| `scripts/check-http.sh` | Health, page, headers, and every file of the manifest by its hashed name, with its size, compression and cache header. 180 s per file, not 20. |
-| `scripts/verify.mjs --url <address>` | The browser checks against a container or the live site; today they only know the local server |
-| `licenses.md` in the build, `LICENSE` | Vite writes the texts for three, react, react-dom and scheduler (`build.license`); today the build ships without them. Our own terms: section 7. |
+| `.github/workflows/release.yml` | Actions pinned by commit. The release job runs only for `refs/heads/main`. `PREVIOUS` is the last image on the branch `deploy` that is not of the same commit; if GHCR no longer has it, the release goes on without it and says so. The image that was tried is the one that is pushed, not a second build. A commit that is released twice leaves the branch as it is. The tests run one file at a time, so that none runs out of time because of its neighbours; the 200-dungeon test counts processor time and has a limit of two minutes. `sim-perf.test.ts` measures time itself, so it runs in a step of its own that cannot stop a release. `slot.test.ts` is left out: it checks the job queue of a developer's desktop. `cantor-trace.test.ts` skips itself on Linux: it compares the exact bits of doubles recorded on a Mac, and Math gives other last bits there. |
+| `scripts/check-http.sh` | Health, page, headers, two missing files, and every file of the table in `index.html` by its hashed name, with its size, compression and cache header; four at a time, 180 s per file. The sizes come from `dist/` if the server has that same build, otherwise from the server's `manifest.json`; the last lines say which. |
+| `scripts/verify.mjs --url <address>` | The browser checks against a container or the live site |
+| `licenses.md` in the build, `LICENSE` | Vite writes the texts for three, react, react-dom and scheduler (`build.license`). `LICENSE`: MIT for the source code, all rights reserved for models, pictures, sounds and texts. |
 
 Security policy: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; frame-ancestors 'self' https://alandev.io.vn; base-uri 'none'`. Today's build needs no more. Compressed meshes will need `'wasm-unsafe-eval'` in the same release.
 
 ## 4. Before strangers play it
+
+All of this is built (2026-12-25), apart from the last point; "today" means before that.
 
 * **Words that belong to the reference game** and are visible to players. Must change: Waller, Vulnerable, Overpower, Temper and Tempering, Item Power, Ice Armour, Permafrost, Sanctuary. Ordinary words, the owner decides: Hoarfrost, Glyph. A test reads all visible texts and fails on them.
 * **A failed download must not look like a broken game.** Today one failed request replaces a hero or the whole building kit by block figures, without a message or a second try. A model is asked for three times; then the loading screen says so and offers to try again.
@@ -64,14 +66,15 @@ Security policy: `default-src 'self'; script-src 'self'; style-src 'self' 'unsaf
 
 | # | Step | Who | Done when |
 |---|---|---|---|
-| 0 | Decide section 7 | **you** | |
-| 1 | Clean the history once, before the first push: all commits carry a company address as author, and one document names the reference game through the old folder name. Rewrites every commit, so only while no background group runs. | Claude, after your yes | only the GitHub noreply address is left in the log |
+| 0 | Decide section 7 | **you** | done on 2026-12-25 |
+| 1 | Clean the history once, before the first push. Every commit gets the GitHub noreply address of the account as author and committer. The old folder name, which names the reference game (`docs/reference-breakdown.md`), and the name of a private repository, which older versions of this file have, go from every commit. Rewrites every commit, so only while no background group runs, and with a copy of the old history kept on this machine. | Claude | the log has only the noreply address, and a search through all commits finds neither name |
 | 2 | Sections 2 to 4 | Claude, on this machine only | tests pass; the image runs read-only; the browser checks pass against the container, on WebGPU and WebGL 2, with no stand-in in use |
-| 3 | Tests once on Linux: `docker run --init`, Debian image with `procps`, a fresh clone inside the container (a folder shared by macOS would hide a wrong `A.glb`) | Claude | same result as here |
-| 4 | Create `nguyenbinhanltv/mourngate` on GitHub, push `main` | **you** | Actions is green, the branch `deploy` exists |
+| 3 | Tests on Linux, once more after the last merge and with the files left out that `release.yml` leaves out: `docker run --init`, Debian image with `procps`, a fresh clone inside the container (a folder shared by macOS would hide a wrong `A.glb`) | Claude | same result as here |
+| 4 | Create `nguyenbinhanltv/mourngate` on GitHub, public and empty | Claude | the page of the repository opens without a login |
+| | Push `main` | **you** | Actions is green, the branch `deploy` exists |
 | 5 | Make the package public on GHCR if it is not (cannot be undone) | **you** | the image can be pulled without a login |
-| 6 | `kubectl --context alandev apply -f deploy/argocd-application.yaml`, once; with a private repository also its deploy key | Claude after your yes, or you | `Synced`, `Healthy`, certificate ready |
-| 7 | Cache rule and Smart Tiered Cache | **you** | a second request for a model says `cf-cache-status: HIT` |
+| 6 | `kubectl --context alandev apply -f deploy/argocd-application.yaml`, once | Claude | `Synced`, `Healthy`, certificate ready |
+| 7 | Cache rule and Smart Tiered Cache. In the rule, browser time "respect origin": `manifest.json` lies below `/assets/` too, and Cloudflare must not write a time of its own over its `no-cache` | **you** | a second request for a model says `cf-cache-status: HIT` |
 | 8 | Check the live site | Claude | `check-http.sh` and `verify.mjs --url` pass; the time of a first visit is written down |
 
 The improvement loop goes on committing locally. Pushing `main` is blocked for Claude by the settings; pushing `deploy` or starting the workflow by hand is not, so Claude does neither without a yes.
@@ -94,18 +97,13 @@ kubectl --context alandev -n argocd patch application mourngate --type merge -p 
 kubectl --context alandev -n argocd delete application mourngate
 ```
 
-Without the finalizer the game would go on running, unmanaged. Do not use `argocd app delete` as it is: the command line on this machine is logged in to another Argo CD server.
+Without the finalizer the game would go on running, unmanaged. `argocd app delete` is no replacement: it talks to the server it was last logged in to, which may be another one.
 
-## 7. To decide
+## 7. Decided on 2026-12-25
 
-**Repository.**
+* **Repository:** public, like the other five games, and the image too. Everybody sees the code, the history and `docs/reference/`, which measures another company's game. This cannot be taken back, so step 1 comes before the first push.
+* **Account:** everything goes up as `nguyenbinhanltv`.
+* **Who:** Claude creates the repository and registers the application with Argo CD; the owner pushes `main`.
+* **Terms for our own work:** MIT for the source code. All rights reserved for models, pictures, sounds and texts, because MIT for the whole repository would give them away as well.
 
-| | What it takes | What it means |
-|---|---|---|
-| A. Public, like the other five games | nothing | everybody sees the code, the history and `docs/reference/`, which measures another company's game. Cannot be taken back. |
-| **B. Private, with a public image** (recommended) | one read-only deploy key in Argo CD, as another repository has | the image holds only what the site serves anyway; no pull secret. Can become public later. Actions minutes are limited and its machines have 2 processors, not 4. |
-| C. Both private | also a pull secret with a token that has to be renewed | no gain over B |
-
-**Terms for our own work.** All rights reserved (proposed), or a licence for the code that leaves out models, sound and texts. Four of the other games are under MIT; copying that here would give the assets away as well.
-
-**Cloudflare's terms.** The free plan [reserves the right to limit](https://www.cloudflare.com/service-specific-terms-application-services/) sites that serve mostly large files, and a limit would touch the other sites of the account too. Fine for a small audience; with many players, move `/assets/` to object storage.
+**Good to know: Cloudflare's terms.** The free plan [reserves the right to limit](https://www.cloudflare.com/service-specific-terms-application-services/) sites that serve mostly large files, and a limit would touch the other sites of the account too. Fine for a small audience; with many players, move `/assets/` to object storage.

@@ -70,7 +70,7 @@ describe.each(CLASSES)('balance of class %i', (classId) => {
         expect(time, `measured seconds, enemy ${type} at ${level}`).toBeLessThan(max);
       }
     }
-  }, 9000);
+  });
 
   it('never leaves a drop-dependent hero far behind the average', () => {
     for (const { level, heroes } of runs) {

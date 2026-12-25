@@ -1,0 +1,100 @@
+# Pull requests are checked. A push to main also publishes the image and points the branch `deploy`, which Argo CD
+# follows, at it. `pnpm verify` needs a graphics card and stays on a developer's machine.
+name: release
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+# A release that has begun goes on to its end, and the next one waits for it.
+concurrency: { group: "release-${{ github.ref }}", cancel-in-progress: false }
+permissions: { contents: read }
+env: { IMAGE: "ghcr.io/${{ github.repository }}" }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # One file at a time: a test must not run out of time because of its neighbours. Left out: sim-perf, which has the
+      # next step, and slot, the job queue of a developer's desktop.
+      - run: pnpm exec vitest run --maxWorkers 1 --exclude tests/sim-perf.test.ts --exclude tests/slot.test.ts
+      - name: Speed of the simulation
+        # Measured on a machine shared with strangers: worth a look, but no reason to stop a release.
+        continue-on-error: true
+        run: pnpm exec vitest run tests/sim-perf.test.ts
+      - run: pnpm assets:check
+      - run: pnpm build
+
+  release:
+    # Also when started by hand, which works on any branch. A pull request has a ref of its own.
+    if: github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: write, packages: write } # contents: the branch `deploy`
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Before the build: it pulls the image of the release before, which may be private.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
+      - name: Find the release before
+        id: previous
+        run: |
+          set -euo pipefail
+          tip=$(git ls-remote origin refs/heads/deploy)
+          [ -n "$tip" ] || { echo "This is the first release."; exit 0; }
+          git fetch -q origin deploy
+          # A commit released twice must not count as the release before itself.
+          for commit in $(git rev-list FETCH_HEAD); do
+            image=$(git show "$commit:mourngate.yaml" | sed -n 's/^ *-* *image: //p')
+            [ "$image" != "$IMAGE:$GITHUB_SHA" ] || continue
+            if answer=$(docker buildx imagetools inspect "$image" 2>&1); then
+              echo "image=$image" | tee -a "$GITHUB_OUTPUT"
+            else
+              grep -q 'not found' <<<"$answer" || { echo "$answer"; exit 1; }
+              echo "::warning::$image is gone. Tabs that are open now will miss files."
+            fi
+            break
+          done
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: "${{ env.IMAGE }}:${{ github.sha }}"
+          build-args: "PREVIOUS=${{ steps.previous.outputs.image }}"
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Run it the way the cluster does
+        run: |
+          docker run -d --name candidate --read-only --tmpfs /tmp --user 101:101 --cap-drop ALL --security-opt no-new-privileges --memory 128m -p 8080:8080 "$IMAGE:$GITHUB_SHA"
+          bash scripts/check-http.sh http://localhost:8080 || { docker logs candidate; exit 1; }
+      # The very image that was tried, not a second build of it.
+      - name: Publish
+        run: docker push -q "$IMAGE:$GITHUB_SHA"
+      - name: Point the branch deploy at the new image
+        env: { GIT_AUTHOR_NAME: "github-actions[bot]", GIT_AUTHOR_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com", GIT_COMMITTER_NAME: "github-actions[bot]", GIT_COMMITTER_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com" }
+        run: |
+          set -euo pipefail
+          kubectl kustomize k8s | sed "s/:RELEASE$/:$GITHUB_SHA/" > "$RUNNER_TEMP/app.yaml"
+          grep -q "mourngate:$GITHUB_SHA" "$RUNNER_TEMP/app.yaml"
+          tree=$(printf '100644 blob %s\tmourngate.yaml\n' "$(git hash-object -w "$RUNNER_TEMP/app.yaml")" | git mktree)
+          parent=$(git ls-remote origin refs/heads/deploy | cut -f1)
+          if [ -n "$parent" ]; then
+            git fetch -q --depth=1 origin deploy
+            # The same commit released again. `git revert`, the way back, stops at a commit that changes nothing.
+            [ "$(git rev-parse "$parent^{tree}")" != "$tree" ] || { echo "The branch names this image already."; exit 0; }
+          fi
+          commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "Deploy $GITHUB_SHA")
+          git push origin "$commit:refs/heads/deploy"

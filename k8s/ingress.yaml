@@ -1,0 +1,20 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mourngate
+  labels: { app: mourngate }
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    # For some seconds of an update both pods get requests. What the old one does not have yet, the new one is asked for.
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout http_404"
+spec:
+  ingressClassName: nginx
+  tls: [{ hosts: [mourngate.alandev.io.vn], secretName: mourngate-tls }]
+  rules:
+    - host: mourngate.alandev.io.vn
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: mourngate, port: { name: http } } }
