@@ -249,6 +249,53 @@ describe('engine without a sound card', () => {
     audio.dispose();
     expect(audio.info.state).toBe('closed');
   });
+
+  it('plays without sound where no context can be made, and tries again', () => {
+    let tries = 0;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.stubGlobal('AudioContext', class { constructor() { tries++; throw new Error('no device'); } });
+    const audio = createAudio({ manifest });
+    audio.prepare();
+    audio.unlock();
+    audio.play('ui.open');
+    audio.onEvents(null, { x: 0, z: 0 });
+    expect([tries, warn.mock.calls.length, audio.info.state]).toEqual([2, 2, 'locked']);
+    audio.dispose();
+    warn.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('is ready but silent until the first gesture', () => {
+    let made = 0;
+    let state = 'running';
+    const node = (): object => new Proxy({}, { get: (_, k) => (k === 'connect' ? (to: object) => to : k === 'disconnect' ? () => undefined : { value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} }), set: () => true });
+    vi.stubGlobal('document', { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} });
+    vi.stubGlobal('AudioContext', class {
+      currentTime = 0;
+      destination = {};
+      createGain = node;
+      createStereoPanner = node;
+      createDynamicsCompressor = node;
+      createWaveShaper = node;
+      createBiquadFilter = node;
+      constructor() { made++; }
+      get state(): string { return state; }
+      suspend(): Promise<void> { state = 'suspended'; return Promise.resolve(); }
+      resume(): Promise<void> { state = 'running'; return Promise.resolve(); }
+      close(): Promise<void> { return Promise.resolve(); }
+    });
+    const audio = createAudio({ manifest });
+    audio.prepare();
+    audio.prepare();
+    // The settings are read while the title is up: that must not start it either.
+    audio.setMix({ master: 1, sfx: 1, music: 1, ambience: 1, muted: false });
+    audio.play('ui.open');
+    expect([made, state, audio.info.state, audio.info.started]).toEqual([1, 'suspended', 'locked', 0]);
+    audio.unlock();
+    expect([made, state, audio.info.state]).toEqual([1, 'running', 'running']);
+    audio.dispose();
+    vi.unstubAllGlobals();
+  });
 });
 
 /** Drives the real engine with an audio context that only writes down which cue starts when. */

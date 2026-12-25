@@ -23,6 +23,8 @@ import { Frame, Nameplates, Overlay, TopBar } from './nameplates';
 import { Toasts } from './toasts';
 
 export interface Hud {
+  /** Behind the loading screen: paints the bar, the globes and the map of this level, so that no frame of play has to. */
+  warm(w: World): Promise<void>;
   /** Once per rendered frame, after the sim steps. `dt` = real seconds. */
   sync(w: World, cam: IsoCam, dt: number): void;
   /** Once per frame before World.events is cleared. */
@@ -188,12 +190,26 @@ class HudView implements Hud {
     this.top.reset();
   }
 
-  sync(w: World, cam: IsoCam, dt: number): void {
+  async warm(w: World): Promise<void> {
+    // A canvas does not wait for a font: the digits would stay in the wrong one.
+    await document.fonts.load("16px 'Lining Digits'", '0').catch(() => undefined);
     if (w !== this.world) this.enter(w);
-    if (!this.visible) return;
+    this.prepare();
+    this.bar.update(w, 0, isSafeCamp(w));
+    this.side.update(w, 0, 0);
+  }
+
+  /** Settings and window size, also while the HUD is hidden: a title screen can stand still, a fight cannot. */
+  private prepare(): void {
     if (this.look.read(this.api.profile.settings)) this.relook();
     // Baking the iron takes a while, so a window that is being dragged keeps the old layout until it rests.
     if (!this.frame || (this.staleSince >= 0 && performance.now() - this.staleSince > 150)) this.layout();
+  }
+
+  sync(w: World, cam: IsoCam, dt: number): void {
+    if (w !== this.world) this.enter(w);
+    this.prepare();
+    if (!this.visible) return;
     // The loop does not pass its interpolation factor; this keeps labels glued to the models at any frame rate.
     this.lag = Math.max(0, Math.min(FIXED_DT, this.lag + dt * w.timeScale - (w.tick - this.lastTick) * FIXED_DT));
     this.lastTick = w.tick;

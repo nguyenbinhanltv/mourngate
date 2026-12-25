@@ -6,7 +6,7 @@
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "944 of 944",
+    "unitTests": "946 of 946",
     "openTests": [],
     "browser": {
       "pass": [
@@ -28,7 +28,7 @@
       ],
       "open": []
     },
-    "webgl2": "combat, runs and perf pass at 1080p (resolution 0.85), one frame of 33 ms"
+    "webgl2": "title, combat and perf pass at 1080p (resolution 0.85), longest frame 16.8 ms"
   },
   "metrics": {
     "scene": "46 enemies, 60 decals, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
@@ -36,7 +36,7 @@
     "p95FrameMs": 16.8,
     "simMs": 0.2,
     "drawCalls": 178,
-    "triangles": 1704020,
+    "triangles": 1625956,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
@@ -78,7 +78,7 @@
     ]
   },
   "standIns": [],
-  "next": "Standing bells when their check is through; then a start without a hitch or gear on the body.",
+  "next": "Gear on the body when its first pieces are through; else the bells that ask for more.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",
@@ -94,13 +94,12 @@
     "person": "nobody has played or listened yet"
   },
   "loop": {
-    "iteration": 7,
-    "target": "Bell-shrines: standing bells in the undervaults that change one rule for twenty seconds",
-    "lens": "new feature expansion",
-    "why": "Gear on the body is first in the queue, and its first pieces are being modelled apart. The bells come next by value for the effort: a peak in the middle of a run and a reason to leave the shortest way.",
+    "iteration": 8,
+    "target": "A start without a hitch: the HUD is painted and the audio graph built behind the loading screen",
+    "lens": "performance",
+    "why": "The game is live, and the standstill met every player in the first second of play. Small, measurable, and next to nothing else touches these files.",
     "queue": [
       "Gear on the body",
-      "A start without a hitch",
       "Bells that ask for more",
       "Contracts of the ringers",
       "Last rites",
@@ -108,7 +107,7 @@
       "A second set of rooms"
     ],
     "finding": "Two of the four rules pay a player who ignores them just as well.",
-    "nextTarget": "Standing bells when their check is through, then the rest of Gear on the body",
+    "nextTarget": "Bells that ask for more (running), Gear on the body (first pieces in repair)",
     "done": [
       {
         "iteration": 1,
@@ -137,12 +136,16 @@
       {
         "iteration": 7,
         "target": "Standing bells: one rule changes for twenty seconds, and a pack wakes"
+      },
+      {
+        "iteration": 8,
+        "target": "A start without a hitch"
       }
     ],
     "previousResult": {
-      "balance": "damage in 20 s against no rule: Dead +45 %, Far +44 %, Step +39 %, Vow +33 %; whole runs +2 to +8 % time, deaths -0.10 a run",
-      "placement": "3,720 undervaults counted, none without a bell",
-      "person": "nobody has played or listened to them yet"
+      "start": "longest frame of a new visitor's first seconds: 217-417 ms before, 33-50 ms now (six cold browsers)",
+      "sound": "silent until the first gesture under a browser's normal rules; a machine without sound plays on",
+      "person": "nobody has played or listened to the standing bells yet"
     },
     "sideResult": {
       "nailMace": "the last weapon without a model has one: 2,914 triangles, 668 KB; no stand-in is left in the game; +16 MB of video memory",
