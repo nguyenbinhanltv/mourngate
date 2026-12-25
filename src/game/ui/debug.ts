@@ -3,7 +3,7 @@ import { EnemyType, HazardShape, Life } from '../core/ids';
 import type { Stage } from '../render/types';
 import type { World } from '../sim/world';
 
-/** Actions of the debug overlay (?debug=1 or F3). Game implements them; the browser tests call the same ones. */
+/** Actions of the debug overlay (?debug=1). Game implements them; the browser tests call the same ones. */
 export interface DebugCommands {
   spawnPack(): void;
   spawnElite(): void;

@@ -25,7 +25,7 @@ const pitDepth = ((d) => (c: number): number => d[c]!)(distanceField(level, (c) 
 function fakeStage() {
   const cam = new IsoCamera();
   const layers = { ground: new Group(), props: new Group(), actors: new Group(), fx: new Group() };
-  const lights = { given: [] as unknown, setStatic(l: unknown) { this.given = l; }, flash() {}, update() {} };
+  const lights = { given: [] as unknown, flashes: 0, setStatic(l: unknown) { this.given = l; }, flash() { this.flashes++; }, update() {} };
   const at = (x: number, z: number): void => {
     U.hero.value.set(x, 0, z);
     cam.snap(x, z);
@@ -142,11 +142,14 @@ describe('level view', () => {
       return Array.from({ length: g.instanceCount }, (_, k) => k).filter((k) => Math.hypot(a.getX(k) - b.x, a.getZ(k) - b.z) < 1).map((k) => a.getY(k));
     };
     expect(heights('chest:prop')).toEqual([]);
+    // Hidden means that it does not land either: its flash, jolt and shine belong to a won run.
+    expect(lights.flashes).toBe(0);
     Object.assign(chest, { state: ChestState.Closed, x: b.x, z: b.z });
     view.update(world, 1 / 60);
     expect(heights('chest:prop')[0]).toBeGreaterThan(5);
     run(view, world, 1.6);
     expect(heights('chest:prop')).toEqual([0]);
+    expect(lights.flashes).toBe(1);
     const shut = heights('chest_lid:clip')[0]!;
     expect(shut).toBeGreaterThan(0.3);
     chest.state = ChestState.Open;

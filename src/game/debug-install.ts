@@ -20,8 +20,15 @@ function missiles(w: World, n: number): void {
   }
 }
 
-/** F3 or ?debug=1. `&foe=cantor` or `&foe=wright` starts in the arena with that great enemy. The browser checks drive the game through window.__game. */
-export function installDebug(game: Game, query: URLSearchParams): void {
+/** What the address asks for: ?debug=1, ?test=1 or ?vfx=<id>; `&foe=cantor` or `&foe=wright` starts in front of that great enemy. The browser checks drive the game through window.__game. */
+export interface Tools {
+  debug: boolean;
+  test: boolean;
+  vfx: string | null;
+  foe: string | null;
+}
+
+export function installDebug(game: Game, tools: Tools): void {
   let bot: Autopilot | null = createBot(game);
   const cmd = createDebugCommands(game, () => {
     game.autopilot = game.autopilot ? null : bot;
@@ -30,14 +37,14 @@ export function installDebug(game: Game, query: URLSearchParams): void {
   const overlay = new DebugOverlay(document.body, game.views.stage, cmd);
   game.debugKeys.add(() => overlay.toggle());
   game.onFrame = (dt) => overlay.update(game.world, dt, game.simMs);
-  if (query.get('debug') === '1') overlay.toggle(true);
-  const effect = query.get('vfx');
-  if (effect) {
+  if (tools.debug) overlay.toggle(true);
+  const { vfx } = tools;
+  if (vfx) {
     // Straight into the world, with enemies that stand still.
     game.frozen = true;
-    void game.startRun({ kind: 'campaign', tier: 0 }).then(() => overlay.preview(effect));
+    void game.startRun({ kind: 'campaign', tier: 0 }).then(() => overlay.preview(vfx));
   }
-  const foe = (ENEMY_ASSET as readonly string[]).indexOf(query.get('foe') ?? '');
+  const foe = (ENEMY_ASSET as readonly string[]).indexOf(tools.foe ?? '');
   if (SCRIPTS[foe]) void cmd.spawnBoss(foe);
-  if (query.has('debug') || query.has('test')) Object.assign(window, { __game: game, __cmd: cmd, __setBot: (b: Autopilot | null) => void (bot = b), __sim: { placeHero, PRESETS, sim: { missiles } } });
+  if (tools.debug || tools.test) Object.assign(window, { __game: game, __cmd: cmd, __setBot: (b: Autopilot | null) => void (bot = b), __sim: { placeHero, PRESETS, sim: { missiles } } });
 }

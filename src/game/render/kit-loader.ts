@@ -4,6 +4,7 @@ import {
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KIT, type KitFile, type KitPieceId } from '@/contracts/kit';
+import { glbBytes, json, picture, readAsset } from '../core/asset-file';
 import { Rng } from '../core/rng';
 import { createEnvMaterial, createLevelFields, type EnvRole, type EnvSource, type LevelFields } from './materials-env';
 
@@ -44,22 +45,16 @@ export type GroundSet = Readonly<Partial<Record<(typeof GROUND_LAYERS)[number], 
 const FILES: readonly KitFile[] = ['arch', 'props'];
 const IDS = Object.keys(KIT) as KitPieceId[];
 
-export async function loadKit(base = '/assets/env/'): Promise<Kit> {
+export async function loadKit(dir = 'env/'): Promise<Kit> {
   const loader = new GLTFLoader();
   const roots = await Promise.all(FILES.map(async (f) => {
-    try {
-      // A missing file may answer with the app's HTML, so check before parsing.
-      const res = await fetch(`${base}${f}.glb`);
-      if (!res.ok || (res.headers.get('content-type') ?? '').includes('text/html')) return null;
-      const { scene } = await loader.parseAsync(await res.arrayBuffer(), base);
-      await shrinkGlow(scene);
-      return scene;
-    } catch (err) {
-      console.warn(`kit: ${f}.glb could not be read, using stand-ins`, err);
-      return null;
-    }
+    const glb = await readAsset(`${dir}${f}.glb`, glbBytes);
+    if (!glb) return null;
+    const { scene } = await loader.parseAsync(glb, '');
+    await shrinkGlow(scene);
+    return scene;
   }));
-  return createKit(new Map(FILES.map((f, i) => [f, roots[i] ?? null])), await loadGround(`${base}ground/`));
+  return createKit(new Map(FILES.map((f, i) => [f, roots[i] ?? null])), await loadGround(`${dir}ground/`));
 }
 
 /** Glow maps are black but for a few embers: at half size they look the same and take 16 MB less per 2048 px atlas. */
@@ -81,29 +76,30 @@ async function shrinkGlow(root: Object3D): Promise<void> {
  * Optional ground/ground.json: { "snow" | "earth" | "cobble": { "color": file, "normal"?: file, "metres": size of one
  * repeat } }.
  */
-async function loadGround(base: string): Promise<GroundSet> {
-  try {
-    const res = await fetch(`${base}ground.json`);
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return {};
-    const list = (await res.json()) as Partial<Record<string, { color: string; normal?: string; metres?: number }>>;
-    const loader = new TextureLoader();
-    const load = async (file: string, colour: boolean): Promise<Texture> => {
-      const t = await loader.loadAsync(base + file);
-      t.wrapS = t.wrapT = RepeatWrapping;
-      t.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
-      t.anisotropy = 4;
-      return t;
-    };
-    const out: Partial<Record<(typeof GROUND_LAYERS)[number], GroundLayer>> = {};
-    await Promise.all(GROUND_LAYERS.map(async (k) => {
-      const d = list[k];
-      if (d) out[k] = { color: await load(d.color, true), normal: d.normal ? await load(d.normal, false) : null, metres: d.metres ?? 2 };
-    }));
-    return out;
-  } catch (err) {
-    console.warn('kit: ground textures could not be read, using procedural ground', err);
-    return {};
-  }
+async function loadGround(dir: string): Promise<GroundSet> {
+  const list = (await readAsset(`${dir}ground.json`, json)) as Partial<Record<string, { color: string; normal?: string; metres?: number }>> | null;
+  if (!list) return {};
+  const loader = new TextureLoader();
+  const load = async (file: string, colour: boolean): Promise<Texture | null> => {
+    const image = await readAsset(dir + file, picture);
+    if (!image) {
+      console.warn(`kit: ${file} is missing, using procedural ground`);
+      return null;
+    }
+    const url = URL.createObjectURL(image);
+    const t = await loader.loadAsync(url).finally(() => URL.revokeObjectURL(url));
+    t.wrapS = t.wrapT = RepeatWrapping;
+    t.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
+    t.anisotropy = 4;
+    return t;
+  };
+  const out: Partial<Record<(typeof GROUND_LAYERS)[number], GroundLayer>> = {};
+  await Promise.all(GROUND_LAYERS.map(async (k) => {
+    const d = list[k];
+    const color = d && (await load(d.color, true));
+    if (color) out[k] = { color, normal: d.normal ? await load(d.normal, false) : null, metres: d.metres ?? 2 };
+  }));
+  return out;
 }
 
 export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: GroundSet = {}): Kit {

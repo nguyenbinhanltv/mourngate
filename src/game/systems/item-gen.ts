@@ -71,7 +71,7 @@ export const BASES: readonly BaseDef[] = [
   base('ring_signet', 'Drowned Signet', Ring, 4, 'goldFind', 0.1),
   base('ring_bone', 'Knucklebone Ring', Ring, 4, 'critChance', 0.015),
   base('ring_ember', 'Ember Loop', Ring, 4, 'fireDamage', 0.06),
-  base('ring_frost', 'Hoarfrost Ring', Ring, 4, 'frostDamage', 0.06),
+  base('ring_frost', 'Icicle Ring', Ring, 4, 'frostDamage', 0.06),
   base('ring_nail', 'Bent-Nail Ring', Ring, 4, 'attackSpeed', 0.03),
 
   base('amulet_bell', 'Bell Pendant', Amulet, 6, 'staggerPower', 0.08),
@@ -111,8 +111,8 @@ export const AFFIXES: readonly AffixDef[] = [
   affix('attackSpeed', 'Attack Speed', 'percent', 0.018, 0.036, [7, 0, 0, 6, 3]),
   affix('critChance', 'Critical Strike Chance', 'percent', 0.012, 0.024, [6, 5, 0, 8, 5]),
   affix('critDamage', 'Critical Strike Damage', 'percent', 0.06, 0.12, [8, 0, 0, 8, 6]),
-  affix('vulnerableDamage', 'Vulnerable Damage', 'percent', 0.05, 0.1, [7, 0, 0, 6, 4]),
-  affix('overpowerDamage', 'Overpower Damage', 'percent', 0.1, 0.2, [5, 0, 0, 4, 4]),
+  affix('vulnerableDamage', 'Damage to Exposed', 'percent', 0.05, 0.1, [7, 0, 0, 6, 4]),
+  affix('overpowerDamage', 'Full-Force Damage', 'percent', 0.1, 0.2, [5, 0, 0, 4, 4]),
   affix('physicalDamage', 'Physical Damage', 'percent', 0.035, 0.07, [5, 0, 0, 3, 4], ClassId.Rimebinder),
   affix('holyDamage', 'Holy Damage', 'percent', 0.035, 0.07, [5, 0, 0, 3, 4], ClassId.Rimebinder),
   affix('fireDamage', 'Fire Damage', 'percent', 0.035, 0.07, [6, 0, 0, 4, 5], ClassId.Rimebinder),
@@ -202,7 +202,7 @@ const SUFFIX: Readonly<Record<StatId, string>> = {
   damageFlat: 'the Grindstone', damagePct: 'Ruin', attackSpeed: 'Haste', critChance: 'the Raven', critDamage: 'Butchery',
   vulnerableDamage: 'Old Wounds', overpowerDamage: 'Excess', holyDamage: 'the Vigil', fireDamage: 'the Pyre', frostDamage: 'Deep Winter',
   physicalDamage: 'the Cudgel', bleedDamage: 'the Red Thread', shadowDamage: 'the Undercroft', maxHp: 'the Ox', hpPct: 'Endurance', hpRegen: 'the Infirmary', armor: 'the Gatehouse',
-  resist: 'Salt', lifeOnHit: 'the Leech', lifeOnKill: 'the Wake', barrierPower: 'the Reliquary', thorns: 'Briars', maxResource: 'the Well',
+  resist: 'Salt', lifeOnHit: 'the Chalice', lifeOnKill: 'the Wake', barrierPower: 'the Reliquary', thorns: 'Briars', maxResource: 'the Well',
   resourceGain: 'Zeal', cooldownReduction: 'the Hourglass', moveSpeed: 'the Road', areaSize: 'Echoes', magicFind: 'the Gravedigger',
   goldFind: 'the Tithe', potionMax: 'the Apothecary', evadeCooldown: 'the Hare', staggerPower: 'the Knell',
 };
@@ -214,7 +214,7 @@ const RARE_SECOND: readonly (readonly string[])[] = [
   ['Brow', 'Cowl', 'Gaze', 'Halo', 'Vigil', 'Visage', 'Watch', 'Whisper'],
   ['Carapace', 'Hide', 'Husk', 'Mantle', 'Pelt', 'Shroud', 'Vestment', 'Ward'],
   ['Band', 'Clasp', 'Coil', 'Grasp', 'Knot', 'Loop', 'Oath', 'Promise'],
-  ['Beads', 'Charm', 'Heart', 'Locket', 'Omen', 'Penance', 'Token', 'Tongue'],
+  ['Beads', 'Charm', 'Heart', 'Locket', 'Omen', 'Lament', 'Token', 'Tongue'],
 ];
 
 const growthAt = (growth: Growth, ilvl: number): number => {
@@ -265,6 +265,17 @@ export function magicName(it: Pick<Item, 'base' | 'affixes'>): string {
 
 /** Legendary items are named after their power. */
 export const legendaryName = (base: string, power: number): string => `${POWERS[power]!.title} ${baseOf(base)!.name}`;
+
+/** Name to show: a save keeps the name an item dropped with, and the words of the tables may have changed since. */
+export function shownName(it: Item): string {
+  switch (it.rarity) {
+    case Rarity.Common: return baseOf(it.base)?.name ?? it.name;
+    case Rarity.Magic: return it.affixes.length > 0 ? magicName(it) : it.name;
+    case Rarity.Rare: return it.name;
+    case Rarity.Legendary: return it.power >= 0 ? legendaryName(it.base, it.power) : it.name;
+    default: return uniqueOf(it)?.name ?? it.name;
+  }
+}
 
 function itemName(rng: Rng, b: BaseDef, it: Item): string {
   switch (it.rarity) {

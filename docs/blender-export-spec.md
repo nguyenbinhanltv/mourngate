@@ -498,7 +498,7 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `weapon-staff_rime` | 0.31 x 0.23 x 2.02 | 2,849 |  |  |
 | `weapon-orb_umbral` | 0.3 x 0.3 x 0.45 | 2,630 |  |  |
 | `weapon-scythe_choir` | 0.83 x 0.09 x 1.86 | 2,807 |  |  |
-| `weapon-mace_nail` | stand-in |  |  |  |
+| `weapon-mace_nail` | 0.54 x 0.48 x 1.34 | 2,914 |  |  |
 | `env/arch` | 57 of 57 pieces | 101,620 |  |  |
 | `env/props` | 62 of 62 pieces | 158,542 |  |  |
 <!-- /table:state -->

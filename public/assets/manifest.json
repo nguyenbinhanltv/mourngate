@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T07:22:51.294Z",
+  "generatedAt": "2026-12-25T08:11:30.100Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3050,6 +3050,15 @@
       "path": "characters/weapon-greatsword/weapon-greatsword.glb",
       "bytes": 367560,
       "sha256": "bee020761626f936c08195f73863bf048b96ec3a9afb27c4c4ccc215878a3832",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "weapon-mace_nail",
+      "kind": "weapon",
+      "path": "characters/weapon-mace_nail/weapon-mace_nail.glb",
+      "bytes": 667996,
+      "sha256": "62ecf69126766a2e9ebc16cdd8a8f045552ee0f31b6dd4d4b2c58a163961301d",
       "source": "blender",
       "licence": "project-made"
     },

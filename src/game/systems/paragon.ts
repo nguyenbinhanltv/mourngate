@@ -4,7 +4,7 @@ import { statText } from './item-gen';
 import type { Profile, StatId } from './items';
 import type { StatTotals } from './stats-compute';
 
-/** The board is shown as the Litany and its points as verses; the ids in code and saves keep their first names. */
+/** The board is shown as the Litany, its points as verses and the glyph as the Refrain; the ids in code and saves keep their first names. */
 export const PARAGON_SIZE = 15;
 /** The first point arrives with this level. */
 export const PARAGON_LEVEL = 20;
@@ -94,12 +94,12 @@ const rares = (main: StatId, second: StatId): BoardSeed['rare'] => [
 ];
 const SEEDS: Readonly<Record<number, BoardSeed>> = {
   [ClassId.Penitent]: {
-    seed: 0x4e41494c, glyph: 'Glyph of the Ninth Nail', rare: rares('fireDamage', 'physicalDamage'),
+    seed: 0x4e41494c, glyph: 'Refrain of the Ninth Nail', rare: rares('fireDamage', 'physicalDamage'),
     magic: [['Coals', bonus('fireDamage', 0.04)], ['Iron Will', bonus('physicalDamage', 0.04)], ...sharedMagic],
   },
   [ClassId.Rimebinder]: {
-    seed: 0x52494d45, glyph: 'Glyph of the Still Lake', rare: rares('frostDamage', 'shadowDamage'),
-    magic: [['Hoarfrost', bonus('frostDamage', 0.04)], ['Lightless Water', bonus('shadowDamage', 0.04)], ...sharedMagic],
+    seed: 0x52494d45, glyph: 'Refrain of the Still Lake', rare: rares('frostDamage', 'shadowDamage'),
+    magic: [['Bitter Cold', bonus('frostDamage', 0.04)], ['Lightless Water', bonus('shadowDamage', 0.04)], ...sharedMagic],
   },
 };
 const GATE_BONUS = [bonus('damagePct', 0.04), bonus('hpPct', 0.04)] as const;

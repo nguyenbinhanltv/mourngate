@@ -22,6 +22,9 @@ Signatures are fixed; add helpers freely inside your own files.
 
 | File | Exports |
 |---|---|
+| `core/asset-url.ts` | `assetUrl(path)`: address of a file below `assets/`, null when the build has no such file. `LISTED`, `DOWNLOAD`. The build writes the table of names into `index.html` |
+| `core/asset-file.ts` | `readAsset(path, read, tries?)` asks again after a failure and throws `LostFile` when a file of the build stays away. `glbBytes`, `json`, `picture` read an answer, and give null when it is not the file |
+| `core/notice.ts` | `showNotice(text, press)`: one message with one button in front of everything, without React, so it works before the game is there and after it has stopped |
 | `sim/world.ts` | pools, `HeroSim`, `HeroInput`, `World` (given) |
 | `sim/create.ts` | `createWorld(level: LevelDef, stats: HeroStats, seed: number): World` |
 | `sim/step.ts` | `stepWorld(w: World, input: HeroInput, dt: number): void` calls hero, enemies, director, projectiles, hazards, loot, breakables |

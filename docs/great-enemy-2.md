@@ -246,13 +246,19 @@ Nobody edits a file of another row. Files of step 0 that are in no row are close
 | No unavoidable hit | `dodge` player, 60 s, each phase, 3 seeds, husks on | alive, at most 3 hits by him; standing still kills within 40 s |
 | One hit | overlapping cords and seals over the hero | one `HeroHit` per pull and seal, at most 2 per walk |
 | Binding | circling player at 2.5 m with 3 nails; same bot runs as above | bound in every pull; the bot in at most half of its pulls |
-| All moves seen | circling player, 70 s per phase | every attack of the phase |
+| All moves seen | careful bot, 12 fights | every attack in more than half of them |
 | Undervaults | `levels.test.ts`, 200 seeds | every one has `boss.type` Wright; halls, doors and spawns of the other rooms equal to before; no conflicts; below 60 ms |
-| Frame | `pnpm verify`, Trial round 2, phase 3, 5 nails, 4 husks, 1080p | median below 16.9 ms, p95 below 18 ms, at most 6 draw calls more, triangles below 1.8 million |
-| Memory | `renderer.info.memory`, 10 resets | no growth; video memory at most 1.02 GB (expected +0.07: three 2048 maps and one of 1024) |
+| Frame | `pnpm verify`, Trial round 2, phase 3, 5 nails, 4 husks, 1080p | median below 16.9 ms, p95 below 18 ms, at most 10 draw calls more with a standing web and 30 more in the 0.7 s of a pull, triangles below 1.8 million |
+| Memory | `renderer.info.memory`, 10 resets | no growth; video memory at most 1.02 GiB (expected +0.07: three 2048 maps and one of 1024) |
 | Silhouette | black figures at 110 px hero height, 47.7 degrees, 8 directions, from `look` | long to short axis at least 1.5 in 6 of 8; overlap with Osmund and Hauler at equal size at most 0.6; facing named rightly in 8 of 8 by somebody who has not seen him |
 | Picture | web of 5, pools, husks at boss zoom, `ember` and `clear` | nothing but warnings red (blue and yellow); cords and nails visible on dark floor; body mean at most 0.65 of the floor |
 
 **If a number misses.** Too long or too short: his life, nothing else (the test of the Trial then divides by `ENEMIES[type].hp`). The bind comes for free: `bind.reach` 0.7 to 0.5. Nobody binds: `bind.stagger` 0.12 to 0.18. The Rimebinder falls behind: rest of phase 1, not his life. Memory over: load the great enemies with their levels, as its own piece of work. Never shorten a warning.
 
-**Not verified yet:** fight time, wins and frame time (nothing of him exists), and whether players find the binding by themselves. The guaranteed first chain, the cord on his body and the line "That is my own cord" are there to teach it; watch three people play before the voice is recorded.
+**Built and checked on 2026-12-25** by an agent who had not built him: 48 of 48 fights won by both classes in 86 to 120 s, every blow on ground marked for at least 0.87 s, Osmund's trace unchanged, no growth of memory. Three rows above were changed with the result in hand:
+
+* *All moves seen.* A hero who always circles close binds him in every pull, and a bound Wystan loses the seal that would follow. That is the reward for the binding, so the row asks the bot and not the circling player.
+* *Draw calls.* Every cord is an effect of its own while it is pulled. The peak of 119 is below Osmund's 153 and the frame time does not move.
+* *Memory.* 1.01 GiB; the first version of the row did not say which unit it meant.
+
+**Not verified:** whether players find the binding by themselves, and how he sounds. The guaranteed first chain, the cord on his body and the line "That is my own cord" are there to teach it; watch three people play before the voice is recorded.

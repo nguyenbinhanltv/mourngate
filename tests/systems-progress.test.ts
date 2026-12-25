@@ -323,7 +323,7 @@ describe('difficulty', () => {
   });
 
   it('lists the tiers in rising order and keeps their ids for the saves', () => {
-    expect(TIERS.map((t) => t.name)).toEqual(['Pilgrim', 'Penance', 'Contrition', 'Mortification', 'Martyrdom', 'Perdition']);
+    expect(TIERS.map((t) => t.name)).toEqual(['Pilgrim', 'Confession', 'Contrition', 'Mortification', 'Martyrdom', 'Perdition']);
     expect(TIERS.map((t) => t.id)).toEqual(['pilgrim', 'penance', 'torment1', 'torment2', 'torment3', 'torment4']);
     for (let i = 1; i < TIERS.length; i++) for (const key of ['hp', 'damage', 'xp', 'loot', 'levels'] as const) expect(TIERS[i]![key]).toBeGreaterThan(TIERS[i - 1]![key]);
   });
