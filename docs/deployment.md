@@ -1,8 +1,20 @@
-# MOURNGATE: deployment plan
+# MOURNGATE: deployment
 
 Goal: the game runs at **https://mourngate.alandev.io.vn**, served from the k3s cluster, namespace `indie-game-libraries`, kept in step by Argo CD.
 
-State: steps 0 to 3 are done, and the repository of step 4 exists; next is the first push of `main`. The plan was read by three independent reviewers on 2026-12-25 (cluster, web delivery, publishing) and corrected after their findings. The files of section 3 are written and were tried on one machine, for arm64 and amd64, on 2026-12-25. The owner approved the plan and took the decisions of section 7 on the same day. The checks of the workflow pass in a Linux container, and `dist` is the same there, byte for byte. The container passes 15 of 15 browser checks on WebGPU and title, combat and perf on WebGL 2.
+State: **live since 2026-12-25, 17:13.** Only step 7, the cache rule at Cloudflare, is open. The plan was read by three independent reviewers before anything was built, and the owner took the decisions of section 7.
+
+Measured on the live site that day, from one machine without the cache rule (one file arrives at about 1 MB/s, many at once at 4 to 5 MB/s):
+
+| | |
+|---|---|
+| Workflow, from push to the branch `deploy` | under 4 minutes; 881 tests pass, 13 skipped |
+| From `kubectl apply` to a valid certificate | 92 s |
+| `check-http.sh` | 407 of 407 files, 49.8 MB as sent, 61 s |
+| New visitor, to the title | 7 to 12 s (eight visits), 43 MB; the sounds follow within 2 s of play |
+| Memory of the pod, idle | 4 MB of 128 |
+| `verify.mjs --url`, WebGPU | 14 of 15. `walk` failed once: 0.47 m in 0.7 s instead of 4 to 5 m, right after the start. That is what one long frame would do, but no frame times were recorded; `walk` notes the longest frame from now on. Not seen again in ten repeats, eight of them live |
+| `verify.mjs --url`, WebGL 2 | title, combat and perf pass, 60 fps at 0.85 of 1080p |
 
 ## 1. What is there already
 
@@ -12,7 +24,7 @@ State: steps 0 to 3 are done, and the repository of step 4 exists; next is the f
 | Argo CD | project `default`; follows public GitHub repositories without a key |
 | Namespace | `indie-game-libraries` holds five games, no quota, no network policy |
 | Ingress, certificates | ingress-nginx, class `nginx`; cert-manager, issuer `letsencrypt-prod`, DNS challenge through Cloudflare |
-| Name | `mourngate.alandev.io.vn` goes through Cloudflare and reaches the cluster: 404, because no Ingress knows the name yet |
+| Name | `mourngate.alandev.io.vn` goes through Cloudflare and reaches the cluster |
 | Repository | `nguyenbinhanltv/mourngate`, public |
 
 Three of the five games are delivered the same way, and MOURNGATE follows them:
@@ -67,15 +79,15 @@ All of this is built (2026-12-25), apart from the last point; "today" means befo
 | # | Step | Who | Done when |
 |---|---|---|---|
 | 0 | Decide section 7 | **you** | done on 2026-12-25 |
-| 1 | Clean the history once, before the first push. Every commit gets the GitHub noreply address of the account as author and committer. The old folder name, which names the reference game (`docs/reference-breakdown.md`), and the name of a private repository, which older versions of this file have, go from every commit. Rewrites every commit, so only while no background group runs, and with a copy of the old history kept on this machine. | Claude | the log has only the noreply address, and a search through all commits finds neither name |
-| 2 | Sections 2 to 4 | Claude, on this machine only | tests pass; the image runs read-only; the browser checks pass against the container, on WebGPU and WebGL 2, with no stand-in in use |
-| 3 | Tests on Linux, once more after the last merge and with the files left out that `release.yml` leaves out: `docker run --init`, Debian image with `procps`, a fresh clone inside the container (a folder shared by macOS would hide a wrong `A.glb`) | Claude | same result as here |
-| 4 | Create `nguyenbinhanltv/mourngate` on GitHub, public and empty | Claude | the page of the repository opens without a login |
-| | Push `main` | **you** | Actions is green, the branch `deploy` exists |
-| 5 | Make the package public on GHCR if it is not (cannot be undone) | **you** | the image can be pulled without a login |
-| 6 | `kubectl --context alandev apply -f deploy/argocd-application.yaml`, once | Claude | `Synced`, `Healthy`, certificate ready |
+| 1 | Clean the history once, before the first push. Every commit gets the GitHub noreply address of the account as author and committer. The old folder name, which names the reference game (`docs/reference-breakdown.md`), and the name of a private repository, which older versions of this file have, go from every commit. Rewrites every commit, so only while no background group runs, and with a copy of the old history kept on this machine. | Claude | the log has only the noreply address, and a search through all commits finds neither name (**done**) |
+| 2 | Sections 2 to 4 | Claude, on this machine only | tests pass; the image runs read-only; the browser checks pass against the container, on WebGPU and WebGL 2, with no stand-in in use (**done**) |
+| 3 | Tests on Linux, once more after the last merge and with the files left out that `release.yml` leaves out: `docker run --init`, Debian image with `procps`, a fresh clone inside the container (a folder shared by macOS would hide a wrong `A.glb`) | Claude | same result as here (**done**) |
+| 4 | Create `nguyenbinhanltv/mourngate` on GitHub, public and empty | Claude | the page of the repository opens without a login (**done**) |
+| | Push `main` | **you** | Actions is green, the branch `deploy` exists (**done; again for every release**) |
+| 5 | Make the package public on GHCR if it is not (cannot be undone) | **you** | the image can be pulled without a login (**it was public from the start**) |
+| 6 | `kubectl --context alandev apply -f deploy/argocd-application.yaml`, once | Claude | `Synced`, `Healthy`, certificate ready (**done**) |
 | 7 | Cache rule and Smart Tiered Cache. In the rule, browser time "respect origin": `manifest.json` lies below `/assets/` too, and Cloudflare must not write a time of its own over its `no-cache` | **you** | a second request for a model says `cf-cache-status: HIT` |
-| 8 | Check the live site | Claude | `check-http.sh` and `verify.mjs --url` pass; the time of a first visit is written down |
+| 8 | Check the live site | Claude | `check-http.sh` and `verify.mjs --url` pass; the time of a first visit is written down (**done, see the top**) |
 
 The improvement loop goes on committing locally. Pushing `main` is blocked for Claude by the settings; pushing `deploy` or starting the workflow by hand is not, so Claude does neither without a yes.
 

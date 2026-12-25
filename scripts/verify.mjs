@@ -106,11 +106,14 @@ const CHECKS = {
   },
   async walk(page, note) {
     await enter(page);
+    // A frame counts for 0.1 s at most, so one long frame looks like a hero who does not walk.
+    await page.evaluate(() => { let last = performance.now(); window.__longest = 0; const tick = (now) => { window.__longest = Math.max(window.__longest, now - last); last = now; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     const a = await hero(page);
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(700);
     await page.keyboard.up('KeyW');
     const b = await hero(page);
+    note('longest frame ms', await page.evaluate('Math.round(window.__longest)'));
     note('wasd metres', +Math.hypot(b.x - a.x, b.z - a.z).toFixed(2));
     ensure(Math.hypot(b.x - a.x, b.z - a.z) > 2, 'WASD does not move the hero');
     await page.keyboard.press('Space');

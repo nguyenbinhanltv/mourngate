@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-25",
-  "phase": "5: ready for strangers, first release being prepared; standing bells and gear on the body in work",
+  "phase": "5: live at mourngate.alandev.io.vn since 2026-12-25; standing bells and gear on the body in work",
   "parityScore": "236/236",
   "parityNote": "Whole score repeated on 2026-12-25 at 15:27 with the new asset names and the darker Wystan, WebGPU: 236 of 236, 2 of 209 details out (width of the floor border 0.50 instead of 0.45, height of the Votary with candles 2.30 instead of 1.70). WebGL 2: 33 of 33 targets of the picture of the zones. Seven passes still prove little: snow-/crypt-/boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual.",
   "gates": {
@@ -73,13 +73,12 @@
       "reactions Thermal and Hemorrhage"
     ],
     "inProgress": [
-      "first release to mourngate.alandev.io.vn (docs/deployment.md)",
       "standing bells (branch bells)",
       "gear on the body: hauberk, coif and mantle being modelled (branch gear)"
     ]
   },
   "standIns": [],
-  "next": "First release; then the standing bells; then gear on the body.",
+  "next": "Standing bells when their check is through; then a start without a hitch or gear on the body.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",
@@ -101,6 +100,7 @@
     "why": "Gear on the body is first in the queue, and its first pieces are being modelled apart. The bells come next by value for the effort: a peak in the middle of a run and a reason to leave the shortest way.",
     "queue": [
       "Gear on the body",
+      "A start without a hitch",
       "Contracts of the ringers",
       "Last rites",
       "Snow that looks trodden, not cut",
@@ -186,6 +186,14 @@
       "starting dye",
       "carpet holes",
       "second heap of bones, pot, rubble and carpet"
+    ]
+  },
+  "release": {
+    "live": "https://mourngate.alandev.io.vn",
+    "commit": "see branch deploy",
+    "check": "407 of 407 files; WebGPU 14 of 15 (walk failed once, not in ten repeats); WebGL 2 title, combat, perf pass",
+    "open": [
+      "cache rule at Cloudflare (owner)"
     ]
   }
 }

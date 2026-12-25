@@ -1,6 +1,6 @@
 # MOURNGATE
 
-A dark-gothic isometric action RPG that runs in the browser. Vite, strict TypeScript, Three.js `WebGPURenderer` (WebGL 2 where WebGPU is missing), React for the panels.
+A dark-gothic isometric action RPG that runs in the browser. Play it at **https://mourngate.alandev.io.vn**. Vite, strict TypeScript, Three.js `WebGPURenderer` (WebGL 2 where WebGPU is missing), React for the panels.
 
 ```bash
 pnpm install
