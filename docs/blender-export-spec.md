@@ -327,10 +327,12 @@ Two GLBs. Every id below is one node at the top of the scene with that exact nam
 * **+Z is the front**: the side of a wall that has the niche, of a banner that has the picture, of a torch that points into the room.
 * Sizes are outer sizes. Up to 5 cm or 12 % off is fine (whichever is more), but ends that meet a neighbour must be exact: tiles and walls sit on a 2 m grid.
 * Rock, drifts, trees and mounds should go 0.1 to 0.5 m below the ground, because the floor is not flat. That part does not count as height.
-* **Collision** comes from the table, not from the mesh. What sticks out of the solid footprint can be walked through.
-* **Fades**: such a piece dissolves above 1.2 m when it hides the hero. Close the mesh on all sides: the cut shows its inside, which the game paints dark.
+* **Collision** comes from the table, not from the mesh. What sticks out of the solid footprint can be walked through. A body comes as close as 0.42 m to it, so keep what lies about below 1 m within that.
+* **Fades**: such a piece dissolves above 1.2 m when it hides the hero. Close the mesh on all sides: the cut shows its inside, which the game paints dark. A wide stub is hollow at the cut and looks like fur, so `pillar_broken_a` has a lid inside at 1.26 m, just below it.
 * **Fire.** An empty named `flame_1`, `flame_2`, ... below the node marks the root of each flame. Do not model the flame itself: the game adds fire, glow and light.
 * `chest_lid` turns around its pivot; `gate_grille` slides up; `bell_standing_bell` hangs below its pivot, the axis it swings around. All three are nodes of their own.
+* **Looks that take turns.** A second look of a piece is a node of its own with the same size and solid. The level deals out `bones_pile`, `rubble_s` and `rug_runner` (`LOOKS` in `levels/builder.ts`), which also turns every second round about. `pillar_broken_b` and `pillar_broken_c` are dealt out by the picture alone (`dealLooks` in `kit-loader.ts`): the level knows only the first, and keeps its place and turn.
+* **Snow goes by the normal**, not by the shape: what points up by more than about 0.5 turns white. A break that is to stay bare needs normals below that, even where a small facet lies flat; a joint seen from above needs them too, or it becomes a white line.
 
 Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth), with colour, ORM and normal textures up to 2048 px, density near 256 px per metre. The names of the materials are free. Snow, moss, damp, grime and the tint of each copy are added by the game: paint neutral, dry surfaces and no large stains. Vertex colour multiplies the base colour and is a good place for the tone of single stones.
 
@@ -381,6 +383,7 @@ Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth
 | `pillar_slim` | 1.1 x 1.1 x 5 | base centre | radius 0.5 | yes |  | 8,000 |
 | `pillar_broken_a` | 2.4 x 2.4 x 2.6 | base centre | radius 1.05 | yes |  | 4,000 |
 | `pillar_broken_b` | 2.4 x 2.4 x 1.5 | base centre | radius 1.05 |  |  | 4,000 |
+| `pillar_broken_c` | 2.4 x 2.4 x 1.5 | base centre | radius 1.05 |  |  | 4,000 |
 | `pillar_drum` | 1.3 x 1.3 x 1.1 | base centre | radius 0.65 |  |  | 2,500 |
 | `stair_2` | 2 x 3 x 1.5 | base centre | 2 x 3 |  |  | 8,000 |
 | `stair_4` | 4 x 3 x 1.5 | base centre | 4 x 3 |  |  | 8,000 |
@@ -501,6 +504,6 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `weapon-orb_umbral` | 0.3 x 0.3 x 0.45 | 2,630 |  |  |
 | `weapon-scythe_choir` | 0.83 x 0.09 x 1.86 | 2,807 |  |  |
 | `weapon-mace_nail` | 0.54 x 0.48 x 1.34 | 2,914 |  |  |
-| `env/arch` | 57 of 57 pieces | 101,620 |  |  |
+| `env/arch` | 58 of 58 pieces | 105,004 |  |  |
 | `env/props` | 64 of 64 pieces | 160,738 |  |  |
 <!-- /table:state -->

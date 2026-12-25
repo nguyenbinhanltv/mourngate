@@ -7,6 +7,7 @@ import { KIT, type KitFile, type KitPieceId } from '@/contracts/kit';
 import { glbBytes, json, picture, readAsset } from '../core/asset-file';
 import { Rng } from '../core/rng';
 import { createEnvMaterial, createLevelFields, type EnvRole, type EnvSource, type LevelFields } from './materials-env';
+import { createDriftMaterial } from './terrain';
 
 export interface KitPart {
   geometry: BufferGeometry;
@@ -44,6 +45,24 @@ export type GroundSet = Readonly<Partial<Record<(typeof GROUND_LAYERS)[number], 
 
 const FILES: readonly KitFile[] = ['arch', 'props'];
 const IDS = Object.keys(KIT) as KitPieceId[];
+
+/**
+ * Looks that take turns in the picture only. The table LOOKS of the level builder also turns every second round about, which
+ * is right for litter; these pieces are placed by hand, so the level keeps its one name and turn for them, and the sizes are equal.
+ */
+const TURNS: Readonly<Partial<Record<KitPieceId, readonly KitPieceId[]>>> = { pillar_broken_b: ['pillar_broken_b', 'pillar_broken_c'] };
+
+/** The same props in the same order, with the looks of TURNS dealt out. */
+export function dealLooks<P extends { readonly piece: KitPieceId }>(props: readonly P[]): P[] {
+  const dealt: Partial<Record<KitPieceId, number>> = {};
+  return props.map((p) => {
+    const looks = TURNS[p.piece];
+    if (!looks) return p;
+    const n = dealt[p.piece] ?? 0;
+    dealt[p.piece] = n + 1;
+    return { ...p, piece: looks[n % looks.length]! };
+  });
+}
 
 export async function loadKit(dir = 'env/'): Promise<Kit> {
   const loader = new GLTFLoader();
@@ -165,7 +184,7 @@ export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: 
       const key = `${source}/${role}`;
       let m = materials.get(key);
       if (!m) {
-        m = createEnvMaterial(sources[source]!, role, fields);
+        m = role === 'drift' ? createDriftMaterial(fields, ground) : createEnvMaterial(sources[source]!, role, fields);
         materials.set(key, m);
       }
       return m;
@@ -812,7 +831,7 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   gate_leaf: (m) => { for (let i = 0; i < 5; i++) m.block(-0.54 + i * 0.27, 0, 0, 0.26, 3.4, 0.08, WOOD, 0.01, 0.012); for (const y of [0.5, 1.7, 2.9]) m.block(0, y, 0.05, 1.3, 0.12, 0.04, IRON, 0.004, 0.01); },
   pillar: (m) => { pillarShaft(m, 5.3, STONE); m.lathe(0, 0, [0.78, 5.1, 0.85, 5.3, 1, 5.5, 1.05, 6, 0, 6], STONE, 16, 0.01); },
   pillar_slim: (m) => { m.block(0, 0, 0, 1.05, 0.3, 1.05, STONE, 0.02, 0.04); m.lathe(0, 0, [0.42, 0.3, 0.32, 0.5, 0.29, 4.3, 0.4, 4.5, 0.5, 4.8, 0.5, 5, 0, 5], STONE, 12, 0.015); },
-  pillar_broken_a: (m) => pillarShaft(m, 2.5, STONE), pillar_broken_b: (m) => pillarShaft(m, 1.4, STONE),
+  pillar_broken_a: (m) => pillarShaft(m, 2.5, STONE), pillar_broken_b: (m) => pillarShaft(m, 1.4, STONE), pillar_broken_c: (m) => pillarShaft(m, 1.4, STONE),
   pillar_drum: (m) => { m.pose(0, 0.62, -0.5, 0.3, Math.PI / 2); m.lathe(0, 0, [0, 0, 0.6, 0, 0.62, 0.06, 0.62, 1, 0.58, 1.06, 0, 1.04], STONE, 14, 0.03); m.pose(); },
   stair_side: (m, w, d) => { for (let i = 0; i < 5; i++) m.block(0, 0, -d / 2 + 0.3 + i * 0.6, w, 1.9 - i * 0.32, 0.58, DARK_STONE, 0.02, 0.03); },
   stair: (m, w, d) => { for (let i = 0; i < 10; i++) m.block(0, 0, d / 2 - 0.15 - i * 0.3, w - 0.02, 0.15 * (i + 1), 0.32, STONE, 0.02, 0.025); },

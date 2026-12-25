@@ -58,6 +58,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/camera.ts` | `IsoCamera` follow, look-ahead, zoom, trauma shake, free orbit, `screenToGround(nx, ny, out)`, `worldToScreen(x, y, z, out)` |
 | `render/lights.ts` | `LightPool` fixed number of point lights; `flash(x, y, z, color, intensity, radius, life)`, `setStatic(lights: LightDef[])` |
 | `render/level-view.ts` | `createLevelView(stage, level, kit): LevelView` instanced kit, floor, fog cards, occluder fade, gates, breakables |
+| `render/terrain.ts` | `createTerrain(level, fields, layers, rock): Terrain` snow ground of the yards with its lips, drifts and footprints; `heightAt`, `seat` (see engine-notes) |
+| `render/brink.ts` | outline of snow that ends over a drop, cut from what carries it |
 | `render/actors.ts` | `createActors(stage, assets): Actors` with `sync(w, alpha, dt)`; crowd (one draw per type), hero, sockets, weapon trails, afterimages |
 | `render/crowd.ts` | baked-animation instancing (see engine-notes) |
 | `render/decals.ts` | fixed ring buffer `DecalRing.add(kind, x, z, yaw, size, life)` |

@@ -15,7 +15,7 @@ import type { World } from '../sim/world';
 import { bellGlyphs, BellsView } from './bells-view';
 import { createFixtures, GlyphKind, type Fixtures, type FlameSize, type FlameSpec, type GlyphSpec, type MistSpec, type ShaftSpec } from './fixtures';
 import { GroundBaker, setGround } from './ground-field';
-import type { Kit, KitAsset } from './kit-loader';
+import { dealLooks, type Kit, type KitAsset } from './kit-loader';
 import { bakeGlow, bakeMask, cellAt, distanceField, fbm, OCCLUDER_KEEP, SHAFT_RADIUS, type EnvRole, type LevelFields } from './materials-env';
 import { createTerrain } from './terrain';
 import type { LevelView, Stage } from './types';
@@ -231,6 +231,8 @@ const CARRIES = /^(floor_|rug_|cliff_|dais|waypoint|grave_mound|snow_drift)/;
 const NEVER_FADES: ReadonlySet<string> = new Set<KitPieceId>(['facade', 'cliff_a', 'cliff_b', 'stair_2', 'stair_4', 'stair_side', 'portal_frame']);
 /** Fell after the last snow. */
 const FRESH = /^(corpse|bones|skull|bell_fallen)/;
+/** The snow at the edge of a yard belongs to the ground (brink.ts); on the rock below it only a little stays. */
+const SWEPT = /^cliff/;
 /** What lies flat on the ground or on a wall gains nothing from a shadow but costs a draw in the shadow pass. */
 const castsShadow = (id: KitPieceId): boolean => id !== 'torch_wall' && id !== 'banner_wall' && id !== 'bell_standing_bell' && KIT[id].size[2] >= (KIT[id].solid === 0 ? 0.7 : 0.45) && !id.startsWith('cliff') && !id.startsWith('snow_drift');
 
@@ -541,7 +543,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   ground.name = 'level-ground';
   props.name = 'level-props';
   const batches = new Batches(kit, ground, props);
-  const known = level.props.filter((p) => p.piece in KIT) as (LevelDef['props'][number] & { piece: KitPieceId })[];
+  const known = dealLooks(level.props.filter((p) => p.piece in KIT) as (LevelDef['props'][number] & { piece: KitPieceId })[]);
   if (known.length < level.props.length) console.warn(`level ${level.id}: ${level.props.length - known.length} props use unknown pieces`);
   const floors = layFloors(level);
   const breakCount = Math.min(level.breakables.length, CAP.breakables);
@@ -565,7 +567,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   if (level.gates.length > 0) batches.want('gate_grille', 'clip', level.gates.length);
   for (const id of SHARD_PIECES) batches.want(id, 'clip', SHARDS_PER_PIECE);
 
-  const terrain = createTerrain(level, kit.fields, kit.ground);
+  const terrain = createTerrain(level, kit.fields, kit.ground, (id) => kit.get(id).parts.map((part) => part.geometry));
   const field = new GroundBaker(level.originX - GROUND_MARGIN, level.originZ - GROUND_MARGIN, level.w * CELL + GROUND_MARGIN * 2, level.h * CELL + GROUND_MARGIN * 2);
   if (terrain) field.surface(terrain.heightAt);
   for (const f of floors) if (!f.id.startsWith('floor_border')) field.slab(f.x - 1, f.z - 1, f.x + 1, f.z + 1);
@@ -579,7 +581,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const place = (id: KitPieceId, x: number, y: number, z: number, yaw: number, scale: number, occluder?: boolean): number => {
     const role = roleOf(id, y, scale, occluder);
     const batch = batches.get(id, role);
-    const i = batch.add(x, y, z, yaw, scale, rng.range(0.88, 1.12), rng.next(), FRESH.test(id) ? 0.3 : 1);
+    const i = batch.add(x, y, z, yaw, scale, rng.range(0.88, 1.12), rng.next(), FRESH.test(id) ? 0.3 : SWEPT.test(id) ? 0.12 : 1);
     const { flames: anchors, parts } = kit.get(id);
     if (CARRIES.test(id)) for (const { geometry } of parts) field.mesh(geometry, x, y, z, yaw, scale, STEPS.test(id));
     if (role === 'occluder') occluders.add(batch, i, x, y, z, yaw, scale, flames.length, flames.length + anchors.length / 3);
@@ -598,7 +600,9 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   for (const f of floors) batches.get(f.id, 'floor').add(f.x, f.y, f.z, f.yaw, 1, f.tint, f.seed);
   for (const p of known) {
     const flat = KIT[p.piece].solid === 0 && !isGround(roleOf(p.piece, 0, 1, undefined)) && p.y === undefined;
-    place(p.piece, p.x, flat && terrain && onSnow(level, p.x, p.z) ? terrain.heightAt(p.x, p.z) : p.y ?? 0, p.z, p.rotY ?? 0, p.scale ?? 1, p.occluder);
+    const onIt = flat && terrain && onSnow(level, p.x, p.z);
+    const y = !onIt ? p.y ?? 0 : p.piece.startsWith('snow_drift') ? terrain.seat(p.x, p.z, KIT[p.piece].size[0] * 0.4 * (p.scale ?? 1)) : terrain.heightAt(p.x, p.z);
+    place(p.piece, p.x, y, p.z, p.rotY ?? 0, p.scale ?? 1, p.occluder);
   }
 
   // Breakables: `where[i]` is the instance inside its piece batch.

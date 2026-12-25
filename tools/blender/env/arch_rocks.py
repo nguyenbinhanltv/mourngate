@@ -230,8 +230,8 @@ def rock_b(m):
 
 def drift(w, d, h, seed, crest=(.3, .1), tail=.25):
     """Heap cut by the wind: a long flat slope to windward (-Z), one sharp crest that bends back at its ends, a short hollow lee, and
-    tongues along the wind. The snow shader of the game cuts everything below 0 to 13 cm with noise, so both slopes run down
-    evenly to the edge: flat places in that range would turn to lace."""
+    tongues along the wind. The game gives a heap the surface of the ground and lets its own light and shade grow with the height
+    over it (createDriftMaterial in terrain.ts), so both slopes run down evenly to the edge."""
     def make(m):
         r = rng(seed, 4)
         nx, n0, n1 = int(w * 10), max(8, int(d * 6)), max(7, int(d * 5))

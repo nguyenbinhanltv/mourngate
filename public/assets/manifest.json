@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T08:17:37.378Z",
+  "generatedAt": "2026-12-25T18:18:56.168Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3165,8 +3165,8 @@
       "id": "arch",
       "kind": "environment",
       "path": "env/arch.glb",
-      "bytes": 8447464,
-      "sha256": "cfcd9b938d677d01ced046521d4a985ea7dd6342d8896d004e589f98bcac2659",
+      "bytes": 8735056,
+      "sha256": "fe9bd1c339853ca4cb079fec2dc11e12f0a2b9a18761a186324760d178aa20ed",
       "source": "blender",
       "licence": "project-made"
     },

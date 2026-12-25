@@ -227,7 +227,45 @@ export function distanceField(level: LevelDef, hit: (c: number) => boolean, cap 
   return { d, near };
 }
 
-/** Where feet have worn the snow away: walks from the hero spawn to every goal, plus trampled fighting spaces. */
+/** Metres from the foot of a placed piece, 0 on it: from what bodies walk round, or from the whole of what they walk through. */
+export function beside(p: LevelDef['props'][number], x: number, z: number): number {
+  const piece = (KIT as Readonly<Record<string, KitPiece>>)[p.piece];
+  if (!piece) return Infinity;
+  const { size, solid } = piece, scale = p.scale ?? 1, dx = x - p.x, dz = z - p.z;
+  if (solid !== 0 && 'r' in solid) return Math.max(0, Math.hypot(dx, dz) - solid.r * scale);
+  const { hx, hz } = solid === 0 ? { hx: size[0] / 2, hz: size[1] / 2 } : solid;
+  const sin = Math.sin(p.rotY ?? 0), cos = Math.cos(p.rotY ?? 0);
+  return Math.hypot(Math.max(0, Math.abs(dx * cos - dz * sin) - hx * scale), Math.max(0, Math.abs(dx * sin + dz * cos) - hz * scale));
+}
+export const isDrift = (p: LevelDef['props'][number]): boolean => p.piece.startsWith('snow_drift');
+
+/** A step in front of a gate. */
+export const inFront = (g: LevelDef['gates'][number]): { x: number; z: number } => ({ x: g.x + Math.sin(g.rotY) * 1.2, z: g.z + Math.cos(g.rotY) * 1.2 });
+
+/** Walks from the hero spawn to every goal. Every `pace` metres `step` gets the place, the direction and the metres walked. */
+export function walkWays(level: LevelDef, goals: readonly { x: number; z: number }[], pace: number, step: (x: number, z: number, dx: number, dz: number, walked: number) => void): void {
+  const nav = createNav(level);
+  const way = new Float32Array(128);
+  const { x: sx, z: sz } = level.heroSpawn;
+  for (const goal of goals) {
+    const n = findPath(nav, sx, sz, goal.x, goal.z, way);
+    let ax = sx, az = sz, walked = 0;
+    for (let k = 0; k < n; k++) {
+      const bx = way[k * 2]!, bz = way[k * 2 + 1]!;
+      const len = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / len, dz = (bz - az) / len;
+      for (let t = 0; t < len; t += pace) {
+        // People do not walk along rulers.
+        const sway = Math.sin((walked + t) * 0.35) * 0.55 + Math.sin((walked + t) * 0.13 + 2) * 0.5;
+        step(ax + dx * t - dz * sway, az + dz * t + dx * sway, dx, dz, walked + t);
+      }
+      walked += len;
+      ax = bx;
+      az = bz;
+    }
+  }
+}
+
+/** Where feet have worn the ground: every way, and the trampled places of the fights. In the snow the ways to the gates and stations show most: they lead on. */
 function wornPaths(level: LevelDef, mw: number, mh: number): Float32Array {
   const out = new Float32Array(mw * mh);
   const px = CELL / MASK_RES;
@@ -241,27 +279,24 @@ function wornPaths(level: LevelDef, mw: number, mh: number): Float32Array {
       }
     }
   };
-  const nav = createNav(level);
-  const way = new Float32Array(128);
-  const { x: sx, z: sz } = level.heroSpawn;
-  const goals = [...level.stations.map((s) => [s.x, s.z]), ...level.gates.map((g) => [g.x + Math.sin(g.rotY) * 1.2, g.z + Math.cos(g.rotY) * 1.2]), ...level.spawns.map((s) => [s.x, s.z])] as [number, number][];
-  for (const [gx, gz] of goals) {
-    const n = findPath(nav, sx, sz, gx, gz, way);
-    let ax = sx, az = sz, walked = 0;
-    for (let k = 0; k < n; k++) {
-      const bx = way[k * 2]!, bz = way[k * 2 + 1]!;
-      const len = Math.hypot(bx - ax, bz - az) || 1;
-      for (let t = 0; t < len; t += 0.4) {
-        // People do not walk along rulers.
-        const sway = Math.sin((walked + t) * 0.35) * 0.55 + Math.sin((walked + t) * 0.13 + 2) * 0.5;
-        stamp(ax + ((bx - ax) * t) / len - ((bz - az) / len) * sway, az + ((bz - az) * t) / len + ((bx - ax) / len) * sway, 1.5 + 0.35 * Math.sin((walked + t) * 0.8), 1);
+  const main = [...level.stations, ...level.gates.map(inFront)];
+  const width = (walked: number): number => 1.5 + 0.35 * Math.sin(walked * 0.8);
+  walkWays(level, main, 0.4, (x, z, _dx, _dz, walked) => stamp(x, z, width(walked), 1));
+  walkWays(level, level.spawns, 0.4, (x, z, _dx, _dz, walked) => {
+    const c = cellAt(level, x, z), snow = c >= 0 && level.zones[level.zone[c]!]!.mood === 'snow';
+    stamp(x, z, width(walked) * (snow ? 0.84 : 1), snow ? 0.72 : 1);
+  });
+  for (const s of level.spawns) stamp(s.x, s.z, s.spread + 1.2, 0.62);
+  // Nobody walks through a heap of snow. Round its foot the snow stays, or its rim would be a line on bare paving.
+  for (const p of level.props) {
+    if (!isDrift(p)) continue;
+    const reach = 3.5;
+    for (let j = Math.max(0, Math.floor((p.z - reach - level.originZ) / px)); j <= Math.min(mh - 1, (p.z + reach - level.originZ) / px); j++) {
+      for (let i = Math.max(0, Math.floor((p.x - reach - level.originX) / px)); i <= Math.min(mw - 1, (p.x + reach - level.originX) / px); i++) {
+        out[j * mw + i]! *= ramp(0.2, 0.85, beside(p, level.originX + (i + 0.5) * px, level.originZ + (j + 0.5) * px));
       }
-      walked += len;
-      ax = bx;
-      az = bz;
     }
   }
-  for (const s of level.spawns) stamp(s.x, s.z, s.spread + 1.2, 0.62);
   return out;
 }
 
@@ -393,7 +428,7 @@ export const INSTANCE = { a: iA, b: iB, c: iC, rotate };
 
 // --------------------------------------------------------------------------------------------------------- materials
 
-/** floor: puddles, no fade. cloth: rugs. drift: snow heaps, melt into the ground at the rim. prop: plain. occluder: upper part dissolves with iC.z. clip: hidden above iC.w (gate grilles). */
+/** floor: puddles, no fade. cloth: rugs. drift: snow heaps, which have the surface of the ground (terrain.ts). prop: plain. occluder: upper part dissolves with iC.z. clip: hidden above iC.w (gate grilles). */
 export type EnvRole = 'floor' | 'cloth' | 'drift' | 'prop' | 'occluder' | 'clip';
 
 export interface EnvSource {
@@ -431,7 +466,7 @@ export const skyBounce = (snow: F): V3 => U.ambient.rgb.mul(snow.mul(0.95)) as V
 /** Slow brightness wander of all baked fixture light. */
 export const flicker = U.time.mul(9.1).sin().mul(0.05).add(U.time.mul(5.3).sin().mul(0.05)).add(1) as F;
 
-export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFields): MeshStandardNodeMaterial {
+export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'>, fields: LevelFields): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial();
   m.name = `env-${src.name}-${role}`;
   m.positionNode = instancePosition;
@@ -500,9 +535,7 @@ export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFi
   const rest = role === 'clip' ? float(0.25) : varying(iC.w);
   const snow = smoothstep(float(0.42), float(0.86), lie).mul(mask.r).mul(role === 'floor' ? mask.b.mul(0.85).oneMinus() : rest) as F;
   albedo = mix(albedo, snowTone(broad.r as F, mid.r as F).mul(mid.b.mul(0.16).add(0.86)), snow) as V3;
-  // The rim of a drift has the tone of the trodden ground it lies on.
-  if (role === 'drift') albedo = albedo.mul(smoothstep(float(0), float(0.4), p.y.sub(varying(iA.y))).mul(0.16).add(0.78)) as V3;
-  if (role !== 'cloth' && role !== 'clip' && role !== 'drift') {
+  if (role !== 'cloth' && role !== 'clip') {
     // Wind-blown frost on the sides, so that stone in the open is grey and not a black cut-out.
     const frost = smoothstep(float(0.3), float(0.68), mid.r.mul(0.6).add(broad.r.mul(0.45))).mul(0.56).mul(mask.r).mul(rest).mul(metal.oneMinus());
     albedo = mix(albedo, vec3(OLD_SNOW.r, OLD_SNOW.g, OLD_SNOW.b), frost) as V3;
@@ -559,7 +592,6 @@ export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFi
     normal = cameraViewMatrix.mul(vec4(normalWorldGeometry.sub(vec3(r.x, r.x.add(r.y).mul(0.5), r.y).mul(0.5)), 0)).xyz.normalize() as V3;
   }
   else normal = normalViewGeometry as V3;
-  if (role === 'drift') normal = mix(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, normal, smoothstep(float(0.02), float(0.2), p.y.sub(varying(iA.y)))) as V3;
   if (role === 'occluder') normal = frontFacing.select(normal, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz) as V3;
   const smooth = puddle ? snow.mul(0.6).max(puddle.mul(0.94)) : snow.mul(0.6);
   m.normalNode = mix(normal, normalViewGeometry, role === 'occluder' ? frontFacing.select(smooth, float(0)) : smooth).normalize();
@@ -586,9 +618,6 @@ export function createEnvMaterial(src: EnvSource, role: EnvRole, fields: LevelFi
     m.maskNode = above.lessThan(0).or(interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(fade));
     // A faded pillar still throws its shadow: the hero knows it is there.
     m.maskShadowNode = bool(true);
-  } else if (role === 'drift') {
-    // A crumbly rim instead of the outline of a solid.
-    m.maskNode = p.y.sub(varying(iA.y)).greaterThan(fields.noiseAt(p.xz.mul(0.9) as V2).b.mul(0.09).add(mid.r.mul(0.09)).sub(0.045));
   } else if (role === 'clip') {
     m.maskNode = p.y.lessThan(varying(iC.w));
   }
