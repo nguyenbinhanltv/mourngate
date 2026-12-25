@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { LightDef } from '@/contracts/level';
 import type { GameSettings } from '@/game/api';
 import { CAP } from '@/game/core/constants';
+import { Ev } from '@/game/core/events';
 import { CAMERA } from '@/game/render/camera';
 import { DecalRing } from '@/game/render/decals';
 import { flicker, LIGHT_DEFAULTS, pickFixtures, PooledLighting, PooledLights } from '@/game/render/lights';
@@ -274,15 +275,17 @@ describe('screen.mjs', () => {
 });
 
 describe('Views', () => {
-  interface Bench { views: Views; framing: number[]; sets: string[] }
+  interface Bench { views: Views; framing: number[]; sets: string[]; hurt: number[]; edges: string[] }
   const bench = (): Bench => {
     const framing: number[] = [];
     const sets: string[] = [];
+    const hurt: number[] = [];
+    const edges: string[] = [];
     const quiet = { update() {}, onEvents() {}, sync() {}, setHover() {}, setMix() {}, setColours: (s: string) => sets.push(s), hero: { x: 0, z: 0 }, cursor: { hoverEnemy: -1 } };
     const cam = { setFraming: (v: number) => framing.push(v), update() {}, shake() {}, snap() {}, setShakeScale() {} };
-    const stage = { cam, backend: 'webgpu', quality: 'high', render() {}, setHurt() {}, setDeath() {}, setMood() {}, setQuality() {} };
+    const stage = { cam, backend: 'webgpu', quality: 'high', render() {}, setHurt: (v: number) => hurt.push(v), setWarnings: (s: string) => edges.push(s), setDeath() {}, setMood() {}, setQuality() {} };
     const make = Views as unknown as new (...parts: unknown[]) => Views;
-    return { views: new make(stage, null, null, quiet, quiet, quiet, quiet, quiet, quiet, quiet), framing, sets };
+    return { views: new make(stage, null, null, quiet, quiet, quiet, quiet, quiet, quiet, quiet), framing, sets, hurt, edges };
   };
 
   it('steps back for the boss in the frame in which he appears, and comes closer when he is gone', () => {
@@ -303,11 +306,30 @@ describe('Views', () => {
   });
 
   it('hands the settings of the picture on at once', () => {
-    const { views, sets } = bench();
+    const { views, sets, edges } = bench();
     const settings = { shake: 1, quality: 'high', warnings: 'clear', flashes: 0.3 } as GameSettings;
     views.settings(settings);
-    expect([sets.at(-1), U.flashes.value]).toEqual(['clear', 0.3]);
+    expect([sets.at(-1), edges.at(-1), U.flashes.value]).toEqual(['clear', 'clear', 0.3]);
     views.settings({ ...settings, warnings: 'ember', flashes: 1 });
-    expect([sets.at(-1), U.flashes.value]).toEqual(['ember', 1]);
+    expect([sets.at(-1), edges.at(-1), U.flashes.value]).toEqual(['ember', 'ember', 1]);
+  });
+
+  it('flashes the edge less on a blow when the player wants less flashing, but still warns of low life', () => {
+    const edge = (flashes: number, life: number, blow: number): number => {
+      const { views, hurt } = bench();
+      const w = arena();
+      U.flashes.value = flashes;
+      w.hero.hp = w.stats.maxHp * life;
+      if (blow) w.events.push(Ev.HeroHit, 0, 0, 0, 0, 0, 0, w.stats.maxHp * blow);
+      views.frame(w, 1, 0, 1, false);
+      return hurt.at(-1)!;
+    };
+    try {
+      expect(edge(1, 0.9, 0.3)).toBeCloseTo(0.48);
+      expect(edge(0.15, 0.9, 0.3)).toBeCloseTo(0.072);
+      expect(edge(0.15, 0.05, 0)).toBeGreaterThan(0.4);
+    } finally {
+      U.flashes.value = 1;
+    }
   });
 });

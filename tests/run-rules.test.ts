@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HISTORY_SIZE, type RunKind, type RunOptions, type RunSummary } from '@/game/api';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { BuffId, EnemyType, LootKind, Rarity, Tier } from '@/game/core/ids';
+import { BuffId, ClassId, EnemyType, LootKind, Rarity, Tier } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import { Changed, localDay, RunRules } from '@/game/run-rules';
 import { createWorld } from '@/game/sim/create';
@@ -15,7 +15,7 @@ import { generateItem } from '@/game/systems/item-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 import type { Profile } from '@/game/systems/items';
-import { createProfile } from '@/game/systems/profile';
+import { createProfile, selectClass } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
 import { createStats } from '@/game/systems/stats';
 import { xpForLevel } from '@/game/systems/stats-compute';
@@ -191,6 +191,21 @@ describe('the history', () => {
     w.run.kills = 1;
     rules.leave();
     expect(p.history).toMatchObject([{ victory: false, time: 12, kills: 1 }]);
+  });
+
+  it('names the class that fought, not the one chosen at the title for the next run', () => {
+    const { p, w, rules } = start('dungeon');
+    w.run.kills = 1;
+    w.events.push(Ev.EnemyDeath, 0, EnemyType.Husk);
+    rules.settle();
+    selectClass(p, ClassId.Rimebinder);
+    w.hero.classId = ClassId.Rimebinder;
+    rules.leave();
+    expect(p.history).toMatchObject([{ classId: ClassId.Penitent }]);
+    // Once she has killed something herself, the run is hers.
+    rules.settle();
+    rules.leave();
+    expect(p.history).toMatchObject([{ classId: ClassId.Rimebinder }]);
   });
 
   it('keeps a single line for a run that is noted while the page closes and goes on after all', () => {

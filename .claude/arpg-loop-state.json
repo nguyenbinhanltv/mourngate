@@ -1,8 +1,8 @@
 {
   "updated": "2026-12-25",
   "phase": "5: checking run history, daily descent and reading aids; building the second great enemy",
-  "parityScore": 0.924,
-  "parityNote": "218 of 236 targets at the last independent count. Since then the lanes measured 85 of 86 picture targets (WebGPU and WebGL2), 49 of 49 HUD targets and 100 of 101 rule targets; the independent recount is running.",
+  "parityScore": "234/236",
+  "parityNote": "Independent check of 2026-12-25 at noon: 234 of 236 targets, repeats counted. 17 of the 18 old misses are gone. Left: grade-top-haze (1.15 against 0.45-0.65, the crypt is the worst zone) and perf-frame-p95 (17.1 ms on a busy machine, the old build measures the same; repeat it on a quiet one). Passes that prove little: snow-, crypt- and boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual. Repeat the score when the second round of models is in.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
@@ -121,5 +121,11 @@
     },
     "finding": "The test of the dungeon times failed twice while three groups were working: at low priority on a busy machine everything takes twenty times as long. It now measures each dungeon against the middle one.",
     "nextTarget": "Relics: the power of a salvaged legendary stays with the smith and can be set into another item."
-  }
+  },
+  "checkNextBest": [
+    "Frame the whole great enemy in a front-on fight: his head and shoulders are cut off by the top of the screen and his life bar",
+    "Keep the hero visible at the first toll of Requiem: a white disc of 3 m hides him for three frames",
+    "Give the Rimebinder more of the new systems: she never meets the Grave Ring and cannot cause Hemorrhage or Detonation",
+    "Penitent in the Long Vigil: bot runs end at waves 6 and 8, hers at 11 and 13"
+  ]
 }

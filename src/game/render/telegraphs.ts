@@ -309,7 +309,7 @@ class NailWalls {
     this.material.maskNode = groundHolds(varying(foot.xy) as unknown as V2).greaterThan(0.5);
     const y = varying(positionGeometry.y) as unknown as F;
     this.material.colorNode = rgb(0x5c564e);
-    this.material.emissiveNode = ramp(ss(0.55, 0, y).mul(varying(form.z) as unknown as F) as F, DANGER);
+    this.material.emissiveNode = danger.at(ss(0.55, 0, y).mul(varying(form.z) as unknown as F) as F);
     this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.name = 'nail walls';
     this.mesh.castShadow = this.mesh.receiveShadow = true;

@@ -187,8 +187,8 @@ class HudView implements Hud {
   sync(w: World, cam: IsoCam, dt: number): void {
     if (w !== this.world) this.enter(w);
     if (!this.visible) return;
-    // Baking the iron takes a while, so a window that is being dragged keeps the old layout until it rests.
     if (this.look.read(this.api.profile.settings)) this.relook();
+    // Baking the iron takes a while, so a window that is being dragged keeps the old layout until it rests.
     if (!this.frame || (this.staleSince >= 0 && performance.now() - this.staleSince > 150)) this.layout();
     // The loop does not pass its interpolation factor; this keeps labels glued to the models at any frame rate.
     this.lag = Math.max(0, Math.min(FIXED_DT, this.lag + dt * w.timeScale - (w.tick - this.lastTick) * FIXED_DT));

@@ -49,7 +49,7 @@ export function runDetail(w: World): RunDetail {
   damage.sort((a, b) => b.amount - a.amount);
   damage.length = Math.min(damage.length, MOST_SOURCES);
   return {
-    damage, bestHit: { ...(NAMES[run.maxHitBy] ?? { source: '', name: '' }), amount: run.maxHit },
+    damage, dealt: run.damage, bestHit: { ...(NAMES[run.maxHitBy] ?? { source: '', name: '' }), amount: run.maxHit },
     taken: run.taken, eliteKills: run.eliteKills, potions: run.potions, deaths: run.deaths, killer: killerOf(run.killer),
   };
 }

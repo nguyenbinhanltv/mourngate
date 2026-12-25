@@ -110,7 +110,7 @@ async function setup(mode) {
       for (let i = 0; i < 40 && !h.dead; i++) { h.iframes = 0; damageHero(g.world, 1e6, -1, 0); }
     },
     finish() {
-      const detail = { damage: [{ source: 'cindercleave', name: 'Cinder Cleave', amount: 9000 }], bestHit: { source: 'cindercleave', name: 'Cinder Cleave', amount: 410 }, taken: 900, eliteKills: 3, potions: 2, deaths: 1, killer: null };
+      const detail = { damage: [{ source: 'cindercleave', name: 'Cinder Cleave', amount: 9000 }], dealt: 9000, bestHit: { source: 'cindercleave', name: 'Cinder Cleave', amount: 410 }, taken: 900, eliteKills: 3, potions: 2, deaths: 1, killer: null };
       g.summary = { kind: 'waves', tier: 0, daily: null, victory: false, time: 754, kills: 312, gold: 8421, items: 19, wave: 14, unlockedTier: -1, detail, before: { time: 0, wave: 16 }, record: false };
       g.changed();
     },
