@@ -30,3 +30,16 @@ export function watch(page) {
   page.on('requestfailed', (r) => r.failure()?.errorText !== 'net::ERR_ABORTED' && problems.push({ kind: 'requestfailed', text: `${r.url()} ${r.failure()?.errorText}` }));
   return problems;
 }
+
+/**
+ * Waits until `what`, a function or an expression, gives something true in the page, and returns it. Playwright's own
+ * waitForFunction polls with eval, which the security policy of the live site forbids.
+ */
+export async function until(page, what, timeout = 30000) {
+  for (const end = Date.now() + timeout; ;) {
+    const found = await page.evaluate(what);
+    if (found) return found;
+    if (Date.now() > end) throw new Error(`not within ${timeout / 1000} s: ${String(what).slice(0, 120)}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}

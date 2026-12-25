@@ -650,6 +650,11 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
       void renderer.dispose();
     },
   };
+  // three says nothing about a device that somebody destroyed. The picture is gone all the same, unless dispose() did it.
+  const { device } = renderer.backend as { device?: GPUDevice };
+  void device?.lost.then((info) => {
+    if (info.reason === 'destroyed') renderer.onDeviceLost({ api: 'WebGPU', message: info.message, reason: info.reason, originalEvent: info });
+  });
   const report = renderer.onDeviceLost;
   renderer.onDeviceLost = (info) => {
     if (isLost) return;

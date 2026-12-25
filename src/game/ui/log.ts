@@ -1,6 +1,7 @@
 import { Ev } from '../core/events';
 import { LootKind, Rarity, Tier } from '../core/ids';
 import type { World } from '../sim/world';
+import { shownName } from '../systems/item-gen';
 import { formatNumber } from './combat-text';
 import { RARITY_COLORS } from './loot-labels';
 import { eliteName } from './nameplates';
@@ -56,7 +57,7 @@ export class MessageLog {
     else if (kind === LootKind.Material) this.gather(rarity >= Rarity.Legendary ? 'sigils' : 'ash', value);
     else if (kind === LootKind.Item) {
       const item = w.lootItems.get(value);
-      if (item) this.say(item.name, RARITY_COLORS[item.rarity] ?? RARITY_COLORS[0]);
+      if (item) this.say(shownName(item), RARITY_COLORS[item.rarity] ?? RARITY_COLORS[0]);
     }
   }
 

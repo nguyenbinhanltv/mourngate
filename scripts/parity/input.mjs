@@ -155,7 +155,7 @@ async function walk(page) {
     await frames(6);
     if ((await page.evaluate(() => T.heard.edges)) !== before) wrong(`${where}: the closing press reached the hero`);
   };
-  /** Back to the first level after a trip through the Waystone. */
+  /** Back to the first level after a trip through the Crossroads. */
   const goHome = async () => {
     const loaded = () => page.waitForFunction('__game.loading >= 1', null, { timeout: 40000 });
     await loaded();

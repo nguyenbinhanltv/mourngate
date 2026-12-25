@@ -28,7 +28,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <h3>Play</h3>
         <Toggle label="Move with W A S D" hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
         <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
-        <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]}</small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
+        <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]} · <a href="/licenses.md" target="_blank" rel="noopener" title="Opens in a new tab">Licences</a></small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
       </div>
       <div className="form-col">
         <h3>Picture</h3>

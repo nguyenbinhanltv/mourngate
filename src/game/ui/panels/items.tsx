@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRe
 import type { GameApi, ItemRef } from '../../api';
 import { Rarity, RARITY_NAMES } from '../../core/ids';
 import { CRAFT, hasRelic, salvageYield } from '../../systems/crafting';
-import { POWERS, affixOf, affixValueAt, baseOf, uniqueOf } from '../../systems/item-gen';
+import { POWERS, affixOf, affixValueAt, baseOf, shownName, uniqueOf } from '../../systems/item-gen';
 import { EQUIP_SLOT_NAMES, EquipSlot, type EquipSlotT, type Item, type ItemAffix, type StatId } from '../../systems/items';
 import { canEquip, itemAt } from '../../systems/profile';
 import { affixTotal, compareItem, implicitOf, itemPower, type Comparison } from '../../systems/stats-compute';
@@ -66,10 +66,10 @@ function ItemCard({ it, worn, score, strip, children }: { it: Item; worn?: Item 
       <div className="card-in">
         <CardCorners />
         <ItemPicture base={it.base} />
-        <h3>{it.name}</h3>
+        <h3>{shownName(it)}</h3>
         <p className="card-kind">{RARITY_NAMES[it.rarity]} {EQUIP_SLOT_NAMES[it.slot]}</p>
-        <p>{int(itemPower(it))} Item Power<Delta v={dPower} text={int(Math.abs(dPower))} /></p>
-        {it.upgraded > 0 && <p className="tempered">Tempered <Pips n={it.upgraded} /></p>}
+        <p>Grade {int(itemPower(it))}<Delta v={dPower} text={int(Math.abs(dPower))} /></p>
+        {it.upgraded > 0 && <p className="quenched">Quenched <Pips n={it.upgraded} /></p>}
         <Rule />
         <p className="implicit">{int(imp)} {implicitLabel(it.slot)}<Delta v={dImp} text={int(Math.abs(dImp))} /></p>
         {base && <ul className="affixes trait"><li>+{statValue(base.trait.stat, base.trait.value)} {statName(base.trait.stat)}</li></ul>}
@@ -77,7 +77,7 @@ function ItemCard({ it, worn, score, strip, children }: { it: Item; worn?: Item 
         {power && <p className="power"><Glyph name="star" /><span><b>{power.name}.</b> {power.text} <small>{hasRelic(game.profile, it.power) ? 'The smith keeps this relic.' : 'The smith does not have this relic yet.'}</small></span></p>}
         {unique && <p className="lore">{unique.lore}</p>}
         {(lost.length > 0 || lostPower) && (
-          <div className="lost"><p>Lost when equipped</p><ul className="affixes">
+          <div className="lost"><p>What you would lose</p><ul className="affixes">
             {lost.map((a, i) => <li key={i}>−{statValue(a.stat, affixTotal(worn!, a))} {statName(a.stat)}</li>)}
             {lostPower && <li>{lostPower.name}</li>}
           </ul></div>
@@ -271,7 +271,7 @@ function Tooltip({ tip, it, mode, act, close }: { tip: Tip; it: Item; mode: Item
   const { at } = tip;
   const bag = at.where === 'inventory';
   return (
-    <div ref={ref} className={cx('tip', tip.pinned && 'pinned')} role={tip.pinned ? 'dialog' : 'tooltip'} aria-label={it.name} id="item-tip">
+    <div ref={ref} className={cx('tip', tip.pinned && 'pinned')} role={tip.pinned ? 'dialog' : 'tooltip'} aria-label={shownName(it)} id="item-tip">
       {compare && worn && <ItemCard it={worn} strip="Equipped" />}
       <ItemCard it={it} worn={compare ? worn : undefined} score={score}>
         {tip.pinned ? (
@@ -313,7 +313,7 @@ export function ItemCell({ at, tabIndex, onFocusCell }: { at: ItemRef; tabIndex?
   const fresh = it !== null && at.where !== 'equipped' && it.isNew === true;
   const slotName = at.where === 'equipped' ? EQUIP_SLOT_NAMES[at.index] : null;
   const label = it
-    ? `${slotName ? `${slotName}: ` : ''}${it.name}, ${RARITY_NAMES[it.rarity]}, ${itemPower(it)} item power${it.locked ? ', locked' : ''}${fresh ? ', new' : ''}${better ? ', better than equipped' : ''}`
+    ? `${slotName ? `${slotName}: ` : ''}${shownName(it)}, ${RARITY_NAMES[it.rarity]}, grade ${itemPower(it)}${it.locked ? ', locked' : ''}${fresh ? ', new' : ''}${better ? ', better than equipped' : ''}`
     : slotName ? `${slotName}: empty` : 'Empty';
 
   const show = (cell: HTMLElement): void => {

@@ -5,6 +5,7 @@ import {
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CONTRACT_VERSION, validateAnimEvents, validateCharacter, type AnimEvent, type AnimEventsFile } from '@/contracts/asset-manifest.schema';
+import { glbBytes, json, readAsset } from '../core/asset-file';
 import { ANIM_COUNT, ANIM_NAMES, CLIP_FALLBACK, ENEMY_ASSET, LOOPING } from '../core/ids';
 import { clamp01, smoothstep } from '../core/math';
 import { ENEMIES, SKILLS } from '../sim/tuning';
@@ -27,7 +28,7 @@ export interface CharacterAsset {
   meshes: SkinnedMesh[];
   /** One entry per Anim id; missing clips share the entry of their CLIP_FALLBACK. */
   clips: ClipInfo[];
-  /** True when the files are missing or broken and the code-built figure is used. */
+  /** True when nobody has made the files yet, or they break the contract, and the code-built figure is used. */
   standIn: boolean;
 }
 export interface WeaponAsset {
@@ -49,28 +50,6 @@ export interface ActorAssets {
 export const HERO_ASSET = ['penitent', 'rimebinder'] as const;
 export const WEAPON_BASES = ['greatsword', 'flail_censer', 'warhammer', 'falchion', 'staff_rime', 'orb_umbral', 'scythe_choir', 'mace_nail'] as const;
 export const DEFAULT_WEAPON = ['greatsword', 'staff_rime'] as const;
-
-const GLB_MAGIC = 0x46546c67;
-
-/** A dev server answers missing files with index.html, so the content decides, not the status. */
-async function fetchGlb(url: string): Promise<ArrayBuffer | null> {
-  try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    const b = await r.arrayBuffer();
-    return b.byteLength > 20 && new DataView(b).getUint32(0, true) === GLB_MAGIC ? b : null;
-  } catch {
-    return null;
-  }
-}
-async function fetchJson(url: string): Promise<unknown> {
-  try {
-    const r = await fetch(url);
-    return r.ok ? await r.json() : null;
-  } catch {
-    return null;
-  }
-}
 
 /** Fills every Anim id from the clips that exist, following CLIP_FALLBACK; idle ends every chain. */
 export function resolveClips(have: ReadonlyMap<string, ClipInfo>): ClipInfo[] {
@@ -94,12 +73,12 @@ function clipInfo(clip: AnimationClip, loop: boolean, stride: number, events: re
   return { clip, duration: clip.duration, loop, stride, hitStart: start, hitEnd: Math.max(start, events.find((e) => e.type === 'hit_end')?.t ?? start) };
 }
 
-export async function loadCharacter(id: string, base = '/assets/characters'): Promise<CharacterAsset> {
-  const [glb, json] = await Promise.all([fetchGlb(`${base}/${id}/${id}.glb`), fetchJson(`${base}/${id}/anim-events.json`)]);
-  if (!glb || !json) return buildStandIn(id);
-  const problems = validateAnimEvents(json);
+export async function loadCharacter(id: string, dir = 'characters'): Promise<CharacterAsset> {
+  const [glb, timing] = await Promise.all([readAsset(`${dir}/${id}/${id}.glb`, glbBytes), readAsset(`${dir}/${id}/anim-events.json`, json)]);
+  if (!glb || !timing) return buildStandIn(id);
+  const problems = validateAnimEvents(timing);
   if (problems.length) return reject(id, problems);
-  const events = json as AnimEventsFile;
+  const events = timing as AnimEventsFile;
   const gltf = await new GLTFLoader().parseAsync(glb, '');
   const names: string[] = [];
   const meshes: SkinnedMesh[] = [];
@@ -128,8 +107,8 @@ function reject(id: string, problems: readonly string[]): CharacterAsset {
   return buildStandIn(id);
 }
 
-export async function loadWeapon(base: string, dir = '/assets/characters'): Promise<WeaponAsset> {
-  const glb = (await fetchGlb(`${dir}/weapon-${base}/weapon-${base}.glb`)) ?? (await fetchGlb(`${dir}/weapon-${base}.glb`));
+export async function loadWeapon(base: string, dir = 'characters'): Promise<WeaponAsset> {
+  const glb = (await readAsset(`${dir}/weapon-${base}/weapon-${base}.glb`, glbBytes)) ?? (await readAsset(`${dir}/weapon-${base}.glb`, glbBytes));
   if (!glb) return buildWeapon(base);
   const root = (await new GLTFLoader().parseAsync(glb, '')).scene;
   root.updateMatrixWorld(true);

@@ -277,7 +277,7 @@ We match **feel and layout**: camera, light levels, timing, density, sizes and p
 * **Never ship** frames, crops or traced shapes from the videos. They stay in the scratch folder.
 * **HUD ornaments** keep mass, position and low contrast, but show our own subjects (a kneeling bell-ringer and a chained gate-hound). Rails use chain links and coffin nails, not thorns. The ready flash is a bell-ring ripple, not cracked glass.
 * **Boss bar** keeps the mark style, but has two marks at our real phase limits instead of four.
-* **Check before release**: the elite trait "Waller" is a known trait name in another game of this genre; rename it (proposal: "Entombing"). "Vulnerable" and "Overpower" are also closely tied to that genre; prefer own words such as "Exposed" and "Crushing". The folder name `the old working title` must not appear in the build, page title or metadata.
+* **Names**: Waller is shown as "Gravewalled", Vulnerable as "Exposed", Overpower as "full force"; this document keeps the terms of the reference. `tests/words.test.ts` guards what the game shows. The folder name `the old working title` must not appear in the build, page title or metadata.
 * **Studio assets**: only the CC0 foley may be copied today. Project-made studio files need a recorded approval from the owner. Private characters, voices and studio source stay out.
 
 ## 11. What we do not know

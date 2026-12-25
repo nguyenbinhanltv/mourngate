@@ -1,10 +1,58 @@
 /// <reference types="vitest/config" />
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, renameSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
+
+/** For the scripts and checks, which look it up under this name. The game does not ask for it. */
+const PLAIN = 'manifest.json';
+/** Sent compressed. Sounds and pictures are compressed already. */
+const SHRINKS = /\.(glb|json)$/;
+
+/** cantor.glb becomes cantor.1a2b3c4d.glb, from the contents alone: the same bytes keep their name in every release. */
+export function hashedName(path: string, bytes: Uint8Array): string {
+  const ext = extname(path);
+  return `${path.slice(0, path.length - ext.length)}.${createHash('sha256').update(bytes).digest('hex').slice(0, 8)}${ext}`;
+}
+
+/**
+ * Renames the files that dist/assets has from public/, and writes the new names into index.html as
+ * <script type="application/json" id="asset-table" data-mb="45">{"characters/cantor/cantor.glb":"characters/cantor/cantor.1a2b3c4d.glb", ...}.
+ * It is data and not code, so `script-src 'self'` lets it pass. src/game/core/asset-url.ts reads it.
+ */
+export function assetNames(): Plugin {
+  let config: ResolvedConfig;
+  let table: Record<string, string> = {};
+  return {
+    name: 'mourngate:asset-names',
+    apply: 'build',
+    configResolved(c) { config = c; },
+    transformIndexHtml() {
+      const own = join(config.publicDir, 'assets');
+      // Vite has made its copy by now. The names come from the bytes of that copy: somebody may be installing a model.
+      const from = config.build.write ? join(resolve(config.root, config.build.outDir), 'assets') : own;
+      const files = readdirSync(own, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.startsWith('.'))
+        .map((f) => join(f.parentPath, f.name).slice(own.length + 1).split(sep).join('/')).filter((f) => f !== PLAIN).sort();
+      table = {};
+      let sent = 0;
+      for (const f of files) {
+        const bytes = readFileSync(join(from, f));
+        table[f] = hashedName(f, bytes);
+        sent += SHRINKS.test(f) ? gzipSync(bytes).length : bytes.length;
+      }
+      return [{ tag: 'script', attrs: { type: 'application/json', id: 'asset-table', 'data-mb': String(Math.ceil(sent / 5e6) * 5) }, children: JSON.stringify(table), injectTo: 'head' }];
+    },
+    writeBundle({ dir }) {
+      for (const [plain, hashed] of Object.entries(table)) renameSync(join(dir!, 'assets', plain), join(dir!, 'assets', hashed));
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), assetNames()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5188 },
   // Several checks may run at the same time on one desktop.
@@ -12,6 +60,8 @@ export default defineConfig({
   build: {
     target: 'es2023',
     chunkSizeWarningLimit: 1600,
+    // The licences of three and React ask that their texts go along with every copy.
+    license: { fileName: 'licenses.md' },
     rollupOptions: { output: { manualChunks: (id) => (id.includes('/three/') ? 'three' : id.includes('/react') ? 'react' : undefined) } },
   },
 });

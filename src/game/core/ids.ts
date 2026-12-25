@@ -36,7 +36,7 @@ export const AFFIX_NAMES: Readonly<Record<number, string>> = {
   [Affix.Frozen]: 'Frostbound',
   [Affix.Explosive]: 'Volatile',
   [Affix.Vampiric]: 'Bloodfed',
-  [Affix.Waller]: 'Waller',
+  [Affix.Waller]: 'Gravewalled',
   [Affix.Hasted]: 'Frenzied',
   [Affix.Shielded]: 'Warded',
   [Affix.Plagued]: 'Blighted',

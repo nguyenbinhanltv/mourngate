@@ -82,5 +82,5 @@ Best value for the effort first. One entry per milestone.
 ## Decisions
 
 * **No detectable hitstop.** The reference shows none (`docs/reference/raw/combat.md`), so weight comes from the flash, the ring and the numbers.
-* **Names.** The affix that raises walls and the bonus states have names of our own in the interface; the code keeps the generic terms of the genre.
+* **Names.** What a player reads has names of our own: Gravewalled, Exposed, full force, Quench, Grade, Rime Shell, Hard Frost, Holy Ground, and Sleet for the second hero. Ids in code and saves keep the generic terms of the genre. `tests/words.test.ts` reads every visible text and fails on the old words; a new name goes through its list first.
 * **Sound** is synthesised offline until an ElevenLabs key is there. The manifest format is the same, so nothing in the game changes then.

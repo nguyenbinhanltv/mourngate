@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ItemRef } from '../../api';
 import { Rarity, RARITY_NAMES, type RarityT } from '../../core/ids';
 import { CRAFT, canEnshrine, canPay, canReroll, hasRelic, relicsFor, salvageYield, type CraftCost } from '../../systems/crafting';
-import { AFFIXES, ANY_CLASS, baseOf } from '../../systems/item-gen';
+import { AFFIXES, ANY_CLASS, baseOf, shownName } from '../../systems/item-gen';
 import { EQUIP_SLOT_NAMES, type Item, type StatId } from '../../systems/items';
 import { POWERS } from '../../systems/items-powers';
 import { canEquip, itemAt } from '../../systems/profile';
@@ -15,7 +15,7 @@ import { ItemPicture } from './item-art';
 import { ItemsProvider, Pips, affixRange, implicitLabel, statName, statValue } from './items';
 import { Btn, CLASSES, cx, HeadBar, int, rarityClass, Tabs } from './ui';
 
-type Work = 'temper' | 'reforge' | 'enshrine' | 'salvage';
+type Work = 'quench' | 'reforge' | 'enshrine' | 'salvage';
 
 /** Affixes that may take the place of one affix: the same rule as systems/item-gen rollAffix. */
 export function candidates(it: Item, index: number, classId: number): StatId[] {
@@ -46,7 +46,7 @@ function WorkFoot({ cost, missing = '', glyph, label, onWork }: { cost: CraftCos
   );
 }
 
-function Temper({ it, at }: { it: Item; at: ItemRef }): ReactNode {
+function Quench({ it, at }: { it: Item; at: ItemRef }): ReactNode {
   const game = useGame();
   const done = it.upgraded >= CRAFT.maxUpgrade;
   const next: Item = { ...it, upgraded: it.upgraded + 1 };
@@ -55,13 +55,13 @@ function Temper({ it, at }: { it: Item; at: ItemRef }): ReactNode {
   );
   return (
     <>
-      <p className="work-note">{done ? 'This piece has taken all the heat it can.' : 'Each tempering strengthens everything on the item.'}</p>
+      <p className="work-note">{done ? 'This piece has taken all the heat it can.' : 'Each quenching strengthens everything on the item.'}</p>
       <dl className="diff">
-        {line('power', 'Item Power', int(itemPower(it)), int(itemPower(next)))}
+        {line('grade', 'Grade', int(itemPower(it)), int(itemPower(next)))}
         {line('implicit', implicitLabel(it.slot), int(implicitOf(it)), int(implicitOf(next)))}
         {it.affixes.map((a, i) => line(String(i), statName(a.stat), `+${statValue(a.stat, affixTotal(it, a))}`, `+${statValue(a.stat, affixTotal(next, a))}`))}
       </dl>
-      {!done && <WorkFoot cost={game.upgradeCost(it)} glyph="hammer" label="Temper" onWork={() => game.upgrade(at)} />}
+      {!done && <WorkFoot cost={game.upgradeCost(it)} glyph="hammer" label="Quench" onWork={() => game.upgrade(at)} />}
     </>
   );
 }
@@ -72,7 +72,7 @@ function Reforge({ it, at }: { it: Item; at: ItemRef }): ReactNode {
   const [picked, setPicked] = useState(-1);
   // Once an affix was reforged, only that one can be reforged again.
   const index = marked >= 0 ? marked : picked;
-  if (it.rarity === Rarity.Unique) return <p className="work-note">A unique item keeps its nature. It can be tempered, not reforged.</p>;
+  if (it.rarity === Rarity.Unique) return <p className="work-note">A unique item keeps its nature. It can be quenched, not reforged.</p>;
   if (it.affixes.length === 0) return <p className="work-note">There is nothing on this item to reforge.</p>;
   return (
     <>
@@ -155,7 +155,7 @@ function Break({ it, at }: { it: Item; at: ItemRef }): ReactNode {
   if (at.where !== 'inventory') return <p className="work-note">Take it off first. The anvil breaks nothing that you wear.</p>;
   return (
     <>
-      <p className="work-note">The item is gone for good. Half of the ash spent on tempering comes back.</p>
+      <p className="work-note">The item is gone for good. Half of the ash spent on quenching comes back.</p>
       <dl className="diff">
         <div><dt>Ash</dt><dd /><dd /><dd className="up">+{gain.ash}</dd></div>
         {gain.sigils > 0 && <div><dt>Sigils</dt><dd /><dd /><dd className="up">+{gain.sigils}</dd></div>}
@@ -167,7 +167,7 @@ function Break({ it, at }: { it: Item; at: ItemRef }): ReactNode {
 }
 
 const WORKS: readonly { id: Work; label: string; note: string }[] = [
-  { id: 'temper', label: 'Temper', note: `Heat an item up to ${CRAFT.maxUpgrade} times. Each time, all of its numbers grow. The last tempers also take sigils.` },
+  { id: 'quench', label: 'Quench', note: `Heat an item and quench it, up to ${CRAFT.maxUpgrade} times. Each time, all of its numbers grow. The last times cost sigils as well.` },
   { id: 'reforge', label: 'Reforge', note: 'Burn one affix out of an item and let the fire write another. Every item bears one reforged affix, as often as you like.' },
   { id: 'enshrine', label: 'Enshrine', note: 'Set the power of a broken legendary into a rare or legendary item, as often as you like.' },
   { id: 'salvage', label: 'Salvage', note: 'Break an item down to ash. Legendary and unique items also leave sigils, and their power as a relic.' },
@@ -201,7 +201,7 @@ function SalvageAll(): ReactNode {
 export function SmithPanel({ onClose }: { onClose: () => void }): ReactNode {
   const game = useGame();
   const [at, setAt] = useState<ItemRef | null>(null);
-  const [work, setWork] = useState<Work>('temper');
+  const [work, setWork] = useState<Work>('quench');
   const task = WORKS.find((w) => w.id === work)!;
   const it = at ? itemAt(game.profile, at) : null;
   const uid = useRef(0);
@@ -225,14 +225,14 @@ export function SmithPanel({ onClose }: { onClose: () => void }): ReactNode {
         </HeadBar>
         <div className="body">
           <div className="anvil">
-            <button type="button" className={cx('anvil-slot', it && rarityClass(it.rarity))} data-drop="anvil" aria-label={it ? `${it.name} on the anvil. Take it off` : 'Anvil: empty'} disabled={!it} onClick={clear}>
+            <button type="button" className={cx('anvil-slot', it && rarityClass(it.rarity))} data-drop="anvil" aria-label={it ? `${shownName(it)} on the anvil. Take it off` : 'Anvil: empty'} disabled={!it} onClick={clear}>
               {it ? <ItemPicture base={it.base} /> : <Glyph name="anvil" />}
             </button>
-            {it ? <><h3 className={rarityClass(it.rarity)}>{it.name}</h3><p>{int(itemPower(it))} Item Power</p><Pips n={it.upgraded} /></> : <p>Click an item or drop it here.</p>}
+            {it ? <><h3 className={rarityClass(it.rarity)}>{shownName(it)}</h3><p>Grade {int(itemPower(it))}</p><Pips n={it.upgraded} /></> : <p>Click an item or drop it here.</p>}
           </div>
           <div className="work" aria-live="polite">
             <h3>{task.label}</h3><Rule />
-            {!it || !at ? <><p className="work-note">{task.note}</p>{work === 'enshrine' && <Relics />}</> : work === 'temper' ? <Temper it={it} at={at} /> : work === 'reforge' ? <Reforge key={it.uid} it={it} at={at} /> : work === 'enshrine' ? <Enshrine key={it.uid} it={it} at={at} /> : <Break it={it} at={at} />}
+            {!it || !at ? <><p className="work-note">{task.note}</p>{work === 'enshrine' && <Relics />}</> : work === 'quench' ? <Quench it={it} at={at} /> : work === 'reforge' ? <Reforge key={it.uid} it={it} at={at} /> : work === 'enshrine' ? <Enshrine key={it.uid} it={it} at={at} /> : <Break it={it} at={at} />}
           </div>
         </div>
         <SalvageAll />

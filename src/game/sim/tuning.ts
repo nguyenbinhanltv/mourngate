@@ -324,7 +324,7 @@ export const ENEMIES: Readonly<Record<number, EnemyDef>> = {
   [EnemyType.Oathbound]: {
     id: 'oathbound', name: 'Oathbound Soldier', hp: 50, speed: 4.4, accel: 24, turnRate: 9, radius: 0.36, height: 1.9, mass: 1, keepMin: 4, keepMax: 8, xp: 11, flinch: 0.26, elite: { hp: 1.38, scale: 1 },
     attacks: withRing('spear', [
-      atk({ id: 'spear', name: 'Bone Spear', anim: Anim.Attack1, windup: 0.65, recover: 0.55, range: 10, damage: 24, cooldown: 2.2, p: { projectile: ProjectileKind.BoneSpear, speed: 12.5, count: 1 } }),
+      atk({ id: 'spear', name: 'Bone Javelin', anim: Anim.Attack1, windup: 0.65, recover: 0.55, range: 10, damage: 24, cooldown: 2.2, p: { projectile: ProjectileKind.BoneSpear, speed: 12.5, count: 1 } }),
       atk({ id: 'stab', name: 'Short Thrust', anim: Anim.Attack2, windup: 0.35, recover: 0.45, range: 1.9, damage: 17, radius: 2.1, arcDeg: 50, cooldown: 1 }),
     ]),
   },

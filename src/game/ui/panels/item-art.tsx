@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { assetUrl } from '../../core/asset-url';
 import { ClassId } from '../../core/ids';
 import { TAU } from '../../core/constants';
 import { makeCanvas, noise2, Relief, type Ctx, type MaterialId } from '../icons';
@@ -431,5 +432,5 @@ function Picture({ name, className }: { name: string; className: string }): Reac
 export const ItemPicture = ({ base }: { base: string }): ReactNode => <Picture name={base} className="item-pic" />;
 /** The hero as he stands in the game: tools/blender/characters/effigies.py takes the picture from his model. */
 export const Effigy = ({ classId }: { classId: number }): ReactNode => (
-  <img className="effigy" src={`${import.meta.env.BASE_URL}assets/ui/heroes/${classId === ClassId.Rimebinder ? 'rimebinder' : 'penitent'}.webp`} width={600} height={1170} alt="" draggable={false} />
+  <img className="effigy" src={assetUrl(`ui/heroes/${classId === ClassId.Rimebinder ? 'rimebinder' : 'penitent'}.webp`) ?? undefined} width={600} height={1170} alt="" draggable={false} />
 );

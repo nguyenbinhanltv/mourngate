@@ -707,7 +707,7 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     drop(c, 66, 88, 0.3);
     drop(c, 34, 88, 0.3);
   },
-  waller: (c) => {
+  gravewalled: (c) => {
     fill(c, 'M10 24H90V84H10Z');
     cut(c, () => line(c, 'M10 44H90M10 64H90M36 24V44M64 24V44M24 44V64M50 44V64M76 44V64M36 64V84M64 64V84', 4.4, 'butt'));
   },
@@ -782,7 +782,7 @@ const SKILL_FAMILY: Readonly<Record<string, Family>> = {
 };
 /** Tint of round affix and status discs. */
 const DISC_TINT: Readonly<Record<string, Rgb>> = {
-  frostbound: [84, 156, 184], volatile: [204, 98, 24], bloodfed: [168, 24, 34], waller: [122, 116, 104], frenzied: [190, 150, 44], warded: [132, 110, 190],
+  frostbound: [84, 156, 184], volatile: [204, 98, 24], bloodfed: [168, 24, 34], gravewalled: [122, 116, 104], frenzied: [190, 150, 44], warded: [132, 110, 190],
   blighted: [98, 138, 42], stormcalled: [92, 118, 214], chilled: [84, 156, 184], burning: [206, 92, 24], bleed: [168, 24, 34], vulnerable: [168, 82, 164],
   stun: [196, 164, 70], pulled: [110, 86, 160], poisoned: [98, 138, 42], staggered: [70, 140, 146],
 };

@@ -28,7 +28,7 @@ A first visit loads about 300 files, **51 MB, 39 MB as sent**; 35 of the 39 MB a
 
 Done before the first release:
 
-1. **Names with a hash.** `cantor.glb` becomes `cantor.1a2b3c4d.glb`, computed from the bytes in `dist`. The build puts one table (plain path to hashed name, about 5 KB) into the script. JSON files are never rewritten: every name, also one read from `ground.json` or `audio-manifest.json`, goes through one function `assetUrl(path)`. Without a table (dev server, tests, scripts) it returns the plain path. A path that is not in the table is not requested.
+1. **Names with a hash.** `cantor.glb` becomes `cantor.1a2b3c4d.glb`, computed from the bytes in `dist`. The build puts one table (plain path to hashed name, about 5 KB) into `index.html`, as data: the page is asked for on every visit, so it always has the names of its own release, and a changed sound changes no script. JSON files are never rewritten: every name, also one read from `ground.json` or `audio-manifest.json`, goes through one function `assetUrl(path)`. Without a table (dev server, tests, scripts) it returns the plain path. A path that is not in the table is not requested.
 2. **Compressed once, at build time**, for `.js`, `.css`, `.json`, `.glb`; nginx sends the `.gz` files.
 3. **The assets of the release before stay in the image**, in a layer of their own. A tab that was open during a release still finds its files.
 4. **A cache rule at Cloudflare** for this host and `/assets/`: eligible for cache, edge time "use the origin's header, otherwise bypass"; and Smart Tiered Cache, which applies to the whole zone.
@@ -40,7 +40,7 @@ After the first release, by size: smaller pictures inside the models (22.6 MB, t
 | File | What it is |
 |---|---|
 | `Dockerfile`, `.dockerignore` | Stage 1: node 24, `pnpm install --frozen-lockfile`, `pnpm build`, gzip. Stage 2: `nginx-unprivileged`, uid 101, port 8080, plus the previous release's assets (build argument, empty the first time). About 105 MB. |
-| `deploy/nginx.conf` | `/healthz`. Names that match `.<8 hex digits>.ext`, and Vite's own, are `public, max-age=31536000, immutable`; everything else is `no-cache`; a 404 below `/assets/` is `no-store`, or Cloudflare keeps it for three minutes. The page is `no-cache, no-transform`. Types for `glb`, `ogg`, `webp`. |
+| `deploy/nginx.conf` | `/healthz`. Names that match `.<8 hex digits>.ext`, and Vite's own, are `public, max-age=31536000, immutable`; everything else is `no-cache`; a 404 below `/assets/` is `no-store`, or Cloudflare keeps it for three minutes. The page is `no-cache, no-transform`. Types for `glb`, `ogg`, `webp`, and `text/plain; charset=utf-8` for `licenses.md`, which the settings link to. |
 | `k8s/{deployment,service,ingress,kustomization}.yaml` | One replica, the new pod before the old one stops, `terminationGracePeriodSeconds: 120` so that a large model is not cut off; read-only root, no capabilities, no service account token; requests 10m CPU and 32 Mi, limit 128 Mi (a trial with 20 downloads at once peaked at 69 MB) |
 | `deploy/argocd-application.yaml` | Application `mourngate`, branch `deploy`, automated with prune and self-heal |
 | `.github/workflows/release.yml` | Actions pinned by commit. The release job runs only for `refs/heads/main`. `sim-perf.test.ts` measures time, so it runs in a step of its own that cannot stop a release; the 200-dungeon test gets a longer limit. |

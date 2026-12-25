@@ -18,7 +18,7 @@ export const Purse = (): ReactNode => {
     <dl className="purse">
       <div title="Gold"><dt><Coin /><span className="sr">Gold</span></dt><dd>{int(gold)}</dd></div>
       <div title="Ash: from salvage, for the anvil"><dt><AshPile /><span className="sr">Ash</span></dt><dd>{int(ash)}</dd></div>
-      <div title="Sigils: from legendary items, for relics and the last tempers"><dt><SigilMark /><span className="sr">Sigils</span></dt><dd>{int(sigils)}</dd></div>
+      <div title="Sigils: from legendary items, for relics and the last quenchings"><dt><SigilMark /><span className="sr">Sigils</span></dt><dd>{int(sigils)}</dd></div>
     </dl>
   );
 };
@@ -32,7 +32,7 @@ function sheet(s: HeroStats, resource: string): readonly (readonly [string, read
   return [
     ['Offence', [
       ['Damage per Hit', `${int(s.damageMin)} – ${int(s.damageMax)}`], ['Attack Speed', one(s.attackSpeed * 100) + '%'], ['Critical Chance', pct(s.critChance)], ['Critical Damage', `+${pct(s.critDamage)}`],
-      ['Vulnerable Damage', `+${pct(s.vulnerableDamage)}`], ['Overpower Damage', `+${pct(s.overpowerDamage)}`],
+      ['Damage to Exposed', `+${pct(s.vulnerableDamage)}`], ['Full-Force Damage', `+${pct(s.overpowerDamage)}`],
       ...TYPE_LINES.filter(([, t]) => s.typeDamage[t]! > 0).map(([name, t]): Line => [name, `+${pct(s.typeDamage[t]!)}`]),
       ['Area Size', pct(s.areaSize, 0)], ['Stagger Power', pct(s.staggerPower, 0)],
     ]],
@@ -94,7 +94,7 @@ export function CharacterDock({ onClose }: { onClose: () => void }): ReactNode {
           <div className="worn worn-amulet"><ItemCell at={worn(EquipSlot.Amulet)} /></div>
           <div className="worn worn-ring"><ItemCell at={worn(EquipSlot.Ring)} /></div>
           <div className="worn worn-weapon"><ItemCell at={worn(EquipSlot.Weapon)} /></div>
-          <p className="gearscore" title="Average item power of what you wear"><b>{int(power)}</b><span>Item Power</span></p>
+          <p className="gearscore" title="Average grade of what you wear"><b>{int(power)}</b><span>Grade</span></p>
         </div>
         {details && (
           <div className="sheet" tabIndex={0} role="region" aria-label="All statistics">

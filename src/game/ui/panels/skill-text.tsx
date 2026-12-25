@@ -23,7 +23,7 @@ type Dmg = (coef: number) => string;
 const TEXT: Readonly<Record<string, (k: SkillDef, dmg: Dmg, barrier: (v: number) => string) => string>> = {
   penance: (k, d) => `Two cuts for ${d(k.steps[0]!.coef)} and ${d(k.steps[1]!.coef)} damage, then a wide third for ${d(k.steps[2]!.coef)} that throws enemies back.`,
   cindercleave: (k, d) => `A burning cut sends a wave of fire *${one(k.range)} m* forward for ${d(k.steps[0]!.coef)} damage. Struck enemies burn for ${d(k.p.burnCoef! * k.p.burnSeconds! * 2)} more over *${k.p.burnSeconds}* seconds.`,
-  gallowschains: (k, d) => `Chains fall at the cursor for ${d(k.steps[0]!.coef)} damage, drag everything within *${one(k.radius)} m* together, stun for *${k.p.stun}* seconds and leave enemies Vulnerable for *${k.p.vulnerable}*.`,
+  gallowschains: (k, d) => `Chains fall at the cursor for ${d(k.steps[0]!.coef)} damage, drag everything within *${one(k.radius)} m* together, stun for *${k.p.stun}* seconds and leave enemies Exposed for *${k.p.vulnerable}*.`,
   reliquaryward: (k, d, b) => `Raise a ward for *${k.p.duration}* seconds: a barrier of ${b(k.p.barrier!)} maximum life and *${pct(k.p.reduction!)}* less damage taken. The burst deals ${d(k.steps[0]!.coef)} and pushes enemies away.`,
   requiem: (k, d) => `Leap to where you aim, up to *${one(k.range)} m* away, and drive the blade into the ground. *${k.p.pulses}* rings of light grow to *${one(k.radius)} m* and deal ${d(k.steps[0]!.coef)} damage in all, then empower you for *${k.p.empower}* seconds.`,
   changeofvow: (k, d) => `Trade one vow for the other: ${d(k.steps[0]!.coef)} frost damage around you that chills for *${k.p.chill}* seconds, and *${k.p.empower}* seconds of empowered blows.`,
