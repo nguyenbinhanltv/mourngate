@@ -34,6 +34,10 @@ _kit = (ROOT / 'src/contracts/kit.ts').read_text()
 KIT = {m[0]: tuple(float(x) for x in m[1:4]) for m in re.findall(r"(\w+): P\('props', ([\d.]+), ([\d.]+), ([\d.]+)", _kit)}
 
 PIECES = {}
+# docs/blender-export-spec.md: triangle budget of every piece; and how deep a piece may reach into the uneven ground (does not count as height)
+_spec = (ROOT / 'docs/blender-export-spec.md').read_text()
+BUDGET = {n: int(b.replace(',', '')) for n, b in re.findall(r"^\| `(\w+)` \|.*\| ([\d,]+) \|$", _spec, re.M) if n in KIT}
+SINK = dict(tree_dead_a=.35, tree_dead_b=.30, stump=.14, roots=.14, grave_mound=.18, rubble_l=.16, rubble_m=.12, rubble_s=.10, headstone_a=.12, headstone_b=.12, cross_ring=.12, fence_post=.12, banner_field=.12)
 
 
 def piece(name, atlas, tile, **opt):
@@ -72,6 +76,24 @@ B.pack = lambda tri, isl, margin=.004, grid=0: _pack(tri, isl, margin, 208)
 B.uv_atlas = lambda lo, texel=None, margin=.006, cone=72, mode='charts', ao=None, want=0: _uv(lo, texel, margin, cone, mode, ao, .28)
 
 
+# previews render on half of the CPU: Eevee would use the GPU of somebody's desktop
+_eevee = V._scene
+
+
+def _cpu_scene(name, w, h, samples=24, transparent=False):
+    sc = _eevee(name, w, h, samples, transparent)
+    B.cycles(samples)                                                    # enables the add-on; the settings below are for the new scene
+    sc.render.engine = 'CYCLES'
+    sc.render.threads_mode, sc.render.threads = 'FIXED', bpy.context.scene.render.threads
+    c = sc.cycles
+    c.device, c.samples, c.use_adaptive_sampling, c.max_bounces, c.diffuse_bounces, c.glossy_bounces = 'CPU', samples, False, 3, 2, 2
+    c.use_denoising, c.denoiser, c.denoising_use_gpu = True, 'OPENIMAGEDENOISE', False
+    return sc
+
+
+V._scene = _cpu_scene
+
+
 class Mats:
     """Substances by name, made on first use after each reset."""
     TABLE = dict(
@@ -103,7 +125,7 @@ class Mats:
         paper=('linen', dict(base='#b0a283', dark='#8a7c60', light='#cabd9c', edge='#6d5a40', edge_amount=.5, grime_amount=0, pattern=None)),
         coal=('rusted_iron', dict(base='#1d1a18', dark='#100e0d', light='#2e2926', tint='#3c332c', patina=None, metal=0, edge='#5d554c', edge_metal=0, grime_amount=0)),
         void=('stone_crypt', dict(base='#0d0d0b', dark='#060605', light='#161512', edge='#161512', edge_amount=0, tint_amount=0, grime_amount=0, bump=0)),
-        bark=('wood', dict(base='#463d35', dark='#26211d', light='#6a5f54', edge='#93877a', edge_amount=.5, tint='#4b4236', pattern_dark=.45, grime_amount=.2, streaks=.35)),
+        bark=('wood', dict(base='#463d35', dark='#26211d', light='#6a5f54', edge='#776b5f', edge_amount=.26, tint='#4b4236', pattern_dark=.5, grime_amount=.2, streaks=.35)),
     )
     WOOD = dict(base='#4b3b2f', dark='#2a211b', light='#69543f', edge='#93795c', edge_amount=.6, grime_amount=.25, grime_z=(0, .35), pattern_dark=.6)
     WOOD_DK = dict(base='#382c24', dark='#1f1814', light='#4f3e31', edge='#7c6650', edge_amount=.55, grime_amount=.2, grime_z=(0, .35), pattern_dark=.55)
@@ -230,7 +252,7 @@ def hoop(r, z, w, t, loc=(0, 0, 0), seg=48, wob=.004, seed=0, mat=None, rot=(0, 
     n = noise.fbm(np.stack([np.cos(a), np.sin(a), a * 0], 1), 1.5, 2, seed) * wob * 2
     pts = np.stack([np.cos(a) * (r + n), np.sin(a) * (r + n), z + n * .6], 1)
     sec = np.array([(-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)])
-    o = S.tube(name, pts, np.tile([1.0, 1.0], (seg, 1)), sub=seg, up=(0, 0, 1), closed=arc >= 360, section=sec * (w, t), mat=mat or m.iron)
+    o = S.tube(name, pts, np.tile([1.0, 1.0], (seg, 1)), sub=seg, up=(0, 0, 1), closed=arc >= 360, section=sec * (t, w), mat=mat or m.iron)      # the first axis of the section is radial
     return S.place(o, loc, rot)
 
 
@@ -272,22 +294,28 @@ class Candles:
             self.k.flame(top + d * r * .62)
 
     def pool(self, loc, r, seed=0, squash=(1, 1), h=.02, lobes=7):
-        """Irregular puddle of set wax."""
+        """Puddle of set wax: one flat cushion with a slow, uneven outline and a few blunt tongues (lobes = how many it may have)."""
         q = S.rng(seed + 5)
-        a = np.linspace(0, 2 * np.pi, 40, endpoint=False)
-        k = 1 + .22 * np.sin(a * 3 + q.uniform(0, 6)) + .16 * np.sin(a * lobes + q.uniform(0, 6)) + .08 * np.sin(a * 13)
-        pts = [(math.cos(x) * r * w * squash[0], math.sin(x) * r * w * squash[1]) for x, w in zip(a, k)]
-        o = S.box('pool', (0, 0, 0), (1, 1, 1))
-        remove(o)
-        v = [(x, y, 0) for x, y in pts] + [(x * .86, y * .86, h) for x, y in pts]
-        n = len(pts)
-        f = [tuple(range(n - 1, -1, -1)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
-        o = mg.util.new_obj('pool', v, f)
-        self.wax.append(S.place(o, loc))
-        return o
+        n = 40
+        a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+        R = 1 + sum(w * np.sin(f * a + q.uniform(0, 6.28)) for f, w in ((2, .09), (3, .07), (5, .035)))
+        for _ in range(max(1, lobes // 3)):
+            d = (a - q.uniform(0, 6.28) + np.pi) % (2 * np.pi) - np.pi
+            R = R + q.uniform(.14, .30) * np.exp(-(d / q.uniform(.20, .30)) ** 2)
+        R = R / R.max() * r * 1.06
+        p = np.asarray(loc, float)
+        rings = []
+        for f, z in ((.05, -.6), (.96, -.6), (1.0, .05), (.97, .55), (.86, .88), (.55, 1.0), (.05, 1.02)):
+            rings.append(p + np.stack([np.cos(a) * R * f * squash[0], np.sin(a) * R * f * squash[1], np.full(n, z * h)], 1))
+        v, f = S._skin(rings, False, True)
+        self.wax.append(S._fix(mg.util.new_obj('pool', v, f, None)))
 
     def finish(self, name='wax', tris=500, vx=.0055, texel=1.0, mat=None, wickt=60):
         w = K.fuse(self.wax, vx, name, 1)
+        e = vx * 1.3                                                       # close the slits between runs: they bake to black cracks
+        S.deform(w, lambda p, n: p + n * e)
+        K.remesh(w, vx)
+        S.deform(w, lambda p, n: p - n * e)
         K.displace(w, vx * .7, 16, 3, 3)
         set_mat(w, mat or m.wax)
         self.k.add(name, w, tris, texel=texel, sharp=None)
@@ -309,6 +337,14 @@ class Kitbash:
         if isinstance(high, (list, tuple)):
             high = join([apply_mods(h) for h in high], name)
         apply_mods(high)
+        if len(high.data.polygons) < 6:
+            raise ValueError(f'{self.name}/{name}: the model is empty (a boolean ate it?)')
+        if low:                                                           # hand-made low meshes: the chart code wants triangles
+            bm = bmesh.new()
+            bm.from_mesh(low.data)
+            bmesh.ops.triangulate(bm, faces=bm.faces[:])
+            bm.to_mesh(low.data)
+            bm.free()
         self.parts.append(dict(name=name, high=high, tris=tris, texel=texel, voxel=voxel, sharp=sharp, bottom=bottom, cage=cage, low=low))
         return high
 
@@ -331,7 +367,10 @@ class Kitbash:
         for p in self.parts:
             for o in (p['high'], p['low']):
                 if o:
-                    set_co(o, (co(o) - off) * k)
+                    v = (co(o) - off) * k
+                    if want[2] > .06:                                     # only outdoor pieces reach deep into the ground
+                        v[:, 2] = np.maximum(v[:, 2], -SINK.get(self.name, min(.05, .06 * want[2])))
+                    set_co(o, v)
         self.flames = [(f - off) * k for f in self.flames]
         return k
 
@@ -377,19 +416,31 @@ def build(names):
                 bpy.data.objects.remove(o, do_unlink=True)
             continue
         kits.append(k)
+        made = {id(p): make_low(p) for p in k.parts if not p['low']}
+        for _ in range(4):                                                # over the budget: every part gives its share
+            have = sum(tri_count(p['low'] or made[id(p)]) for p in k.parts)
+            if have <= BUDGET.get(n, 8000):
+                break
+            for p in k.parts:
+                if not p['low']:
+                    p['tris'] = int(p['tris'] * BUDGET[n] / have * .97)
+                    bpy.data.objects.remove(made[id(p)], do_unlink=True)
+                    made[id(p)] = make_low(p)
         for j, p in enumerate(k.parts):
             h = p['high']
             if not len(h.data.materials) or any(x is None for x in h.data.materials):
                 raise ValueError(f"{n}/{p['name']}: empty material slot")
             K.finish(h)
             mg.util.set_attr(h, 'mg_pos', co(h))
-            lo = p['low'] = p['low'] or make_low(p)
+            lo = p['low'] = p['low'] or made[id(p)]
             _ext(p)
             for o in (h, lo):
                 o.data.attributes.new('mg_part', 'INT', 'POINT').data.foreach_set('value', np.full(len(o.data.vertices), len(parts), np.int32))
             p['piece'], p['local'] = len(kits) - 1, j
             parts.append(p)
         log(f"{n}: high {sum(tri_count(p['high']) for p in k.parts)} low {sum(tri_count(p['low']) for p in k.parts)}")
+        if sum(tri_count(p['low']) for p in k.parts) > BUDGET.get(n, 8000):
+            raise ValueError(f'{n}: over its budget of {BUDGET[n]} triangles')
     if not kits:
         raise SystemExit('nothing built')
     # AO: every piece on the floor in a slot of its own
@@ -555,24 +606,55 @@ def _save_tile(a, path, what):
 
 
 # --- atlas -----------------------------------------------------------------------------------------------------------
+def _pack_squares(sz, N, tries=20000):
+    """Squares into an N x N grid: first fit in falling size, then seeded shuffles of that order until all fit."""
+    r = np.random.default_rng(1)
+    for k in range(tries):
+        key = {n: -sz[n] + (r.normal(0, .4 * (k % 7)) if k else 0) for n in sorted(sz)}
+        occ, out = np.zeros((N, N), bool), {}
+        for n in sorted(sz, key=lambda n: (key[n], n)):
+            t = sz[n]
+            I = np.pad(np.cumsum(np.cumsum(occ, 0), 1), ((1, 0), (1, 0)))
+            w = np.argwhere((I[t:, t:] - I[:-t, t:] - I[t:, :-t] + I[:-t, :-t]) == 0)
+            if not len(w):
+                break
+            y, x = w[0] if k % 2 == 0 else w[np.argmin(np.maximum(w[:, 0], w[:, 1]) * 100 + w.sum(1))]
+            occ[y:y + t, x:x + t] = True
+            out[n] = (int(x), int(y), t)
+        else:
+            return out
+    raise ValueError(f'does not fit: {sum(v * v for v in sz.values())} of {N * N} units')
+
+
 def layout():
     """{piece: (atlas, x, y, n)} in units of 64 px. Raises when an atlas is over-full."""
     out = {}
     N = SIZE // UNIT
     for at in ATLASES:
-        occ = np.zeros((N, N), bool)
-        for n, d in sorted(((n, d) for n, d in PIECES.items() if d['atlas'] == at), key=lambda t: (-t[1]['tile'], t[0])):
-            t = d['tile']
-            for y in range(N - t + 1):
-                x = next((x for x in range(N - t + 1) if not occ[y:y + t, x:x + t].any()), None)
-                if x is not None:
-                    occ[y:y + t, x:x + t] = True
-                    out[n] = (at, x, y, t)
-                    break
-            else:
-                raise ValueError(f'atlas {at} is full at {n} ({t}); used {occ.sum()} of {N * N}, wanted {sum(d["tile"] ** 2 for d in PIECES.values() if d["atlas"] == at)}')
-        log(f'atlas {at}: {occ.sum()} of {N * N} units used')
+        sz = {n: d['tile'] for n, d in PIECES.items() if d['atlas'] == at}
+        out.update({n: (at, *v) for n, v in _pack_squares(sz, N).items()})
+        log(f'atlas {at}: {sum(v * v for v in sz.values())} of {N * N} units used')
     return out
+
+
+def resize(a, px):
+    """Square image to px x px: bilinear, four samples per texel when it shrinks."""
+    n = a.shape[0]
+    if n == px:
+        return a
+    out = 0
+    sub = (-.25, .25) if n > px else (0,)
+    for dy in sub:
+        for dx in sub:
+            q = []
+            for d in (dy, dx):
+                f = np.clip((np.arange(px) + .5 + d) * n / px - .5, 0, n - 1)
+                i = np.minimum(f.astype(int), n - 2)
+                q.append((i, (f - i).astype(np.float32)))
+            (iy, fy), (ix, fx) = q
+            fy, fx = fy[:, None, None], fx[None, :, None]
+            out = out + (a[iy][:, ix] * (1 - fx) + a[iy][:, ix + 1] * fx) * (1 - fy) + (a[iy + 1][:, ix] * (1 - fx) + a[iy + 1][:, ix + 1] * fx) * fy
+    return out / len(sub) ** 2
 
 
 def pixels(path):
@@ -612,6 +694,20 @@ def load_low(name):
     return o, json.loads(o['props'])
 
 
+def dress(o, info):
+    """Preview material from the piece's own tiles."""
+    imgs = {}
+    for w in ('color', 'orm', 'normal') + (('emissive',) if info['emit'] else ()):
+        im = bpy.data.images.load(str(BAKE / f'{o.name.split(".")[0]}_{w}.png'))
+        im.colorspace_settings.name = 'sRGB' if w in ('color', 'emissive') else 'Non-Color'
+        imgs[w] = im
+    mat = bpy.data.materials.new('dress')
+    B.gltf_material(mat, imgs, info['emit'])
+    o.data.materials.clear()
+    o.data.materials.append(mat)
+    return o
+
+
 def assemble(names=None, path=OUT, only=None):
     """Compose the atlases from the tiles and write the GLB."""
     lay = layout()
@@ -627,23 +723,19 @@ def assemble(names=None, path=OUT, only=None):
     for n in names:
         at, x, y, t = lay[n]
         o, info = load_low(n)
+        o.data.validate()                                                 # decimation can leave the same face twice
+        info['tris'] = tri_count(o)
         px = t * UNIT
         im = {w: pixels(BAKE / f'{n}_{w}.png') for w in ('color', 'orm', 'normal')}
         mask = im['orm'][..., 1] > .01
         if im['color'].shape[0] != px:
-            f = im['color'].shape[0] / px
-            log(f'WARNING {n}: baked at {im["color"].shape[0]} px, tile {px} px')
-            ix = np.minimum((np.arange(px) * f + f / 2).astype(int), im['color'].shape[0] - 1)
-            im = {w: a[ix][:, ix] for w, a in im.items()}
-            mask = mask[ix][:, ix]
+            log(f'{n}: baked at {im["color"].shape[0]} px, tile {px} px')
         sl = (slice(y * UNIT, y * UNIT + px), slice(x * UNIT, x * UNIT + px))
         for w, a in im.items():
-            canvas[at][w][sl] = fill(a, mask)
-        if info['emit']:
+            canvas[at][w][sl] = resize(fill(a, mask), px)
+        if info['emit']:                                                  # strengths are linear, pixels are sRGB coded
             e = pixels(BAKE / f'{n}_emissive.png')
-            if e.shape[0] == px:
-                # strengths are linear, pixels are sRGB coded
-                canvas[at]['emissive'][sl] = np.clip(e * mask[..., None] * (info['emit'] / EMIT) ** (1 / 2.2), 0, 1)
+            canvas[at]['emissive'][sl] = np.clip(resize(e * mask[..., None], px) * (info['emit'] / EMIT) ** (1 / 2.2), 0, 1)
         me = o.data
         uv = np.empty(len(me.loops) * 2, np.float32)
         me.uv_layers[0].uv.foreach_get('vector', uv)
@@ -713,6 +805,10 @@ def check(path, rep):
         off = abs(have / np.array(KIT[n]) - 1)
         if (off > .08).any() and (abs(have - KIT[n]) > .012).any():
             bad.append(f'{n}: {have.round(3)} instead of {KIT[n]}')
+        if v[:, 1].min() < -SINK.get(n, .05) - .02:
+            bad.append(f'{n}: reaches {v[:, 1].min():.2f} into the ground')
+        if r['tris'] > BUDGET.get(n, 8000):
+            bad.append(f"{n}: {r['tris']} triangles, budget {BUDGET[n]}")
         if set(g.nodes[i]) & {'rotation', 'scale'}:
             bad.append(f'{n}: transform not applied')
         ch = [g.names[c] for c in g.nodes[i].get('children', [])]
@@ -730,6 +826,7 @@ def peek(names, out, cell=420, cols=4, yaws=(25, 205), pitch=V.PITCH, title=True
     for n in names:
         mg.reset()
         o, info = load_low(n)
+        dress(o, info)
         snap = V._snap([o])
         v = V._verts(snap[0])
         for yaw in yaws:
@@ -767,6 +864,7 @@ def game_view(names, out, width=1920, height=1080, cols=9, yaw=20):
     items = []
     for n in names:
         o, info = load_low(n)
+        dress(o, info)
         items.append((n, V._snap([o]), info))
         o.hide_render = True
     sc = V._scene('game', width, height, 24)

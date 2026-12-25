@@ -1,31 +1,57 @@
 """The player hero: the Penitent. Blackened plate, flat-topped great helm, broken wheel-rim halo, bone-white cowl and tabard.
 
-BL="node scripts/slot.mjs blender 2 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python"
-$BL tools/blender/characters/penitent.py -- high look      # model, quick look at the high-poly
-$BL tools/blender/characters/penitent.py -- bake           # low-poly, atlas, 2048 px maps
-$BL tools/blender/characters/penitent.py -- weapons        # the four weapons (own atlas and GLB each)
-$BL tools/blender/characters/penitent.py -- rig            # weights, clips, GLB, anim-events.json, check
-$BL tools/blender/characters/penitent.py -- preview        # sheets with the greatsword in hand
+python3 tools/blender/characters/penitent.py               # everything: each stage is a short job of its own in the machine queue
+
+BL="node scripts/slot.mjs blender 1 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python"
+$BL tools/blender/characters/penitent.py -- high           # one stage: model (`look` renders it)
+$BL tools/blender/characters/penitent.py -- low            # low-poly, AO, atlas
+$BL tools/blender/characters/penitent.py -- maps color     # 2048 px maps: color, orm, normal, emissive, together or one per job
+$BL tools/blender/characters/penitent_weapons.py -- greatsword   # one weapon (own atlas and GLB each); `sheet` renders the lineup
+$BL tools/blender/characters/penitent.py -- rig            # skeleton, weights, sockets
+$BL tools/blender/characters/penitent.py -- anim           # clips, GLB, anim-events.json, check
+$BL tools/blender/characters/penitent.py -- preview:run    # films with the greatsword in hand; without a name all clips
 """
+import json
 import os
 import pathlib
 import sys
 import traceback
 
+JOBS = [('penitent', 'high'), ('penitent', 'low'), ('penitent', 'maps', 'color', 'orm'), ('penitent', 'maps', 'normal', 'emissive'),
+        *[('penitent_weapons', w) for w in ('greatsword', 'flail_censer', 'warhammer', 'falchion', 'sheet')], ('penitent', 'rig', 'anim'),
+        ('penitent', 'preview:idle,walk,run,attack1,attack2,attack3,core,turn'), ('penitent', 'preview:tactical,guard,ultimate,evade,hit,stun,death,spawn'),
+        ('penitent', 'preview:close-idle,close-guard,close-attack1,close-attack2,close-attack3')]
+try:
+    import bpy
+except ImportError:                                                      # plain Python: put every stage into the machine queue, stop at the first failure
+    import subprocess
+    here = pathlib.Path(__file__).resolve().parent
+    for f, *a in JOBS:
+        print('>>', f, *a, flush=True)
+        subprocess.run(['node', 'scripts/slot.mjs', 'blender', '1', '--max', '240', '--', '/opt/homebrew/bin/blender', '-b', '--factory-startup',
+                        '--python-exit-code', '1', '--python', str(here / f'{f}.py'), '--', *a], cwd=here.parents[2], check=True)
+    sys.exit()
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import bpy  # noqa: E402
 import numpy as np  # noqa: E402
+from mathutils import Matrix  # noqa: E402
 
 import mg  # noqa: E402
-from mg import animate as A, bake as B, export as X, materials as M, noise, preview as V, rig as R, scene as S, sculpt as K  # noqa: E402
+from mg import animate as A, export as X, materials as M, noise, preview as V, rig as R, scene as S, sculpt as K  # noqa: E402
 from mg.util import co, get_attr, set_attr, unit  # noqa: E402
+
+import penitent_anim as AN  # noqa: E402
+from penitent_lib import MAPS, around, bake_maps, baked_mesh, dome, limb, loft, paint, plates, ringline, rivets, sheet, split_bake  # noqa: E402
 
 ID = 'penitent'
 WORK = mg.ROOT / 'artifacts/art/penitent'
 OUT = mg.ROOT / 'public/assets/characters/penitent'
 H = 1.93
 SIDES = (('_L', 1), ('_R', -1))
+SHADE = dict(ao_mul=.72, ao_floor=.45)                               # he has to stay readable in the dark zones
+PLATE_R = np.array([-.252, .014, 1.500]), np.array([.142, .156, .166])       # middle and radii of the right shoulder shell
+COWL = ['chest', 'neck', 'clavicle_L', 'clavicle_R', 'pauldron_L', 'pauldron_R']         # it rides on the shoulder plates, not on the arms
 
 
 # --- skeleton --------------------------------------------------------------------------------------------------------
@@ -48,96 +74,6 @@ def bones():
     return t
 
 
-# --- modelling helpers -----------------------------------------------------------------------------------------------
-def loft(name, secs, seg=72, n=None, caps=True, mat=None, thick=0.0):
-    """Closed form through rows (z, rx, ry_front, ry_back, cx, cy, p, dz_front). p = 2 ellipse, 3 boxy."""
-    q = np.asarray([list(s) + [0, 0, 2.2, 0][len(s) - 4:] for s in secs], float)
-    q = S.spline(q, n or max(24, len(q) * 7))
-    a = np.linspace(0, 2 * np.pi, seg, endpoint=False)
-    c, s = np.cos(a), np.sin(a)
-    rings = []
-    for z, rx, rf, rb, cx, cy, p, dz in q:
-        e = 2 / max(p, 1.2)
-        rings.append(np.stack([cx + rx * np.sign(c) * np.abs(c) ** e, cy + np.where(s < 0, rf, rb) * np.sign(s) * np.abs(s) ** e, z + dz * np.clip(-s, 0, 1) ** 1.5], 1))
-    v, f = S._skin(rings, False, caps)
-    ob = S._fix(mg.util.new_obj(name, v, f, mat))
-    return S.solidify(ob, thick, -1) if thick else ob
-
-
-def limb(name, a, b, secs, front=(0, -1, 0), seg=44, n=None, mat=None, k=1.0):
-    """Loft along a -> b. Rows (t, side, front, back, p): t runs 0..1 and may leave that range."""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    L = np.linalg.norm(b - a)
-    d = (b - a) / L
-    f = np.asarray(front, float)
-    f = unit(f - d * (f @ d))
-    x = np.cross(f, d)
-    q = np.asarray([list(s) + [2.2][len(s) - 4:] for s in secs], float)
-    q[:, 0] *= L
-    q[:, 1:4] *= k
-    q = S.spline(q, n or max(24, len(q) * 7))
-    w = np.linspace(0, 2 * np.pi, seg, endpoint=False)
-    c, s = np.cos(w), np.sin(w)
-    rings = []
-    for t, rx, rf, rb, p in q:
-        e = 2 / p
-        rings.append(a + d * t + np.outer(np.sign(c) * np.abs(c) ** e * rx, x) + np.outer(np.where(s < 0, rf, rb) * np.sign(s) * np.abs(s) ** e, -f))
-    v, fc = S._skin(rings, False, True)
-    return S._fix(mg.util.new_obj(name, v, fc, mat))
-
-
-def sheet(name, fn, nu=60, nv=24, thick=.012, mat=None):
-    """Open plate from fn(U, V) -> (..., 3), U and V in 0..1."""
-    U, W = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv))
-    p = fn(U, W).reshape(-1, 3)
-    f = [(j * nu + i, j * nu + i + 1, (j + 1) * nu + i + 1, (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu - 1)]
-    return S.solidify(mg.util.new_obj(name, p, f, mat), thick, 0)
-
-
-def ringline(c, rx, ry, n=18, front=1.0, dz=0.0):
-    a = np.linspace(0, 2 * np.pi, n, endpoint=False) - np.pi / 2
-    return np.stack([c[0] + np.cos(a) * rx, c[1] + np.sin(a) * ry * np.where(np.sin(a) < 0, front, 1), c[2] + dz * np.cos(a) ** 2], 1)
-
-
-def around(d, r, n=16, up=(0, 1, .1)):
-    d = unit(d)
-    a = unit(np.cross(d, up))
-    b = np.cross(d, a)
-    w = np.linspace(0, 2 * np.pi, n, endpoint=False)[:, None]
-    return (np.cos(w) * a + np.sin(w) * b) * r
-
-
-def paint(ob, mat, mask):
-    """Second material on the faces whose centre gives mask(P, N) > .5 (dyed borders, emblems)."""
-    me = ob.data
-    c, nn = np.empty(len(me.polygons) * 3, np.float32), np.empty(len(me.polygons) * 3, np.float32)
-    me.polygons.foreach_get('center', c)
-    me.polygons.foreach_get('normal', nn)
-    hit = np.asarray(mask(c.reshape(-1, 3).astype(float), nn.reshape(-1, 3))) > .5
-    me.materials.append(mat)
-    i = np.empty(len(me.polygons), np.int32)
-    me.polygons.foreach_get('material_index', i)
-    me.polygons.foreach_set('material_index', np.where(hit, len(me.materials) - 1, i).astype(np.int32))
-    return ob
-
-
-def plates(ob, voxel, seed, dents=5, wob=.004, amp=.0016, chips=0):
-    """Forged look: voxel remesh, bent, dented, faintly uneven."""
-    K.remesh(ob, voxel)
-    K.smooth(ob, 2)
-    K.displace(ob, wob, 3.2, 2, seed, vector=True)
-    if dents:
-        K.dent(ob, dents, (.03, .07), .085, seed)
-    if chips:
-        K.chip(ob, chips, (.008, .022), .4, seed)
-    K.displace(ob, amp, 26, 3, seed + 1)
-    return ob
-
-
-def rivets(name, pts, nrm, r=.0065, mat=None):
-    return mg.util.join([S.ball(f'{name}{i}', np.asarray(p) + np.asarray(q) * r * .25, (r, r, r), seg=8, mat=mat) for i, (p, q) in enumerate(zip(pts, nrm))], name)
-
-
 def soft(fn, *a):
     """With PENITENT_DEBUG=1 one broken section does not stop the others."""
     if not os.environ.get('PENITENT_DEBUG'):
@@ -155,15 +91,15 @@ def mats():
     m['dark'] = M.blackened_steel('steel_dark', base='#404346', dark='#282a2d', light='#585b5d', metal=.76, rough=.55, edge='#a19c8d', edge_amount=.8, edge_lo=.3, edge_hi=.8, grime_z=(.0, .5), dirt_amount=.6)
     m['pale'] = M.blackened_steel('steel_pale', base='#8d8a80', dark='#5d5c58', light='#aca798', metal=.8, rough=.46, edge='#cfc9b7', edge_amount=.85, patina_amount=.1, tint_amount=.25)
     m['mail'] = M.blackened_steel('mail', base='#3b3e41', dark='#1f2123', light='#5d6063', metal=.7, rough=.6, edge_amount=.35, pattern='weave', pattern_dark=.7, bump=.6, patina_amount=.3)
-    m['linen'] = M.linen('tabard', base='#c3b9a1', dark='#93886f', light='#dcd3bd', tint='#957c5c', tint_amount=.3, edge='#e2dac5', edge_amount=.35, dirt='#5a4a37', dirt_amount=.55,
-                         grime='#4a3b2c', grime_amount=.8, grime_z=(.28, .78), streaks=.3, pattern_scale=2.2, pattern_dark=.1)
-    m['cowl'] = M.linen('cowl', base='#c9bfa8', dark='#9b907a', light='#e0d8c3', tint='#957c5c', tint_amount=.22, edge='#e6dfcb', edge_amount=.35, dirt='#5a4a37', dirt_amount=.55, grime_amount=0, streaks=.2, pattern_scale=2.2, pattern_dark=.1)
-    m['ox'] = M.wool('oxblood', base='#54201d', dark='#331513', light='#6b2f29', tint='#34201c', edge='#7d4d40', edge_amount=.25, pattern_scale=1.8, pattern_dark=.1, grime='#33231c', grime_z=(.25, .75), grime_amount=.6)
+    m['linen'] = M.linen('tabard', base='#ddd1b8', dark='#b1a489', light='#efe6d4', tint='#a98b62', tint_amount=.3, edge='#f3ecdc', edge_amount=.35, dirt='#6d5a44', dirt_amount=.42,
+                         grime='#665139', grime_amount=.7, grime_z=(.26, .62), streaks=.25, pattern_scale=2.2, pattern_dark=.1)
+    m['cowl'] = M.linen('cowl', base='#ddd1b8', dark='#ac9e84', light='#efe6d4', tint='#a5875e', tint_amount=.32, edge='#f1e9d8', edge_amount=.35, dirt='#5f4c38', dirt_amount=.6, grime='#6b5740', grime_amount=.65, grime_z=(1.29, 1.47), streaks=.35, pattern_scale=2.2, pattern_dark=.1)
+    m['ox'] = M.wool('oxblood', base='#6b2823', dark='#451a17', light='#863a32', tint='#432722', edge='#9a6251', edge_amount=.25, pattern_scale=1.8, pattern_dark=.1, grime='#33231c', grime_z=(.25, .75), grime_amount=.6)
     m['dye'] = M.linen('dye', base='#5a2a23', dark='#3f1c18', light='#74392e', tint='#6d4a38', tint_amount=.5, edge='#a3705a', edge_amount=.4, dirt='#2a1712', grime='#3a2a20', grime_z=(.28, .78), grime_amount=.6)
     m['leather'] = M.leather('leather', base='#4a3325', light='#6a4c36')
     m['brass'] = M.brass('brass', detail=3, patina_amount=.3)
     m['iron'] = M.rusted_iron('iron', detail=2)
-    m['rim'] = M.rusted_iron('rim', detail=2, base='#5b4a3e', light='#7d6048', edge='#b0a48c', edge_amount=.8, metal=.6)
+    m['rim'] = M.rusted_iron('rim', detail=2, base='#6f5b4b', light='#937256', edge='#c4b79c', edge_amount=.8, metal=.6)
     m['wax'] = M.wax('wax', grime_amount=0)
     m['wool'] = M.wool('gambeson', base='#2e2a26', dark='#191715', light='#423c35')
     m['ember'] = M.ember('ember', color='#ff8f3c', strength=2.6)
@@ -333,7 +269,7 @@ def build_cloth(P, m, J):
         return np.stack([x * w, yc + (ye - yc) * np.abs(x) ** 2.2, np.full(n, z)], 1)
     front = S.cloth('tabF', [arc(1.47, .165, -.205, -.15), arc(1.30, .165, -.222, -.155), arc(1.10, .150, -.175, -.118), arc(.86, .185, -.215, -.15), arc(.60, .212, -.238, -.172), arc(.33, .235, -.262, -.19)],
                     res=(90, 130), folds=4, fold_amp=.021, fold_top=.12, torn=.12, rips=4, holes=2, thick=.018, seed=72, mat=m['linen'])
-    K.remesh(front, .0085)
+    K.remesh(front, .0056)                                           # fine enough for the dyed emblem
     K.displace(front, .0045, 9, 3, 73, 'ridged', stretch=(1, 1, .4))
     K.displace(front, .010, 3, 2, 74, vector=True)
     worn = lambda p, sd, k=.35: noise.fbm(p, 26, 3, sd) > -k
@@ -360,19 +296,25 @@ def build_cloth(P, m, J):
     cw = S.cloth('cowl', rings, closed=True, res=(190, 60), folds=9, fold_amp=.021, fold_top=.25, torn=.2, rips=7, holes=0, thick=.02, seed=83, mat=m['cowl'])
     roll = [S.tube('roll', ringline((0, -.002, 1.648 + dz), rr, rr * 1.12, 20) + np.column_stack([np.zeros(20), np.zeros(20), .012 * np.sin(np.arange(20) * 1.9 + k)]), [(w, w * .8)] * 20, seg=10, sub=70, closed=True) for k, (dz, rr, w) in enumerate(((.004, .135, .024), (-.022, .162, .026)))]
     cw = K.fuse([cw] + roll, .0088, 'cowl', mat=m['cowl'])
+    over_plate(cw)
     K.displace(cw, .006, 8, 3, 84, 'ridged')
     K.displace(cw, .012, 3.4, 2, 85, vector=True)
-    P.add('cowl', cw, 2350, bone=['chest', 'neck', 'clavicle_L', 'clavicle_R', 'upperarm_L', 'upperarm_R'], power=3, smooth=4, texel=1.25)
+    P.add('cowl', cw, 2350, bone=COWL, power=3, smooth=4, texel=1.25)
 
 
-def dome(c, rad, phi, psi, mm=1, k=1.0, pinch=0.0):
-    """Patch of an ellipsoid for shoulder lames: phi 0 = up, 90 = outside; psi front to back."""
-    def F(U, W):
-        a, b = np.radians(phi[0] + (phi[1] - phi[0]) * W), np.radians(psi[0] + (psi[1] - psi[0]) * U)
-        cb = np.cos(b) ** .72
-        fl = 1 + pinch * W ** 3
-        return np.stack([c[0] + mm * rad[0] * k * fl * cb * np.sin(a), c[1] + rad[1] * k * np.sin(b), c[2] + rad[2] * k * fl * cb * np.cos(a)], -1)
-    return F
+def over_plate(ob):
+    """The cowl lies on the right shoulder plate with soft folds: what was inside the shell comes out to its surface."""
+    p = co(ob)
+    nr = np.empty(len(p) * 3)
+    ob.data.vertices.foreach_get('normal', nr)
+    c, r = PLATE_R
+    d = p - c
+    out = np.sum(nr.reshape(-1, 3) * d, 1) > 0
+    a = np.arctan2(d[:, 1], -d[:, 0] + .10)
+    fold = (.017 * np.abs(np.sin(a * 3.6 + .7 * np.sin(a * 2.3 + 1))) ** 1.6 - .006) * mg.util.smoothstep(.175, .06, d[:, 2])
+    f = np.linalg.norm(d / (r + (np.where(out, .034, .016) + fold)[:, None]), axis=1)
+    mg.util.set_co(ob, p + d * ((1 / np.minimum(f, 1) - 1) * mg.util.smoothstep(-.10, -.175, p[:, 0]))[:, None])
+    K.smooth(ob, 2)
 
 
 def build_shoulders(P, m, J):
@@ -427,7 +369,7 @@ def build_shoulders(P, m, J):
     P.add('wax', wx, 700, bone='pauldron_L', texel=1.1)
 
     # right: small, close to the body, half under the cowl
-    c2, r2 = np.array([-.252, .014, 1.500]), (.142, .156, .166)
+    c2, r2 = PLATE_R
     ob, trim = [], []
     for i, (p0, p1, k) in enumerate(((-38, 44, 1.0), (36, 74, .955), (66, 104, .90))):
         F = dome(c2, r2, (p0, p1), (-76, 76), -1, k, .05)
@@ -551,8 +493,8 @@ def build_trinkets(P, m, J):
     P.add('swag', sw, 950, bone='hips')
 
 
-def bake():
-    B.bake(mg.Parts.load(), ID, WORK, size=2048, ao_samples=40, ao_dist=.45, ao_mul=.6, topdown=.18, color_samples=3, normal_samples=3)
+def low():
+    split_bake(mg.Parts.load(), ID, WORK, 2048)
 
 
 def look():
@@ -563,5 +505,169 @@ def look():
     V.sheet(objs, WORK / 'look.png')
 
 
+# --- rig and clips ---------------------------------------------------------------------------------------------------
+def rig():
+    lo = baked_mesh(ID, WORK)
+    for n in lo.data.materials[0].node_tree.nodes:                      # calmer folds: from the game camera the white cloth is one big shape
+        if n.type == 'NORMAL_MAP':
+            n.inputs['Strength'].default_value = .7
+    arm = bpy.data.objects['Rig']
+    t = R.table(arm)
+    tuck(lo)
+    R.bind(lo, arm, rules={'cowl': COWL})
+    ride(lo)
+    J = lambda b, f=0.0: R.J(t, b, f)
+    k = {}
+    for s, mm in SIDES:                                                 # middle of the closed fist
+        d, palm = unit(J('hand' + s, 1) - J('hand' + s)), np.array([-mm * .7071, 0, -.7071])
+        k[s] = dict(loc=J('hand' + s) + d * .113 + palm * .037, along=np.array([0, -.92, 0]) + d * .39, edge=d)    # the grip lies diagonally in the palm
+    R.sockets(arm, right=k['_R'], left=k['_L'], head=(0, 0, 1.92))
+
+
+def tuck(lo):
+    """Room for the layers when he moves: the padded skirt goes back from the tabard."""
+    names = [m['name'] for m in json.loads(lo['mg_parts'])]
+    part, p, up = get_attr(lo, 'mg_part'), co(lo), mg.util.smoothstep
+    s = part == names.index('skirt')
+    p[s, 1] += .030 * up(.02, -.14, p[s, 1])
+    mg.util.set_co(lo, p)
+
+
+def ride(lo):
+    """The cowl over the right shoulder moves with the plate below it, so the plate never comes through when the arm swings forward."""
+    names = [m['name'] for m in json.loads(lo['mg_parts'])]
+    part, p, up = get_attr(lo, 'mg_part'), co(lo), mg.util.smoothstep
+    w = up(-.10, -.20, p[:, 0]) * up(1.28, 1.42, p[:, 2]) * (part == names.index('cowl')).ravel()
+    g = lo.vertex_groups['pauldron_R']
+    for i in np.nonzero(w > .01)[0]:
+        i, k = int(i), float(w[i])
+        old = sorted(((q.group, q.weight) for q in lo.data.vertices[i].groups), key=lambda q: -q[1])
+        new = {a: b * (1 - k) for a, b in old if a == g.index} | {a: b * (1 - k) for a, b in [q for q in old if q[0] != g.index][:3]}
+        new[g.index] = new.get(g.index, 0) + k
+        t = sum(new.values())
+        for a, _ in old:
+            lo.vertex_groups[a].remove([i])
+        for a, b in new.items():
+            lo.vertex_groups[a].add([i], b / t, 'REPLACE')
+
+
+def anim():
+    arm, lo = bpy.data.objects['Rig'], bpy.data.objects[ID]
+    for a in list(bpy.data.actions):
+        bpy.data.actions.remove(a)
+    cl = AN.write_all(arm, AN.clips())
+    AN.sunk(arm, lo, cl)
+    p = X.character(arm, lo, OUT / f'{ID}.glb', cl)
+    n = mg.util.tri_count(lo)
+    h = float(co(lo)[:, 2].max())
+    X.events(cl, OUT / 'anim-events.json', ID, h, n)
+    X.check(p, cl, height=2.05, max_tris=38000, events_path=OUT / 'anim-events.json')
+    mg.log('bones', len(arm.data.bones), 'size', [round(float(v), 3) for v in np.ptp(co(lo), axis=0)], 'bytes', p.stat().st_size)
+
+
+def hold(arm, wid='greatsword'):
+    """Put a weapon file into the right hand, as the game does."""
+    old = set(bpy.data.objects)
+    f = OUT.parent / f'weapon-{wid}' / f'weapon-{wid}.glb'
+    if f.exists():
+        bpy.ops.import_scene.gltf(filepath=str(f))
+        new = [o for o in bpy.data.objects if o not in old]
+        ob = next(o for o in new if o.type == 'MESH')
+        M = ob.matrix_world.copy()
+        for o in new:
+            if o is not ob:
+                bpy.data.objects.remove(o, do_unlink=True)
+    else:
+        ob = S.box('w', (0, 0, .75), (.11, .02, 1.14))
+        ob = mg.util.join([ob, S.box('g', (0, 0, .16), (.34, .04, .04)), S.box('h', (0, 0, -.08), (.03, .03, .5))], 'weapon')
+        ob.data.materials.append(bpy.data.materials.new('w'))
+        M = Matrix.Identity(4)
+    A.rest(arm)
+    S0 = Matrix(json.loads(arm['mg_sockets'])['Socket_RightHand']['matrix'])
+    ob.parent, ob.parent_type, ob.parent_bone = arm, 'BONE', 'hand_R'
+    b = arm.data.bones['hand_R']
+    ob.matrix_parent_inverse.identity()
+    ob.matrix_basis = (b.matrix_local @ Matrix.Translation((0, b.length, 0))).inverted() @ S0 @ M
+    return ob
+
+
+FILM = dict(idle=8, walk=8, run=8, stun=8, attack1=None, attack2=None, attack3=None, core=None, tactical=None, guard=None, ultimate=[0, 4, 8, 12, 16, 18, 19, 20, 22, 28, 33, 43, 47, 51, 54, 57], evade=None, hit=None, death=None, spawn=None)
+
+
+GAME, BACK, SIDE = (35, V.PITCH, 3.3), (-55, V.PITCH, 3.3), (90, 6, 3.1)
+
+
+def film(arm, name, cols=8, cell=250, views=None):
+    """One clip big enough to judge the poses: a row per camera (yaw of the figure, pitch, metres per cell), up to `cols` frames per row."""
+    views = views or ((GAME, BACK, SIDE) if name in ('walk', 'run', 'attack1', 'attack2', 'attack3') else (GAME, SIDE))
+    ms = [o for o in arm.children_recursive if o.type == 'MESH']
+    n = int(bpy.data.actions[name].frame_range[1])
+    fr = FILM[name] if cols > 4 else 4
+    if isinstance(fr, int):
+        fr = [round(i * n / fr) for i in range(fr)]
+    fr = fr or (list(range(n + 1)) if n < 2 * cols else [round(i * n / (2 * cols - 1)) for i in range(2 * cols)])
+    snaps = []
+    for f in fr:
+        A.play(arm, name, f)
+        bpy.context.view_layer.update()
+        snaps.append(V._snap(ms))
+    rows = []
+    for yaw, pitch, view in views:
+        for k in range(0, len(fr), cols):
+            part = snaps[k:k + cols]
+            sc = V._scene(f'f{len(rows)}', cell * cols, cell, 10)
+            V._rig_lights(sc)
+            V._ground(sc)
+            p = np.radians(pitch)
+            up, fw = np.array([0, np.sin(p), np.cos(p)]), np.array([0, -np.cos(p), np.sin(p)])
+            mid = np.array([0, 0, .92])
+            for i, s in enumerate(part):
+                x = (i - (cols - 1) / 2) * view
+                V._put(sc, s, x, yaw)
+                V._label(sc, f'{name} {fr[k + i]}/{n}' if i == 0 else f'{fr[k + i]}', tuple(np.array([x - view * .47, 0, 0]) + mid + up * view * .42 + fw * 4), view * .07, pitch)
+            V._camera(sc, tuple(mid), pitch, 30, ortho=view)
+            rows.append(V._render(sc))
+    V._save(np.concatenate(rows, 0), WORK / f'{"film" if cols > 4 else "close"}_{name}.png')
+
+
+def preview(which=None):
+    arm = bpy.data.objects['Rig']
+    hold(arm)
+    for k in which or ['turn', *FILM]:
+        if k == 'turn':
+            V.sheet([arm], WORK / 'turn.png', clips=['idle'], phases=[0, .5])
+        elif k.startswith('close-'):                                     # close-idle: four frames, large, to judge hands, cowl and cloth
+            film(arm, k[6:], 4, 500, ((35, V.PITCH, 2.5), (-40, 20, 2.3)))
+        else:
+            film(arm, k)
+
+
 if __name__ == '__main__':
-    mg.run(dict(high=high, bake=bake), WORK) if 'look' not in mg.util.args() else mg.run(dict(high=high, look=look), WORK)
+    args = mg.util.args()
+    assert args, 'name a stage after --, or run this file with python3 for all of them'
+    bpy.context.preferences.filepaths.save_version = 0
+    load = lambda f: bpy.ops.wm.open_mainfile(filepath=str(WORK / f'{f}.blend'))
+    if args[0] == 'maps' and len(args) > 1:                              # maps color orm: one job per map on a busy machine
+        load('low')
+        bake_maps(ID, WORK, 2048, args[1:], **SHADE)
+    else:
+        WORK.mkdir(parents=True, exist_ok=True)
+        for a in args:
+            mg.log('stage', a)
+            if a == 'high':
+                S.reset()
+                high()
+                bpy.ops.wm.save_as_mainfile(filepath=str(WORK / 'high.blend'))
+            elif a == 'low':
+                load('high')
+                low()
+                bpy.ops.wm.save_as_mainfile(filepath=str(WORK / 'low.blend'))
+            elif a == 'maps':
+                load('low')
+                bake_maps(ID, WORK, 2048, MAPS, **SHADE)
+            else:
+                k, _, only = a.partition(':')                            # preview:walk,run shows only those clips
+                load({'look': 'high', 'rig': 'low', 'anim': 'rig', 'preview': 'anim'}[k])
+                dict(look=look, rig=rig, anim=anim, preview=lambda: preview(only.split(',') if only else None))[k]()
+                if k in ('rig', 'anim'):
+                    bpy.ops.wm.save_as_mainfile(filepath=str(WORK / f'{k}.blend'))

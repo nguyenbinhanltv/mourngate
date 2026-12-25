@@ -58,12 +58,12 @@ def broken(p, poly, r, n=2, gap=.006, drop=.012, lose=0.0, tone=None, **kw):
         keep(p, q)
 
 
-def hole(p, poly, r, depth=.03):
+def hole(p, poly, r, depth=.016):
     """A missing stone: the bed is dug out and full of grit."""
-    q = shrink(poly, .004)
+    q = shrink(poly, -.012)
     win = p.window(min(x for x, _ in q), min(y for _, y in q), max(x for x, _ in q), max(y for _, y in q))
     d = hf.poly_in(p.X[:, win[1]], p.Y[win[0]], q)
-    p.H[win] -= F(depth) * ss(0, .03, d) * (1 + .4 * p.noise(.09, 3, 91)[win])
+    p.H[win] = np.minimum(p.H[win], F(-.017 - depth) * ss(-.004, .05, d) * (1 + .5 * p.noise(.09, 3, 91)[win]) - F(.012) * ss(.05, 0, d))
     m = np.zeros(p.shape, F)
     m[win] = d > .02
     p.pebbles(m, int(r.integers(16, 26)), .012, .04, seed=int(r.integers(1e6)), tone=(.55, 1.0))

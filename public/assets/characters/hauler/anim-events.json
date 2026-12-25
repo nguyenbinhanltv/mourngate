@@ -1,0 +1,355 @@
+{
+  "version": 1,
+  "character": "hauler",
+  "height": 2.744,
+  "triangles": 12924,
+  "clips": {
+    "idle": {
+      "duration": 3.2,
+      "loop": true,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.3,
+          "id": "enemy.hauler.voice",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "footstep",
+          "t": 0.68,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "walk": {
+      "duration": 1.0667,
+      "loop": true,
+      "stride": 1.4,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.02,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.52,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "run": {
+      "duration": 0.8,
+      "loop": true,
+      "stride": 2.4,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.02,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.52,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack1": {
+      "duration": 1.9333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.hauler.windup",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "footstep",
+          "t": 0.435,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.445,
+          "id": "enemy.hauler.attack",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.4615
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.4615,
+          "id": "slamcrack",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.4615,
+          "id": "impactring",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5385
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.78,
+          "end": 1.0
+        },
+        {
+          "type": "footstep",
+          "t": 0.92,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack2": {
+      "duration": 1.4667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.hauler.windup",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.44,
+          "id": "enemy.hauler.sweep",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.44,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.473
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.473,
+          "id": "hitspark",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.527
+        },
+        {
+          "type": "footstep",
+          "t": 0.64,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.78,
+          "end": 1.0
+        },
+        {
+          "type": "footstep",
+          "t": 0.92,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "special1": {
+      "duration": 2.6,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.hauler.windup",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "footstep",
+          "t": 0.215,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.335,
+          "id": "enemy.hauler.voice",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3462
+        },
+        {
+          "type": "footstep",
+          "t": 0.3462,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.4038,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.4615,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5192,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5769
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.5769,
+          "id": "impactring",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.5769,
+          "id": "enemy.hauler.attack",
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.6,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.68,
+          "id": "hitspark",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.78,
+          "end": 1.0
+        },
+        {
+          "type": "footstep",
+          "t": 0.94,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "hit": {
+      "duration": 0.3333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.hauler.voice",
+          "socket": "Socket_Head"
+        }
+      ]
+    },
+    "stun": {
+      "duration": 1.4,
+      "loop": true,
+      "events": []
+    },
+    "death": {
+      "duration": 0.9,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.hauler.death",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "footstep",
+          "t": 0.32,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.66,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.66,
+          "id": "impactring",
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "death2": {
+      "duration": 0.9,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.hauler.death",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "footstep",
+          "t": 0.3,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.58,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.58,
+          "id": "impactring",
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "spawn": {
+      "duration": 0.9,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.emerge",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.08,
+          "id": "gravespawn",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.46,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.7,
+          "id": "enemy.hauler.voice",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "footstep",
+          "t": 0.9,
+          "socket": "Socket_Ground"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+ "snow": {
+  "color": "snow_trampled_color.webp",
+  "normal": "snow_trampled_normal.webp",
+  "orh": "snow_trampled_orh.webp",
+  "metres": 4.0,
+  "relief": 0.0824
+ },
+ "drift": {
+  "color": "snow_drift_color.webp",
+  "normal": "snow_drift_normal.webp",
+  "orh": "snow_drift_orh.webp",
+  "metres": 4.0,
+  "relief": 0.0593
+ },
+ "earth": {
+  "color": "earth_frozen_color.webp",
+  "normal": "earth_frozen_normal.webp",
+  "orh": "earth_frozen_orh.webp",
+  "metres": 4.0,
+  "relief": 0.061
+ },
+ "cobble": {
+  "color": "stone_wet_dark_color.webp",
+  "normal": "stone_wet_dark_normal.webp",
+  "orh": "stone_wet_dark_orh.webp",
+  "metres": 4.0,
+  "relief": 0.0406
+ }
+}

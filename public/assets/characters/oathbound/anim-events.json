@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "character": "oathbound",
+  "height": 1.922,
+  "triangles": 9310,
+  "clips": {
+    "idle": {
+      "duration": 3.2,
+      "loop": true,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.3,
+          "id": "enemy.oathbound.voice",
+          "socket": "Socket_Head"
+        }
+      ]
+    },
+    "walk": {
+      "duration": 0.9667,
+      "loop": true,
+      "stride": 1.35,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "run": {
+      "duration": 0.5333,
+      "loop": true,
+      "stride": 2.3,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack1": {
+      "duration": 1.2667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.oathbound.windup",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.4958,
+          "id": "enemy.oathbound.attack",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.5078
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.5078,
+          "id": "hitspark",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5078,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5703
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.74,
+          "end": 1.0
+        },
+        {
+          "type": "footstep",
+          "t": 0.92,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack2": {
+      "duration": 0.8667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.oathbound.windup",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.3777,
+          "id": "enemy.oathbound.attack",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3977
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.3977,
+          "id": "hitspark",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.3977,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.4886
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.74,
+          "end": 1.0
+        }
+      ]
+    },
+    "hit": {
+      "duration": 0.3,
+      "loop": false,
+      "events": []
+    },
+    "stun": {
+      "duration": 1.4,
+      "loop": true,
+      "events": []
+    },
+    "death": {
+      "duration": 0.7333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.oathbound.death",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "footstep",
+          "t": 0.44,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.6,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "death2": {
+      "duration": 0.7333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.oathbound.death",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "footstep",
+          "t": 0.44,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.62,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "spawn": {
+      "duration": 0.9,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.emerge",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.08,
+          "id": "gravespawn",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.76,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.8,
+          "id": "enemy.oathbound.voice",
+          "socket": "Socket_Head"
+        }
+      ]
+    }
+  }
+}

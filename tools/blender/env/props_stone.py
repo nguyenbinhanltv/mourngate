@@ -10,12 +10,12 @@ def ring(c, rx, ry, n=16, turn=0):
 def plinth(k, seed):
     """2.2 wide, 0.85 high: a cut-corner step, a lobed drum and a worn top."""
     H = .85
-    base = [block((x, y, -.03), (.74, .74, .27), (0, 0, 0), seed + i, vx=.016, chips=16, mat=m.stone_dk) for i, (x, y) in enumerate([(a, b) for a in (-.73, 0, .73) for b in (-.73, 0, .73) if (a, b) != (0, 0)])]
+    base = [block((x, y, -.03), (.74, .74, .27), (0, 0, 0), seed + i, vx=.019, chips=16, mat=m.stone_dk) for i, (x, y) in enumerate([(a, b) for a in (-.73, 0, .73) for b in (-.73, 0, .73) if (a, b) != (0, 0)])]
     for o, (sx, sy) in zip([base[0], base[2], base[5], base[7]], ((-1, -1), (-1, 1), (1, -1), (1, 1))):
         K.cut(o, (sx * .87, sy * .87, 0), (sx * .7, sy * .7, 0))
     k.add('step', base, 620, voxel=.03)
     lobes = [S.lathe('l', [(.60, .2), (.60, .27), (.55, .30), (.54, .62), (.58, .66), (.62, .70), (.62, .79), (.57, H), (.001, H)], 36, loc=(x * .36, y * .36, 0), mat=m.stone) for x in (-1, 1) for y in (-1, 1)]
-    drum = fused(lobes + [S.box('c', (0, 0, .52), (1.1, 1.1, H - .2 - .02), mat=m.stone)], .015, seed, .8, .7, 70, 'drum')
+    drum = fused(lobes + [S.box('c', (0, 0, .52), (1.1, 1.1, H - .2 - .02), mat=m.stone)], .017, seed, .8, .7, 70, 'drum')
     k.add('drum', drum, 1000)
 
 
@@ -55,16 +55,16 @@ def ringer_body(broken):
         bow.append(S.ball('fr', hr + (0, 0, .03), (.075, .085, .08)))
     slv = S.cloth('sr', [ring(el + (.02, .02, .10), .15, .15), ring(el + (.0, .02, -.18), .20, .17), ring(el + (.02, .06, -.52), .13, .10)], closed=True, res=(60, 30), folds=5, fold_amp=.032, torn=.22, rips=1, thick=.05, seed=14)
     bow.append(slv)
-    o = K.fuse(bow, .0135, 'figure', 2, m.stone_lt)
+    o = K.fuse(bow, .0155, 'figure', 1, m.stone_lt)
     if not broken:
         K.boolean(o, [S.ball('face', c(0, -.36, 2.33), (.145, .24, .20), (16, 0, 0)), S.ball('face2', c(0, -.20, 2.30), (.15, .17, .19))])
-        K.remesh(o, .0135)
+        K.remesh(o, .0155)
     else:
         neck = c(0, .0, 2.17)
         K.cut(o, neck, (.25, -.35, 1))
-        K.remesh(o, .0135)
+        K.remesh(o, .0155)
         K.cut(o, hr, (-.3, .2, 1))
-        K.remesh(o, .0135)
+        K.remesh(o, .0155)
     K.displace(o, .02, 2.2, 3, 31, vector=True)
     K.displace(o, .010, 7, 3, 32, 'ridged', stretch=(1, 1, .22))
     K.chip(o, 70, (.025, .075), .4, 33)
@@ -79,7 +79,7 @@ def statue_ringer(k):
     k.add('figure', o, 3600, texel=1.15, sharp=None)
     # the bell in the raised hand: real bronze that has bled verdigris
     top = hr + (0, -.02, .15)
-    grip = S.tube('grip', [top, hr + (0, 0, -.13)], [.035, .032], mat=m.wood)
+    grip = S.tube('grip', [top, hr + (0, 0, -.13)], [.035, .032], mat=m.woodz)
     bl = S.lathe('bell', [(.03, .0), (.085, -.012), (.115, -.06), (.125, -.17), (.15, -.26), (.215, -.35), (.225, -.375), (.20, -.37)], 40, .006, 3, loc=hr + (0, 0, -.12), mat=m.bronze)
     clap = S.tube('clap', [hr + (0, 0, -.3), hr + (.03, -.02, -.55)], [.02, .045], mat=m.iron)
     rough(bl, .01, .003, 9, 4, 6)
@@ -100,7 +100,7 @@ def statue_ringer(k):
     k.add('nails', n, 300, sharp=None)
 
 
-@piece('statue_headless', 'stone', 11)
+@piece('statue_headless', 'stone', 12)
 def statue_headless(k):
     plinth(k, 41)
     o, hr, hl = ringer_body(True)
@@ -169,13 +169,15 @@ def effigy():
          S.lathe('bell', [(.001, .13), (.03, .125), (.05, .10), (.055, .05), (.085, .0), (.095, -.02), (.001, -.02)], 24, loc=(-.04, 0, .17), rot=(0, 84, 0)),
          S.box('pillow', (-.72, 0, .02), (.42, .50, .10)), S.ball('ft', (.84, .06, .09), (.05, .055, .10)), S.ball('ft2', (.84, -.07, .085), (.05, .055, .095))]
     o = K.fuse(q, .010, 'effigy', 2)
-    K.boolean(o, [S.ball('fc', (-.70, 0, .215), (.105, .085, .075))])
-    K.remesh(o, .010)
+    K.boolean(o, [S.ball('fc', (-.70, 0, .205), (.108, .088, .080))])
+    face = K.fuse([S.ball('fa', (-.695, 0, .135), (.092, .066, .052)), S.tube('no', [(-.725, 0, .180), (-.685, 0, .204), (-.672, 0, .190)], [.012, .016, .017], seg=8), S.ball('br', (-.742, 0, .170), (.020, .056, .018)), S.ball('ch', (-.622, 0, .168), (.022, .026, .016))], .0065, 'face', 1)
+    K.boolean(face, [S.ball('e', (-.716, y, .196), (.017, .023, .020)) for y in (-.032, .032)] + [S.ball('mo', (-.647, 0, .198), (.009, .028, .016))])
+    o = K.fuse([o, face], .0085, 'effigy', 0)
     K.displace(o, .008, 9, 3, 6, 'ridged', stretch=(.18, 1, 1), mask=lambda p, n: (p[:, 0] > -.45) * 1.0)
     return o
 
 
-@piece('sarcophagus', 'stone', 11)
+@piece('sarcophagus', 'stone', 9)
 def sarcophagus(k):
     body = S.box('b', (0, 0, .46), (2.06, .80, .66), mat=m.stone)
     K.boolean(body, arcade(2.0, .80, .24, .68, 5, 2))
@@ -202,12 +204,12 @@ def sarcophagus(k):
     c.finish(tris=320, vx=.008, mat=m.wax_dk)
 
 
-@piece('sarcophagus_open', 'stone', 11, keep=(False, False))
+@piece('sarcophagus_open', 'stone', 9, keep=(False, False))
 def sarcophagus_open(k):
     y0 = .34
-    body = S.box('b', (0, y0, .46), (2.06, .84, .72), mat=m.stone)
+    body = S.box('b', (0, y0, .485), (2.06, .84, .77), mat=m.stone)
     K.boolean(body, arcade_at(y0))
-    K.boolean(body, S.box('hole', (0, y0, .60), (1.82, .60, .80)))
+    K.boolean(body, S.box('hole', (0, y0, .65), (1.82, .60, .80)))
     body = K.fuse([body, S.box('f', (0, y0, .085), (2.26, 1.0, .17))], .0135, 'body', 1, m.stone)
     K.boolean(body, [S.ball('bite', (.92, y0 - .46, .93), (.30, .22, .24), (0, 20, 30)), S.ball('bite2', (-.5, y0 + .5, .95), (.2, .2, .12))])
     K.remesh(body, .0135)
@@ -224,8 +226,8 @@ def sarcophagus_open(k):
         x = -.36 + i * .075
         bones.append(S.tube('rib', [(x, y0 - .15, .56), (x + .02, y0 - .13, .68), (x + .01, y0, .72), (x + .02, y0 + .12, .67), (x, y0 + .15, .55)], .014, seg=6, sub=14, mat=m.bone))
     bones.append(S.tube('fem', [(.22, y0 - .05, .56), (.62, y0 + .04, .54)], [.03, .026], mat=m.bone))
-    bones.append(S.tube('arm', [(-.30, y0 - .22, .66), (-.32, y0 - .40, .87), (-.28, y0 - .53, .80)], [.022, .018, .016], mat=m.bone))
-    bones.append(S.hand('hd', (-.28, y0 - .52, .81), (.1, -.3, -1), (0, 1, 0), .20, 25, 12, 1, .6, 4, m.bone))
+    bones.append(S.tube('arm', [(-.30, y0 - .22, .70), (-.33, y0 - .33, 1.05), (-.28, y0 - .50, .97)], [.022, .018, .016], mat=m.bone))
+    bones.append(S.hand('hd', (-.28, y0 - .49, .98), (.1, -.3, -1), (0, 1, 0), .20, 25, 12, 1, .6, 4, m.bone))
     k.add('bones', bones, 900, sharp=None)
     # the lid was broken from the inside: one half leans on the rim, the other lies in the snow
     lid = K.fuse([S.box('l1', (0, 0, .05), (2.26, .98, .10)), S.box('l2', (0, 0, .12), (2.12, .86, .06), taper=.94), S.place(effigy(), (0, 0, .12))], .0135, 'lid', 1, m.stone_lt)
@@ -236,14 +238,14 @@ def sarcophagus_open(k):
         K.erode(o, .8, .6, s, 50)
         K.displace(o, .03, 5, 3, s, mask=lambda p, n: (np.abs(n[:, 0]) > .7) * 1.0)
     S.place(a, (0, 0, 0), (0, 0, 0))
-    S.place(a, (.28, -.34, .50), (47, 0, 6))
-    S.place(lid, (-.02, -.44, .045), (0, 7, -24))
-    S.place(lid, (.10, 0, 0), (0, 0, 0))
+    S.place(a, (-.08, -.36, .47), (52, 0, 5))
+    S.place(lid, (-.68, 0, 0))
+    S.place(lid, (.82, -.42, .40), (63, 24, -9))
     k.add('lidA', a, 1100, sharp=55)
     k.add('lidB', lid, 1000, sharp=55)
     n = [S.nail('n', p, d, .2, .036, bend=.7, seed=i, mat=m.iron) for i, (p, d) in enumerate((((-1.05, -.45, .05), (.6, -.4, -.1)), ((-.80, -.72, .04), (-.5, .7, -.05)), ((-1.02, y0 - .43, .87), (0, .1, -1)), ((1.02, y0 + .43, .87), (0, .1, -1)), ((-1.18, -.10, .04), (.2, 1, 0)), ((.35, y0 + .455, .87), (.1, 0, -1))))]
     k.add('nails', n, 300, sharp=None)
-    k.add('chain', S.chain('chain', [(-1.1, .1, .20), (-1.22, -.12, .05), (-1.0, -.34, .035), (-1.18, -.55, .035), (-1.32, -.44, .035)], .085, .015, ring=10, mat=m.iron), 420, texel=.7, sharp=None)
+    k.add('chain', S.chain('chain', [(-1.1, .1, .20), (-1.22, -.12, .05), (-1.0, -.34, .035), (-1.30, -.52, .035), (-1.48, -.36, .035)], .085, .015, ring=10, mat=m.iron), 420, texel=.7, sharp=None)
 
 
 def arcade_at(y0):
@@ -251,7 +253,7 @@ def arcade_at(y0):
     return [S.place(o, (0, y0, 0)) for o in c]
 
 
-@piece('altar', 'stone', 11)
+@piece('altar', 'stone', 9)
 def altar(k):
     slabs = [S.box('p', (0, 0, .07), (2.36, 1.04, .14)), S.box('b', (0, .02, .42), (2.02, .74, .60))]
     K.boolean(slabs[1], arcade(1.96, .74, .20, .64, 5, 2, .09))
@@ -356,7 +358,7 @@ def scree(k, n, rx, ry, seed, size=(.05, .13), tris=26, avoid=0.0, z=0.0, mats=(
     k.add('scree', out, n * tris, texel=.8, sharp=None)
 
 
-@piece('rubble_s', 'stone', 4, stretch=.4)
+@piece('rubble_s', 'stone', 3, stretch=.4)
 def rubble_s(k):
     broken_blocks(k, [(-.12, .06, -.05, .34, .28, .25, 9, -12, 20), (.16, -.04, -.05, .28, .24, .19, -14, 10, -35, 'stone_dk'), (.02, -.20, -.04, .20, .17, .14, 6, 20, 55), (.02, .06, .14, .22, .17, .13, 24, -14, 70, 'stone_lt'), (-.27, -.12, -.03, .15, .14, .11, 5, 5, 10, 'stone_dk')], 7, .0095, 420)
     scree(k, 9, .38, .28, 3, (.05, .10), 20, .35)
@@ -402,7 +404,7 @@ def rubble_l(k):
     scree(k, 34, 1.45, 1.05, 9, (.09, .22), 22, .45)
 
 
-@piece('headstone_a', 'stone', 5)
+@piece('headstone_a', 'stone', 4)
 def headstone_a(k):
     o = [(-.33, -.12), (.33, -.12), (.33, .60), (.35, .68), (.30, .78), (.20, .84), (.12, .95), (0, 1.0), (-.12, .95), (-.20, .84), (-.30, .78), (-.35, .68), (-.33, .60)]
     st = _prism([(x, y, z) for y in (-.075, .075) for x, z in o], len(o))
@@ -423,14 +425,14 @@ def headstone_a(k):
     c.finish(tris=90, vx=.006, mat=m.wax_dk)
 
 
-@piece('headstone_b', 'stone', 5)
+@piece('headstone_b', 'stone', 4, stretch=.35)
 def headstone_b(k):
     st = S.box('s', (0, 0, .30), (.54, .16, .86), taper=.9, mat=m.slate)
     K.boolean(st, _prism([(x, y, z) for y in (-.12, -.055) for x, z in [(-.19, .14), (.19, .14), (.17, .60), (-.17, .60)]], 4))
     nl = [S.box('v', (0, -.065, .38), (.045, .05, .42), taper=1.0), S.box('h', (0, -.066, .565), (.15, .055, .05))]        # a nail as the only epitaph
     S.taper(nl[0], 2, .35, 1.1)
     st = K.fuse([st] + nl, .0085, 'stone', 1, m.slate)
-    S.place(st, (0, 0, 0), (-7, 4, 0))
+    S.place(st, (0, 0, 0), (-4, 4, 0))
     K.erode(st, 1.0, .42, 22, 70)
     a = dup(st, 'top')
     K.cut(st, (0, 0, .50), (-.35, 0, 1))
@@ -441,7 +443,7 @@ def headstone_b(k):
     k.add('earth', [block((.02, 0, -.06), (.60, .20, .10), seed=3, vx=.012, chips=0, mat=m.earth)], 90, sharp=None)
 
 
-@piece('cross_ring', 'stone', 5)
+@piece('cross_ring', 'stone', 5, stretch=.45)
 def cross_ring(k):
     t = .065
     arms = [S.box('v', (0, 0, .78), (.15, 2 * t, 1.42), taper=.86), S.box('h', (0, 0, 1.08), (.78, 2 * t, .14)), S.box('e1', (-.37, 0, 1.08), (.06, 2 * t + .02, .19)), S.box('e2', (.37, 0, 1.08), (.06, 2 * t + .02, .19)), S.box('e3', (0, 0, 1.47), (.18, 2 * t + .02, .06)),
@@ -451,10 +453,10 @@ def cross_ring(k):
     K.boolean(st, [S.ball('bk', (.40, 0, 1.24), (.10, .2, .12), (0, 40, 0)), S.ball('bk2', (.20, 0, 1.31), (.07, .2, .06))])
     K.remesh(st, .0095)
     K.erode(st, .8, .45, 32, 70)
-    S.place(st, (0, 0, 0), (-3, -4.5, 0))
+    S.place(st, (0, 0, 0), (-1, -4.5, 0))
     k.add('stone', st, 1100)
     r = S.rng(4)
-    n = [S.nail('n', (x - .085, y, z), (0, 1, 0), .13, .024, seed=i, mat=m.iron) for i, (x, y, z) in enumerate(((0, -.125, 1.07), (-.27, -.10, 1.06), (.17, -.10, 1.09)))]
+    n = [S.nail('n', (x - .085, y, z), (0, 1, 0), .10, .024, seed=i, mat=m.iron) for i, (x, y, z) in enumerate(((0, -.125, 1.07), (-.27, -.10, 1.06), (.17, -.10, 1.09)))]
     k.add('nails', n, 140, sharp=None)
     ch = [(-.36, -.115, 1.05), (-.26, -.14, .84), (-.10, -.145, .74), (.06, -.14, .83), (.09, -.12, 1.03)]
     k.add('chain', S.chain('ch', ch, .05, .009, ring=10, mat=m.iron), 420, texel=.7, sharp=None)
@@ -462,7 +464,7 @@ def cross_ring(k):
     k.add('bell', b, 90, texel=1.2)
 
 
-@piece('waypoint', 'stone', 7)
+@piece('waypoint', 'stone', 11)
 def waypoint(k):
     """Ring radii follow the light ring of the engine: circles at 1.29, 0.87 and 0.78 m, sixteen nails between 0.93 and 1.23."""
     H = .165
@@ -480,7 +482,7 @@ def waypoint(k):
     k.add('stones', out, 1500, voxel=.022)
     bed = S.lathe('bed', [(1.40, 0), (1.40, H - .035), (.001, H - .035)], 48, smooth_profile=False, mat=m.stone_dk)
     k.add('bed', rough(bed, .022, .003, 9, 2), 300, texel=.6)
-    br = [hoop(rr, H - .012, w, .03, seg=72, wob=.0015, seed=i, mat=m.bronze) for i, (rr, w) in enumerate(((1.29, .045), (.87, .028), (.785, .028)))]
+    br = [hoop(rr, H - .012, .03, w, seg=72, wob=.0015, seed=i, mat=m.bronze) for i, (rr, w) in enumerate(((1.29, .045), (.87, .028), (.785, .028)))]
     k.add('rings', br, 900, texel=.9)
     n = []
     for i in range(16):                                                  # nails laid into the ring, points to the middle
@@ -529,14 +531,15 @@ def shrine(k):
     K.boolean(bell, [S.extrude('cr', [(-.02, -.2), (.02, -.2), (.02, .2), (-.02, .2)], [(.40, -.20, 1.46), (.36, -.16, 1.32), (.30, -.16, 1.22), (.27, -.10, 1.10)], scale=[1.3, .8, .7, .15])])
     k.add('bell', bell, 760, texel=1.2)
     r = S.rng(3)
-    coals = []
-    for i in range(16):
-        a, d = r.uniform(0, 6.28), .24 * math.sqrt(r.random())
-        o = S.ball('c', (0, 0, 0), (.06, .05, .042), seg=12, mat=m.coal if i % 3 else m.ember)
-        K.displace(o, .02, 14, 2, i, vector=True)
-        coals.append(S.place(o, (math.cos(a) * d, math.sin(a) * d, 1.31 + r.uniform(0, .03)), (r.uniform(0, 90), 0, r.uniform(0, 360))))
-    coals.append(S.lathe('bed', [(.29, 1.29), (.001, 1.30)], 20, smooth_profile=False, mat=m.ember))
-    k.add('coals', coals, 330, sharp=None)
+
+    def coal(i, a, d, s, mat):
+        o = S.ball('c', (0, 0, 0), (.055 * s, .046 * s, .038 * s), seg=12, mat=mat)
+        K.displace(o, .02 * s, 14, 2, i, vector=True)
+        return S.place(o, (math.cos(a) * d, math.sin(a) * d, 1.300 + (1 - (d / .28) ** 2) * .035), (r.uniform(-25, 25), r.uniform(-25, 25), r.uniform(0, 360)))
+    bed = [S.lathe('bed', [(.295, 1.285), (.15, 1.31), (.001, 1.315)], 24, mat=m.ember)]
+    bed += [coal(i, i * 2.39996, .275 * math.sqrt((i + .5) / 62), r.uniform(.72, 1.05), m.coal if i % 9 else m.ember) for i in range(62)]
+    k.add('coals', bed, 100, sharp=None, cage=.055, low=S.lathe('coals_low', [(.30, 1.288), (.21, 1.328), (.11, 1.345), (.001, 1.350)], 18), texel=1.5)
+    k.add('lumps', [coal(80 + i, a, d, 1.35, m.coal) for i, (a, d) in enumerate(((.2, .20), (1.4, .14), (2.6, .22), (3.6, .16), (4.5, .09), (5.4, .21)))], 170, sharp=None)
     k.flame((0, 0, 1.33))
     nails = []
     for i in range(5):                                                   # the crown
@@ -558,7 +561,7 @@ def shrine(k):
     c.finish(tris=900, vx=.0085, texel=1.1)
 
 
-@piece('portal_frame', 'organic', 11)
+@piece('portal_frame', 'organic', 10)
 def portal_frame(k):
     """Pointed arch, 2.05 m clear. Its voussoirs are pinned with nails that all point at the opening."""
     out = []

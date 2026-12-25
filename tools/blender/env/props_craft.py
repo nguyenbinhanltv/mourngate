@@ -19,7 +19,7 @@ def plank_box(k, w, d, h, seed, z0=0.0, gap=.012):
 def crate(k):
     r = S.rng(5)
     W = .7
-    k.add('core', S.box('core', (0, 0, .34), (.6, .6, .58), mat=m.void), 12, texel=.3)
+    k.add('core', S.box('core', (0, 0, .28), (.6, .6, .50), mat=m.void), 12, texel=.3)
     k.add('planks', plank_box(k, W - .03, W - .03, .64, 3, .03), 900)
     top = []
     for i in range(5):
@@ -49,7 +49,7 @@ def crate(k):
     k.add('nails', ir, 260, sharp=None)
 
 
-@piece('barrel', 'craft', 6)
+@piece('barrel', 'craft', 5)
 def barrel(k):
     r = S.rng(4)
     n = 15
@@ -189,17 +189,21 @@ def brazier(k):
     pet.append(hoop(.322, 1.005, .03, .022, seg=44, wob=.006, seed=4, mat=m.iron_dk))
     k.add('crown', pet, 760, sharp=40)
     r = S.rng(6)
-    coals = [S.lathe('bed', [(.265, .955), (.10, .99), (.001, 1.0)], 20, mat=m.ember)]
-    for i in range(20):
-        a, d = r.uniform(0, 6.28), .235 * math.sqrt(r.random())
-        o = S.ball('c', (0, 0, 0), (.055, .042, .036), seg=12, mat=m.coal if i % 4 else m.ember)
-        K.displace(o, .02, 16, 2, i, vector=True)
-        coals.append(S.place(o, (math.cos(a) * d, math.sin(a) * d, 1.0 + (1 - d / .24) * .035 + r.uniform(-.01, .01)), (r.uniform(0, 90), 0, r.uniform(0, 360))))
-    k.add('coals', coals, 420, sharp=None)
+
+    def coal(i, a, d, s, mat):
+        o = S.ball('c', (0, 0, 0), (.050 * s, .040 * s, .034 * s), seg=12, mat=mat)
+        K.displace(o, .02 * s, 16, 2, i, vector=True)
+        return S.place(o, (math.cos(a) * d, math.sin(a) * d, .985 + (1 - (d / .26) ** 2) * .05), (r.uniform(-25, 25), r.uniform(-25, 25), r.uniform(0, 360)))
+    # the bed: packed coals with the fire only in the gaps, baked onto one low dome
+    bed = [S.lathe('bed', [(.268, .958), (.18, 1.0), (.09, 1.018), (.001, 1.024)], 24, mat=m.ember)]
+    bed += [coal(i, i * 2.39996, .252 * math.sqrt((i + .5) / 62), r.uniform(.72, 1.05), m.coal if i % 9 else m.ember) for i in range(62)]
+    low = S.lathe('coals_low', [(.272, .962), (.19, 1.022), (.10, 1.044), (.001, 1.050)], 18)
+    k.add('coals', bed, 100, sharp=None, cage=.055, low=low, texel=1.5)
+    k.add('lumps', [coal(80 + i, a, d, 1.35, m.coal) for i, (a, d) in enumerate(((.4, .20), (1.5, .13), (2.4, .21), (3.5, .17), (4.4, .08), (5.3, .20)))], 170, sharp=None)
     k.flame((0, 0, 1.02))
 
 
-@piece('lantern_floor', 'craft', 5)
+@piece('lantern_floor', 'craft', 4)
 def lantern_floor(k):
     fr = [S.lathe('base', [(.215, .035), (.215, .06), (.19, .075), (.17, .10), (.001, .10)], 6, smooth_profile=False, mat=m.iron)]
     fr[0] = rough(fr[0], .0075, .002, 14, 2, 5)
@@ -230,7 +234,7 @@ def lantern_floor(k):
     c.finish(tris=320, vx=.007)
 
 
-@piece('torch_wall', 'craft', 4, stretch=.3)
+@piece('torch_wall', 'craft', 3, stretch=.3)
 def torch_wall(k):
     pl = S.plate('pl', [(-.055, -.06), (.055, -.06), (.06, .12), (.035, .20), (0, .27), (-.035, .20), (-.06, .12)], .02, .006, wobble=.003, seed=3, loc=(0, .16, .10), mat=m.iron)
     k.add('plate', pl, 150)
@@ -252,7 +256,7 @@ def torch_wall(k):
     k.flame((0, -.088, .62))
 
 
-@piece('chandelier_fallen', 'craft', 6)
+@piece('chandelier_fallen', 'craft', 7)
 def chandelier_fallen(k):
     R = .82
     tilt = (13, -9, 0)
@@ -290,7 +294,7 @@ def chandelier_fallen(k):
     k.add('chain', S.chain('ch', ch, .075, .013, ring=10, mat=m.iron_dk), 700, texel=.7, sharp=None)
 
 
-@piece('banner_wall', 'craft', 7, stretch=.4)
+@piece('banner_wall', 'craft', 6, stretch=.4)
 def banner_wall(k):
     xs = np.linspace(-.40, .40, 9)
     row = lambda z, w=1.0, y=0: [(x * w + .012 * math.sin(z * 3), y - .012 * math.cos(x * 9 + z), z) for x in xs]
@@ -298,8 +302,8 @@ def banner_wall(k):
     k.add('cloth', cl, 1100, sharp=None, cage=.02)
     # pale device: a bell struck through by a nail, ringed by drops
     def dev(o, y, seed, mat=m.thread):
-        q = S.plate('d', o, .008, .009, wobble=.002, seed=seed, mat=mat)
-        K.displace(q, .012, 9, 2, seed, vector=True)
+        q = S.plate('d', [(x * 1.38, z * 1.2) for x, z in o], .008, .009, wobble=.002, seed=seed, mat=mat)
+        K.displace(q, .005, 9, 2, seed, vector=True)
         return S.place(q, (.0, y, 1.92))
     bell = [(-.055, .30), (.055, .30), (.085, .22), (.10, .02), (.125, -.10), (.205, -.22), (.205, -.255), (-.205, -.255), (-.205, -.22), (-.125, -.10), (-.10, .02), (-.085, .22)]
     ds = [dev(bell, -.028, 1), dev([(-.055, .55), (.055, .55), (.055, .50), (.024, .49), (.020, .0), (.004, -.52), (-.004, -.52), (-.020, .0), (-.024, .49), (-.055, .50)], -.036, 2, m.linen)]
@@ -308,9 +312,18 @@ def banner_wall(k):
         q = S.plate('bd', [(-.013, -1.0), (.013, -1.0), (.013, 1.05), (-.013, 1.05)], .007, .011, wobble=.003, seed=30 + s, mat=m.thread)
         ds.append(S.place(q, (s * .355, -.022, 1.98)))
     ds.append(S.place(S.plate('bt', [(-.38, -.014), (.38, -.014), (.38, .014), (-.38, .014)], .007, .011, wobble=.003, seed=40, mat=m.thread), (0, -.026, 2.88)))
-    for o in ds:                                                         # follow the folds of the cloth
+    from mathutils.bvhtree import BVHTree
+    from mathutils import Vector
+    cl.data.calc_loop_triangles()
+    bvh = BVHTree.FromPolygons([v.co for v in cl.data.vertices], [t.vertices for t in cl.data.loop_triangles])
+
+    def front(x, z):                                                     # the cloth pulled a little smooth under the stitching
+        h = [bvh.ray_cast(Vector((x + d, -3, z)), Vector((0, 1, 0)))[0] for d in (-.03, 0, .03)]
+        h = [q[1] for q in h if q is not None]
+        return min(h) * .5 + sum(h) / len(h) * .5 if h else -.01
+    for o in ds:
         p = co(o)
-        p[:, 1] += -.004 - .012 * np.cos(p[:, 0] * 9 + p[:, 2]) * .4
+        p[:, 1] += [front(x, z) + .020 for x, z in p[:, [0, 2]]]
         set_co(o, p)
     k.add('device', ds, 420, sharp=None, cage=.012)
     k.add('rod', [bar([(-.45, 0, 3.135), (0, .003, 3.145), (.45, 0, 3.13)], .022, 4, mat=m.woodx, sub=16)] + [bar([(s * .43, 0, 3.135), (s * .475, 0, 3.135)], [.034, .012], 6, square=True, sub=4) for s in (-1, 1)], 120, sharp=None)
@@ -331,7 +344,7 @@ def banner_field(k):
         c = cz + (0, -.05, -.02 - 3.5 * f)
         c[:2] -= (top - base)[:2] * 3.5 * f / 5.5 * .8
         return [(c[0] + x * w + blow * .25, c[1] - blow * (.6 + .5 * math.sin(x * 4 + f * 5)), c[2] + .03 * math.sin(x * 5)) for x in xs]
-    cl = S.cloth('cloth', [row(0), row(.22, .98, .04), row(.5, .95, .10), row(.78, .93, .12), row(1.0, .90, .20)], res=(130, 230), folds=4, fold_amp=.045, fold_top=.12, torn=.34, rips=10, holes=9, thick=.014, seed=27, mat=m.ox)
+    cl = S.cloth('cloth', [row(0), row(.22, .98, .04), row(.5, .95, .10), row(.78, .93, .12), row(1.0, .90, .20)], res=(130, 230), folds=4, fold_amp=.030, fold_top=.12, torn=.34, rips=10, holes=9, thick=.014, seed=27, mat=m.ox)
     k.add('cloth', cl, 1300, sharp=None, cage=.03)
     ref = cl
     from mathutils.bvhtree import BVHTree
@@ -353,6 +366,7 @@ def banner_field(k):
         set_co(o, K.co(o) * 0 + q)
         return o
     bell = [(-.06, .30), (.06, .30), (.09, .20), (.105, .02), (.13, -.10), (.21, -.22), (.21, -.255), (-.21, -.255), (-.21, -.22), (-.13, -.10), (-.105, .02), (-.09, .20)]
+    bell = [(x * 1.35, z * 1.2) for x, z in bell]
     ds = [sew(S.plate('b', bell, .008, .010, wobble=.002, seed=1, mat=m.thread), 3.75), sew(S.plate('n', [(-.055, .55), (.055, .55), (.055, .50), (.024, .49), (.020, 0), (.004, -.50), (-.004, -.50), (-.020, 0), (-.024, .49), (-.055, .50)], .016, .010, wobble=.002, seed=2, mat=m.linen), 3.75)]
     k.add('device', ds, 260, sharp=None, cage=.012)
     from props_stone import block as _b
@@ -474,7 +488,7 @@ def _rug_bump(x, y):
     return .0135 + n * .010 * f - .004 * (1 - e)
 
 
-@piece('rug_runner', 'craft', 5, stretch=2)
+@piece('rug_runner', 'craft', 4, stretch=2)
 def rug_runner(k):
     hi = pattern_sheet('rug', 1.9, 2.0, .0068, lambda x, y: wear(runner_pattern(x, y), x, y, 8, .34 + .5 * np.abs(y) ** 6), _rug_mats(), _rug_bump, 3)
     ys = np.linspace(-1, 1, 9)
@@ -515,7 +529,7 @@ def _grid_low(w, d, nx, ny, bump, cut=None):
     return o
 
 
-@piece('rug_end', 'craft', 5, stretch=2)
+@piece('rug_end', 'craft', 4, stretch=2)
 def rug_end(k):
     """Same runner, its front end (-Y) torn off; the back edge joins the runner."""
     def hem(x):
@@ -596,12 +610,12 @@ def rug_round(k):
     k.add('rug', hi, 0, low=mg.util.new_obj('low', v, f), cage=.012, sharp=None)
 
 
-@piece('fence_iron', 'craft', 6)
+@piece('fence_iron', 'craft', 5, stretch=.4)
 def fence_iron(k):
     _fence(k, False)
 
 
-@piece('fence_bent', 'craft', 6, stretch=.35)
+@piece('fence_bent', 'craft', 5, stretch=.35)
 def fence_bent(k):
     _fence(k, True)
 
@@ -705,7 +719,7 @@ def bell_fallen(k):
     k.add('shard', S.place(S.plate('sh', [(-.16, -.09), (.10, -.12), (.17, .02), (.06, .12), (-.12, .10)], .055, .012, curl=(1.4, 0), seed=3, mat=m.bronze), (.72, -.62, .05), (74, 0, 40)), 120)
 
 
-@piece('organ_pipes', 'craft', 10, stretch=.25)
+@piece('organ_pipes', 'craft', 12, stretch=.25)
 def organ_pipes(k):
     """A choir that rusted open-mouthed: ranks of pipes, some torn out, on a case nailed shut."""
     r = S.rng(6)
@@ -827,7 +841,7 @@ def open_book(c, rot, w=.44, d=.30, seed=0):
     return [S.place(o, c, rot) for o in out]
 
 
-@piece('book_stand', 'craft', 5, stretch=.25)
+@piece('book_stand', 'craft', 4, stretch=.25)
 def book_stand(k):
     ft = [beam((0, 0, .06), (math.cos(a) * .27, math.sin(a) * .22, .035), (.09, .075), 3 + i, dark=True, ends=(0, 0)) for i, a in enumerate((-2.5, -.64, 1.57))]
     k.add('feet', ft, 240)
@@ -881,7 +895,7 @@ def table(k):
     k.add('cloth', S.cloth('cl', [[(.62, .36, z + .012), (.80, .33, z + .014), (.86, .30, z + .012)], [(.60, .05, z + .014), (.78, .02, z + .016), (.90, .0, z + .010)], [(.62, -.18, z + .012), (.80, -.2, z + .012), (.925, -.12, z - .06)], [(.64, -.28, z + .010), (.82, -.32, z + .008), (.93, -.18, z - .24)]], res=(50, 60), folds=3, fold_amp=.010, torn=.15, rips=2, thick=.012, seed=3, mat=m.linen_dk), 200, sharp=None)
 
 
-@piece('chest', 'craft', 6)
+@piece('chest', 'craft', 7)
 def chest(k):
     W, D, H = 1.04, .64, .745
     r = S.rng(5)
@@ -981,7 +995,7 @@ def _slab(pts, n):
     return S._fix(mg.util.new_obj('slab', pts, f))
 
 
-@piece('anvil', 'craft', 7, stretch=.25)
+@piece('anvil', 'craft', 6, stretch=.25)
 def anvil(k):
     """Ash anvil: heavy, sway-backed, on a stump bound with iron, in the ash of what it has eaten."""
     st = S.lathe('st', [(.37, -.02), (.345, .10), (.325, .36), (.33, .46), (.001, .465)], 44, .018, 4, mat=m.wooddz)
@@ -1028,7 +1042,7 @@ def anvil(k):
     k.add('scrap', [bar([(.10, -.42, .02), (.34, -.46, .025)], .014, 1, square=True), S.nail('s', (.02, -.40, .02), (-1, -.1, 0), .2, .026, seed=3, mat=m.iron), S.nail('s2', (.62, .22, .02), (-.6, .7, 0), .2, .026, seed=5, mat=m.iron)], 90, sharp=None)
 
 
-@piece('stash_reliquary', 'craft', 7)
+@piece('stash_reliquary', 'craft', 9)
 def stash_reliquary(k):
     """House of the dead saint: bronze-roofed, two nailed doors, sealed with wax and chain."""
     base = [block((x, 0, -.02), (.72, .80, .19), (0, 0, 0), 600 + i, vx=.013, chips=18, mat=m.stone_dk) for i, x in enumerate((-.35, .35))]

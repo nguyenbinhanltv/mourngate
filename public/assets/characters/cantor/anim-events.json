@@ -1,0 +1,507 @@
+{
+  "version": 1,
+  "character": "cantor",
+  "height": 7.094,
+  "triangles": 43463,
+  "clips": {
+    "idle": {
+      "duration": 3.2,
+      "loop": true,
+      "events": []
+    },
+    "walk": {
+      "duration": 1.2,
+      "loop": true,
+      "stride": 4.2,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.22,
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.72,
+          "socket": "Socket_RightHand"
+        }
+      ]
+    },
+    "run": {
+      "duration": 0.9667,
+      "loop": true,
+      "stride": 5.8,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0,
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.06,
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.48,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.56,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack1": {
+      "duration": 1.7333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "boss.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "footstep",
+          "t": 0.44,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.45,
+          "id": "boss.sweep",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.4942
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.53,
+          "id": "impactring",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.564
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.76,
+          "end": 1.0
+        }
+      ]
+    },
+    "attack2": {
+      "duration": 2.2667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "boss.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.505,
+          "id": "boss.slam",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.511,
+          "id": "impactring",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.511,
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.5111
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5556
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.8,
+          "end": 1.0
+        }
+      ]
+    },
+    "attack3": {
+      "duration": 1.8667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "boss.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.25,
+          "id": "boss.chains",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.5,
+          "id": "boss.slam",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.5135
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.514,
+          "id": "chainline",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5676
+        },
+        {
+          "type": "footstep",
+          "t": 0.57,
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.76,
+          "end": 1.0
+        }
+      ]
+    },
+    "special1": {
+      "duration": 3.8,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "boss.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3421
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.3421,
+          "id": "boss.toll",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.3421,
+          "id": "bosstoll",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.5351,
+          "id": "boss.toll",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.5351,
+          "id": "bosstoll",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.7368,
+          "id": "boss.toll",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.7368,
+          "id": "bosstoll",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.7632
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.86,
+          "end": 1.0
+        }
+      ]
+    },
+    "special2": {
+      "duration": 4.1,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "boss.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.2,
+          "id": "boss.cinder",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.2195
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.22,
+          "id": "bosstoll",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.8049
+        },
+        {
+          "type": "footstep",
+          "t": 0.87,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.9,
+          "end": 1.0
+        }
+      ]
+    },
+    "special3": {
+      "duration": 3.0,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "boss.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.12,
+          "id": "boss.chains",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.32,
+          "id": "boss.charge",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3333
+        },
+        {
+          "type": "footstep",
+          "t": 0.352,
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.41,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.465,
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.53,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.6
+        },
+        {
+          "type": "footstep",
+          "t": 0.6,
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.6,
+          "id": "impactring",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.84,
+          "end": 1.0
+        }
+      ]
+    },
+    "roar": {
+      "duration": 2.2,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.44,
+          "id": "boss.roar",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.5
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.5,
+          "id": "impactring",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5909
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.76,
+          "end": 1.0
+        }
+      ]
+    },
+    "stun": {
+      "duration": 1.4,
+      "loop": true,
+      "events": []
+    },
+    "hit": {
+      "duration": 0.3667,
+      "loop": false,
+      "events": []
+    },
+    "death": {
+      "duration": 3.6,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.01,
+          "id": "boss.death",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.05,
+          "id": "bosstoll",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.305,
+          "id": "impactring",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.3056,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.6,
+          "id": "boss.chains",
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.694,
+          "id": "impactring",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.6944,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "spawn": {
+      "duration": 3.2,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "enemy.emerge",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.1,
+          "id": "gravespawn",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.18,
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.27,
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.3,
+          "id": "boss.chains",
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.6,
+          "id": "boss.intro",
+          "socket": "Socket_Head"
+        }
+      ]
+    }
+  }
+}

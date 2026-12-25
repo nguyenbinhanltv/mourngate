@@ -8,7 +8,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 WORK = ROOT / 'artifacts/art/props'
-BL = ['node', 'scripts/slot.mjs', 'blender', '2', '--max', '240', '--', '/opt/homebrew/bin/blender', '-b', '--factory-startup', '--python-exit-code', '1', '--python', str(HERE / 'props.py'), '--']
+BL = ['node', 'scripts/slot.mjs', 'blender', '1', '--max', '240', '--', '/opt/homebrew/bin/blender', '-b', '--factory-startup', '--python-exit-code', '1', '--python', str(HERE / 'props.py'), '--']
 
 
 def job(*a):

@@ -383,6 +383,7 @@ const LAYOUT: readonly [RegExp, (m: RegExpMatchArray) => Kind][] = [
   [/^characters\/([a-z0-9_-]+)\/\1((?:\.lod[12])?)\.glb$/, (m) => ({ id: `${m[1]}${m[2]}`, kind: 'character', source: 'blender' })],
   [/^characters\/([a-z0-9_-]+)\/anim-events\.json$/, (m) => ({ id: `${m[1]}.anim-events`, kind: 'character', source: 'blender' })],
   [/^env\/([a-z0-9_-]+)\.glb$/, (m) => ({ id: m[1] as string, kind: 'environment', source: 'blender' })],
+  [/^env\/ground\/ground\.json$/, () => ({ id: 'ground', kind: 'texture', source: 'blender' })],
   [/^env\/([a-z0-9_/-]+)\.(?:png|jpg|webp|ktx2)$/, (m) => ({ id: m[1] as string, kind: 'texture', source: 'blender' })],
   [/^ui\/([a-z0-9_/-]+)\.(?:png|jpg|webp|svg)$/, (m) => ({ id: m[1] as string, kind: 'icon', source: 'procedural' })],
   [/^audio\/audio-manifest\.json$/, () => ({ id: 'audio-manifest', kind: 'audio', source: 'procedural' })],

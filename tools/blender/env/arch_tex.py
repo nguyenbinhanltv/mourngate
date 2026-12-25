@@ -31,7 +31,7 @@ FLOOR = {
     'floor_grate': (A.grate, (2.75, 6)),
 }
 # x, y in metres from the lower left corner of the 8 x 8 m sheet
-LONG = [('drum0', .72, lambda: M.drum(0)), ('drum1', .72, lambda: M.drum(1)), ('roll', .30, lambda: M.run(4, .30, 0)), ('cope', .50, lambda: M.run(4, .50, 1, 1.6, base='#6c6a5c', stain=.55)),
+LONG = [('drum0', .72, lambda: M.drum(0)), ('drum1', .72, lambda: M.drum(1)), ('roll', .30, lambda: M.run(4, .30, 0)), ('cope', .50, lambda: M.run(4, .50, 1, 1.1, base='#6a685b', stain=.6, relief=.75)),
         ('nailhead', .17, M.nailhead), ('band', .22, lambda: M.run(4, .22, 2, 2.0)), ('bronze', .30, M.bronze)]
 YARD = {'arena_center': (M.center, (0, 0))}
 _y = 0.0
@@ -113,7 +113,37 @@ def pack():
             hf.save(WORK / f'atlas_{a}_{k}.png', v)
         out[a] = dict(size=n, ppm=hf.OUT, regions=reg)
         print(a, f'{sum(w * h for _, _, w, h in reg.values()) / n / n:.0%} used', flush=True)
+    earth = pack_earth()
+    if earth:
+        out['earth'] = earth
     (WORK / 'regions.json').write_text(json.dumps(out))
+
+
+EARTH = {'rock': (0, 0), 'cliff': (4, 0), 'snow_soft': (0, 4), 'earth_frozen': (4, 4)}
+EARTH_PPM = 192
+
+
+def pack_earth():
+    """Rock, cliff, snow and earth of arch_ground.py: 4 x 4 m each, a coarser sheet because nobody walks there."""
+    import OpenImageIO as oiio
+    if not all((TEX / f'{n}.npz').exists() for n in EARTH):
+        print('earth: sculpts of arch_ground.py are missing')
+        return None
+    k = 4 * EARTH_PPM
+    pic = {q: np.zeros((2 * k, 2 * k, 3), np.float32) for q in ('color', 'normal', 'orm')}
+    reg = {}
+    for name, (x, y) in EARTH.items():
+        m = maps(name)
+        x, y = x * EARTH_PPM, y * EARTH_PPM
+        for q, a in (('color', m['color']), ('normal', m['normal'] * .5 + .5 if m['normal'].min() < 0 else m['normal']), ('orm', hf.orm(m))):
+            b = oiio.ImageBuf(oiio.ImageSpec(a.shape[1], a.shape[0], 3, oiio.FLOAT))
+            b.set_pixels(b.roi, a.astype(np.float32).copy())
+            pic[q][y:y + k, x:x + k] = np.clip(oiio.ImageBufAlgo.resize(b, roi=oiio.ROI(0, k, 0, k, 0, 1, 0, 3)).get_pixels(oiio.FLOAT), 0, 1)
+        reg[name] = (x, y, k, k)
+    for q, v in pic.items():
+        hf.save(WORK / f'atlas_earth_{q}.png', v)
+    print('earth packed', flush=True)
+    return dict(size=2 * k, ppm=EARTH_PPM, regions=reg)
 
 
 if __name__ == '__main__':

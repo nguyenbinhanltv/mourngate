@@ -1,7 +1,7 @@
 """Props kit of MOURNGATE: public/assets/env/props.glb.
 
 One command rebuilds everything (short Blender jobs through the machine queue):   python3 tools/blender/env/props_all.py
-Single steps (BL = node scripts/slot.mjs blender 2 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python):
+Single steps (BL = node scripts/slot.mjs blender 1 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1 --python):
   $BL tools/blender/env/props.py -- build urn crate          model and bake pieces (about four per job)
   $BL tools/blender/env/props.py -- assemble                 atlases, GLB, check
   $BL tools/blender/env/props.py -- peek out.png urn crate   close-ups at the game pitch

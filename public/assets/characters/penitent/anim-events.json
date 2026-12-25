@@ -1,0 +1,421 @@
+{
+  "version": 1,
+  "character": "penitent",
+  "height": 2.11,
+  "triangles": 37916,
+  "clips": {
+    "idle": {
+      "duration": 3.2,
+      "loop": true,
+      "events": []
+    },
+    "walk": {
+      "duration": 1.0667,
+      "loop": true,
+      "stride": 1.6,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "run": {
+      "duration": 0.5333,
+      "loop": true,
+      "stride": 3.5,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack1": {
+      "duration": 0.5,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.14,
+          "id": "hero.swing1",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.26
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.26,
+          "id": "penance",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.32,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.44
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.68,
+          "end": 1.0
+        }
+      ]
+    },
+    "attack2": {
+      "duration": 0.5,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.14,
+          "id": "hero.swing2",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.26
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.26,
+          "id": "penance",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.32,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.44
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.68,
+          "end": 1.0
+        }
+      ]
+    },
+    "attack3": {
+      "duration": 0.7,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.2,
+          "id": "hero.swing3",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.33
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.33,
+          "id": "penance",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.37,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.4591
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.7131,
+          "end": 1.0
+        }
+      ]
+    },
+    "core": {
+      "duration": 0.6667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "skill.cindercleave.cast",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3382
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.345,
+          "id": "skill.cindercleave.impact",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.345,
+          "id": "cindercleave",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.35,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.4706
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.7353,
+          "end": 1.0
+        }
+      ]
+    },
+    "tactical": {
+      "duration": 0.7,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.05,
+          "id": "skill.gallowschains.cast",
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.28,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.2857
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.286,
+          "id": "gallowschains",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.29,
+          "id": "skill.gallowschains.impact",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5714
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.7,
+          "end": 1.0
+        }
+      ]
+    },
+    "guard": {
+      "duration": 0.3667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "skill.reliquaryward.cast",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3158
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.316,
+          "id": "skill.reliquaryward.impact",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.316,
+          "id": "reliquaryward",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5526
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.5789,
+          "end": 1.0
+        }
+      ]
+    },
+    "ultimate": {
+      "duration": 1.9,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "skill.requiem.cast",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "footstep",
+          "t": 0.08,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.321,
+          "id": "skill.requiem.impact",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.321,
+          "id": "requiem",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.3211
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.505,
+          "id": "skill.requiem.impact",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.742,
+          "id": "skill.requiem.impact",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.7947
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.8974,
+          "end": 1.0
+        },
+        {
+          "type": "footstep",
+          "t": 0.95,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "evade": {
+      "duration": 0.3333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "hero.evade",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.05,
+          "id": "evade",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.8,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "hit": {
+      "duration": 0.3,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "hero.hurt",
+          "socket": "Socket_Chest"
+        }
+      ]
+    },
+    "stun": {
+      "duration": 1.4,
+      "loop": true,
+      "events": []
+    },
+    "death": {
+      "duration": 0.9,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "hero.death",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.0,
+          "id": "herodeath",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.44,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "spawn": {
+      "duration": 0.9,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "hero.respawn",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.0,
+          "id": "gravespawn",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.62,
+          "socket": "Socket_Ground"
+        }
+      ]
+    }
+  }
+}

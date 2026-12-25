@@ -68,10 +68,10 @@ def drum(k):
     return p, p.finish(STONE, stain=.45, streak=.4, joint='#15130e')
 
 
-def run(w, h, k, chips=1.2, base='#605f54', **kw):
+def run(w, h, k, chips=1.2, base='#605f54', relief=1.5, **kw):
     """Plain worn stone for swept mouldings: long run, broken arrises on both long sides."""
     p = Patch(w, h, seed=2600 + k * 17, bed=-.02)
-    p.stone([(-.2, .003), (w + .2, .003), (w + .2, h - .003), (-.2, h - .003)], bevel=.008, relief=1.5, chips=chips, corners=0, tone=1, rough=.85, edge=1.6, hard=.5)
+    p.stone([(-.2, .003), (w + .2, .003), (w + .2, h - .003), (-.2, h - .003)], bevel=.008, relief=relief, chips=chips, corners=0, tone=1, rough=.85, edge=1.6, hard=.5)
     p.mask[:] = 1
     o = dict(stain=.45, streak=.2, joint='#26231b')
     o.update(kw)
@@ -83,7 +83,7 @@ def nailhead():
     p = Patch(4, .17, seed=2700, bed=-.02)
     p.stone([(-.1, .002), (4.1, .002), (4.1, .168), (-.1, .168)], bevel=.008, relief=1, chips=1.5, corners=0, tone=.95, rough=.85, edge=1.2)
     p.mask[:] = 1
-    s = .16
+    s = 4 / 26
     u = np.mod(p.X, F(s)) - F(s / 2)
     n = (p.X / F(s)).astype(int)
     r = rng(2700)
@@ -197,10 +197,10 @@ def rubble():
         if len(c) < 3:
             continue
         a = centroid(c)[2]
-        if a < .002:
+        if a < .0012:
             continue
         t, h = tone_of(r, .24, .2)
-        p.stone(shrink(c, .008 + .02 * r.random()), z=r.uniform(-.025, .012), tilt=r.uniform(-.22, .22, 2), bevel=.02, relief=1.7, chips=2, corners=.6, tone=t, hue=h, rough=.9, edge=1.8, hard=.6, soft=.006)
+        p.stone(shrink(c, .003 + .009 * r.random()), z=r.uniform(-.006, .03), tilt=r.uniform(-.22, .22, 2), bevel=.02, relief=1.7, chips=2, corners=.6, tone=t, hue=h, rough=.9, edge=1.8, hard=.6, soft=.006)
     p.pebbles((p.mask < .5).astype(F), 60, .008, .022, seed=2)
     return p, p.finish('#6c695a', joint='#2b271f', earth='#4a4334', stain=.4)
 

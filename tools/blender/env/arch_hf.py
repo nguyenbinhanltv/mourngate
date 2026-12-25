@@ -243,7 +243,7 @@ class Patch:
 
     def __init__(s, w, h, seed=0, bed=-.017, ppm=WORK, bed_rough=.004, fold=False):
         s.w, s.h, s.ppm, s.seed = w, h, ppm, seed
-        s.shape = (int(round(h * ppm)), int(round(w * ppm)))
+        s.shape = (int(round(h * ppm / 2)) * 2, int(round(w * ppm / 2)) * 2)
         s.X = ((np.arange(s.shape[1], dtype=F) + F(.5)) / F(ppm))[None, :]
         s.Y = ((np.arange(s.shape[0], dtype=F) + F(.5)) / F(ppm))[:, None]
         s.fold = fold                                                    # True: borders match under every quarter turn, whatever variant lies next to it
