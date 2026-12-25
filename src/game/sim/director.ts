@@ -5,7 +5,7 @@ import { Ev } from '../core/events';
 import { EnemyType, Life, Tier } from '../core/ids';
 import { dist2, yawOf } from '../core/math';
 import { createWalls, rollAffixes, stepDungeonAffixes, stepWalls } from './affixes';
-import { createBossFight, startBoss, type BossFight } from './boss';
+import { clearWeb, createBossFight, startBoss, type BossFight } from './boss';
 import { createPack, freeEnemy, spawnEnemy, type Pack } from './enemies';
 import { freeHazard } from './hazards';
 import { dropGlobe, dropLoot, dropPotion } from './loot';
@@ -419,18 +419,21 @@ function stepEncounter(w: World, dt: number): void {
       turnTo(d, Encounter.Silence);
       break;
     }
-    case Encounter.Silence:
+    case Encounter.Silence: {
       if (d.encounterT < DIRECTOR.bossDelay) break;
-      place(w, boss.x, boss.z, boss.x, boss.z, ENEMIES[EnemyType.Boss]!.radius);
-      if (startBoss(w, at.x, at.z, boss.arenaRadius, d.mode === 'bossrush' ? rushAffix(d.wave) : 0) >= 0) turnTo(d, Encounter.Fight);
+      const round = d.mode === 'bossrush' ? BOSS_RUSH.order[d.wave - 1] : undefined;
+      const type = boss.type ?? round?.type ?? EnemyType.Boss;
+      place(w, boss.x, boss.z, boss.x, boss.z, ENEMIES[type]!.radius);
+      if (startBoss(w, at.x, at.z, boss.arenaRadius, round?.affix ?? 0, type) >= 0) turnTo(d, Encounter.Fight);
       break;
+    }
     case Encounter.Fight:
       if (w.enemies.life[w.boss] !== Life.Alive) {
         d.fallen.x = w.enemies.x[w.boss]!;
         d.fallen.z = w.enemies.z[w.boss]!;
+        toast(w, Notice.BossSlain, w.enemies.type[w.boss]!);
         w.boss = -1;
         turnTo(d, Encounter.Fallen);
-        toast(w, Notice.BossSlain);
       } else if (h.dead && h.stateT + dt >= h.stateDur) resetEncounter(w);
       break;
     case Encounter.Fallen:
@@ -468,6 +471,7 @@ function resetEncounter(w: World): void {
   const e = w.enemies;
   freeEnemy(w, w.boss);
   w.boss = -1;
+  clearWeb(w.director.boss);
   for (let i = 0; i < e.cap; i++) if (e.life[i] === Life.Alive && e.group[i]! < 0) freeEnemy(w, i);
   for (let k = 0; k < w.hazards.cap; k++) if (w.hazards.active[k] && w.hazards.team[k] === 1) freeHazard(w, k);
   turnTo(w.director, Encounter.Waiting);
@@ -483,8 +487,6 @@ function beginRound(w: World): void {
   toast(w, Notice.WaveStart, d.wave);
   if (d.wave > 1) comfort(w, BOSS_RUSH.globes, BOSS_RUSH.potions);
 }
-
-const rushAffix = (round: number): number => (round < BOSS_RUSH.affixFrom ? 0 : BOSS_RUSH.affixes[(round - BOSS_RUSH.affixFrom) % BOSS_RUSH.affixes.length]!);
 
 /** Boss corpses stay for good otherwise. */
 function clearCorpses(w: World): void {

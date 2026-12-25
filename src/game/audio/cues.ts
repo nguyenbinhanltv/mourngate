@@ -1,6 +1,6 @@
 import type { AudioCategory, AudioCue } from '@/contracts/audio-manifest';
 import type { ZoneMood } from '@/contracts/level';
-import { BreakableKind, ClassId, DamageType, EnemyType, HazardKind, LootKind, ProjectileKind, Reaction, Slot } from '../core/ids';
+import { BreakableKind, ClassId, DamageType, ENEMY_TYPE_COUNT, EnemyType, HazardKind, LootKind, ProjectileKind, Reaction, Slot } from '../core/ids';
 import { ENEMIES } from '../sim/tuning';
 
 /**
@@ -282,17 +282,18 @@ export const TAIL = table(2 * S, [
 export const TAIL_DELAY = 0.12;
 export const STORM_SECONDS = 6;
 
-export const MATERIAL = table(5, [
+export const MATERIAL = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'impact.flesh'], [EnemyType.Votary, 'impact.flesh'], [EnemyType.Hauler, 'impact.bone'], [EnemyType.Oathbound, 'impact.metal'], [EnemyType.Boss, 'impact.metal'],
+  [EnemyType.Wright, 'impact.bone'],
 ]);
 export const ELEMENT = table(8, [
   [DamageType.Holy, 'impact.holy'], [DamageType.Fire, 'impact.fire'], [DamageType.Frost, 'impact.frost'], [DamageType.Shadow, 'impact.shadow'],
 ]);
-export const DEATH = table(5, [
+export const DEATH = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'enemy.husk.death'], [EnemyType.Votary, 'enemy.votary.death'], [EnemyType.Hauler, 'enemy.hauler.death'],
-  [EnemyType.Oathbound, 'enemy.oathbound.death'], [EnemyType.Boss, 'boss.death'],
+  [EnemyType.Oathbound, 'enemy.oathbound.death'], [EnemyType.Boss, 'boss.death'], [EnemyType.Wright, 'boss.death'],
 ]);
-export const VOICE = table(5, [
+export const VOICE = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'enemy.husk.voice'], [EnemyType.Votary, 'enemy.votary.voice'], [EnemyType.Hauler, 'enemy.hauler.voice'], [EnemyType.Oathbound, 'enemy.oathbound.voice'],
 ]);
 
@@ -307,10 +308,16 @@ const ATTACKS: Readonly<Record<string, readonly [string, string]>> = {
   'cantor.mourners': ['boss.roar', 'enemy.emerge'],
   'cantor.cinderrain': ['boss.roar', 'boss.cinder'],
   'cantor.charge': ['boss.windup', 'boss.charge'],
+  'wright.nail': ['boss.windup', 'boss.cinder'],
+  'wright.cord': ['boss.windup', 'boss.chains'],
+  'wright.maul': ['boss.windup', 'boss.sweep'],
+  'wright.lidfall': ['boss.windup', 'boss.slam'],
+  'wright.seal': ['boss.windup', 'boss.cinder'],
+  'wright.walkcord': ['boss.windup', 'boss.charge'],
 };
 export const MAX_ATTACKS = 16;
 const attackTable = (which: 0 | 1): Int16Array => {
-  const out = new Int16Array(5 * MAX_ATTACKS).fill(-1);
+  const out = new Int16Array(ENEMY_TYPE_COUNT * MAX_ATTACKS).fill(-1);
   for (const [type, def] of Object.entries(ENEMIES)) {
     def.attacks.slice(0, MAX_ATTACKS).forEach((a, i) => {
       const fallback = def.id === 'cantor' ? ['boss.windup', 'boss.sweep'] : [`enemy.${def.id}.windup`, `enemy.${def.id}.attack`];
@@ -323,10 +330,10 @@ const attackTable = (which: 0 | 1): Int16Array => {
 export const WINDUP = attackTable(0);
 export const ATTACK = attackTable(1);
 
-export const HAZARD = table(16, [
+export const HAZARD = table(24, [
   [HazardKind.MortarRed, 'hazard.explosion'], [HazardKind.RingRed, 'hazard.explosion'], [HazardKind.VolatileOrb, 'hazard.explosion'], [HazardKind.FrostBomb, 'hazard.frost'], [HazardKind.FirePatch, 'hazard.fire'],
   [HazardKind.PoisonPool, 'hazard.poison'], [HazardKind.LightningMark, 'hazard.lightning'], [HazardKind.WardWall, 'hazard.wall'], [HazardKind.BellToll, 'boss.toll'],
-  [HazardKind.HeroPillar, 'impact.holy'],
+  [HazardKind.HeroPillar, 'impact.holy'], [HazardKind.CoffinNail, 'boss.cinder'],
 ]);
 /** Shots leaving the hand. The hero's are covered by the cast sounds. */
 export const SHOT = table(8, [[ProjectileKind.WaxOrb, 'enemy.votary.attack'], [ProjectileKind.BoneSpear, 'enemy.oathbound.attack'], [ProjectileKind.BossOrb, 'boss.cinder']]);

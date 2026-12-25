@@ -706,8 +706,8 @@ export class LevelBuilder {
     this.clearing(x, z, 2);
   }
 
-  boss(x: number, z: number, arenaRadius: number): void {
-    this.bossDef = { x, z, arenaRadius };
+  boss(x: number, z: number, arenaRadius: number, type?: number): void {
+    this.bossDef = type === undefined ? { x, z, arenaRadius } : { x, z, arenaRadius, type };
   }
 
   // ---- result -----------------------------------------------------------------------------------------------------

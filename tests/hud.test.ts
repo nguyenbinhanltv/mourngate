@@ -154,6 +154,14 @@ describe('messages', () => {
     expect(cards()).toEqual(['zone']);
   });
 
+  it('number the rounds, but not the great enemies', () => {
+    const { t } = setup();
+    const banner = vi.spyOn(t, 'banner');
+    t.toast(Toast.WaveStart, 4);
+    t.toast(Toast.BossSlain, EnemyType.Boss);
+    expect(banner.mock.calls.map((c) => c[1])).toEqual(['Vigil IV', 'The Cantor is silent']);
+  });
+
   it('drop the title of a place that was still waiting for its turn', () => {
     const { t, cards, enter, wait } = setup();
     t.message('Something else first.');

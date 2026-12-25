@@ -8,7 +8,7 @@ pnpm dev          # http://localhost:5188
 pnpm build && pnpm preview
 ```
 
-`?debug=1` or F3 opens the debug tools (spawners, slow motion, free camera, hitboxes, nav grid, GPU memory, leak test). `?gl=1` forces WebGL 2.
+`?debug=1` or F3 opens the debug tools (spawners, slow motion, free camera, hitboxes, nav grid, GPU memory, leak test); `?debug=1&foe=wright` or `&foe=cantor` starts in front of that great enemy. `?gl=1` forces WebGL 2.
 
 ## Controls
 

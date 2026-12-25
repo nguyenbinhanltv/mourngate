@@ -10,6 +10,7 @@ import { MusicDirector, nextOnGrid, SCORE, Section, stemLevel } from '@/game/aud
 import { synthesize, synthRate } from '@/game/audio/synth';
 import { Ev } from '@/game/core/events';
 import { ClassId, DamageType, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
+import { SCRIPTS } from '@/game/sim/boss';
 import type { World } from '@/game/sim/world';
 import { ENEMIES } from '@/game/sim/tuning';
 import { SFX_PROMPTS, VOICE_LINES } from '../scripts/audio-prompts';
@@ -32,8 +33,8 @@ describe('cue list', () => {
     expect(new Set(CUES.map((c) => c.id)).size).toBe(CUES.length);
     for (const i of [...SWING, ...MATERIAL, ...DEATH, ...DROP, ...BREAK, ...REACTION, ...Object.values(Q), ...Object.values(MOODS).flatMap((m) => [m.step, m.bed, ...m.rare.map((r) => r.cue)])]) expect(CUES[i]).toBeDefined();
     for (const type of Object.keys(ENEMIES).map(Number)) {
-      // The boss speaks in lines at its phases, not in growls.
-      if (type !== EnemyType.Boss) expect(CUES[VOICE[type]!]).toBeDefined();
+      // The great enemies speak in lines at their phases, not in growls.
+      if (!SCRIPTS[type]) expect(CUES[VOICE[type]!]).toBeDefined();
       for (const a of ENEMIES[type]!.attacks.keys()) {
         expect(CUES[WINDUP[type * MAX_ATTACKS + a]!], `${type} attack ${a} wind-up`).toBeDefined();
         expect(CUES[ATTACK[type * MAX_ATTACKS + a]!], `${type} attack ${a}`).toBeDefined();

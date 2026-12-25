@@ -276,6 +276,8 @@ const cap = (r: number, len: number): BufferGeometry => new CapsuleGeometry(r, l
 const box = (x: number, y: number, z: number): BufferGeometry => new BoxGeometry(x, y, z, 2, 2, 2);
 const ball = (r: number): BufferGeometry => new SphereGeometry(r, 12, 9);
 const tube = (top: number, bottom: number, h: number, seg = 12, open = false): BufferGeometry => new CylinderGeometry(top, bottom, h, seg, 4, open);
+/** Four-sided, as wide as `top` and `bottom` and as deep as wide. */
+const board = (top: number, bottom: number, h: number): BufferGeometry => new CylinderGeometry(top * Math.SQRT1_2, bottom * Math.SQRT1_2, h, 4, 1, false, Math.PI / 4);
 const spike = (r: number, h: number): BufferGeometry => new ConeGeometry(r, h, 6);
 const ring = (r: number, t: number, arc = 360): BufferGeometry => new TorusGeometry(r, t, 6, 20, arc * RAD);
 
@@ -490,6 +492,22 @@ const FIGURES: Readonly<Record<string, FigureDef>> = {
       k.add('head', 0, ball(0.34), [0, 0.18, 0.12], ZERO, [0.9, 1.2, 1]).add('head', 3, box(0.34, 0.16, 0.12), [0, 0.02, 0.36]).add('head', 4, tube(0.3, 0.62, 0.5, 16, true), [0, 0.1, -0.06]);
       k.add('hips', 4, tube(0.75, 1.25, 1.5, 20, true), [0, -0.6, 0]);
       for (const s of ['_L', '_R']) k.add(`hand${s}`, 3, ring(0.32, 0.06), [0, 0.1, 0], [90, 0, 0]).add(`hand${s}`, 1, spike(0.2, 0.7), [0, -0.35, 0.05], [180, 0, 0]);
+    },
+  },
+  wright: {
+    height: 4.9, body: build(4.6, { upper: 1, fore: 1 }), walk: 3, run: 6, moves: { attack2: 'cast', attack3: 'slam', special1: 'thrust', special2: 'roar' },
+    swatches: [{ c: 0x4b4740, r: 0.8 }, { c: 0x4a3f30, r: 0.95 }, { c: 0x43372d, r: 0.7 }, { c: 0xd9cba6, r: 0.5 }, { c: 0x23262a, r: 0.4, m: 0.9 }],
+    base: { spine: [26, 0, 0], chest: [30, 0, 0], neck: [-14, 0, 0], head: [-26, 0, 0], upperarm_R: [-46, 0, -6], upperarm_L: [-46, 0, 6] },
+    dress(k, b) {
+      limbs(k, b, 0.15, 0.17, 0, 1);
+      torso(k, b, 1.1, 0.7, 0);
+      // The coffin: widest at his shoulders, a pale seam of wax around the lid, its foot far behind him.
+      k.add('chest', 2, board(0.8, 1.3, 0.9), [0, 0.6, -0.75], ZERO, [1, 1, 0.5]).add('chest', 2, board(1.3, 0.7, 2.7), [0, -1.2, -0.75], ZERO, [1, 1, 0.5]);
+      k.add('chest', 3, board(0.86, 1.36, 0.94), [0, 0.6, -0.85], ZERO, [1, 1, 0.06]).add('chest', 3, board(1.36, 0.76, 2.74), [0, -1.2, -0.85], ZERO, [1, 1, 0.06]);
+      k.add('head', 0, ball(0.24), [0, 0.14, 0]).add('head', 3, ball(0.2), [0, 0.12, 0.12], ZERO, [1, 1.1, 0.6]);
+      for (let i = 0; i < 9; i++) k.add('chest', 4, spike(0.05, 1.1), [0.5 + i * 0.05, 1, -0.5 - i * 0.02], [-8, 0, 10 - i * 11]);
+      k.add('hips', 1, tube(0.4, 0.62, 1.1, 14, true), [0, -0.4, 0]).add('hips', 1, tube(0.3, 0.3, 0.3, 12), [0.55, -0.1, 0.1], [0, 0, 90]);
+      k.add('hand_R', 2, tube(0.06, 0.07, 2.6, 8), [0, -0.05, 0.6], [90, 0, 0]).add('hand_R', 4, box(0.5, 0.5, 0.7), [0, -0.05, 1.7]);
     },
   },
   penitent: {

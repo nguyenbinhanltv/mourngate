@@ -71,6 +71,7 @@ Metres. "Height" is the highest point in the rest pose and goes into `anim-event
 | `hauler` | Ossuary Hauler | 2.6 | back 1.5 | 2.6 | 0.85 | 16,000 | 40 | 1 | 1024 |
 | `oathbound` | Oathbound Soldier | 1.9 | shield 0.6 x 1.3 | 1.9 | 0.36 | 14,000 | 40 | 1 | 1024 |
 | `cantor` | Osmund, the Drowned Cantor | 7 | arm span 8.5 | 7 | 1.8 | 80,000 | 80 | 3 | 2048 |
+| `wright` | Wystan, the Blind Coffinwright | 4.9 | maul to elbow 3.4 | 5 | 1.35 | 60,000 | 80 | 1 | 2048 |
 <!-- /table:characters -->
 
 * `oathbound` is both the soldier and the elite: the game scales champions by 1.12 and elites by 1.28 and adds the rim light. Model the soldier.
@@ -225,7 +226,24 @@ Lengths are for attack speed 1. Times are shares of the clip, seconds in bracket
 | `special2` | cinderrain | 4.1 |  | 0.22 (0.9 s) | 0.805 (3.3 s) |  |  | `special1` |
 | `special3` | charge | 3 |  | 0.333 (1 s) | 0.6 (1.8 s) |  |  | `special1` |
 | `roar` | mourners, phase change | 2.2 |  | 0.5 (1.1 s) | 0.591 (1.3 s) |  |  | `idle` |
-| `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
+
+### `wright`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 2.14 | yes |  |  |  | 3 | `run` |
+| `run` | fast way | 1.33 | yes |  |  |  | 6 | `walk` |
+| `attack1` | maul | 1.8 |  | 0.528 (0.95 s) | 0.594 (1.07 s) |  |  | must exist |
+| `attack2` | nail | 1.5 |  | 0.233 (0.35 s) | 0.293 (0.44 s) |  |  | `attack1` |
+| `attack3` | lidfall | 3.05 |  | 0.377 (1.15 s) | 0.41 (1.25 s) |  |  | `attack1` |
+| `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+| `spawn` | entering | 0.9 |  |  |  |  |  | `idle` |
+| `special1` | cord | 3.1 |  | 0.645 (2 s) | 0.677 (2.1 s) |  |  | `attack1` |
+| `special2` | seal | 2 |  | 0.55 (1.1 s) | 0.6 (1.2 s) |  |  | `special1` |
+| `special3` | walkcord | 1.8 |  | 0.611 (1.1 s) | 0.667 (1.2 s) |  |  | `special1` |
+| `roar` | phase change | 1.6 |  |  |  |  |  | `idle` |
 <!-- /table:clips -->
 
 #### The leap: `ultimate` of the `penitent`
@@ -468,6 +486,7 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `hauler` | 2.94 x 2.65 x 2.74 | 12,924 | 37 | attack1 1.93 s strike 0.46, attack2 1.47 s strike 0.47, death 0.9 s, death2 0.9 s, hit 0.33 s, idle 3.2 s, run 0.8 s, spawn 0.9 s, special1 2.6 s strike 0.35, stun 1.4 s, walk 1.07 s |
 | `oathbound` | 1.59 x 2.26 x 1.93 | 9,310 | 38 | attack1 1.27 s strike 0.51, attack2 0.87 s strike 0.4, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.53 s, spawn 0.9 s, stun 1.4 s, walk 0.97 s |
 | `cantor` | 8.98 x 5.29 x 7.1 | 43,463 | 63 | attack1 1.73 s strike 0.49, attack2 2.27 s strike 0.51, attack3 1.87 s strike 0.51, death 3.6 s, hit 0.37 s, idle 3.2 s, roar 2.2 s strike 0.5, run 0.97 s, spawn 3.2 s, special1 3.8 s strike 0.34, special2 4.1 s strike 0.22, special3 3 s strike 0.33, stun 1.4 s, walk 1.2 s |
+| `wright` | stand-in |  |  |  |
 | `weapon-greatsword` | 0.42 x 0.08 x 1.72 | 2,970 |  |  |
 | `weapon-flail_censer` | 0.34 x 0.35 x 1.22 | 2,700 |  |  |
 | `weapon-warhammer` | 0.46 x 0.29 x 1.52 | 2,586 |  |  |

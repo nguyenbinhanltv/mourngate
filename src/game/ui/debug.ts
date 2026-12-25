@@ -1,5 +1,5 @@
 import { CELL } from '../core/constants';
-import { HazardShape, Life } from '../core/ids';
+import { EnemyType, HazardShape, Life } from '../core/ids';
 import type { Stage } from '../render/types';
 import type { World } from '../sim/world';
 
@@ -7,7 +7,8 @@ import type { World } from '../sim/world';
 export interface DebugCommands {
   spawnPack(): void;
   spawnElite(): void;
-  spawnBoss(): void;
+  /** Takes the hero to a great enemy, by default Osmund: in this level if it has an arena, else, and from the title, in a new Trial. */
+  spawnBoss(type?: number): Promise<void>;
   killAll(): void;
   levelUp(): void;
   dropLegendary(): void;
@@ -32,7 +33,8 @@ export interface StressReport {
 const BUTTONS: readonly (readonly [string, (c: DebugCommands, el: HTMLButtonElement) => void])[] = [
   ['Pack', (c) => c.spawnPack()],
   ['Elite', (c) => c.spawnElite()],
-  ['Boss', (c) => c.spawnBoss()],
+  ['Osmund', (c) => void c.spawnBoss()],
+  ['Wystan', (c) => void c.spawnBoss(EnemyType.Wright)],
   ['Kill all', (c) => c.killAll()],
   ['Level up', (c) => c.levelUp()],
   ['Legendary', (c) => c.dropLegendary()],

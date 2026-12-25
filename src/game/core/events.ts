@@ -57,12 +57,14 @@ export const Ev = {
   Footstep: 28,
   /** Elemental reaction. a = enemy index, b = ReactionId, x/z, v = radius. */
   Reaction: 29,
-  /** a = Toast id (ui/toasts.ts), v, w free. */
+  /** a = Toast id (ui/toasts.ts), b = round of a wave or a Trial, EnemyType of a slain boss, v, w free. */
   Toast: 30,
   /** a = objective id, v = progress, w = goal. */
   Objective: 31,
   /** Hero gained / lost a buff. a = BuffId, b = 1 / 0, v = duration. */
   Buff: 32,
+  /** Wystan's own cord holds him. a = enemy index, x/z = where, v = seconds. */
+  BossBound: 33,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

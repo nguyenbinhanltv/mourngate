@@ -1,6 +1,6 @@
 // Actor bench on a hand-made World: scripted enemies, hero and drops, no sim rules. scene=sim runs the real sim instead.
 // ?scene=parade|states|corpses|hero|gear|loot|fight|sim &mood= &gl=1 &q= &dt=0.016 &close=1 (camera near) &at=x,z (camera target) &follow=1 &stop=1.2 (freeze; window.__runTo(t) goes on)
-// parade: &type=0..4 (one type, all clips) &anim= &t=0..1 (hold a pose). hero: &class= &slot= &weapon= &helm= &armor= &hold=0..1 &barrier=1
+// parade: &type=0..5 (one type, all clips) &anim= &t=0..1 (hold a pose). hero: &class= &slot= &weapon= &helm= &armor= &hold=0..1 &barrier=1
 // fight: &enemies=40. window.__measure(): GPU and CPU cost of the actors. window.__memory(): counts after dispose and re-create.
 import { GPUTimer, Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
 import { float, floor, fract, hash, max, positionWorld, smoothstep, texture, vec2 } from 'three/tsl';
@@ -153,8 +153,9 @@ const scenes: Record<string, () => void> = {
       enemy(4, 0, -4.4, 0, play(num('anim', 0), 0, hold), Tier.Boss);
       return;
     }
-    const gap = type === 4 ? 6.4 : type === 2 ? 2.7 : 2;
-    const cols = type === 4 ? 4 : 7;
+    const great = type >= 4;
+    const gap = great ? 6.4 : type === 2 ? 2.7 : 2;
+    const cols = great ? 4 : 7;
     for (let a = 0; a < ANIM_COUNT; a++) enemy(type, ((a % cols) - (cols - 1) / 2) * gap, Math.floor(a / cols) * gap - gap * 1.1 - 0.4, num('yaw', 0), play(a, 0, hold));
   },
   states() {

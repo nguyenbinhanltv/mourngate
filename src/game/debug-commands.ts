@@ -39,11 +39,15 @@ export function createDebugCommands(game: Game, toggleBot: () => boolean): Debug
       const w = world();
       spawnNear(w, w.rng.chance(0.5) ? EnemyType.Oathbound : EnemyType.Hauler, Tier.Elite, rollAffixes(w.rng, Tier.Elite, 2), 5, 8);
     },
-    spawnBoss() {
+    async spawnBoss(type = EnemyType.Boss) {
+      const { boss, enemies, level } = world();
+      const other = boss >= 0 && enemies.type[boss] !== type;
+      // Behind the title the world stands still.
+      if (!level.boss || other || game.panel === 'title') await game.startRun({ kind: 'bossrush', tier: game.run!.tier });
       const w = world();
-      const { boss } = w.level;
-      if (boss) placeHero(w, boss.x, boss.z + boss.arenaRadius * 0.45, Math.PI);
-      else void game.startRun({ kind: 'bossrush', tier: game.run!.tier });
+      const arena = w.level.boss!;
+      arena.type = type;
+      placeHero(w, arena.x, arena.z + arena.arenaRadius * 0.45, Math.PI);
     },
     killAll() {
       const w = world();

@@ -37,6 +37,7 @@ export const LOCO: Record<number, Loco> = {
   [EnemyType.Hauler]: { walk: 1.9, run: 3.4, idle: 0.3, runFrom: 3 },
   [EnemyType.Oathbound]: { walk: 1.5, run: 2.8, idle: 0.4, runFrom: 2.4 },
   [EnemyType.Boss]: { walk: 4.5, run: 7, idle: 0.25, runFrom: 5.5 },
+  [EnemyType.Wright]: { walk: 3, run: 6, idle: 0.31, runFrom: 5.5 },
 };
 
 interface Tokens {
@@ -170,7 +171,7 @@ export function stepEnemies(w: World, dt: number): void {
       wish.turn = 1;
       wish.shove = 1;
       coolDown(e, i, dt);
-      if (e.type[i] === EnemyType.Boss) stepBoss(w, i, dt);
+      if (e.tier[i] === Tier.Boss) stepBoss(w, i, dt);
       else stepUnit(w, i, dt);
     }
   }
@@ -904,7 +905,7 @@ function stepCorpse(w: World, i: number, dt: number): void {
   }
   e.deathT[i] = before + dt;
   e.stateT[i] = e.deathT[i]!;
-  if (e.type[i] === EnemyType.Boss) stepBossDeath(w, i, before);
+  if (e.tier[i] === Tier.Boss) stepBossDeath(w, i, before);
   else stepRising(w, i);
   if (e.y[i]! > 0 || e.ai0[i]! > 0) {
     e.y[i] = Math.max(0, e.y[i]! + e.ai0[i]! * dt);

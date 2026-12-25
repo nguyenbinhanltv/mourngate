@@ -99,5 +99,6 @@ export interface LevelDef {
   gates: GateDef[];
   stations: StationDef[];
   heroSpawn: { x: number; z: number; yaw: number };
-  boss: { x: number; z: number; arenaRadius: number } | null;
+  /** `type`: EnemyType of the great enemy. Left out: the round decides in the Trial, everywhere else it is Osmund. */
+  boss: { x: number; z: number; arenaRadius: number; type?: number } | null;
 }

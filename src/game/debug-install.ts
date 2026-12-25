@@ -1,6 +1,7 @@
 import type { Autopilot, Game } from './game';
 import { createDebugCommands } from './debug-commands';
-import { ProjectileKind } from './core/ids';
+import { ENEMY_ASSET, ProjectileKind } from './core/ids';
+import { SCRIPTS } from './sim/boss';
 import { createBot } from './sim/bot';
 import { placeHero } from './sim/hero';
 import { projectileSpec, spawnProjectile } from './sim/projectiles';
@@ -19,7 +20,7 @@ function missiles(w: World, n: number): void {
   }
 }
 
-/** F3 or ?debug=1. The browser checks drive the game through window.__game. */
+/** F3 or ?debug=1. `&foe=cantor` or `&foe=wright` starts in the arena with that great enemy. The browser checks drive the game through window.__game. */
 export function installDebug(game: Game, query: URLSearchParams): void {
   let bot: Autopilot | null = createBot(game);
   const cmd = createDebugCommands(game, () => {
@@ -36,5 +37,7 @@ export function installDebug(game: Game, query: URLSearchParams): void {
     game.frozen = true;
     void game.startRun({ kind: 'campaign', tier: 0 }).then(() => overlay.preview(effect));
   }
+  const foe = (ENEMY_ASSET as readonly string[]).indexOf(query.get('foe') ?? '');
+  if (SCRIPTS[foe]) void cmd.spawnBoss(foe);
   if (query.has('debug') || query.has('test')) Object.assign(window, { __game: game, __cmd: cmd, __setBot: (b: Autopilot | null) => void (bot = b), __sim: { placeHero, PRESETS, sim: { missiles } } });
 }

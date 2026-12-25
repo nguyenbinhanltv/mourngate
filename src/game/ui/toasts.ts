@@ -29,6 +29,8 @@ interface ToastText {
   icon: string;
   kicker: string;
   title: string;
+  /** The event brings the number of the round: it goes behind the title. */
+  counted?: true;
 }
 const TEXT: Readonly<Record<ToastId, ToastText>> = {
   [Toast.ZoneCleared]: { form: 'side', icon: 'boss', kicker: 'The bells fall silent', title: 'Ground reclaimed' },
@@ -36,12 +38,12 @@ const TEXT: Readonly<Record<ToastId, ToastText>> = {
   [Toast.EliteSlain]: { form: 'side', icon: 'elite', kicker: 'Oath broken', title: 'Champion laid to rest' },
   [Toast.ChestOpened]: { form: 'side', icon: 'chest', kicker: 'Grave goods', title: 'The seal is broken' },
   [Toast.ShrineBlessed]: { form: 'side', icon: 'shrine', kicker: 'A flame answers', title: 'Blessing received' },
-  [Toast.WaveCleared]: { form: 'big', icon: 'requiem', kicker: 'The toll is paid', title: 'Vigil held' },
+  [Toast.WaveCleared]: { form: 'big', icon: 'requiem', kicker: 'The toll is paid', title: 'Vigil held', counted: true },
   [Toast.BossSlain]: { form: 'big', icon: 'boss', kicker: 'The last note fades', title: 'The Cantor is silent' },
   [Toast.Ambush]: { form: 'line', icon: '', kicker: '', title: 'The ground stirs. Something heard you.' },
   [Toast.GateSealed]: { form: 'line', icon: '', kicker: '', title: 'The gate falls shut behind you.' },
   [Toast.BagFull]: { form: 'line', icon: '', kicker: '', title: 'Your satchel can hold no more.' },
-  [Toast.WaveStart]: { form: 'big', icon: 'requiem', kicker: 'The bell calls', title: 'Vigil' },
+  [Toast.WaveStart]: { form: 'big', icon: 'requiem', kicker: 'The bell calls', title: 'Vigil', counted: true },
 };
 /** What happens and what he says when the boss reaches a phase; the last pair is for his rage at the end. */
 const PHASES = [
@@ -164,7 +166,7 @@ export class Toasts {
     const t = TEXT[id];
     if (!t) return;
     if (t.form === 'line') this.message(t.title);
-    else if (t.form === 'big') this.banner(t.kicker, b > 0 ? `${t.title} ${roman(b)}` : t.title, t.icon, rewardLine(xp, gold));
+    else if (t.form === 'big') this.banner(t.kicker, t.counted && b > 0 ? `${t.title} ${roman(b)}` : t.title, t.icon, rewardLine(xp, gold));
     else if (this.queue.length < QUEUE) this.queue.push({ text: t, title: t.title, xp, gold });
   }
 

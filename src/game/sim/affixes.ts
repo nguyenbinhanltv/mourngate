@@ -202,7 +202,7 @@ export function onEnemyDeath(w: World, i: number): void {
     ground(w, i, causeOf(Affix.Explosive), HazardKind.VolatileOrb, a.radius, a.windup, a.damage, DamageType.Fire, 0, 0);
   }
   e.ai3[i] = 0;
-  if (e.type[i] === EnemyType.Boss || e.tier[i] !== Tier.Normal) return;
+  if (e.tier[i] !== Tier.Normal) return;
   const { affixes } = w.tier;
   if (affixes & DungeonAffix.volatileDead && w.rng.chance(DUNGEON.volatileDead.chance)) {
     const a = DUNGEON.volatileDead;

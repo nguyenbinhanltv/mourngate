@@ -1,6 +1,6 @@
 import { HISTORY_SIZE, type RunOptions, type RunRecord, type RunSummary } from './api';
 import { Ev } from './core/events';
-import { BuffId, EnemyType, LootKind, Rarity, Slot, Tier } from './core/ids';
+import { BuffId, LootKind, Rarity, Slot, Tier } from './core/ids';
 import { grantBuff } from './sim/combat';
 import { ChestState } from './sim/director';
 import { dropGold, dropLoot, layDown } from './sim/loot';
@@ -69,7 +69,7 @@ export class RunRules {
     for (let i = 0; i < n; i++) {
       const e = q.items[i]!;
       if (e.type === Ev.LootPickup) changed |= this.take(e.b, e.w, e.v);
-      else if (e.type === Ev.EnemyDeath && e.w === Tier.Boss && e.b === EnemyType.Boss) {
+      else if (e.type === Ev.EnemyDeath && e.w === Tier.Boss) {
         if (recordBossKill(p, this.opts.tier)) this.unlockedTier = this.opts.tier + 1;
         changed |= Changed.Stats;
       }

@@ -42,6 +42,7 @@ export const CHARACTER_BUDGET: Readonly<Record<string, Budget>> = {
   hauler: { triangles: 16_000, joints: 40, materials: 1, texture: 1024 },
   oathbound: { triangles: 14_000, joints: 40, materials: 1, texture: 1024 },
   cantor: { triangles: 80_000, joints: 80, materials: 3, texture: 2048 },
+  wright: { triangles: 60_000, joints: 80, materials: 1, texture: 2048 },
 };
 
 export const WEAPON_BUDGET: Budget = { triangles: 3_000, joints: 0, materials: 1, texture: 1024 };

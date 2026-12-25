@@ -13,6 +13,7 @@ import { KIT, type KitFile, type KitPiece, type KitPieceId } from '@/contracts/k
 import { ANIM_NAMES, CLIP_FALLBACK, ClassId, ENEMY_ASSET, LOOPING, Slot } from '@/game/core/ids';
 import { HERO_ASSET, loadWeapon, standInEvents, WEAPON_BASES } from '@/game/render/character-loader';
 import { createKit } from '@/game/render/kit-loader';
+import { SCRIPTS } from '@/game/sim/boss';
 import { leapHeight } from '@/game/sim/hero';
 import { ENEMIES, HERO, LEAP, SKILLS } from '@/game/sim/tuning';
 import { ANY_CLASS, baseOf } from '@/game/systems/item-gen';
@@ -31,6 +32,7 @@ const ART: Readonly<Record<string, { height: number; wide: string }>> = {
   hauler: { height: 2.6, wide: 'back 1.5' },
   oathbound: { height: 1.9, wide: 'shield 0.6 x 1.3' },
   cantor: { height: 7, wide: 'arm span 8.5' },
+  wright: { height: 4.9, wide: 'maul to elbow 3.4' },
 };
 
 type Row = readonly (string | number)[];
@@ -67,12 +69,15 @@ function clipsOf(id: string): string {
   const hero = (HERO_ASSET as readonly string[]).includes(id);
   const moves = movesOf(id);
   const plan = standInEvents(id).clips;
-  const flinches = hero || (ENEMIES[(ENEMY_ASSET as readonly string[]).indexOf(id)]?.flinch ?? 0) > 0;
+  const type = (ENEMY_ASSET as readonly string[]).indexOf(id);
+  const flinches = hero || (ENEMIES[type]?.flinch ?? 0) > 0;
+  const great = SCRIPTS[type] !== undefined;
   const plays = (name: string): boolean => {
     if (name === 'evade') return hero;
     if (name === 'hit') return flinches;
-    if (name === 'stun' || name === 'spawn' || name === 'death2') return !hero;
-    return name === 'roar' ? id === 'cantor' : ['idle', 'walk', 'run', 'death'].includes(name);
+    if (name === 'stun' || name === 'spawn') return !hero;
+    if (name === 'death2') return !hero && !great;
+    return name === 'roar' ? great : ['idle', 'walk', 'run', 'death'].includes(name);
   };
   const rows: Row[] = [];
   ANIM_NAMES.forEach((name, anim) => {

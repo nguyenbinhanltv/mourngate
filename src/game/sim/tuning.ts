@@ -340,6 +340,18 @@ export const ENEMIES: Readonly<Record<number, EnemyDef>> = {
       atk({ id: 'charge', name: 'Last Procession', anim: Anim.Special3, windup: 1, active: 0.8, recover: 1.2, minRange: 3.4, range: 20, damage: 56, hazard: HazardKind.LineRed, radius: 2.1, cooldown: 9, phase: 1, weight: 'boss', p: { length: 14 } }),
     ],
   },
+  [EnemyType.Wright]: {
+    id: 'wright', name: 'Wystan, the Blind Coffinwright', hp: 7400, speed: 3.5, accel: 10, turnRate: 3, radius: 1.35, height: 5, mass: 1000, keepMin: 0, keepMax: 3.4, xp: 900, flinch: 0, elite: { hp: 1, scale: 1 },
+    attacks: [
+      atk({ id: 'nail', name: 'Taking the Measure', anim: Anim.Attack2, windup: 0.35, active: 0.05, recover: 1.1, range: 30, damage: 30, hazard: HazardKind.CoffinNail, radius: 1.7 }),
+      atk({ id: 'cord', name: 'Drawing the Cord', anim: Anim.Special1, windup: 2, active: 0.1, recover: 1, range: 30, damage: 44, hazard: HazardKind.Cord, radius: 0.8, weight: 'heavy' }),
+      atk({ id: 'maul', name: 'The Long Maul', anim: Anim.Attack1, windup: 0.95, active: 0.12, recover: 0.73, range: 4.6, damage: 38, hazard: HazardKind.ConeRed, radius: 5, arcDeg: 120, weight: 'heavy' }),
+      atk({ id: 'lidfall', name: 'The Lid Falls', anim: Anim.Attack3, windup: 1.15, active: 0.1, recover: 1.8, range: 6, damage: 55, hazard: HazardKind.LineRed, radius: 1.6, weight: 'boss', p: { length: 7 } }),
+      atk({ id: 'seal', name: 'Hot Seal', anim: Anim.Special2, windup: 1.1, active: 0.1, recover: 0.8, range: 30, damage: 26, hazard: HazardKind.CoffinNail, radius: 2.2, phase: 1, weight: 'medium' }),
+      // Active is only what the clip needs: the legs last as long as his way along the nails.
+      atk({ id: 'walkcord', name: 'Walking the Cord', anim: Anim.Special3, windup: 1.1, active: 0.1, recover: 0.6, range: 30, damage: 50, hazard: HazardKind.Cord, radius: 1.6, phase: 2, weight: 'boss' }),
+    ],
+  },
 };
 
 export const BOSS = {
@@ -671,7 +683,7 @@ export const AI = {
   corpseAirDrag: 1.7,
   gravity: 16,
   /** Seconds until the body lies, per EnemyType. ref: ~300 ms. */
-  fallSeconds: [0.38, 0.5, 0.9, 0.42, 3.4],
+  fallSeconds: [0.38, 0.5, 0.9, 0.42, 3.4, 4],
   /** A corpse younger than this is never recycled for a new enemy, seconds. */
   corpseMin: 1,
   /** Flight of enemy missiles: seconds, radius, and the share of the hero's movement they are aimed ahead of. */
@@ -702,38 +714,73 @@ export const AFFIX_RULES = {
   poisonTick: 0.5,
 } as const;
 
-/** The fight against Osmund (sim/boss.ts). Attack numbers are in ENEMIES[EnemyType.Boss], phase limits in BOSS. */
-export const BOSS_AI = {
+/** What sim/boss.ts needs to know of a great enemy. The rest of his numbers belongs to his script alone. */
+export interface BossAi {
   /** Every warning stays unchanged for at least this long before it goes off, in every phase. ref: 0.80-0.85 s. */
-  fairWarning: 0.85,
+  readonly fairWarning: number;
   /** Attack chains per phase, by attack id. The first one of a phase opens it. */
+  readonly patterns: readonly (readonly (readonly string[])[])[];
+  /** Seconds of plain walking after a chain, per phase: the time to strike back. */
+  readonly rest: readonly number[];
+  /** Share of the recovery kept between two attacks of a chain. */
+  readonly chainRecover: number;
+  /** Longest walk towards a hero who is out of reach before a longer attack replaces the planned one. */
+  readonly approach: number;
+  /** It attacks only when it faces the hero within this angle, radians. */
+  readonly facing: number;
+  /** Intro: share of it spent rising out of the ground, and the depth. */
+  readonly riseShare: number;
+  readonly riseDepth: number;
+  /** Phase change: seconds, push on the hero and its reach, husks and votaries that come with it per phase. */
+  readonly changeSeconds: number;
+  readonly changePush: number;
+  readonly changeReach: number;
+  readonly husks: readonly number[];
+  readonly votaries: readonly number[];
+  /** Helpers climb out this far from the hero. */
+  readonly escortFrom: number;
+  readonly escortTo: number;
+  /** Seconds in the last phase until it goes berserk, the roar, and what that does to rest and pace. */
+  readonly enrageAfter: number;
+  readonly enrageRoar: number;
+  readonly enrageRest: number;
+  readonly enragePace: number;
+  /** Shakes of the fall, seconds after death. */
+  readonly deathShakes: readonly number[];
+}
+/** The pace that all great enemies have in common. */
+const GREAT_ENEMY = {
+  fairWarning: 0.85,
+  rest: [1.7, 1.4, 1.1],
+  chainRecover: 0.45,
+  approach: 1.8,
+  facing: 0.3,
+  riseShare: 0.62,
+  changeSeconds: 2.4,
+  changePush: 24,
+  changeReach: 9,
+  escortFrom: 4.5,
+  escortTo: 8,
+  enrageAfter: 32,
+  enrageRoar: 1.2,
+  enrageRest: 0.55,
+  enragePace: 1.15,
+} as const;
+
+/** The fight against Osmund (sim/bosses/cantor.ts). Attack numbers are in ENEMIES[EnemyType.Boss], phase limits in BOSS. */
+export const BOSS_AI = {
+  ...GREAT_ENEMY,
   patterns: [
     [['bellslam'], ['sweep', 'sweep'], ['chainline'], ['sweep', 'bellslam'], ['chainline', 'bellslam']],
     [['toll'], ['charge', 'sweep'], ['mourners'], ['chainline', 'chainline'], ['sweep', 'bellslam'], ['toll', 'bellslam']],
     [['cinderrain'], ['toll', 'chainline'], ['charge', 'charge'], ['sweep', 'sweep', 'bellslam'], ['mourners'], ['cinderrain', 'chainline']],
   ],
-  /** Seconds of plain walking after a chain, per phase: the time to strike back. */
-  rest: [1.7, 1.4, 1.1],
-  /** Share of the recovery kept between two attacks of a chain. */
-  chainRecover: 0.45,
-  /** Longest walk towards a hero who is out of reach before a longer attack replaces the planned one. */
-  approach: 1.8,
-  /** It attacks only when it faces the hero within this angle, radians. */
-  facing: 0.3,
-  /** Intro: share of it spent rising from the water, and the depth. */
-  riseShare: 0.62,
   riseDepth: 7.3,
-  /** Phase change: seconds, push on the hero and its reach, husks and votaries that come with it per phase. */
-  changeSeconds: 2.4,
-  changePush: 24,
-  changeReach: 9,
   husks: [0, 4, 4],
   votaries: [0, 0, 1],
+  deathShakes: [0, 1.1, 2.5],
   /** Mourners are called only while at most this many others live. */
   escortMax: 2,
-  /** Helpers climb out this far from the hero. */
-  escortFrom: 4.5,
-  escortTo: 8,
   /** Bell tolls start this far from the body: right under the bell is safe. Opening of the ring and its turn from ring to ring, degrees. */
   tollFrom: 4,
   tollGapDeg: 26,
@@ -749,13 +796,30 @@ export const BOSS_AI = {
   /** A charge that meets the wall: stunned, and that much of the stagger bar filled. */
   crashStun: 2,
   crashStagger: 0.12,
-  /** Seconds in the last phase until it goes berserk, the roar, and what that does to rest and pace. */
-  enrageAfter: 32,
-  enrageRoar: 1.2,
-  enrageRest: 0.55,
-  enragePace: 1.15,
-  /** Shakes of the fall, seconds after death. */
-  deathShakes: [0, 1.1, 2.5],
+} as const;
+
+/** The fight against Wystan (sim/bosses/wright.ts). Attack numbers, also the half widths of bands and lanes, are in ENEMIES[EnemyType.Wright]. */
+export const WRIGHT_AI = {
+  ...GREAT_ENEMY,
+  patterns: [
+    [['nail', 'nail', 'nail', 'cord'], ['maul', 'maul', 'lidfall'], ['maul', 'nail', 'nail', 'nail', 'cord'], ['lidfall']],
+    [['nail', 'nail', 'nail', 'nail', 'cord', 'seal'], ['maul', 'lidfall'], ['nail', 'nail', 'nail', 'nail', 'cord'], ['maul', 'maul', 'nail', 'nail', 'nail', 'cord', 'seal']],
+    [['nail', 'nail', 'nail', 'nail', 'nail', 'walkcord'], ['nail', 'nail', 'nail', 'nail', 'nail', 'cord', 'seal'], ['maul', 'nail', 'nail', 'nail', 'nail', 'cord'], ['maul', 'maul', 'lidfall']],
+  ],
+  riseDepth: 5.9,
+  husks: [0, 4, 4],
+  votaries: [0, 0, 0],
+  deathShakes: [1.2, 3.1],
+  /** A nail this close to another of its web only drives that one deeper. Nails stay `inset` inside the arena; seconds in the air. */
+  nail: { near: 1.5, inset: 0.6, fuse: 0.95 },
+  /** Seconds a band is red, and the farthest way out of it that counts as fair. */
+  cord: { red: 1.15, way: 2.8 },
+  /** A taut cord this close to his middle holds him: seconds, and share of the stagger bar. */
+  bind: { reach: 0.7, seconds: 1.6, stagger: 0.12 },
+  /** Wax burns at the nails after the seal, but never at two that are closer than `apart`. */
+  seal: { windup: 0.3, seconds: 5.5, tick: 0.5, dps: 14, apart: 2.2 },
+  /** His way along the cords: m/s, seconds of turning at a nail, hits at most, seconds on his knees. */
+  leg: { speed: 12, turn: 0.25, hits: 2, knees: 2.2 },
 } as const;
 
 /** Encounters (sim/director.ts). ref: 6-14 living enemies in a normal fight, 25-40 in an event. */
@@ -846,9 +910,11 @@ export const BOSS_RUSH = {
   hp: 1.32,
   damage: 1.12,
   breather: 6,
-  /** From this round on he brings one affix of this list. */
-  affixFrom: 3,
-  affixes: [Affix.Stormcaller, Affix.Frozen, Affix.Plagued],
+  /** Who waits in each round, and the affix he brings. */
+  order: [
+    { type: EnemyType.Boss, affix: 0 }, { type: EnemyType.Boss, affix: 0 }, { type: EnemyType.Boss, affix: Affix.Stormcaller },
+    { type: EnemyType.Boss, affix: Affix.Frozen }, { type: EnemyType.Boss, affix: Affix.Plagued },
+  ],
   /** Left near the hero before every round but the first. */
   globes: 4,
   potions: 2,
