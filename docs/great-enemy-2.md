@@ -4,9 +4,7 @@ Plan for one rules engineer, one picture and sound engineer and one Blender arti
 
 **Story.** Wystan cut every coffin in Mourngate to measure, and when the drowned rose none of them fitted their boxes any more. So he sealed his eyes with wax, nailed them shut and went below, where he takes the halls apart every night and nails them together anew around whatever he hears walking.
 
-That is why the undervaults never keep one shape, and why he waits at the end of each. Osmund owns bells and water, Wystan nails and wax.
-
-**What he asks.** Osmund asks: read this blow and be out of it now. Wystan asks: **where were your last steps?** Every nail falls where you stood and stays; the next blow runs along the cords between the nails. The cord comes off the reel on his own hip, so nails set all round him wind it round his own legs. Beside your old nails you are safe and slow; round him you are at risk, and he ends up bound.
+(That is why the undervaults never keep one shape, and why he waits at the end of each.) Osmund owns bells and water, Wystan nails and wax. Osmund asks: read this blow and be out of it now. Wystan asks: **where were your last steps?** Every nail falls where you stood and stays; the next blow runs along the cords between the nails. The cord comes off the reel on his own hip, so nails set all round him wind it round his own legs. Beside your old nails you are safe and slow; round him you are at risk, and he ends up bound.
 
 ## 1. Choice
 
@@ -26,8 +24,7 @@ That is why the undervaults never keep one shape, and why he waits at the end of
 
 * Half of the undervaults already end with Osmund: `rng.chance(0.5)` in `populate`, `systems/dungeon-gen.ts`. The other half end with a guard group.
 * `sim/boss.ts` is general in its scenes, phases, stagger, chains and death, and Osmund's in `DEF`, `Move`, `PATTERNS`, `begin`, `placeWarnings`, `windUp`, `act`, `reachable`, `chainReady`.
-* A wind-up is never shortened by phase or rage: only walking pace and rests change. That stays so.
-* Hazards count the hero one by one. Five bands that fire together would hit five times, so his bands carry no damage and the script strikes once.
+* A wind-up is never shortened by phase or rage: only walking pace and rests change. That stays so. Hazards count the hero one by one. Five bands that fire together would hit five times, so his bands carry no damage and the script strikes once.
 * The crowd keeps one strike time per type and clip: every attack needs its own clip.
 * Blame codes: type 5 takes 40 to 47, affixes begin at 48. He fits; a seventh enemy type would not.
 * `HAZARD` in `audio/cues.ts` has 16 places, three other tables a literal 5. All enemy bodies load at start.
@@ -59,11 +56,9 @@ A blow of 10 costs the Penitent 2.1 % and the Rimebinder 3.0 % of the life bar (
 
 **The Lid Falls.** *Warning:* he rears up to 5.8 m, the coffin tips over his head; red rectangle, final for 0.85 s. *Answer:* one step sideways. He lies under it for 1.8 s: the plain opening of the fight. It always ends its chain, so the recovery is never cut short.
 
-**Hot Seal** (from phase 2). *Warning:* wax runs along the cord to the nails; a red circle at each. *Rules:* one hit even where circles overlap. Leaves `FirePatch` r 2.2 for 6 s, tick 0.5, but none whose middle is within 2.2 m of another: a tight web costs one corner, a wide one at most 20 % of the floor. *Answer:* leave the nails; you know where they are.
+**Hot Seal** (from phase 2). *Warning:* wax runs along the cord to the nails; a red circle at each. *Rules:* one hit even where circles overlap. Leaves `FirePatch` r 2.2 for 5.5 s, tick 0.5, but none whose middle is within 2.2 m of another: a tight web costs one corner, a wide one at most 20 % of the floor. *Answer:* leave the nails; you know where they are.
 
-**Walking the Cord** (phase 3). *Warning:* he lays the maul on the first cord and crouches; all lanes at once, final, each fused for the moment he sets out on it. *Rules:* 12 m/s, 0.25 s turn at each nail, only his body hurts, one hit per leg. He tears the nails out, then falls to his knees (`Stun`, 2.2 s): the longest opening. *Answer:* step behind a leg he has already run and wait at the last nail.
-
-**Too far or impossible.** `maul` starts within 4.6 m, `lidfall` within 6 m. After 1.8 s of walking up in vain (`approach`) he throws one nail instead. A hero who runs away for ever still builds a web.
+**Walking the Cord** (phase 3). *Warning:* he lays the maul on the first cord and crouches; all lanes at once, final, each fused for the moment he sets out on it. *Rules:* 12 m/s, 0.25 s turn at each nail, only his body hurts, one hit per leg. He tears the nails out, then falls to his knees (`Stun`, 2.2 s): the longest opening. *Answer:* step behind a leg he has already run and wait at the last nail. **Too far:** `maul` starts within 4.6 m, `lidfall` within 6 m. After 1.8 s of walking up in vain (`approach`) he throws one nail instead. So a hero who runs away for ever still builds a web.
 
 ### 3.2 Phases
 
@@ -81,10 +76,10 @@ A blow of 10 costs the Penitent 2.1 % and the Rimebinder 3.0 % of the life bar (
 
 1. Nothing that hurts is final for less than 0.85 s. Nails, cords, seals and lanes are final from their first red frame.
 2. `fairWeb` runs before the bands turn red. It looks for a free point at most 2.8 m from the hero (16 directions, strides 0.8, 1.3, 1.8, 2.3, 2.8): inside the arena, open and reachable by `walkLine`, outside every band by `HAZARD.heroPad` + 0.05, outside every other enemy hazard and his body. While there is none, the band nearest to the hero stays slack. 2.8 m is 0.41 s at a run and 0.59 s chilled, of 1.15 s.
-3. One pull, one seal: one hit. Never cords and burning ground at once: 6 s of fire are over before the next bands turn red (recover, rest and four or more nails take at least 6.6 s).
+3. One pull, one seal: one hit. Never cords and burning ground at once: the fire (0.3 s to catch, 5.5 s to burn) is out 5.8 s after the seal, and the next bands or lanes need at least 6.0 s, also in his rage.
 4. No affix is cast from the start of the reel to the pull (`quiet`). He never gets Frozen (no way out of a cord when held), Plagued or a wall.
 
-**Checked with a throwaway simulation** (arena 11 m, 4,000 webs per row; without pools, husks and pillars). A hero who only steps out of circles binds him in 0 % of pulls if he steps to and fro, 27 % if he picks the side at random; a panicking one in 0 to 3 %; a fleeing one in 0 %. Running round him binds always, within about 4 m with 3 nails, 6 m with 4, 7 m with 5: in phase 1 the Rimebinder has to come close for it, later not. Way out from anywhere: at most 1.6 m in 99 % of webs, 3.2 m in the worst, which is why rule 2 exists.
+**Checked with a throwaway simulation** (arena 11 m, 4,000 webs per row; without pools, husks and pillars). A hero who only steps out of circles binds him in 0 % of pulls if he steps to and fro, 27 % if he picks the side at random; a panicking one in 0 to 3 %; a fleeing one in 0 %. Running round him binds in 98 to 100 %, within about 4 m with 3 nails, 6 m with 4, 7 m with 5: in phase 1 the Rimebinder has to come close for it, later not. Way out: at most 1.8 m in 99 % of webs, 3.2 m in the worst, which is why rule 2 exists. All bands together cover 11 to 17 % of the floor.
 
 ## 4. Place
 
@@ -99,7 +94,7 @@ if (role === 'final') {
 }
 ```
 
-`share` and `points` move above this block. The path for levels without a boss (`guarded` in `director.ts`) stays for hand-made levels and its test.
+`share` and `points` move above this block. Loose dressing may differ. The path for levels without a boss (`guarded` in `director.ts`) stays for hand-made levels and its test.
 
 **The joiner's yard** replaces `dressFinal`, existing pieces only: medallion as today; the 4 braziers move from 9.6 m to 11.1 m, off the fighting floor; on the far side, between the pillars at 10.9 m, three `sarcophagus_open`, one `sarcophagus`, one `table`, one `weapon_rack`; `candles_a` / `candles_b` beside them. Nothing tall on the camera side. All through `b.tryProp`. Inside 9 m the floor is empty.
 
@@ -110,9 +105,7 @@ order: [{ type: EnemyType.Boss, affix: 0 }, { type: EnemyType.Wright, affix: 0 }
         { type: EnemyType.Wright, affix: Affix.Stormcaller }, { type: EnemyType.Boss, affix: Affix.Plagued }],
 ```
 
-The line in `waypoint.tsx` becomes true and stays as it is. **Campaign:** unchanged, Osmund. **Rewards:** the same boss loot, chest and tier unlock; an own relic is later work.
-
-An undervault gets about two minutes longer in half of the seeds. Daily times before and after cannot be compared: switch at a day boundary and say so in the release note.
+The line in `waypoint.tsx` becomes true and stays as it is. **Campaign:** unchanged, Osmund. **Rewards:** the same boss loot, chest and tier unlock; an own relic is later work. An undervault gets about two minutes longer in half of the seeds. Daily times before and after cannot be compared: switch at a day boundary and say so in the release note.
 
 ## 5. Body
 
@@ -127,9 +120,7 @@ An undervault gets about two minutes longer in half of the seeds. Daily times be
 | Man | shoulders 1.5, ribs and hands readable | flesh `#4b4740`, sackcloth `#4a3f30`, rope | 0.5 to 0.6 |
 | Maul, nails, reel | maul 2.6 with head 0.7; 9 nails of 1.1; reel 0.6 | iron `#23262a`, worn edges; fittings verdigris `#3f6a5c` | 0.3, edges 0.8 |
 
-Nothing large between 0.85 and 1.15: that is the floor's own value.
-
-**Glow:** candle colour `#ffb860` only, in the emissive map, through the crowd's existing path (0.35 + 0.65 x phase, more in a wind-up). Phase 1: barely, between the boards. Phase 2: light leaks through the cracked lid. Phase 3: all seams. Staggered: the lid springs open and the box is full of burning candles, the picture of "strike now". No red on him: danger colours belong to the ground.
+Nothing large between 0.85 and 1.15: that is the floor's own value. **Glow:** candle colour `#ffb860` only, in the emissive map, through the crowd's existing path (0.35 + 0.65 x phase, more in a wind-up). Phase 1: barely, between the boards. Phase 2: light leaks through the cracked lid. Phase 3: all seams. Staggered: the lid springs open and the box is full of burning candles, the picture of "strike now". No red on him: danger colours belong to the ground.
 
 **Budget:** 50,000 to 55,000 triangles, limit 60,000 (coffin 14k, man 14k, maul and nails 9k, candles inside 5k, cloth and rope 9k, reel and fittings 4k). About 52 bones, limit 80: body 22, coffin and lid 3, maul 1, reel 1, sheaf 3, apron 8, rags 8, rope ends and drips 6.
 
@@ -151,9 +142,7 @@ Nothing large between 0.85 and 1.15: that is the floor's own value.
 | `stun` | 1.4, loop | | on his knees, lid open; also bound and after the cord walk |
 | `death` | 4.0 | lid shuts at 3.1 s | takes the box off, lies down in it, closes the lid |
 
-`hit` and `death2` are not needed. Lengths come from the rules table: if a number there changes, `scripts/export-spec.ts` shows the new one.
-
-**Pictures.** Three new presets: `naildrive` (0 = driven in, 1 = driven deeper, 2 = torn out), `cordpull` (0 = a cord snaps taut along a line, 1 = it closes round his body), `coffinlid` (0 = lid hits the floor, 1 = change of phase, 2 = the lid closes at his end). Reused: `slamcrack` (maul), `waxsplash` (seal), `FirePatch`, `gravespawn`, `impactring`, `critburst`. Red marks are drawn by shape, so both colour sets work without new code.
+`hit` and `death2` are not needed. Lengths come from the rules table: if a number there changes, `scripts/export-spec.ts` shows the new one. **Pictures.** Three new presets: `naildrive` (0 = driven in, 1 = driven deeper, 2 = torn out), `cordpull` (0 = a cord snaps taut along a line, 1 = it closes round his body), `coffinlid` (0 = lid hits the floor, 1 = change of phase, 2 = the lid closes at his end). Reused: `slamcrack` (maul), `waxsplash` (seal), `FirePatch`, `gravespawn`, `impactring`, `critburst`. Red marks are drawn by shape, so both colour sets work without new code.
 
 **Words.** Kicker of the intro: "He has your measure". Fall: "The lid is closed" / "The Coffinwright rests".
 
@@ -163,14 +152,13 @@ Nothing large between 0.85 and 1.15: that is the floor's own value.
 | Phase 2 | The lid splits. Candlelight leaks through. | Too long for the box. I will take off the ends. |
 | Phase 3 | Hot wax runs down every seam. | Then the last one is mine. Lie down beside me. |
 | Rage | He stops measuring. | No more measuring. Any length will do. |
-| First time bound | | That is my own cord. |
-| His death / hero falls | | It fits. / A good fit. |
+| First time bound / his death / hero falls | | That is my own cord. / It fits. / A good fit. |
 
 **Names.** From memory no known game has a great enemy called Wystan or uses "coffinwright". Wystan is an old English given name; a knight Wistan stands in a novel. Nobody has searched the web: do it before the voice lines are recorded.
 
 ## 6. Step 0: make the code general (rules engineer, alone, one commit)
 
-Start from a clean commit: at the time of writing most of these files hold uncommitted work of others. Osmund must not change. Before the split, write `tests/fixtures/cantor-trace.json`: for phases 0 to 2 and seeds 1 to 3, every 30 steps of 60 s with the `dodge` player of `sim-ai.test.ts`, his x, z, yaw, state, attack, life and the count of active hazards. After it, the trace is identical.
+Start from a clean commit and tell the others first: nobody else may hold these files open. Osmund must not change. Before the split, write `tests/fixtures/cantor-trace.json`: for phases 0 to 2 and seeds 1 to 3, every 30 steps of 60 s with the `dodge` player of `sim-ai.test.ts`, his x, z, yaw, state, attack, life and the count of active hazards. After it, the trace is identical.
 
 | File | Change |
 | --- | --- |
@@ -181,11 +169,11 @@ Start from a clean commit: at the time of writing most of these files hold uncom
 | `sim/bosses/parts.ts` | new, moved over: `warning`, `chargeLength`, `heroDistance`, `escort`; new `holdSelf(w, i, seconds, stagger)` out of the end of `rush` |
 | `sim/bosses/cantor.ts` | new: Osmund's moves as they are, `export const CANTOR: BossScript` |
 | `sim/bosses/wright.ts` | new, a stub until step 1: `export const WRIGHT: BossScript` |
-| `sim/tuning.ts` | `interface BossAi` (the shared fields of `BOSS_AI`, which keeps name and values); `WRIGHT_AI`; the `ENEMIES` row of section 3; `AI.fallSeconds` + 4.0; `BOSS_RUSH.order` |
+| `sim/tuning.ts` | `interface BossAi` (the shared fields of `BOSS_AI`, which keeps name and values); `WRIGHT_AI`; the `ENEMIES` row of section 3; `AI.fallSeconds` + 4.0; `BOSS_RUSH.order`, still five times Osmund with the affixes of today |
 | `sim/director.ts` | round type and affix from `BOSS_RUSH.order[d.wave - 1]`, else `boss.type ?? EnemyType.Boss`; radius of that type in `place`; `toast(w, Notice.BossSlain, type)`; `rushAffix` goes |
 | `sim/enemies.ts` | `LOCO` row; `tier === Tier.Boss` instead of `type === EnemyType.Boss` for `stepBoss` and `stepBossDeath` |
 | `sim/affixes.ts`, `run-rules.ts` | drop the comparison with `EnemyType.Boss`; without it in `run-rules.ts` his death would unlock nothing |
-| `audio/cues.ts` | the literal 5 becomes `ENEMY_TYPE_COUNT` (four places), `HAZARD = table(24, ...)`, his rows point at existing `boss.*` cues |
+| `audio/cues.ts` | the literal 5 becomes `ENEMY_TYPE_COUNT` in `MATERIAL`, `DEATH`, `VOICE` and `attackTable`, `HAZARD = table(24, ...)`, his rows point at existing `boss.*` cues |
 | `scripts/asset-manifest.ts`, `scripts/export-spec.ts` | `wright: { triangles: 60_000, joints: 80, materials: 1, texture: 2048 }`; `ART` row `{ height: 4.9, wide: 'maul to elbow 3.4' }`; `roar` for every enemy of boss size |
 
 ```ts
@@ -207,9 +195,9 @@ export interface BossScript {
 export const SCRIPTS: Readonly<Record<number, BossScript>> = { [EnemyType.Boss]: CANTOR, [EnemyType.Wright]: WRIGHT };
 ```
 
-`BossFight` gains `nails`, `nailX`, `nailZ`, `nailT` (`Float32Array(5)`, seconds since landing, below 0 while falling), `nailEnd` (seconds until they sink, -1 = standing), `taut` (bit per cord), `web` (0 none, 1 slack, 2 red), `bound` (0 or 1, set when the bands turn red). Views read these fields, never write them. `sim/bosses/*` and `sim/boss.ts` import each other's neighbours in a circle through `enemies.ts`, as today: at load time only constants of `tuning.ts` and `ids.ts` may be used.
+`BossFight` gains `nails`, `nailX`, `nailZ`, `nailT` (`Float32Array(5)`, seconds since landing, below 0 while falling), `nailEnd` (seconds until they sink, -1 = standing), `taut` (bit per cord), `web` (0 none, 1 slack, 2 red), `bound` (0 or 1, set when the bands turn red). Views read these fields, never write them. `sim/bosses/*` closes the import circle that `boss.ts` and `enemies.ts` already have: at load time use only constants of `tuning.ts` and `ids.ts`.
 
-`WRIGHT_AI` beyond `BossAi` (patterns 3.2, `riseDepth` 5.9, `husks` [0, 4, 4], `votaries` [0, 0, 0], `deathShakes` [1.2, 3.1], the rest as Osmund): `nail { near 1.5, inset 0.6, fuse 0.95 }`, `cord { half 0.8, red 1.15, way 2.8 }`, `bind { reach 0.7, seconds 1.6, stagger 0.12 }`, `seal { seconds 6, tick 0.5, dps 14, apart 2.2 }`, `leg { half 1.6, speed 12, turn 0.25, hits 2, knees 2.2 }`.
+`WRIGHT_AI` beyond `BossAi` (patterns 3.2, `riseDepth` 5.9, `husks` [0, 4, 4], `votaries` [0, 0, 0], `deathShakes` [1.2, 3.1], the rest as Osmund): `nail { near 1.5, inset 0.6, fuse 0.95 }`, `cord { half 0.8, red 1.15, way 2.8 }`, `bind { reach 0.7, seconds 1.6, stagger 0.12 }`, `seal { windup 0.3, seconds 5.5, tick 0.5, dps 14, apart 2.2 }`, `leg { half 1.6, speed 12, turn 0.25, hits 2, knees 2.2 }`.
 
 ## 7. Step 1: three workers in parallel
 
@@ -243,7 +231,7 @@ Nobody edits a file of another row. Files of step 0 that are in no row are close
 
 **Blender.** Stages `high low maps rig peek look poses` as in `cantor.py`, `UNIT` 2.5, always through `node scripts/slot.mjs blender 1`; one heavy job at a time on this machine, shared with every browser. He has two normal arms: the crutch solver of `cantor_anim.py` is not needed, the cloth chains and `A.Clip` are. Order: high mesh and silhouette sheet, review, then low, maps, rig. Origin entry: own work.
 
-**Order of joining:** rules with the stand-in, then balance, then pictures, then the body. Each can land alone.
+**Order of joining:** rules with the stand-in, then balance; only then he enters `BOSS_RUSH.order` and `dungeon-gen.ts`. Pictures and body follow, each can land alone.
 
 ## 8. Acceptance
 
@@ -259,12 +247,12 @@ Nobody edits a file of another row. Files of step 0 that are in no row are close
 | One hit | overlapping cords and seals over the hero | one `HeroHit` per pull and seal, at most 2 per walk |
 | Binding | circling player at 2.5 m with 3 nails; same bot runs as above | bound in every pull; the bot in at most half of its pulls |
 | All moves seen | circling player, 70 s per phase | every attack of the phase |
-| Undervaults | `levels.test.ts`, 200 seeds | every one has `boss.type` Wright; halls and spawns of the other rooms equal to before; no conflicts; below 60 ms |
+| Undervaults | `levels.test.ts`, 200 seeds | every one has `boss.type` Wright; halls, doors and spawns of the other rooms equal to before; no conflicts; below 60 ms |
 | Frame | `pnpm verify`, Trial round 2, phase 3, 5 nails, 4 husks, 1080p | median below 16.9 ms, p95 below 18 ms, at most 6 draw calls more, triangles below 1.8 million |
 | Memory | `renderer.info.memory`, 10 resets | no growth; video memory at most 1.02 GB (expected +0.07: three 2048 maps and one of 1024) |
 | Silhouette | black figures at 110 px hero height, 47.7 degrees, 8 directions, from `look` | long to short axis at least 1.5 in 6 of 8; overlap with Osmund and Hauler at equal size at most 0.6; facing named rightly in 8 of 8 by somebody who has not seen him |
 | Picture | web of 5, pools, husks at boss zoom, `ember` and `clear` | nothing but warnings red (blue and yellow); cords and nails visible on dark floor; body mean at most 0.65 of the floor |
 
-**If a number misses.** Too long or too short: his life, nothing else. The bind comes for free: `bind.reach` 0.7 to 0.5. Nobody binds: `bind.stagger` 0.12 to 0.18. The Rimebinder falls behind: rest of phase 1, not his life. Memory over: load the great enemies with their levels, as its own piece of work. Never shorten a warning.
+**If a number misses.** Too long or too short: his life, nothing else (the test of the Trial then divides by `ENEMIES[type].hp`). The bind comes for free: `bind.reach` 0.7 to 0.5. Nobody binds: `bind.stagger` 0.12 to 0.18. The Rimebinder falls behind: rest of phase 1, not his life. Memory over: load the great enemies with their levels, as its own piece of work. Never shorten a warning.
 
 **Not verified yet:** fight time, wins and frame time (nothing of him exists), and whether players find the binding by themselves. The guaranteed first chain, the cord on his body and the line "That is my own cord" are there to teach it; watch three people play before the voice is recorded.
