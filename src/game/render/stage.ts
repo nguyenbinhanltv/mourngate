@@ -53,6 +53,8 @@ export interface Mood {
   vignette: number;
   /** Darkening of the lower edge, where the HUD sits. */
   floor: number;
+  /** Haze: metres of view depth that a point counts as further away per metre of height. 0.74 (the sine of the pitch) = like its foot. */
+  rise: number;
 }
 const rgb = (hex: number): Color => new Color(hex);
 /** Raw encoded offsets, not colours: no colour-space conversion. */
@@ -67,25 +69,25 @@ export const MOODS: Readonly<Record<ZoneMood, Mood>> = {
     key: rgb(0xa9c4dc), keyI: 0.12, fill: rgb(0xd8e4e8), fillI: 0.53, sky: rgb(0xb9e6fd), ground: rgb(0xaac2cc), hemiI: 0.42,
     hero: rgb(0xffd6b8), heroI: 34, heroY: 4.6, heroBack: 1.1, frontI: 1.9, lamps: 0.68,
     fog: rgb(0x778487), void: rgb(0x485154), fogD: 0.032, fogStart: -1.8, mist: 0.13, wet: 0.2,
-    exposure: 1, bloom: 0.08, saturation: 1, contrast: 1, shadowTint: tint(0.053, 0.057, 0.058), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.37,
+    exposure: 1, bloom: 0.08, saturation: 1, contrast: 1, shadowTint: tint(0.053, 0.057, 0.058), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.37, rise: 0.74,
   },
   crypt: {
     key: rgb(0xa8c8c6), keyI: 0.14, fill: rgb(0xccd2cc), fillI: 0.37, sky: rgb(0xabc5c6), ground: rgb(0x1a1814), hemiI: 0.34,
     hero: rgb(0xffe8d0), heroI: 19, heroY: 4.4, heroBack: 0.9, frontI: 3.6, lamps: 0.94,
     fog: rgb(0x2c3634), void: rgb(0x212b2a), fogD: 0.043, fogStart: -2.4, mist: 0.15, wet: 0.35,
-    exposure: 1, bloom: 0.085, saturation: 1, contrast: 1, shadowTint: tint(0.018, 0.022, 0.021), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.36,
+    exposure: 1, bloom: 0.085, saturation: 1, contrast: 1, shadowTint: tint(0.018, 0.022, 0.021), lightTint: tint(0, 0, 0), vignette: 0.3, floor: 0.36, rise: 1.5,
   },
   boss: {
     key: rgb(0xc8e0d8), keyI: 0.05, fill: rgb(0xd8e6dc), fillI: 0.37, sky: rgb(0xe7fff8), ground: rgb(0x0a1210), hemiI: 0.59,
     hero: rgb(0xffe8cc), heroI: 14, heroY: 3.4, heroBack: 0.5, frontI: 6.4, lamps: 1,
     fog: rgb(0x646555), void: rgb(0x3b453b), fogD: 0.064, fogStart: -3.5, mist: 0.12, wet: 0.7,
-    exposure: 1, bloom: 0.085, saturation: 1, contrast: 1, shadowTint: tint(0, 0.004, 0.007), lightTint: tint(0, 0, 0), vignette: 0.28, floor: 0.5,
+    exposure: 1, bloom: 0.085, saturation: 1, contrast: 1, shadowTint: tint(0, 0.004, 0.007), lightTint: tint(0, 0, 0), vignette: 0.28, floor: 0.5, rise: 0,
   },
 };
 /** Share of the hero's distance behind him where the air begins to soften the picture and where it is at its `most` (grade-top-haze). */
-const HAZE = { from: 0.08, to: 0.28, most: 0.86 } as const;
+const HAZE = { from: 0.08, to: 0.28, most: 0.83 } as const;
 const COLOURS = ['key', 'fill', 'sky', 'ground', 'hero', 'fog', 'void', 'shadowTint', 'lightTint'] as const;
-const SCALARS = ['keyI', 'fillI', 'hemiI', 'heroI', 'heroY', 'heroBack', 'frontI', 'lamps', 'fogD', 'fogStart', 'mist', 'wet', 'exposure', 'bloom', 'saturation', 'contrast', 'vignette', 'floor'] as const;
+const SCALARS = ['keyI', 'fillI', 'hemiI', 'heroI', 'heroY', 'heroBack', 'frontI', 'lamps', 'fogD', 'fogStart', 'mist', 'wet', 'exposure', 'bloom', 'saturation', 'contrast', 'vignette', 'floor', 'rise'] as const;
 const ZONES = ['snow', 'crypt', 'boss'] as const;
 
 const WHITE = rgb(0xffffff);
@@ -319,13 +321,26 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
 
   const glow = bloom(glowSource, 0.1, 0, 0);
 
+  const LUMA = vec3(0.2126, 0.7152, 0.0722);
   // ---- haze: distance takes the fine contrast, not the brightness -----------------------------------------------------
   // A fifth of the size: four bilinear taps average all 25 pixels, and the upsampling is already the blur.
   const uSoftTexel = uniform(new Vector2());
-  const softTap = (x: number, y: number): Node<'vec3'> => colour.sample(screenUV.add(uSoftTexel.mul(vec2(x, y)))).rgb;
+  // Averaged as c / (1 + luma): otherwise one flame outshines the 24 pixels around it, and the whole square is white after the tone curve.
+  const softTap = (x: number, y: number): Node<'vec3'> => {
+    const c = colour.sample(screenUV.add(uSoftTexel.mul(vec2(x, y)))).rgb.toVar();
+    return c.div(c.dot(LUMA).add(1));
+  };
   const soft = rtt(vec4(softTap(-0.25, -0.25).add(softTap(0.25, -0.25)).add(softTap(-0.25, 0.25)).add(softTap(0.25, 0.25)).mul(0.25), 1), null, null, { type: HalfFloatType, depthBuffer: false });
+  /** Four taps between its pixels: with a single one a small flame far away shows as a block of squares. */
+  const softened = (uv: Node<'vec2'>): Node<'vec3'> => {
+    const tap = (x: number, y: number): Node<'vec3'> => soft.sample(uv.add(uSoftTexel.mul(vec2(x, y)))).rgb;
+    const c = tap(-0.5, -0.5).add(tap(0.5, -0.5)).add(tap(-0.5, 0.5)).add(tap(0.5, 0.5)).mul(0.25).toVar();
+    return c.div(c.dot(LUMA).oneMinus().max(0.02));
+  };
   /** View depth of the hero. */
   const uFocus = uniform(16);
+  /** View depth that counts per metre above the foot: at the sine of the pitch the whole wall is as hazy as its foot, above it the top more. */
+  const uRise = uniform(0.74);
 
   // ---- grade ------------------------------------------------------------------------------------------------------
   const uHurt = uniform(0);
@@ -341,7 +356,6 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
   const uSharpen = uniform(0.5);
   const uGrain = uniform(0.011);
   const uGrainShift = uniform(new Vector2());
-  const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
   const grade = (withAo: boolean): Node<'vec4'> => Fn(() => {
     const uv = screenUV;
@@ -352,10 +366,12 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     const l = c.dot(LUMA).toVar();
     // Sharpening on relative contrast, limited, so it neither rings at bright edges nor lifts noise in the dark.
     c.mulAssign(l.sub(ring).div(l.add(ring).add(0.004)).clamp(-0.22, 0.22).mul(uSharpen).add(1));
-    c.assign(mix(c, soft.sample(uv).rgb, smoothstep(float(HAZE.from), float(HAZE.to), view.div(uFocus).sub(1)).mul(HAZE.most)));
+    const world = uCameraWorld.mul(vec4(getViewPosition(uv, depth.sample(uv).r, uInvProjection), 1)).xyz.toVar();
+    // The depth of the foot counts. The top of a far wall is as near to the camera as the hero and would stay sharp above soft ground.
+    const foot = view.add(world.y.max(0).mul(uRise));
+    c.assign(mix(c, softened(uv), smoothstep(float(HAZE.from), float(HAZE.to), foot.div(uFocus).sub(1)).mul(HAZE.most)));
 
     if (withAo) {
-      const world = uCameraWorld.mul(vec4(getViewPosition(uv, depth.sample(uv).r, uInvProjection), 1)).xyz;
       const at = uv.div(uHalfTexel).sub(0.5);
       const base = floor(at).add(0.5).mul(uHalfTexel).toVar();
       const f = at.fract().toVar();
@@ -563,6 +579,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     }
     const h = U.hero.value;
     uFocus.value = Math.hypot(camera.position.x - h.x, camera.position.y, camera.position.z - h.z);
+    uRise.value = cur.rise;
     U.fogStart.value = uFocus.value + cur.fogStart;
     fitShadow();
     heroLight.update(h.x, h.z, cur.heroY, cur.heroBack, cur.hero, cur.heroI);

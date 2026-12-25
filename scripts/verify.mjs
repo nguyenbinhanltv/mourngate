@@ -135,7 +135,14 @@ const CHECKS = {
     await page.mouse.up();
     // Every skill meets somebody: what hits the empty air proves nothing and shows nothing.
     for (const [key, wait, name] of [['mouse', 330, '02-combat-vfx-peak'], ['KeyQ', 420], ['KeyE', 300], ['KeyR', 700]]) {
-      await page.evaluate(() => { __cmd.healFull(); if (__game.world.enemies.alive < 8) __cmd.spawnPack(); });
+      await page.evaluate(() => {
+        __cmd.healFull();
+        const { hero: h, enemies: e } = __game.world;
+        // Those who sleep in the next halls do not count: they never come.
+        let near = 0;
+        for (let i = 0; i < e.cap; i++) if (e.life[i] === 1 && Math.hypot(e.x[i] - h.x, e.z[i] - h.z) < 7) near++;
+        if (near < 4) __cmd.spawnPack();
+      });
       await page.waitForTimeout(300);
       const at = await aim(page);
       const before = await damage();
