@@ -1,12 +1,13 @@
 import { CellType, type LevelDef, type StationKind } from '@/contracts/level';
 import type { GameApi } from '../api';
 import { CELL, TAU } from '../core/constants';
-import { Life, Tier } from '../core/ids';
+import { EnemyType, Life, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
 import { ChestState, Encounter, Objective } from '../sim/director';
 import { gateOpen } from '../sim/nav';
 import type { World } from '../sim/world';
 import { TIERS } from '../systems/tiers';
+import { BOSS_WORDS, type BossWords } from './boss-words';
 import { css, fbm, FONT, iconCanvas, makeCanvas, noise2, paintGlyph, type Ctx } from './icons';
 import type { Look } from './look';
 import { STATION_NAMES } from './loot-labels';
@@ -29,7 +30,7 @@ const ICON_SIZE = 2.7;
 const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest' };
 /** Two lines under the large map: who may be there, and the places. */
 const LEGEND: readonly (readonly (readonly [icon: string, name: string])[])[] = [
-  [['elite', 'Champion'], ['boss', 'The Cantor'], ['gate', 'Sealed Gate']],
+  [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate']],
   (['smith', 'stash', 'waypoint', 'shrine', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
 ];
 
@@ -398,12 +399,12 @@ function paintParchment(w: number, h: number, u: number, seed: number): HTMLCanv
 // ================================================================ right column
 
 interface Goal { title: string; line: string }
+/** The goal of a level with a great enemy is in boss-words.ts. */
 const GOALS: Readonly<Record<number, Goal>> = {
   [Objective.Courtyard]: { title: 'Quiet the Restless', line: 'Packs laid to rest' },
   [Objective.LightTheWay]: { title: 'Light the Way', line: 'Braziers rekindled' },
-  [Objective.Boss]: { title: 'End the Hymn', line: 'Descend to the drowned singer' },
   [Objective.Waves]: { title: 'Keep the Vigil', line: 'Wave' },
-  [Objective.BossRush]: { title: 'The Unending Encore', line: 'Hymns silenced' },
+  [Objective.BossRush]: { title: 'The Unending Encore', line: 'Great enemies silenced' },
 };
 const ROWS = 3;
 /** Number on the bell of the difficulty row, by tier: the two easy ones have none. */
@@ -426,6 +427,7 @@ export class SidePanel {
   private zoneShown = '';
   private tierShown = -1;
   private goalShown = -2;
+  private foeShown: BossWords['goal'] | null = null;
   private minute = -1;
   private clockT = 0;
   private wait = 0;
@@ -507,9 +509,11 @@ export class SidePanel {
 
   private showGoal(w: World): void {
     const s = w.director;
-    if (s.objective !== this.goalShown) {
+    const foe = BOSS_WORDS[w.level.boss?.type ?? EnemyType.Boss]!.goal;
+    if (s.objective !== this.goalShown || foe !== this.foeShown) {
       this.goalShown = s.objective;
-      this.title.textContent = GOALS[s.objective]?.title ?? (s.victory ? 'The Bells Are Yours' : '');
+      this.foeShown = foe;
+      this.title.textContent = (s.objective === Objective.Boss ? foe.title : GOALS[s.objective]?.title) ?? (s.victory ? 'The Bells Are Yours' : '');
       this.tracker.classList.remove('is-new');
       // Reading the size restarts the animation of the new entry.
       void this.tracker.offsetWidth;
@@ -517,10 +521,10 @@ export class SidePanel {
     }
     const goal = GOALS[s.objective];
     let n = 0;
-    if (goal) {
+    if (s.objective === Objective.Boss) this.row(n++, s.encounter >= Encounter.Silence ? foe.fight : foe.way, '');
+    else if (goal) {
       const waves = s.objective === Objective.Waves;
-      if (s.objective === Objective.Boss) this.row(n++, s.encounter >= Encounter.Silence ? 'Break the bell in his chest' : goal.line, '');
-      else this.row(n++, goal.line, waves ? String(s.wave) : `${s.progress[s.objective]!}/${s.goal[s.objective]!}`);
+      this.row(n++, goal.line, waves ? String(s.wave) : `${s.progress[s.objective]!}/${s.goal[s.objective]!}`);
       if (waves && s.breather <= 0) this.row(n++, 'Still walking', String(w.enemies.alive + waiting(s.waveLeft)));
       if (waves && this.api.profile.bestWave > 0) this.row(n++, 'Longest vigil', String(this.api.profile.bestWave));
     }

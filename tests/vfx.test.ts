@@ -1,15 +1,17 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { Color, Group, Vector3 } from 'three/webgpu';
+import { Color, Group, Mesh, Vector3 } from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUES } from '@/game/audio/cues';
 import { Ev } from '@/game/core/events';
-import { ClassId, DamageType, EnemyType, HazardKind, HazardShape, Slot } from '@/game/core/ids';
+import { ClassId, DamageType, EnemyType, HazardKind, HazardShape, Slot, Tier } from '@/game/core/ids';
 import { GroundBaker, setGround } from '@/game/render/ground-field';
-import { WARNING_COLOURS } from '@/game/render/telegraphs';
+import { createTelegraphs, WARNING_COLOURS } from '@/game/render/telegraphs';
 import type { Stage } from '@/game/render/types';
+import { BossMode, Web } from '@/game/sim/boss';
+import { cordCount } from '@/game/sim/bosses/wright';
 import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
-import { BOSS_AI, ELITE_RING, LEAP, SKILLS } from '@/game/sim/tuning';
-import type { World } from '@/game/sim/world';
+import { BOSS_AI, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
+import { createInput, type World } from '@/game/sim/world';
 import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
 import { SKILL_TREES, allocateSkill } from '@/game/systems/skill-tree';
@@ -21,6 +23,7 @@ import { RING_SIZE } from '@/game/vfx/presets/footring';
 import { FROST, GOLD, liveResources, type Stop } from '@/game/vfx/shared';
 import { createVfx, HEAVY_BUDGET, type VfxSystem } from '@/game/vfx/system';
 import { arena, input, press, run } from './sim-arena';
+import { circle, clearAdds, fight, holdLife, slay } from './sim-hall';
 
 const presetIds = new Set(PRESETS.map((p) => p.id));
 const DT = 1 / 60;
@@ -86,7 +89,7 @@ describe('skill ids', () => {
 
 describe('colour families', () => {
   it('keep red-orange out of everything the hero does', () => {
-    const enemy = new Set(['slamcrack', 'chainline', 'cindermeteor', 'bosstoll', 'frostbomb', 'volatileorb', 'lightningmark', 'poisonpool', 'gravering', 'waxsplash', 'live-projectiles']);
+    const enemy = new Set(['slamcrack', 'chainline', 'cindermeteor', 'bosstoll', 'frostbomb', 'volatileorb', 'lightningmark', 'poisonpool', 'gravering', 'waxsplash', 'live-projectiles', 'naildrive', 'cordpull', 'coffinlid']);
     for (const file of readdirSync('src/game/vfx/presets')) {
       const id = file.replace('.ts', '');
       if (!enemy.has(id)) expect(readFileSync(`src/game/vfx/presets/${file}`, 'utf8'), id).not.toMatch(/\bDANGER\b|\.danger/);
@@ -373,5 +376,181 @@ describe('the boss', () => {
     vfx.clear();
     moment(Ev.EnemyDeath, EnemyType.Boss);
     expect(shown('bosstoll')).toBe(1);
+  });
+});
+
+describe('the Coffinwright', () => {
+  /** The drawing of the marks and the web, with what it hands to the graphics card. */
+  const marks = (): { update(w: World): void; rows(name: string): { count: number; at(attribute: string, row: number): number[] } } => {
+    const fx = new Group();
+    const t = createTelegraphs({ layers: { fx } } as unknown as Stage);
+    open.push(t as unknown as VfxSystem);
+    return {
+      update: (w) => t.update(w, DT),
+      rows: (name) => {
+        const mesh = fx.getObjectByName(name) as Mesh & { count: number };
+        return { count: mesh.visible ? mesh.count : 0, at: (attribute, row) => [0, 1, 2, 3].map((k) => mesh.geometry.getAttribute(attribute).array[row * 4 + k]!) };
+      },
+    };
+  };
+  /** Steps the real fight with a hero who runs round him, or who stands still, and hands every step to `see` until it says true. */
+  const watch = (w: World, move: boolean, see: () => boolean): void => {
+    const inp = createInput();
+    let k = 0;
+    for (; k < 60 * 30; k++) {
+      if (move) circle(w, inp, 6);
+      const log = run(w, inp, 1);
+      for (const e of log) w.events.push(e.type, e.a, e.b, e.x, e.z, e.dx, e.dz, e.v, e.w, e.flags);
+      const done = see();
+      w.events.clear();
+      if (done) break;
+    }
+    expect(k, 'the scene of this test').toBeLessThan(60 * 30);
+  };
+  const LINE = `warning ${HazardShape.Rect}`;
+
+  it('shows every nail, every cord, and which of them will be pulled, before it can hurt', () => {
+    const w = fight(0, 1, EnemyType.Wright);
+    const f = w.director.boss;
+    const m = marks();
+    let slack = 0;
+    let red = 0;
+    watch(w, true, () => {
+      m.update(w);
+      if (f.web === Web.None) return red > 0;
+      const standing = [0, 1, 2, 3, 4].filter((n) => n < f.nails && f.nailT[n]! >= 0);
+      const nails = m.rows('nail walls');
+      for (const n of standing) {
+        const [x, z] = nails.at('aFoot', n);
+        expect([x, z]).toEqual([f.nailX[n], f.nailZ[n]]);
+      }
+      const cords = m.rows('burning ground');
+      expect(cords.count, 'no cord ends at a nail in the air').toBe(standing.length < f.nails ? standing.length - 1 : cordCount(f));
+      if (f.web === Web.Slack) {
+        slack++;
+        expect(m.rows(LINE).count, 'nothing is red while he reels').toBe(0);
+      } else if (++red > 10) {
+        // The bow has gone out of the cords that are pulled, and only those lie in a band.
+        expect(nails.count).toBe(f.nails);
+        for (let n = 0; n < cords.count; n++) expect(cords.at('aState', n).slice(0, 2), `cord ${n}`).toEqual([f.taut & (1 << n) ? 0 : 1, 1]);
+        expect(m.rows(LINE).count).toBe([0, 1, 2, 3, 4].filter((n) => f.taut & (1 << n)).length);
+      }
+      return false;
+    });
+    expect(slack * DT).toBeGreaterThan(0.8);
+    expect(red * DT).toBeGreaterThan(1.1);
+  });
+
+  it('shows a nail in the air that will only drive another one deeper, and never a second one in the floor', () => {
+    const w = fight(0, 1, EnemyType.Wright);
+    const f = w.director.boss;
+    const m = marks();
+    let most = 0;
+    watch(w, false, () => {
+      m.update(w);
+      most = Math.max(most, m.rows('nail walls').count);
+      return f.nails === 1 && f.nailT[0]! > 2.4;
+    });
+    expect(most).toBe(2);
+    expect(m.rows('nail walls').count).toBe(1);
+  });
+
+  it('cracks the floor under a nail that stands, not under blows on its head, and snaps one cord for each band', () => {
+    const scene = (move: boolean, until: (w: World) => boolean): { cracks: number; cords: number; bands: number } => {
+      let cracks = 0;
+      let cords = 0;
+      let bands = 0;
+      const { vfx, shown } = bench((kind) => void (cracks += kind === 'crack' ? 1 : 0));
+      const w = fight(0, 1, EnemyType.Wright);
+      const f = w.director.boss;
+      let taut = 0;
+      watch(w, move, () => {
+        vfx.onEvents(w);
+        vfx.update(w, DT);
+        if (f.web === Web.Red) taut = f.taut;
+        else if (taut && !bands) {
+          bands = [0, 1, 2, 3, 4].filter((n) => taut & (1 << n)).length;
+          cords = shown('cordpull');
+        }
+        return until(w);
+      });
+      return { cracks, cords, bands };
+    };
+    let pulled = false;
+    const web = scene(true, (w) => (pulled ||= w.director.boss.web === Web.Red) && w.director.boss.web === Web.None);
+    expect(web.cracks).toBe(3);
+    expect(web.bands).toBeGreaterThan(1);
+    // Around himself lies one more when he has caught himself.
+    expect(web.cords === web.bands || web.cords === web.bands + 1).toBe(true);
+    expect(scene(false, (w) => w.director.boss.nails === 1 && w.director.boss.nailT[0]! > 2.4).cracks).toBe(1);
+  });
+
+  it('winds the cord round him from the first red band until he is free, and then not longer', () => {
+    const w = fight(1, 2, EnemyType.Wright);
+    const { vfx, shown } = bench();
+    const f = w.director.boss;
+    let warned = 0;
+    let held = -1;
+    watch(w, true, () => {
+      clearAdds(w);
+      holdLife(w, 1);
+      vfx.onEvents(w);
+      vfx.update(w, DT);
+      if (f.bound) {
+        // The bands snap in the last step of it.
+        if (++warned < 60) expect(shown('cordpull')).toBe(1);
+      }
+      if (warned && !f.bound) held++;
+      // The bands themselves are gone after their three quarters of a second.
+      if (held === 60) expect(shown('cordpull')).toBe(1);
+      return held > (WRIGHT_AI.bind.seconds + 0.1) * 60;
+    });
+    expect(warned * DT).toBeCloseTo(WRIGHT_AI.cord.red, 1);
+    expect(shown('cordpull')).toBe(0);
+  });
+
+  it('opens his lid at a change of phase, never the bell of Osmund, and closes it over him as the picture does', () => {
+    const w = fight(0, 1, EnemyType.Wright);
+    const { vfx, shown } = bench();
+    const see = (): void => {
+      vfx.onEvents(w);
+      vfx.update(w, DT);
+      expect(shown('bosstoll')).toBe(0);
+    };
+    holdLife(w, 1);
+    let opened = -1;
+    watch(w, true, () => {
+      see();
+      if (opened < 0 && shown('coffinlid') > 0) opened = w.enemies.animT[w.boss]!;
+      return opened >= 0 && w.director.boss.mode === BossMode.Fight;
+    });
+    const i = w.boss;
+    expect(w.enemies.phase[i]).toBe(1);
+    // In the clip the lid holds for 0.4 of the roar.
+    expect(opened).toBeCloseTo(0.4, 1);
+    slay(w, i);
+    watch(w, false, () => {
+      see();
+      const closed = shown('coffinlid') > 0;
+      expect(closed && w.enemies.deathT[i]! < WRIGHT_AI.deathShakes[1]).toBe(false);
+      return closed;
+    });
+    expect(w.enemies.deathT[i]).toBeCloseTo(WRIGHT_AI.deathShakes[1], 1);
+  });
+
+  it('rises out of the water only where there is water', () => {
+    const splashes = (mode: string): number => {
+      const { vfx } = bench();
+      const thrown = vi.spyOn(vfx.particles, 'emit');
+      const w = arena();
+      Object.assign(w.director, { mode });
+      w.events.push(Ev.EnemySpawn, 0, EnemyType.Wright, 0, 0, 0, 1, 1, Tier.Boss);
+      vfx.onEvents(w);
+      for (let k = 0; k < 60; k++) vfx.update(w, DT);
+      expect(thrown).toHaveBeenCalled();
+      return thrown.mock.calls.filter((c) => c[0] === E.mist).length;
+    };
+    expect(splashes('bossrush')).toBeGreaterThan(0);
+    expect(splashes('dungeon')).toBe(0);
   });
 });

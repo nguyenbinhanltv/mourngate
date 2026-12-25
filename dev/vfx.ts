@@ -4,18 +4,22 @@
 //   ?film=<id>,<id>[&marks=-3,1,3,6]  contact sheet: one row per effect, frames relative to the impact at 60 fps
 //   ?live=1|shots|crowd        missiles, burning, stunned, warded and frozen bodies, shells
 //   ?tele=<t>                  all telegraphs, frozen t seconds after they appear; &film=1 for a sheet over time
+//   ?web=<n>&sheet=<t>,<t>     the web of Wystan with n nails, seconds after the first one is thrown; &held=1 = he stands in it, &slack=<k> = cord k stays slack
 //   ?load=1                    worst case of the budget, prints timings in window.__load
 //   ?mem=1                     create, warm up, dispose, twice; window.__mem
-// Common: &mood=snow|crypt|boss &gl=1 &floor=snow|stone|wet &dist=1.5 (camera further away) &crop=640x480 (film)
-//   &r= &variant= &power= override the pose. window.__shown turns true when the picture is final.
+// Common: &mood=snow|crypt|boss &gl=1 &floor=snow|stone|wet &dist=1.5 (camera further away) &crop=640x480 (film) &warn=clear (colours of the warnings)
+//   &r= &variant= &power= override the pose, &still=1 takes the line out of it. window.__shown turns true when the picture is final.
 import { GPUTimer, Mesh, MeshStandardNodeMaterial, type CapsuleGeometry } from 'three/webgpu';
 import { mix, positionWorld, smoothstep, float, texture } from 'three/tsl';
 import type { VfxParams } from '@/contracts/vfx-preset';
 import { Ev, EventQueue } from '@/game/core/events';
-import { DamageType, HazardKind, HazardShape, Life, ProjectileKind, Rarity, Slot, Status } from '@/game/core/ids';
+import { DamageType, EnemyType, HazardKind, HazardShape, Life, ProjectileKind, Rarity, Slot, Status, Tier } from '@/game/core/ids';
+import type { GameSettings } from '@/game/api';
 import { NOISE, U } from '@/game/render/uniforms';
 import { createTelegraphs } from '@/game/render/telegraphs';
-import { ENEMIES } from '@/game/sim/tuning';
+import { createBossFight, Web } from '@/game/sim/boss';
+import { cordCount } from '@/game/sim/bosses/wright';
+import { ENEMIES, WRIGHT_AI } from '@/game/sim/tuning';
 import { createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World } from '@/game/sim/world';
 import { PRESETS } from '@/game/vfx/presets';
 import { liveResources, rgb, rng } from '@/game/vfx/shared';
@@ -53,11 +57,13 @@ stage.cam.update = (x, z, vx, vz, dt) => {
 const world = {
   events: new EventQueue(), tick: 0, time: 0, hitstop: 0, hero: createHeroSim(),
   enemies: createEnemyPool(), projectiles: createProjectilePool(), hazards: createHazardPool(), loot: createLootPool(),
+  boss: -1, director: { boss: createBossFight(), mode: 'dungeon' },
 } as unknown as World;
 world.hero.hp = 100;
 
 const vfx = createVfx(stage);
 const telegraphs = createTelegraphs(stage);
+telegraphs.setColours((query.get('warn') as GameSettings['warnings'] | null) ?? 'ember');
 
 /** How each effect stands in front of the camera. Default: at the origin, radius 2.4, towards the lower right. */
 const POSE: Readonly<Record<string, Partial<VfxParams>>> = {
@@ -65,13 +71,15 @@ const POSE: Readonly<Record<string, Partial<VfxParams>>> = {
   rimeshards: { radius: 1 }, hollowstar: { radius: 3.2 }, wintersgrasp: { radius: 3.8 }, shroudoffrost: { radius: 4 }, frostshell: { radius: 1.2 }, starlesswinter: { radius: 6 }, umbralveil: { radius: 2.6 },
   impactring: { radius: 1.85 }, hitspark: { x: 1.2, z: 0.6, y: 1 }, critburst: { x: 1.2, z: 0.6, y: 1 }, frostnova: { radius: 2.2 }, umbralburst: { radius: 2.2 }, shatter: { radius: 2 }, thermal: { radius: 2.2 }, hemorrhage: { radius: 2 }, detonate: { radius: 2.4 },
   bloodburst: { x: 1.2, z: 0.6, y: 0.9 }, emberdeath: { x: 1.4, z: 0.6 }, boneburst: { x: 1.2, z: 0.6, y: 0.9 }, waxsplash: { x: 1.2, z: 0.6, y: 0.9 },
-  slamcrack: { radius: 2.9 }, gravering: { radius: 1.9 }, chainline: { x: -5, z: -2.6, tx: 5, tz: 2.6, power: 1.2, yaw: Math.atan2(10, 5.2) }, cindermeteor: { radius: 2.2 }, bosstoll: { radius: 9 }, frostbomb: { radius: 2 }, volatileorb: { radius: 1.6 }, lightningmark: { radius: 1.7 }, poisonpool: { radius: 2.4 }, gravespawn: { radius: 0.9 },
+  slamcrack: { radius: 2.9 }, gravering: { radius: 1.9 }, chainline: { x: -5, z: -2.6, tx: 5, tz: 2.6, power: 1.2, yaw: Math.atan2(10, 5.2) }, cindermeteor: { radius: 2.2 }, bosstoll: { radius: 9 }, naildrive: { radius: 1.7 }, cordpull: { x: -3.6, z: -1.8, tx: 3.6, tz: 1.8, power: 0.8, yaw: Math.atan2(7.2, 3.6) }, coffinlid: { x: -3.1, z: -1.6, tx: 3.1, tz: 1.6, power: 1.6, yaw: Math.atan2(6.2, 3.2), radius: 1.6 }, frostbomb: { radius: 2 }, volatileorb: { radius: 1.6 }, lightningmark: { radius: 1.7 }, poisonpool: { radius: 2.4 }, gravespawn: { radius: 0.9 },
   levelup: { radius: 2.4 }, potion: { radius: 1 }, lootflare: { x: 1.4, z: 0.6, variant: Rarity.Legendary }, portal: { x: 1.6, z: -1 }, herodeath: { radius: 2.2 },
 };
 /** Effects of the hero stay with him; for the others he steps aside and gives the scale. */
 const WITH_HERO = new Set(['penance', 'cindercleave', 'reliquaryward', 'wardshell', 'liftoff', 'requiem', 'changeofvow', 'rimeshards', 'shroudoffrost', 'frostshell', 'umbralveil', 'levelup', 'potion', 'hitspark', 'critburst', 'bloodburst', 'boneburst', 'waxsplash', 'emberdeath', 'lootflare', 'portal', 'chainline']);
 const pose = (id: string): Partial<VfxParams> => {
   const p: Partial<VfxParams> = { x: 0, z: 0, radius: 2.4, yaw: 0.9, ...POSE[id] };
+  // Round a body, not along a line.
+  if (query.has('still')) Object.assign(p, { x: 0, z: 0, tx: 0, tz: 0 });
   if (query.has('r')) p.radius = num('r', 1);
   if (query.has('variant')) p.variant = num('variant', 0);
   if (query.has('power')) p.power = num('power', 1);
@@ -212,7 +220,7 @@ function moveShots(dt: number): void {
   }
 }
 
-interface Area { kind: number; shape: number; x: number; z: number; r: number; r2?: number; yaw?: number; windup: number; dur?: number; grow?: number; gap?: number; dtype?: number; slot?: number; team?: number }
+interface Area { damage?: number; kind: number; shape: number; x: number; z: number; r: number; r2?: number; yaw?: number; windup: number; dur?: number; grow?: number; gap?: number; dtype?: number; slot?: number; team?: number }
 const AREAS: readonly Area[] = [
   { kind: HazardKind.SlamRed, shape: HazardShape.Circle, x: -6.4, z: -3.2, r: 2.3, windup: 0.9 },
   { kind: HazardKind.ConeRed, shape: HazardShape.Cone, x: -3.2, z: -5.2, r: 4, r2: 1.13, yaw: 0.5, windup: 0.9 },
@@ -232,7 +240,8 @@ const HERO_AREAS: readonly Area[] = [
 ];
 function areas(list: readonly Area[]): void {
   const h = world.hazards;
-  list.forEach((a, i) => {
+  list.forEach((a) => {
+    const i = h.active.indexOf(0);
     h.active[i] = 1;
     h.kind[i] = a.kind;
     h.shape[i] = a.shape;
@@ -249,13 +258,14 @@ function areas(list: readonly Area[]): void {
     h.gap[i] = a.gap ?? 0;
     h.slot[i] = a.slot ?? 255;
     h.dtype[i] = a.dtype ?? DamageType.Physical;
-    h.damage[i] = 1;
+    h.damage[i] = a.damage ?? 1;
+    h.owner[i] = -1;
     h.fired[i] = 0;
     h.used++;
     world.events.push(Ev.HazardSpawn, i, a.kind, a.x, a.z, Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), a.windup, a.r);
   });
 }
-function moveAreas(dt: number): void {
+function moveAreas(dt: number, burst = query.has('burst')): void {
   const h = world.hazards;
   for (let i = 0; i < h.cap; i++) {
     if (!h.active[i]) continue;
@@ -263,7 +273,7 @@ function moveAreas(dt: number): void {
     if (!h.fired[i]) {
       if (h.t[i]! < h.windup[i]!) continue;
       h.fired[i] = 1;
-      if (query.has('burst')) world.events.push(Ev.HazardFire, i, h.kind[i], h.x[i], h.z[i], Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), h.r[i], h.dtype[i]);
+      if (burst) world.events.push(Ev.HazardFire, i, h.kind[i], h.x[i], h.z[i], Math.sin(h.yaw[i]!), Math.cos(h.yaw[i]!), h.r[i], h.dtype[i]);
       if (h.dur[i]! <= 0) {
         h.active[i] = 0;
         h.used--;
@@ -296,6 +306,79 @@ async function telegraphScene(): Promise<void> {
   }
   if (sheet) sheet.show();
   else g.__shown = true;
+}
+
+/** Where the hero is measured. The last cord of three and more nails closes the web. */
+const NAILED: readonly (readonly [x: number, z: number])[] = [[-3.4, -1.2], [1.6, -3], [4.3, 0.9], [0.9, 3.1], [-3.1, 2.6]];
+async function webScene(): Promise<void> {
+  takeOver();
+  heroMesh?.position.set(1.2, 0, 0.4);
+  const f = world.director.boss;
+  const n = num('web', 5);
+  const { attacks } = ENEMIES[EnemyType.Wright]!;
+  const [nail, cord] = [attacks[0]!, attacks[1]!];
+  const fuse = WRIGHT_AI.nail.fuse;
+  const landed = (n - 1) * 0.3 + fuse;
+  const red = landed + cord.windup - WRIGHT_AI.cord.red;
+  const pull = landed + cord.windup;
+  const held = query.has('held');
+  if (held) {
+    const e = world.enemies;
+    world.boss = 0;
+    e.life[0] = Life.Alive;
+    e.type[0] = EnemyType.Wright;
+    e.tier[0] = Tier.Boss;
+    e.scale[0] = 1;
+    e.radius[0] = ENEMIES[EnemyType.Wright]!.radius;
+    e.x[0] = 1.4;
+    e.used = e.alive = 1;
+    const body = heroMesh!.clone();
+    body.scale.setScalar(ENEMIES[EnemyType.Wright]!.height / 1.95);
+    body.position.set(1.4, 0, 0);
+    (body.material as unknown) = darkBody;
+    stage.layers.actors.add(body);
+    heroMesh?.position.set(-1.6, 0, 1.4);
+  }
+  const at = (t: number): number => Math.round(t * 60);
+  const marks = (query.get('sheet') ?? '0.7,1.2,2.4,3.2,3.9,4.2').split(',').map(Number);
+  const cols = num('cols', 3);
+  const sheet = new Sheet(cols, Math.ceil(marks.length / cols));
+  for (let k = 0, last = at(Math.max(...marks)); k <= last; k++) {
+    await breathe();
+    for (let i = 0; i < n; i++) {
+      if (k !== at(i * 0.3)) continue;
+      const [x, z] = NAILED[i]!;
+      f.nailX[i] = x;
+      f.nailZ[i] = z;
+      f.nailT[i] = -fuse;
+      f.nails++;
+      areas([{ kind: HazardKind.CoffinNail, shape: HazardShape.Circle, x, z, r: nail.radius, windup: fuse }]);
+    }
+    if (k === at(landed)) f.web = Web.Slack;
+    if (k === at(red)) {
+      f.web = Web.Red;
+      f.bound = held ? 1 : 0;
+      f.taut = ((1 << cordCount(f)) - 1) & ~(query.has('slack') ? 1 << num('slack', 0) : 0);
+      for (let i = 0; i < cordCount(f); i++) {
+        if (!(f.taut & (1 << i))) continue;
+        const [x, z] = NAILED[i]!;
+        const [tx, tz] = NAILED[(i + 1) % n]!;
+        areas([{ kind: HazardKind.Cord, shape: HazardShape.Rect, x, z, r: Math.hypot(tx - x, tz - z), r2: cord.radius, yaw: Math.atan2(tx - x, tz - z), windup: WRIGHT_AI.cord.red, damage: 0 }]);
+      }
+    }
+    if (k === at(pull)) {
+      f.web = Web.None;
+      f.taut = f.bound = 0;
+      f.nailEnd = 0.6;
+      if (held) world.events.push(Ev.BossBound, 0, 0, 1.4, 0, 0, 0, WRIGHT_AI.bind.seconds);
+    }
+    for (let i = 0; i < f.nails; i++) f.nailT[i]! += DT;
+    if (f.nailEnd >= 0 && (f.nailEnd -= DT) < 0) f.nails = 0;
+    moveAreas(DT, true);
+    step(DT);
+    marks.forEach((m, i) => at(m) === k && sheet.grab(i % cols, Math.floor(i / cols), `${m} s`));
+  }
+  sheet.show();
 }
 
 // ---------------------------------------------------------------- measurements
@@ -395,6 +478,7 @@ async function load(): Promise<void> {
 // ---------------------------------------------------------------- pages
 if (query.has('film')) await film(query.get('film') === 'all' ? PRESETS.map((p) => p.id) : query.get('film')!.split(','));
 else if (query.has('tele')) await telegraphScene();
+else if (query.has('web')) await webScene();
 else if (query.has('mem')) await memory();
 else if (query.has('load')) await load();
 else {

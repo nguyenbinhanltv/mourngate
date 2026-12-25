@@ -275,12 +275,15 @@ export const totalXpTo = (level: number): number => {
   return sum;
 };
 
-/** Pack soldiers and elites are narrow, the boss is wide. The Rimebinder keeps his distance. */
-export const targetOf = (type: number, classId: number): Target => ({
-  radius: ENEMIES[type]!.radius,
-  distance: classId === ClassId.Penitent ? (type === EnemyType.Boss ? 2.5 : 2) : type === EnemyType.Boss ? 6 : type === EnemyType.Husk ? 3 : 4,
-  open: type === EnemyType.Boss ? BOSS_OPEN : 0,
-});
+/** Pack soldiers and elites are narrow, the great enemies are wide. The Rimebinder keeps his distance. */
+export const targetOf = (type: number, classId: number): Target => {
+  const great = type === EnemyType.Boss || type === EnemyType.Wright;
+  return {
+    radius: ENEMIES[type]!.radius,
+    distance: classId === ClassId.Penitent ? (great ? 2.5 : 2) : great ? 6 : type === EnemyType.Husk ? 3 : 4,
+    open: great ? BOSS_OPEN : 0,
+  };
+};
 
 /** Cells per side. */
 const ARENA = 60;

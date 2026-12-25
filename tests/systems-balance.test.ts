@@ -111,10 +111,10 @@ describe.each(CLASSES)('balance of class %i', (classId) => {
 
 describe('classes and pace', () => {
   it('keeps both classes within a quarter of each other', () => {
-    for (const level of LEVELS) for (const type of [EnemyType.Oathbound, EnemyType.Boss]) {
+    for (const level of LEVELS) for (const type of [EnemyType.Oathbound, EnemyType.Boss, EnemyType.Wright]) {
       const [a, b] = CLASSES.map((c) => mean(RUNS[c]!.find((r) => r.level === level)!.heroes.map((s) => expectedDps(s, c, targetOf(type, c)))));
-      expect(a! / b!, `level ${level}`).toBeGreaterThan(0.75);
-      expect(a! / b!, `level ${level}`).toBeLessThan(1.33);
+      expect(a! / b!, `enemy ${type} at ${level}`).toBeGreaterThan(0.75);
+      expect(a! / b!, `enemy ${type} at ${level}`).toBeLessThan(1.33);
     }
   });
 

@@ -1,6 +1,7 @@
 import { Ev } from '../core/events';
 import { ENEMIES } from '../sim/tuning';
 import type { World } from '../sim/world';
+import { BOSS_WORDS, type BossWords } from './boss-words';
 import { formatNumber } from './combat-text';
 import { css, HUD_LIGHT, iconCanvas, makeCanvas, paintGlyph, Relief } from './icons';
 
@@ -14,6 +15,7 @@ export const Toast = {
   ShrineBlessed: 4,
   /** Large banner. b = wave number, v = XP, w = gold. */
   WaveCleared: 5,
+  /** The same, b = his EnemyType; the words are in boss-words.ts. */
   BossSlain: 6,
   /** Short line at the top. */
   Ambush: 7,
@@ -32,27 +34,18 @@ interface ToastText {
   /** The event brings the number of the round: it goes behind the title. */
   counted?: true;
 }
-const TEXT: Readonly<Record<ToastId, ToastText>> = {
+const TEXT: Readonly<Record<Exclude<ToastId, typeof Toast.BossSlain>, ToastText>> = {
   [Toast.ZoneCleared]: { form: 'side', icon: 'boss', kicker: 'The bells fall silent', title: 'Ground reclaimed' },
   [Toast.GateOpened]: { form: 'side', icon: 'gate', kicker: 'A seal gives way', title: 'The gate stands open' },
   [Toast.EliteSlain]: { form: 'side', icon: 'elite', kicker: 'Oath broken', title: 'Champion laid to rest' },
   [Toast.ChestOpened]: { form: 'side', icon: 'chest', kicker: 'Grave goods', title: 'The seal is broken' },
   [Toast.ShrineBlessed]: { form: 'side', icon: 'shrine', kicker: 'A flame answers', title: 'Blessing received' },
   [Toast.WaveCleared]: { form: 'big', icon: 'requiem', kicker: 'The toll is paid', title: 'Vigil held', counted: true },
-  [Toast.BossSlain]: { form: 'big', icon: 'boss', kicker: 'The last note fades', title: 'The Cantor is silent' },
   [Toast.Ambush]: { form: 'line', icon: '', kicker: '', title: 'The ground stirs. Something heard you.' },
   [Toast.GateSealed]: { form: 'line', icon: '', kicker: '', title: 'The gate falls shut behind you.' },
   [Toast.BagFull]: { form: 'line', icon: '', kicker: '', title: 'Your satchel can hold no more.' },
   [Toast.WaveStart]: { form: 'big', icon: 'requiem', kicker: 'The bell calls', title: 'Vigil', counted: true },
 };
-/** What happens and what he says when the boss reaches a phase; the last pair is for his rage at the end. */
-const PHASES = [
-  null,
-  { seen: 'The bell splits. Fire climbs through the cracks.', said: 'You broke the bell. Now hear what it was keeping in.' },
-  { seen: 'He kneels, and the water begins to burn.', said: 'Kneel with me. The water knows the rest of the hymn.' },
-  { seen: 'The nave shakes. He will not end the hymn alone.', said: 'One last verse, and all of us will drown in it.' },
-] as const;
-
 /** Seconds on screen. ref: hud.md toast-timing, zone-reveal, top-banner, big-banner, levelup-text, subtitle. */
 const LIFE = { side: 5.75, big: 5.6, line: 2.8, zone: 3.75, level: 3.5, boss: 3.6, speech: 4.6 } as const;
 type Kind = keyof typeof LIFE;
@@ -137,6 +130,9 @@ export class Toasts {
   /** The message at the top now, or the last one. */
   private top: TopJob | null = null;
   private sawTitle = false;
+  /** His first words, once his card has gone. */
+  private opening: { speaker: string; words: string } | null = null;
+  private sawBound = false;
 
   constructor(parent: HTMLElement) {
     this.side = new Card(parent, 'side', ['panel', 'ribbon', 'band', 'rail', 'medal', 'kicker', 'title', 'xp', 'gold']);
@@ -163,6 +159,11 @@ export class Toasts {
   private unit = 7.2;
 
   toast(id: ToastId, b = 0, xp = 0, gold = 0): void {
+    if (id === Toast.BossSlain) {
+      const { kicker, title } = BOSS_WORDS[b]!.fallen;
+      this.banner(kicker, title, 'boss', rewardLine(xp, gold));
+      return;
+    }
     const t = TEXT[id];
     if (!t) return;
     if (t.form === 'line') this.message(t.title);
@@ -193,6 +194,7 @@ export class Toasts {
   }
   /** Somebody speaks: a line above the buffs. */
   say(speaker: string, words: string): void {
+    this.opening = null;
     this.boss.hide();
     this.speech.text('kicker', speaker).text('title', words).show();
   }
@@ -203,7 +205,7 @@ export class Toasts {
     this.atTop(this.level, `level ${level}`, () => this.level.text('title', `Level ${level}`).text('sub', sub));
   }
   /** The boss has the screen for himself: names of places go, and what nobody could read yet waits until he is done. */
-  bossIntro(name: string): void {
+  bossIntro(name: string, kicker: string): void {
     this.leaveZone();
     if (this.topBusy && !this.top!.where) {
       if (this.top!.card.age < UNREAD) this.topQueue.unshift(this.top!);
@@ -211,7 +213,7 @@ export class Toasts {
     }
     const cut = name.indexOf(',');
     this.boss
-      .text('kicker', 'The water remembers its choir')
+      .text('kicker', kicker)
       .text('title', cut < 0 ? name : name.slice(0, cut))
       .text('sub', cut < 0 ? '' : name.slice(cut + 1).trim())
       .art('medal', paintMedallion(this.unit, 3.9, 'boss', true))
@@ -224,16 +226,25 @@ export class Toasts {
       const e = q.items[i]!;
       if (e.type === Ev.Toast) this.toast(e.a as ToastId, e.b, e.v, e.w);
       else if (e.type === Ev.LevelUp) this.levelUp(e.a > 0 ? e.a : level, 'A skill point awaits');
-      else if (e.type === Ev.BossPhase) this.phase(w, e.a, e.v > 0 ? PHASES.length - 1 : e.b);
+      else if (e.type === Ev.BossPhase) this.phase(w, e.a, e.v > 0 ? RAGE : e.b);
+      else if (e.type === Ev.BossBound) {
+        // The surprise is the first time; from then on it is the plan of the hero.
+        if (!this.sawBound) this.speak(w, e.a, wordsOf(w, e.a).bound);
+        this.sawBound = true;
+      } else if (e.type === Ev.EnemyDeath && BOSS_WORDS[e.b]) this.speak(w, e.a, wordsOf(w, e.a).death);
+      else if (e.type === Ev.HeroDeath && w.boss >= 0) this.speak(w, w.boss, wordsOf(w, w.boss).triumph);
       else if (e.type === Ev.ZoneEnter) this.enterZone(w, e.a);
     }
   }
 
   private phase(w: World, boss: number, index: number): void {
-    const p = PHASES[index];
+    const p = wordsOf(w, boss).phases[index];
     if (!p) return;
     this.message(p.seen);
-    this.say(shortName(w, boss), p.said);
+    this.speak(w, boss, p.said);
+  }
+  private speak(w: World, boss: number, words: string | undefined): void {
+    if (words) this.say(shortName(w, boss), words);
   }
 
   /** The first zone of a level gets the title card, later ones only their quiet name, and that not beside the boss. */
@@ -261,18 +272,22 @@ export class Toasts {
 
   /** Forget everything of the last level. */
   reset(): void {
-    this.sawTitle = false;
+    this.sawTitle = this.sawBound = false;
+    this.opening = null;
     this.queue.length = this.topQueue.length = 0;
     for (const c of this.cards) c.hide();
   }
 
   bossAppears(w: World): void {
-    this.bossIntro(nameOf(w, w.boss));
+    const { kicker, intro } = wordsOf(w, w.boss);
+    this.bossIntro(nameOf(w, w.boss), kicker);
+    this.opening = intro ? { speaker: shortName(w, w.boss), words: intro } : null;
   }
 
   update(dt: number): void {
     for (const c of this.cards) c.update(dt);
     if (this.boss.busy) return;
+    if (this.opening) this.say(this.opening.speaker, this.opening.words);
     if (this.topQueue.length > 0 && !this.topBusy) this.showTop(this.topQueue.shift()!);
     if (this.queue.length > 0 && !this.side.busy) {
       const j = this.queue.shift()!;
@@ -286,6 +301,9 @@ export class Toasts {
   }
 }
 
+/** Row of BossWords.phases for his rage. */
+const RAGE = 3;
+const wordsOf = (w: World, i: number): BossWords => BOSS_WORDS[w.enemies.type[i]!]!;
 const nameOf = (w: World, i: number): string => ENEMIES[w.enemies.type[i]!]?.name ?? '';
 const shortName = (w: World, i: number): string => nameOf(w, i).split(',')[0]!;
 const rewardLine = (xp: number, gold: number): string =>

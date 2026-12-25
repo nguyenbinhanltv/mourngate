@@ -9,8 +9,8 @@ import {
 
 /**
  * Procedural dungeon: a self-avoiding main path over a coarse grid, one or two loops between its rooms, dead-end side
- * rooms, and a sealed last room (boss or exit). Rooms of one grid row share their centre line, so every corridor is
- * straight; column and row sizes follow the largest room in them.
+ * rooms, and a sealed last room where Wystan stands before the way out. Rooms of one grid row share their centre line,
+ * so every corridor is straight; column and row sizes follow the largest room in them.
  */
 
 type Archetype = 'nave' | 'rotunda' | 'ossuary' | 'flooded' | 'chapel';
@@ -432,26 +432,25 @@ function populate(b: LevelBuilder, plan: Plan, rng: Rng, tier: number): void {
       b.station('waypoint', x, z - 1.5);
       return;
     }
+    const share = room.depth / last;
+    const points = areaOf(room) * BUDGET.perArea * (1 + BUDGET.perTier * tier) * (BUDGET.first + (BUDGET.last - BUDGET.first) * share);
     if (role === 'final') {
-      const boss = rng.chance(0.5);
+      // Half of the seeds once had guards here instead of him. Their draws stay, so that every seed keeps its halls.
+      if (!rng.chance(0.5)) rollGroup(rng, points, share, tier, true, false);
       b.station('exit', doorX(room, head, 0, 3), doorZ(room, head, 0, 3), INWARD[head]);
-      if (boss) {
-        b.boss(x, z, room.hw - 1);
-        b.clearing(x, z, room.hw - 3);
-        return;
-      }
+      b.boss(x, z, room.hw - 1, EnemyType.Wright);
+      b.bareFloor(x, z, YARD.empty);
+      return;
     }
     if (role === 'treasure') b.station('chest', doorX(room, head, 0, 1.9), doorZ(room, head, 0, 1.9), INWARD[head]);
     if (role === 'shrine') b.station('shrine', x, z);
     if (role === 'shrine' || (role === 'treasure' && rng.chance(0.5))) return;
 
-    const share = room.depth / last;
-    const points = areaOf(room) * BUDGET.perArea * (1 + BUDGET.perTier * tier) * (BUDGET.first + (BUDGET.last - BUDGET.first) * share);
-    const long = Math.max(room.hw, room.hd) * 2 >= BUDGET.splitLength && role !== 'final' && room.kind === 'nave';
+    const long = Math.max(room.hw, room.hd) * 2 >= BUDGET.splitLength && room.kind === 'nave';
     const count = long ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const shift = long ? (i === 0 ? -5 : 5) : 0;
-      const strong = (role === 'elite' || role === 'final') && i === 0;
+      const strong = role === 'elite' && i === 0;
       const members = rollGroup(rng, points / count, share, tier, strong, role === 'guard');
       const groupId = i === 0 ? id : `${id}b`;
       const ambush = role === 'treasure' || (!strong && rng.chance(0.3));
@@ -640,7 +639,8 @@ function fillRoom(b: LevelBuilder, room: Room): void {
   furnish(b, room);
   const area = areaOf(room);
   b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: DRESSING[mood].standing, count: Math.round(area / 50), hug: 1.8 });
-  b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: DRESSING[mood].litter, count: Math.round(area / 11) });
+  const strewn = room.role === 'final' ? area - Math.PI * YARD.empty ** 2 : area;
+  b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: DRESSING[mood].litter, count: Math.round(strewn / 11) });
   if (room.role !== 'final') b.fillGaps(x - hw, z - hd, x + hw, z + hd, DRESSING[mood].litter);
 
   // Dark shapes at the bottom of the frame.
@@ -752,20 +752,47 @@ const DRESS: Readonly<Record<Archetype, (b: LevelBuilder, room: Room) => void>> 
   },
 };
 
+/** Wystan's yard: degrees clockwise from the far side of the room, metres from its middle. */
+const YARD = {
+  /** Nothing stands or lies this close to the middle. */
+  empty: 9,
+  /** Off the fighting floor, and beside his work instead of in front of it. */
+  fireAt: 11,
+  fires: [110, 150, 210, 250],
+  /**
+   * His work and its places, the best first: between the pillars of the far side. The door and the way out take up to three
+   * of those, and the last two make up for it: on the camera side, but no piece there is as tall as a man.
+   */
+  workAt: 10.4,
+  work: ['sarcophagus_open', 'sarcophagus_open', 'weapon_rack', 'table', 'sarcophagus', 'sarcophagus_open'],
+  places: [330, 30, 300, 60, 270, 90, 235, 125],
+} as const satisfies Record<string, number | readonly number[] | readonly KitPieceId[]>;
+
 function dressFinal(b: LevelBuilder, room: Room): void {
   const { x, z, hw } = room;
   b.inlay('floor_medallion', x, z);
-  for (let i = 0; i < ROTUNDA_SIDES; i++) {
-    const a = ((i + 0.5) * Math.PI * 2) / ROTUNDA_SIDES;
-    const piece: KitPieceId = i % 3 === 1 ? 'statue_ringer' : 'pillar';
-    // Tall pieces only where they do not stand between the fight and the camera.
-    if (Math.cos(a) > -0.2) b.tryProp(piece, x + Math.sin(a) * (hw - 1.3), z - Math.cos(a) * (hw - 1.3), -a, 1, true);
-  }
-  for (const deg of [40, 140, 220, 320]) {
+  /** Turned to the middle of the room. */
+  const place = (piece: KitPieceId, deg: number, r: number, engaged = false): boolean => {
     const a = (deg * Math.PI) / 180;
-    const px = x + Math.sin(a) * (hw - 2.4);
-    const pz = z - Math.cos(a) * (hw - 2.4);
-    if (b.tryProp('brazier', px, pz)) b.light('brazier', px, 1.6, pz);
+    return b.tryProp(piece, x + Math.sin(a) * r, z - Math.cos(a) * r, -a, 1, engaged);
+  };
+  for (let i = 0; i < ROTUNDA_SIDES; i++) {
+    const deg = ((i + 0.5) * 360) / ROTUNDA_SIDES;
+    // Tall pieces only where they do not stand between the fight and the camera.
+    if (Math.cos((deg * Math.PI) / 180) > -0.2) place(i % 3 === 1 ? 'statue_ringer' : 'pillar', deg, hw - 1.3, true);
+  }
+  for (const deg of YARD.fires) {
+    const a = (deg * Math.PI) / 180;
+    if (place('brazier', deg, YARD.fireAt)) b.light('brazier', x + Math.sin(a) * YARD.fireAt, 1.6, z - Math.cos(a) * YARD.fireAt);
+  }
+  const left: KitPieceId[] = [...YARD.work];
+  for (const deg of YARD.places) {
+    const next = left.findIndex((piece) => place(piece, deg, YARD.workAt));
+    if (next < 0) continue;
+    const candles = left.length % 2 ? 'candles_b' : 'candles_a';
+    left.splice(next, 1);
+    // On the edge of the open floor, to one side of the piece.
+    place(candles, deg + 7, YARD.workAt - 0.9);
   }
   for (const deg of [75, 285]) b.light('crystal', x + Math.sin((deg * Math.PI) / 180) * (hw - 1), 1.6, z - Math.cos((deg * Math.PI) / 180) * (hw - 1));
 }

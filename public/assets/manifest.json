@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T03:09:08.877Z",
+  "generatedAt": "2026-12-25T05:39:49.981Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -114,8 +114,8 @@
       "id": "audio-manifest",
       "kind": "audio",
       "path": "audio/audio-manifest.json",
-      "bytes": 55189,
-      "sha256": "db67ac4b4294131e7dafd752fb2a0525f5d912d1c05a20434d483f70f8068f2f",
+      "bytes": 58777,
+      "sha256": "94ba207d972abf3fe312e0f9bfdc3d12f66f79a6f3840b58bb885b37cefda68e",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -2757,6 +2757,150 @@
       "licence": "project-made"
     },
     {
+      "id": "wright.bound_1",
+      "kind": "audio",
+      "path": "audio/wright.bound_1.ogg",
+      "bytes": 13435,
+      "sha256": "46a06b1dd01f903c59588f3b0bf9f90602e1cbb061e1ce0a25aa8d69dd796c3f",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.deep_1",
+      "kind": "audio",
+      "path": "audio/wright.deep_1.ogg",
+      "bytes": 5833,
+      "sha256": "04880c1b8be8bf38fe3cebe972c6b3206eb9f8896e60afb366831603387f8b0a",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.deep_2",
+      "kind": "audio",
+      "path": "audio/wright.deep_2.ogg",
+      "bytes": 5778,
+      "sha256": "255743aab4ac99745b521d7f1bb184c894ce9f722591cc2f55dfff927ca32898",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.lid_1",
+      "kind": "audio",
+      "path": "audio/wright.lid_1.ogg",
+      "bytes": 11289,
+      "sha256": "1d45957dfaa96614ce841f19c3c5f71330a4c699f8cb67578bc28979da851491",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.lid_2",
+      "kind": "audio",
+      "path": "audio/wright.lid_2.ogg",
+      "bytes": 10857,
+      "sha256": "169cd8e7abd465e7ffae595da95ac6abad7a1654fdc349351d42635df2afc1f6",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.nail_1",
+      "kind": "audio",
+      "path": "audio/wright.nail_1.ogg",
+      "bytes": 7494,
+      "sha256": "5f3d154e940e9dbf683281be27527e424eb2d66603d848f925f9da5167a27244",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.nail_2",
+      "kind": "audio",
+      "path": "audio/wright.nail_2.ogg",
+      "bytes": 7413,
+      "sha256": "ecc2b2c8ad22bdcace00c043d56c431587c74705438621b0be0d1abeb855d1c2",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.nail_3",
+      "kind": "audio",
+      "path": "audio/wright.nail_3.ogg",
+      "bytes": 7354,
+      "sha256": "780044ff20e81f3971457f4395b63c66fb05c7b0f4cf4654da088f70187b8e7a",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.pull_1",
+      "kind": "audio",
+      "path": "audio/wright.pull_1.ogg",
+      "bytes": 9193,
+      "sha256": "814e9c8a968ac4234d1f8edc9700bb30b34c37a4d84fa85b4f52fee66dd7cca0",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.pull_2",
+      "kind": "audio",
+      "path": "audio/wright.pull_2.ogg",
+      "bytes": 9397,
+      "sha256": "f5f6b6268815b0100fcd55e96cc512f5c65aa549a36817985c176aa6dcc2989e",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.reel_1",
+      "kind": "audio",
+      "path": "audio/wright.reel_1.ogg",
+      "bytes": 13717,
+      "sha256": "bb6cfa2efa5162833fde66b032177d67cca59f6be25f2acdb259e916638f291b",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.run_1",
+      "kind": "audio",
+      "path": "audio/wright.run_1.ogg",
+      "bytes": 9724,
+      "sha256": "8b10ab3a738b24806776cef438c6ff9ac1514ea1729bb37c892e1d548fad7932",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.run_2",
+      "kind": "audio",
+      "path": "audio/wright.run_2.ogg",
+      "bytes": 9995,
+      "sha256": "de9fe5d3be8848897bff55e22523f476965685e5ddd5fe2bd7288c8f6fbdbf56",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.wax_1",
+      "kind": "audio",
+      "path": "audio/wright.wax_1.ogg",
+      "bytes": 10089,
+      "sha256": "1fdc4a17297c98063170be73799ff2e521e21a7cac71e92f8c687c818e26082b",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.windup_1",
+      "kind": "audio",
+      "path": "audio/wright.windup_1.ogg",
+      "bytes": 6112,
+      "sha256": "e90b9f506a09b1115cb6a0add456fdb6e0509c1c2c00f4db9ad604d6527d4ade",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.windup_2",
+      "kind": "audio",
+      "path": "audio/wright.windup_2.ogg",
+      "bytes": 6114,
+      "sha256": "4d10f3e612783cb7c0f71a2a6eb9012467a25c0896a50e28bd7c7123bf5b9621",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
       "id": "cantor.anim-events",
       "kind": "character",
       "path": "characters/cantor/anim-events.json",
@@ -2942,6 +3086,24 @@
       "path": "characters/weapon-warhammer/weapon-warhammer.glb",
       "bytes": 551448,
       "sha256": "fa5811e4b964371cff8ccfe358f70a8a7a56091a4ac3f55950180e152b551abe",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright.anim-events",
+      "kind": "character",
+      "path": "characters/wright/anim-events.json",
+      "bytes": 8135,
+      "sha256": "e35b598b1bf1249d4576e5bfdd0d8b24c6a9b2daa75676c54dd9b7da907215e7",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "wright",
+      "kind": "character",
+      "path": "characters/wright/wright.glb",
+      "bytes": 5104824,
+      "sha256": "dbd2e611a74d94f5da8ab5f867b13a479272ef968c8790e7fe0a0140e82018d1",
       "source": "blender",
       "licence": "project-made"
     },

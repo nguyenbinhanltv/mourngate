@@ -1131,21 +1131,25 @@ describe('wave survival', () => {
 });
 
 describe('boss rush', () => {
-  it('brings him back stronger every round, and pays at the end', () => {
+  it('brings Osmund and Wystan in turn, stronger every round, and pays at the end', () => {
     const w = hall(6);
     w.debug.god = true;
     const life: number[] = [];
+    const types: number[] = [];
     const affixes: number[] = [];
     for (let s = 0; s < seconds(120) && !w.director.victory; s++) {
       run(w, input({ stand: true }), 1);
       if (w.boss < 0 || w.director.boss.mode !== BossMode.Fight) continue;
+      types.push(w.enemies.type[w.boss]!);
       life.push(w.enemies.maxHp[w.boss]!);
       affixes.push(w.enemies.affix[w.boss]!);
       slay(w, w.boss);
     }
     expect(life).toHaveLength(BOSS_RUSH.rounds);
-    life.forEach((hp, k) => expect(hp / life[0]!).toBeCloseTo(BOSS_RUSH.hp ** k, 3));
-    expect(affixes.map((a) => a > 0)).toEqual([false, false, true, true, true]);
+    expect(types).toEqual([Boss, EnemyType.Wright, Boss, EnemyType.Wright, Boss]);
+    const share = life.map((hp, k) => hp / ENEMIES[types[k]!]!.hp);
+    share.forEach((hp, k) => expect(hp / share[0]!).toBeCloseTo(BOSS_RUSH.hp ** k, 3));
+    expect(affixes).toEqual([0, 0, Affix.Frozen, Affix.Stormcaller, Affix.Plagued]);
     expect(w.director.progress[Objective.BossRush]).toBe(BOSS_RUSH.rounds);
     expect(w.director.chest.state).not.toBe(ChestState.None);
     // Old bodies are gone: only the last one lies there.

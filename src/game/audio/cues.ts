@@ -1,7 +1,7 @@
 import type { AudioCategory, AudioCue } from '@/contracts/audio-manifest';
 import type { ZoneMood } from '@/contracts/level';
 import { BreakableKind, ClassId, DamageType, ENEMY_TYPE_COUNT, EnemyType, HazardKind, LootKind, ProjectileKind, Reaction, Slot } from '../core/ids';
-import { ENEMIES } from '../sim/tuning';
+import { ENEMIES, WRIGHT_AI } from '../sim/tuning';
 
 /**
  * Every sound of the game with its mix data. scripts/bake-audio.ts writes these rows (plus the files) to
@@ -154,6 +154,17 @@ export const CUES: readonly CueDef[] = [
   cue('boss.stagger', 'boss', -2, { spatial: false, maxConcurrent: 1, priority: 96, duck: [-9, 0.8, 1.4] }),
   cue('boss.death', 'boss', -1, { channels: 2, spatial: false, maxConcurrent: 1, priority: 98, duck: [-24, 5, 4] }),
 
+  // Wystan: iron, cord, planks and wax. He throws a nail every 0.9 s, so what comes with each of them is short and leaves room.
+  cue('wright.windup', 'boss', -11, { variations: 2, cooldownMs: 500, maxConcurrent: 1, priority: 72 }),
+  cue('wright.nail', 'boss', -6, { variations: 3, priority: 88, duck: [-3, 0.1, 0.35] }),
+  cue('wright.deep', 'boss', -7, { variations: 2, priority: 88, duck: [-3, 0.1, 0.35] }),
+  cue('wright.reel', 'boss', -5, { maxConcurrent: 1, priority: 92, duck: [-5, 0.9, 0.5] }),
+  cue('wright.pull', 'boss', -2, { variations: 2, priority: 94, duck: [-8, 0.3, 0.9] }),
+  cue('wright.bound', 'boss', -2, { spatial: false, maxConcurrent: 1, priority: 96, duck: [-9, 0.9, 1.2] }),
+  cue('wright.lid', 'boss', -1, { variations: 2, priority: 94, duck: [-8, 0.4, 1] }),
+  cue('wright.wax', 'boss', -6, { duck: [-4, 0.3, 0.7] }),
+  cue('wright.run', 'boss', -5, { variations: 2, duck: [-4, 0.5, 0.5] }),
+
   // Loot. Rarity goes from a dull knock to a choir.
   cue('loot.drop.common', 'loot', -20, { variations: 2, priority: 22 }),
   cue('loot.drop.magic', 'loot', -15, { variations: 2, priority: 40 }),
@@ -245,13 +256,41 @@ export const Q = {
   heroDeath: need('hero.death'), respawn: need('hero.respawn'), levelUp: need('hero.levelup'),
   crit: need('impact.crit'), heavy: need('impact.heavy'), stone: need('impact.stone'),
   emerge: need('enemy.emerge'), elite: need('enemy.elite'), warn: need('telegraph.warn'), warnBoss: need('telegraph.boss'),
-  bossIntro: need('boss.intro'), bossPhase: need('boss.phase'), bossStagger: need('boss.stagger'), bossRoar: need('boss.roar'), bossCinder: need('boss.cinder'),
+  bossStagger: need('boss.stagger'), bossRoar: need('boss.roar'), bossCinder: need('boss.cinder'),
+  nailDeeper: need('wright.deep'), bound: need('wright.bound'), run: need('wright.run'),
   goldDrop: need('loot.gold.drop'), pickup: need('loot.pickup'), gold: need('loot.gold'), globe: need('loot.globe'),
   gateOpen: need('gate.open'), gateClose: need('gate.close'), denied: need('ui.denied'), zone: need('ui.zone'), objective: need('ui.objective'), shrine: need('ui.shrine'),
   wardEnds: need('skill.reliquaryward.aftermath'), victory: need('music.victory'), defeat: need('music.defeat'),
-  voiceIntro: need('voice.cantor.intro'), voicePhase2: need('voice.cantor.phase2'), voicePhase3: need('voice.cantor.phase3'),
-  voiceDeath: need('voice.cantor.death'), voiceTriumph: need('voice.cantor.triumph'),
 } as const;
+
+/** The lines of a great enemy. -1: nobody has recorded it, and the words only stand on the screen (ui/boss-words.ts). */
+export interface BossVoice {
+  intro: number;
+  phase2: number;
+  phase3: number;
+  death: number;
+  triumph: number;
+  bound: number;
+}
+const speaker = (who: string): BossVoice => {
+  const line = (id: string): number => cueIndex(`voice.${who}.${id}`);
+  return { intro: line('intro'), phase2: line('phase2'), phase3: line('phase3'), death: line('death'), triumph: line('triumph'), bound: line('bound') };
+};
+export const VOICES: Readonly<Record<number, BossVoice>> = { [EnemyType.Boss]: speaker('cantor'), [EnemyType.Wright]: speaker('wright') };
+
+/** Sounds and the seconds after which each begins. */
+export type Scene = readonly (readonly [cue: number, after: number])[];
+/** How a great enemy rises, changes its phase, and falls after the sound in DEATH. */
+export const SCENES: Readonly<Record<number, { rise: Scene; phase: Scene; fall: Scene }>> = {
+  [EnemyType.Boss]: { rise: [[need('boss.intro'), 0]], phase: [[need('boss.phase'), 0]], fall: [] },
+  // He climbs out with his box on his back; at the end he lies down in it and closes the lid.
+  [EnemyType.Wright]: {
+    rise: [[need('wright.reel'), 0.9], [need('wright.lid'), 1.95], [need('boss.roar'), 2.05]],
+    // A knock from inside, then the lid bursts at the high point of the clip.
+    phase: [[need('wright.lid'), 0], [need('boss.roar'), 0.91], [need('wright.wax'), 0.94]],
+    fall: WRIGHT_AI.deathShakes.map((after) => [need('wright.lid'), after] as const),
+  },
+};
 
 const S = 8;
 export const SWING = table(3, [[0, 'hero.swing1'], [1, 'hero.swing2'], [2, 'hero.swing3']]);
@@ -291,7 +330,7 @@ export const ELEMENT = table(8, [
 ]);
 export const DEATH = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'enemy.husk.death'], [EnemyType.Votary, 'enemy.votary.death'], [EnemyType.Hauler, 'enemy.hauler.death'],
-  [EnemyType.Oathbound, 'enemy.oathbound.death'], [EnemyType.Boss, 'boss.death'], [EnemyType.Wright, 'boss.death'],
+  [EnemyType.Oathbound, 'enemy.oathbound.death'], [EnemyType.Boss, 'boss.death'], [EnemyType.Wright, 'wright.bound'],
 ]);
 export const VOICE = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'enemy.husk.voice'], [EnemyType.Votary, 'enemy.votary.voice'], [EnemyType.Hauler, 'enemy.hauler.voice'], [EnemyType.Oathbound, 'enemy.oathbound.voice'],
@@ -308,12 +347,12 @@ const ATTACKS: Readonly<Record<string, readonly [string, string]>> = {
   'cantor.mourners': ['boss.roar', 'enemy.emerge'],
   'cantor.cinderrain': ['boss.roar', 'boss.cinder'],
   'cantor.charge': ['boss.windup', 'boss.charge'],
-  'wright.nail': ['boss.windup', 'boss.cinder'],
-  'wright.cord': ['boss.windup', 'boss.chains'],
-  'wright.maul': ['boss.windup', 'boss.sweep'],
-  'wright.lidfall': ['boss.windup', 'boss.slam'],
-  'wright.seal': ['boss.windup', 'boss.cinder'],
-  'wright.walkcord': ['boss.windup', 'boss.charge'],
+  'wright.nail': ['wright.windup', 'enemy.hauler.sweep'],
+  'wright.cord': ['wright.reel', 'wright.pull'],
+  'wright.maul': ['wright.windup', 'boss.sweep'],
+  'wright.lidfall': ['wright.windup', 'wright.lid'],
+  'wright.seal': ['wright.windup', 'wright.wax'],
+  'wright.walkcord': ['wright.reel', 'wright.run'],
 };
 export const MAX_ATTACKS = 16;
 const attackTable = (which: 0 | 1): Int16Array => {
@@ -333,7 +372,7 @@ export const ATTACK = attackTable(1);
 export const HAZARD = table(24, [
   [HazardKind.MortarRed, 'hazard.explosion'], [HazardKind.RingRed, 'hazard.explosion'], [HazardKind.VolatileOrb, 'hazard.explosion'], [HazardKind.FrostBomb, 'hazard.frost'], [HazardKind.FirePatch, 'hazard.fire'],
   [HazardKind.PoisonPool, 'hazard.poison'], [HazardKind.LightningMark, 'hazard.lightning'], [HazardKind.WardWall, 'hazard.wall'], [HazardKind.BellToll, 'boss.toll'],
-  [HazardKind.HeroPillar, 'impact.holy'], [HazardKind.CoffinNail, 'boss.cinder'],
+  [HazardKind.HeroPillar, 'impact.holy'], [HazardKind.CoffinNail, 'wright.nail'],
 ]);
 /** Shots leaving the hand. The hero's are covered by the cast sounds. */
 export const SHOT = table(8, [[ProjectileKind.WaxOrb, 'enemy.votary.attack'], [ProjectileKind.BoneSpear, 'enemy.oathbound.attack'], [ProjectileKind.BossOrb, 'boss.cinder']]);

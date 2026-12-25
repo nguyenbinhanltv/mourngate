@@ -283,6 +283,12 @@ export class LevelBuilder {
     this.lane([x, z, x, z], r);
   }
 
+  /** A clearing where nothing is strewn either: warnings on this floor have to read at once. */
+  bareFloor(x: number, z: number, r: number): void {
+    this.clearing(x, z, r);
+    this.mark(this.collectSegment(x, z, x, z, r, r), Mark.Near);
+  }
+
   /** Keeps a path of the given half width free of solid props along x, z pairs. */
   lane(pts: readonly number[], half = 1.5): void {
     for (let i = 0; i + 3 < pts.length; i += 2) {

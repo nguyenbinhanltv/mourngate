@@ -23,10 +23,11 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 
 | Feature | State | Why, and what it is |
 |---|---|---|
-| Procedural undervaults | tested, played | Rooms and corridors from a seed; the same seed gives the same place, so a fault can be repeated. |
+| Procedural undervaults | tested, played | Rooms and corridors from a seed; the same seed gives the same place, so a fault can be repeated. Wystan waits at the end of every one. |
 | Fog of war, minimap, large map | played | Needed as soon as a place is not known by heart. |
 | Six tiers, twelve dungeon affixes | tested | Life, damage and reward scale; affixes add a rule to a whole run. |
 | Vigils (waves) and boss rush | tested, start played | Short runs for one build test. Best wave and best time are kept. |
+| Second great enemy: Wystan, the Blind Coffinwright | rules tested, bot played | He nails down your steps and pulls a cord between the nails, so you lay out the danger yourself, and a hero who runs round him winds it round him. Ends every undervault and takes rounds 2 and 4 of the boss rush. Plan and acceptance: `docs/great-enemy-2.md`. |
 | Save in localStorage | tested, played | Level, gear, stash, tree, board, tiers, settings. Written every four seconds and when the page is hidden. |
 
 ## Wave C: combat depth
@@ -63,7 +64,7 @@ Being built now:
 | Accessibility | planned, settings in `api.ts` | Size of the damage numbers, a second colour set for warnings, less flashing. |
 | Requiem as a leap | planned | The reference ultimate leaves the ground; ours was cast on the spot. |
 
-After that, in order of value for the effort: gear on the body (Wave C), a second great enemy for the Trial of Bells, a second set of rooms for the undervaults.
+After that, in order of value for the effort: gear on the body (Wave C), a relic of his own for Wystan, a second set of rooms for the undervaults.
 
 ## Decisions
 

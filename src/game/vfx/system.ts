@@ -1,11 +1,13 @@
 import type { VfxParams, VfxPreset } from '@/contracts/vfx-preset';
 import { Ev, HitFlag, type GameEvent } from '../core/events';
-import { BreakableKind, BuffId, ClassId, DamageType, EnemyType, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import { BreakableKind, BuffId, ClassId, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
 import type { Stage, Vfx } from '../render/types';
+import { staysInWeb } from '../render/web';
 import { U } from '../render/uniforms';
-import { BOSS, BOSS_AI, ENEMIES, LEAP, SKILLS } from '../sim/tuning';
+import { BossMode, SCRIPTS, Web } from '../sim/boss';
+import { BOSS, ENEMIES, LEAP, SKILLS, WRIGHT_AI } from '../sim/tuning';
 import type { World } from '../sim/world';
-import { Particles } from './particles';
+import { E, Particles } from './particles';
 import { PRESETS } from './presets';
 import { STORM_FADE } from './presets/starlesswinter';
 import footring, { RING_SIZE } from './presets/footring';
@@ -30,6 +32,10 @@ const STAR_CAST = 3;
 const SHOT_HEIGHT = 1.05;
 /** Reach of the ring that a leaping hero leaves behind, metres. */
 const LIFTOFF = 2.1;
+/** Seconds after his death when Wystan closes the lid over himself. */
+const LID_SHUTS = WRIGHT_AI.deathShakes[1];
+/** Bursts of sparks per second under his maul while he runs along the cords, and how far ahead of him, metres. */
+const GRIND = { rate: 45, ahead: 1.9 } as const;
 
 export interface VfxOptions {
   /** Marks on the floor. Wire it to DecalRing.add. */
@@ -107,6 +113,12 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   let aloft = false;
   /** Hazard index -> 1 once its meteor is in the air. */
   const falling = new Uint8Array(256);
+  /** Wystan: the cord that lies ready round him, nails already torn out, his lid open in a roar, sparks owed, and the pool slot of his body until the lid is shut. */
+  let coil: Entry | null = null;
+  let torn = 0;
+  let agape = false;
+  let grind = 0;
+  let corpse = -1;
 
   // ---------------------------------------------------------------------------------------------------- playback
 
@@ -320,6 +332,13 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       start('bosstoll', p);
       return;
     }
+    if (e.b === EnemyType.Wright) {
+      corpse = e.a;
+      p.y = ENEMIES[e.b]!.height * 0.5;
+      p.power = 2.2;
+      start('waxsplash', p);
+      return;
+    }
     p.y = ENEMIES[e.b]!.height * 0.45;
     p.power = 0.85 + e.v * 0.5 + (e.w >= Tier.Elite ? 0.4 : 0) + (e.b === EnemyType.Hauler ? 0.5 : 0);
     start(e.b === EnemyType.Votary ? 'waxsplash' : e.b === EnemyType.Husk ? 'bloodburst' : 'boneburst', p);
@@ -363,6 +382,19 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     if (id) arm(id, e.a, fill(e.x, e.z, e.dx, e.dz, e.w), e.v);
   };
 
+  /** The nail that another one was driven against: the closest of the web. */
+  const headOfNail = (w: World, p: VfxParams): void => {
+    const f = w.director.boss;
+    let closest = Infinity;
+    for (let n = 0; n < f.nails; n++) {
+      const d = Math.hypot(f.nailX[n]! - p.x, f.nailZ[n]! - p.z);
+      if (d >= closest) continue;
+      closest = d;
+      p.tx = f.nailX[n]!;
+      p.tz = f.nailZ[n]!;
+    }
+  };
+
   const hazardFires = (w: World, e: GameEvent): void => {
     for (let i = 0; i < running.length; i++) {
       if (running[i]!.hazard !== e.a) continue;
@@ -384,9 +416,37 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         p.tx = e.x + e.dx * e.v;
         p.tz = e.z + e.dz * e.v;
         p.power = h.r2[e.a]!;
+        if (w.enemies.type[h.owner[e.a]!] === EnemyType.Wright) {
+          p.radius = p.power;
+          start('coffinlid', p);
+          break;
+        }
         // The line of a charge only warns; the body does the harm, so no chains.
         p.variant = h.damage[e.a]! > 0 ? 0 : 1;
         start('chainline', p);
+        break;
+      case HazardKind.CoffinNail:
+        // Without harm of its own it is the mark of a seal: hot wax runs down the nail.
+        if (h.damage[e.a] === 0) {
+          p.y = 0.8;
+          p.power = 1.4;
+          p.variant = 1;
+          start('waxsplash', p);
+          break;
+        }
+        if (!staysInWeb(w.director.boss, e.x, e.z, 0)) {
+          p.variant = 1;
+          headOfNail(w, p);
+        }
+        start('naildrive', p);
+        break;
+      case HazardKind.Cord:
+        // A lane of his way lasts until he is through; only a band is a cord that is pulled.
+        if (h.dur[e.a]! > 0) break;
+        p.tx = e.x + e.dx * e.v;
+        p.tz = e.z + e.dz * e.v;
+        p.power = h.r2[e.a]!;
+        start('cordpull', p);
         break;
       case HazardKind.MortarRed:
         start('cindermeteor', p, 0.36);
@@ -453,10 +513,11 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         return;
       }
       case Ev.EnemySpawn:
-        if (e.b === EnemyType.Boss) {
+        if (e.w === Tier.Boss) {
           const p = fill(e.x, e.z, e.dx, e.dz, ENEMIES[e.b]!.radius * 1.4);
-          p.variant = 1;
-          p.duration = BOSS.introSeconds * BOSS_AI.riseShare;
+          // Osmund and the Trial rise out of the water of the font, Wystan's own yard is paved.
+          p.variant = e.b === EnemyType.Wright && w.director.mode !== 'bossrush' ? 0 : 1;
+          p.duration = BOSS.introSeconds * SCRIPTS[e.b]!.ai.riseShare;
           start('gravespawn', p);
         } else if (e.v > 0) start('gravespawn', fill(e.x, e.z, e.dx, e.dz, 0.9));
         return;
@@ -495,16 +556,25 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         start('herodeath', fill(e.x, e.z, 0, 1, 2.2));
         return;
       case Ev.BossPhase: {
+        // The lid of Wystan holds until the high point of his roar (watchWright).
+        if (w.enemies.type[e.a] === EnemyType.Wright) return;
         const p = fill(e.x, e.z, 0, 1, 9);
         p.variant = 1;
         start('bosstoll', p);
+        return;
+      }
+      case Ev.BossBound: {
+        const p = fill(e.x, e.z, 0, 1, w.enemies.radius[e.a]!);
+        p.variant = 1;
+        p.duration = e.v;
+        start('cordpull', p);
         return;
       }
       case Ev.BossStagger: {
         const p = fill(e.x, e.z, 0, 1, 4.5);
         p.variant = DamageType.Holy;
         start('impactring', p);
-        p.y = ENEMIES[EnemyType.Boss]!.height * 0.55;
+        p.y = ENEMIES[w.enemies.type[e.a]!]!.height * 0.55;
         p.power = 2;
         start('critburst', p);
         return;
@@ -553,6 +623,53 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     }
   };
 
+  /** What no event tells of Wystan and his web. */
+  const watchWright = (w: World, dt: number): void => {
+    const f = w.director.boss;
+    const e = w.enemies;
+    const i = w.boss;
+    const held = i >= 0 && f.bound === 1;
+    if (held && !coil) {
+      const p = fill(e.x[i]!, e.z[i]!, 0, 1, e.radius[i]!);
+      p.variant = 1;
+      p.power = 0;
+      // It lies there until the pull, however long that is held up.
+      p.duration = WRIGHT_AI.cord.red * 3;
+      coil = start('cordpull', p);
+    } else if (!held && coil) {
+      stop(coil);
+      coil = null;
+    }
+    if (f.torn > torn) {
+      const p = fill(f.nailX[f.torn - 1]!, f.nailZ[f.torn - 1]!, 0, 1, 1);
+      p.variant = 2;
+      start('naildrive', p);
+    }
+    torn = f.torn;
+    const open = i >= 0 && e.type[i] === EnemyType.Wright && (f.mode === BossMode.Change || f.mode === BossMode.Enrage) && f.mark === 1;
+    if (open && !agape) {
+      const p = fill(e.x[i]!, e.z[i]!, 0, 1, 9);
+      p.variant = 1;
+      start('coffinlid', p);
+    }
+    agape = open;
+    if (i >= 0 && f.web === Web.Walked && e.state[i] === EnemyState.Active && f.nextT <= 0) {
+      for (grind += dt * GRIND.rate; grind >= 1; grind--) {
+        const dx = Math.sin(e.yaw[i]!);
+        const dz = Math.cos(e.yaw[i]!);
+        particles.emit(E.dangerSpark, e.x[i]! + dx * GRIND.ahead, 0.25, e.z[i]! + dz * GRIND.ahead, 2, -dx, 0.7, -dz, 1);
+        particles.emit(E.dust, e.x[i]!, 0.15, e.z[i]!, 1, -dx, 0.3, -dz, 1.1);
+      }
+    }
+    if (corpse < 0 || (e.life[corpse] === Life.Dying && e.deathT[corpse]! < LID_SHUTS)) return;
+    if (e.life[corpse] === Life.Dying) {
+      const p = fill(e.x[corpse]!, e.z[corpse]!, Math.sin(e.yaw[corpse]!), Math.cos(e.yaw[corpse]!), 4);
+      p.variant = 2;
+      start('coffinlid', p);
+    }
+    corpse = -1;
+  };
+
   const system: VfxSystem = {
     particles,
     get active() {
@@ -573,6 +690,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     update(w, dt) {
       watchMortars(w);
       followLeap(w);
+      watchWright(w, dt);
       for (let i = running.length - 1; i >= 0; i--) {
         const s = running[i]!;
         place(w, s);
@@ -598,6 +716,10 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       while (running.length > 0) stop(running[running.length - 1]!);
       aloft = false;
       falling.fill(0);
+      coil = null;
+      torn = grind = 0;
+      agape = false;
+      corpse = -1;
       particles.clear();
     },
     async warmup() {

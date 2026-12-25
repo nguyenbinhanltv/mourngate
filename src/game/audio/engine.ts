@@ -2,12 +2,13 @@ import { type AudioCategory, type AudioManifest, validateAudioManifest } from '@
 import type { ZoneMood } from '@/contracts/level';
 import type { GameSettings } from '../api';
 import { Ev, type GameEvent, HitFlag } from '../core/events';
-import { BuffId, ClassId, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
+import { BuffId, ClassId, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
 import { clamp, clamp01 } from '../core/math';
 import { Rng } from '../core/rng';
 import type { World } from '../sim/world';
+import { staysInWeb } from '../render/web';
 import {
-  ATTACK, BREAK, CAST, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, SHOT, SHOT_HIT, STORM_SECONDS, SWING, TAIL, TAIL_DELAY, VOICE, WINDUP,
+  ATTACK, BREAK, CAST, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SWING, TAIL, TAIL_DELAY, VOICE, VOICES, WINDUP,
 } from './cues';
 import { closeLoop, type LoopSource, Music } from './music';
 import { synthesize, synthRate } from './synth';
@@ -384,6 +385,8 @@ class Engine implements AudioEngine {
   private warmed = -1;
   private boss = -1;
   private bossFell = false;
+  /** His own cord has held the Coffinwright before in this fight: he speaks about it once. */
+  private wasBound = false;
   private threat = 0;
   private nextHeartbeat = 0;
   private nextVoice = 0;
@@ -648,10 +651,11 @@ class Engine implements AudioEngine {
         break;
       case Ev.EnemyDeath:
         this.emit(DEATH[e.b] ?? -1, x, z);
-        if (e.w >= Tier.Elite && e.b !== EnemyType.Boss) this.emit(Q.heavy, x, z);
-        if (e.b === EnemyType.Boss) {
+        if (e.w === Tier.Elite) this.emit(Q.heavy, x, z);
+        if (e.w === Tier.Boss) {
           this.bossFell = true;
-          this.later(w, Q.voiceDeath, x, z, 3.4);
+          this.scene(w, SCENES[e.b]!.fall, x, z);
+          this.later(w, VOICES[e.b]!.death, x, z, 3.4);
           this.later(w, Q.victory, x, z, 8);
         }
         break;
@@ -672,7 +676,7 @@ class Engine implements AudioEngine {
       case Ev.HeroDeath:
         this.emit(Q.heroDeath, x, z);
         this.later(w, Q.defeat, x, z, 1.4);
-        if (w.boss >= 0) this.later(w, Q.voiceTriumph, x, z, 2.2);
+        if (w.boss >= 0) this.later(w, VOICES[w.enemies.type[w.boss]!]!.triumph, x, z, 2.2);
         break;
       case Ev.HeroRespawn:
         this.emit(Q.respawn, x, z);
@@ -696,7 +700,7 @@ class Engine implements AudioEngine {
         break;
       }
       case Ev.HazardFire:
-        this.emit(e.b === HazardKind.MortarRed && this.fromBoss(w, e.a) ? Q.bossCinder : (HAZARD[e.b] ?? -1), x, z);
+        this.emit(this.blast(w, e), x, z);
         break;
       case Ev.LootDrop:
         this.drop(w, e);
@@ -721,12 +725,18 @@ class Engine implements AudioEngine {
         // v = 1: the same phase again, but enraged.
         if (e.v > 0) this.emit(Q.bossRoar, x, z);
         else {
-          this.emit(Q.bossPhase, x, z);
-          this.later(w, e.b === 1 ? Q.voicePhase2 : Q.voicePhase3, x, z, 2.4);
+          const type = w.enemies.type[e.a]!;
+          this.scene(w, SCENES[type]!.phase, x, z);
+          this.later(w, e.b === 1 ? VOICES[type]!.phase2 : VOICES[type]!.phase3, x, z, 2.4);
         }
         break;
       case Ev.BossStagger:
         this.emit(Q.bossStagger, x, z);
+        break;
+      case Ev.BossBound:
+        this.emit(Q.bound, x, z);
+        if (!this.wasBound) this.later(w, VOICES[w.enemies.type[e.a]!]!.bound, x, z, 0.5);
+        this.wasBound = true;
         break;
       case Ev.Gate:
         this.emit(e.b ? Q.gateOpen : Q.gateClose, x, z);
@@ -748,7 +758,23 @@ class Engine implements AudioEngine {
   }
   private fromBoss(w: World, hazard: number): boolean {
     const owner = w.hazards.owner[hazard]!;
-    return owner >= 0 && w.enemies.type[owner] === EnemyType.Boss;
+    return owner >= 0 && w.enemies.tier[owner] === Tier.Boss;
+  }
+  /** What is heard when an area goes off. */
+  private blast(w: World, e: GameEvent): number {
+    const h = w.hazards;
+    if (e.b === HazardKind.MortarRed && this.fromBoss(w, e.a)) return Q.bossCinder;
+    // The seals at the nails and the bands along the cords only warn, their blow is heard as one. A lane is a leg of his way.
+    if (e.b === HazardKind.CoffinNail && h.damage[e.a] === 0) return -1;
+    if (e.b === HazardKind.CoffinNail && !staysInWeb(w.director.boss, e.x, e.z, 0)) return Q.nailDeeper;
+    if (e.b === HazardKind.Cord) return h.dur[e.a]! > 0 ? Q.run : -1;
+    return HAZARD[e.b] ?? -1;
+  }
+  private scene(w: World, sounds: Scene, x: number, z: number): void {
+    for (const [cue, after] of sounds) {
+      if (after > 0) this.later(w, cue, x, z, after);
+      else this.emit(cue, x, z);
+    }
   }
 
   private land(w: World, e: GameEvent, cls: number): void {
@@ -794,9 +820,10 @@ class Engine implements AudioEngine {
     if (w.boss >= 0) {
       const x = w.enemies.x[w.boss]!;
       const z = w.enemies.z[w.boss]!;
-      this.emit(Q.bossIntro, x, z);
-      this.later(w, Q.voiceIntro, x, z, 4.2);
-      this.bossFell = false;
+      const type = w.enemies.type[w.boss]!;
+      this.scene(w, SCENES[type]!.rise, x, z);
+      this.later(w, VOICES[type]!.intro, x, z, 4.2);
+      this.bossFell = this.wasBound = false;
     }
     this.boss = w.boss;
   }

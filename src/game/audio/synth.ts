@@ -24,6 +24,10 @@ const BELL = [0.5, 1, 1.18, 1.5, 2, 2.66, 3.01];
 const PLATE = [1, 1.59, 2.14, 3.01, 4.31];
 /** First match wins, so special ids stand before their family. */
 const PATCHES: readonly (readonly [RegExp, Patch])[] = [
+  [/^wright\.(nail|deep)/, { sec: 0.6, tone: [540, 0.7, PLATE], noise: [2400, 300, 0.8] }],
+  [/^wright\.reel/, { sec: 1, noise: [260, 1100, 0.7], tone: [98, 0.5, [1, 2, 3]], glide: 2.2, rise: 0.92, shake: 14 }],
+  [/^wright\.(pull|lid|bound|run)/, { sec: 1.2, noise: [1400, 220, 1], tone: [84, 1, [1, 1.63, 2.6]], glide: 0.6 }],
+  [/^wright\.wax/, { sec: 1.2, noise: [3800, 900, 1], rise: 0.06 }],
   [/^hero\.(swing|evade)|attack$|sweep$|rimeshards\.cast/, { sec: 0.4, noise: [500, 1500, 1], rise: 0.32 }],
   [/\.cast$|windup$|^telegraph/, { sec: 0.6, noise: [400, 2200, 0.8], tone: [110, 0.4, [1, 1.06, 2]], rise: 0.8, shake: 7 }],
   [/heartbeat|denied/, { sec: 0.35, tone: [90, 1, [1]], glide: 0.5 }],

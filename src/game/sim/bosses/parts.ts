@@ -1,8 +1,8 @@
-import { Anim, EnemyState, EnemyType, Tier } from '../../core/ids';
+import { Anim, DamageType, EnemyState, EnemyType, HazardKind, HazardShape, Tier } from '../../core/ids';
 import { dist2 } from '../../core/math';
 import { findSpot } from '../director';
 import { blameFor, blowDamage, enter, playOnce, spawnEnemy } from '../enemies';
-import { hazardSpec } from '../hazards';
+import { hazardSpec, spawnHazard } from '../hazards';
 import { castCircle, type Vec2 } from '../nav';
 import { ENEMIES, type BossAi, type EnemyAttack } from '../tuning';
 import type { World } from '../world';
@@ -46,6 +46,20 @@ export function holdSelf(w: World, i: number, seconds: number, stagger: number):
   e.stun[i] = Math.max(e.stun[i]!, seconds);
   enter(e, i, EnemyState.Stun, seconds);
   playOnce(e, i, Anim.Stun);
+}
+
+/** Ground that burns for a while after a blow, `by` = who is to blame for it. */
+export function burnGround(w: World, i: number, x: number, z: number, r: number, fire: Readonly<{ windup: number; seconds: number; tick: number; dps: number }>, by: number): void {
+  const s = hazardSpec(HazardKind.FirePatch, HazardShape.Circle, 1, x, z, r);
+  s.windup = fire.windup;
+  s.dur = fire.seconds;
+  s.tickEvery = fire.tick;
+  s.damage = blowDamage(w, i, fire.dps * fire.tick);
+  s.dtype = DamageType.Fire;
+  s.owner = i;
+  s.by = by;
+  s.keep = true;
+  spawnHazard(w, s);
 }
 
 export function escort(w: World, ai: BossAi, husks: number, votaries: number): void {

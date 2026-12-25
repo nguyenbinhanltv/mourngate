@@ -9,7 +9,7 @@ import { createWorld } from '@/game/sim/create';
 import { createDirector } from '@/game/sim/director';
 import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
 import { changeClass, leapHeight, placeHero, resetHero } from '@/game/sim/hero';
-import { createNav, isOpen, lineOfSight, setGate } from '@/game/sim/nav';
+import { createNav, isOpen, lineOfSight, nearestOpen, setGate, walkLine } from '@/game/sim/nav';
 import { ENEMIES, HERO, LEAP, MODS, SKILLS } from '@/game/sim/tuning';
 import type { World } from '@/game/sim/world';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
@@ -207,6 +207,7 @@ describe('where a leap comes down', () => {
   });
 
   const START = new Rng(5);
+  const ground = { x: 0, z: 0 };
   /** Leaps from random places a hero can stand on into random directions. Returns readable mistakes. */
   function leapAround(level: LevelDef, open: boolean, count: number): string[] {
     const stats = createStats();
@@ -229,6 +230,8 @@ describe('where a leap comes down', () => {
       const x = level.originX + START.next() * level.w * CELL;
       const z = level.originZ + START.next() * level.h * CELL;
       if (!isOpen(w.nav, x, z, HERO.radius)) continue;
+      // A gap between two props that a body fits into but could never have walked into is no place to leap from.
+      if (!nearestOpen(bare, x, z, HERO.radius, ground, 1) || !walkLine(bare, x, z, ground.x, ground.z, HERO.radius - 0.02)) continue;
       n++;
       placeHero(w, x, z, 0);
       const a = START.next() * Math.PI * 2;

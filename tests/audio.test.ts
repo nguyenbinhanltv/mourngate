@@ -2,21 +2,24 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AudioManifest, validateAudioManifest } from '@/contracts/audio-manifest';
-import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SWING, VOICE, WINDUP } from '@/game/audio/cues';
+import { ATTACK, BAR, BREAK, CAST, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SCENES, SWING, VOICE, VOICES, WINDUP } from '@/game/audio/cues';
 import { createAudio, levelAt, panAt, VOICE_CAP, VoicePolicy } from '@/game/audio/engine';
 import { MusicDirector, nextOnGrid, SCORE, Section, stemLevel } from '@/game/audio/music';
 import { synthesize, synthRate } from '@/game/audio/synth';
+import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
 import { ClassId, DamageType, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
-import { SCRIPTS } from '@/game/sim/boss';
-import type { World } from '@/game/sim/world';
-import { ENEMIES } from '@/game/sim/tuning';
+import { BossMode, SCRIPTS, Web } from '@/game/sim/boss';
+import { stepWorld } from '@/game/sim/step';
+import { createInput, type World } from '@/game/sim/world';
+import { ENEMIES, WRIGHT_AI } from '@/game/sim/tuning';
 import { SFX_PROMPTS, VOICE_LINES } from '../scripts/audio-prompts';
 import { decode, loudness, master, SR, wav } from '../scripts/bake-audio';
 import { call, costOf, finish, hashOf, lineRequest, sfxRequest } from '../scripts/gen-elevenlabs';
 import { arena, dummy } from './sim-arena';
+import { circle, clearAdds, fight, hall, holdLife, slay } from './sim-hall';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const AUDIO = join(ROOT, 'public/assets/audio');
@@ -35,11 +38,27 @@ describe('cue list', () => {
     for (const type of Object.keys(ENEMIES).map(Number)) {
       // The great enemies speak in lines at their phases, not in growls.
       if (!SCRIPTS[type]) expect(CUES[VOICE[type]!]).toBeDefined();
+      else for (const scene of [SCENES[type]!.rise, SCENES[type]!.phase, [[DEATH[type]!, 0] as const], SCENES[type]!.fall]) for (const [cue] of scene) expect(CUES[cue]?.category, `${type}`).toBe('boss');
       for (const a of ENEMIES[type]!.attacks.keys()) {
         expect(CUES[WINDUP[type * MAX_ATTACKS + a]!], `${type} attack ${a} wind-up`).toBeDefined();
         expect(CUES[ATTACK[type * MAX_ATTACKS + a]!], `${type} attack ${a}`).toBeDefined();
       }
     }
+  });
+  it('bursts the lid of Wystan at a change of phase when his clip does', () => {
+    const { clips } = JSON.parse(readFileSync(join(ROOT, 'public/assets/characters/wright/anim-events.json'), 'utf8')) as { clips: { roar: { events: { type: string; t: number; id: string }[] } } };
+    const cues = clips.roar.events.filter((e) => e.type === 'sfx_cue');
+    const { phase } = SCENES[EnemyType.Wright]!;
+    expect(phase.map(([cue]) => CUES[cue]!.id)).toEqual(cues.map((e) => e.id));
+    phase.forEach(([, after], n) => expect(Math.abs(after - cues[n]!.t * WRIGHT_AI.changeSeconds), cues[n]!.id).toBeLessThan(0.06));
+  });
+  it('lets a great enemy speak only in his own voice, and only what is recorded', () => {
+    for (const [type, lines] of Object.entries(VOICES)) {
+      for (const [name, cue] of Object.entries(lines)) if (cue >= 0) expect(CUES[cue]!.id).toBe(`voice.${ENEMIES[Number(type)]!.id}.${name}`);
+    }
+    const { bound, ...osmund } = VOICES[EnemyType.Boss]!;
+    expect(bound).toBe(-1);
+    expect(Math.min(...Object.values(osmund))).toBeGreaterThanOrEqual(0);
   });
   it('gives every skill of both classes a cast or an impact', () => {
     for (const cls of [ClassId.Penitent, ClassId.Rimebinder]) {
@@ -234,7 +253,7 @@ describe('engine without a sound card', () => {
 /** Drives the real engine with an audio context that only writes down which cue starts when. */
 interface Knob { value: number; lowest: number }
 interface Note { buffer: unknown; at: number; rate: number; path: Knob[] }
-const recorder = async (): Promise<{ audio: ReturnType<typeof createAudio>; notes: (cue: number) => Note[]; heard: (cue: number) => number[]; play: (w: World, seconds: number) => Promise<void> }> => {
+const recorder = async (): Promise<{ audio: ReturnType<typeof createAudio>; notes: (cue: number) => Note[]; heard: (cue: number) => number[]; forget: () => void; play: (w: World, seconds: number, step?: () => void) => Promise<void> }> => {
   const starts: Note[] = [];
   /** Jumps where the real one glides: what counts is how loud a path is, and how far it was ever turned down. */
   const param = (value = 0): Knob & object => {
@@ -274,10 +293,12 @@ const recorder = async (): Promise<{ audio: ReturnType<typeof createAudio>; note
     audio,
     notes,
     heard: (cue) => notes(cue).map((s) => s.at),
-    play: async (w, seconds) => {
+    forget: () => void (starts.length = 0),
+    play: async (w, seconds, step) => {
       for (let i = 0; i < Math.round(seconds * 60); i++) {
         ctx.currentTime += 1 / 60;
-        w.time += 1 / 60;
+        if (step) step();
+        else w.time += 1 / 60;
         audio.onEvents(w, { x: 0, z: 0 });
         w.events.clear();
         // Lines of the boss are loaded on demand, between two frames.
@@ -349,7 +370,7 @@ describe('sounds that are still to come', () => {
     killBoss(w);
     await play(w, 9);
     for (const [name, after] of Object.entries(CUE_TIMES)) {
-      const at = heard(Q[name as keyof typeof CUE_TIMES]);
+      const at = heard(name === 'victory' ? Q.victory : VOICES[EnemyType.Boss]!.death);
       expect(at, name).toHaveLength(1);
       expect(at[0]! - 1, name).toBeCloseTo(after, 1);
     }
@@ -362,7 +383,7 @@ describe('sounds that are still to come', () => {
     killBoss(w);
     await play(w, 2);
     await play(arena(), 10);
-    expect(heard(Q.voiceDeath)).toEqual([]);
+    expect(heard(VOICES[EnemyType.Boss]!.death)).toEqual([]);
     expect(heard(Q.victory)).toEqual([]);
 
     const paused = arena();
@@ -373,10 +394,94 @@ describe('sounds that are still to come', () => {
       await play(paused, 1 / 60);
       paused.time = time;
     }
-    expect(heard(Q.voiceDeath)).toEqual([]);
+    expect(heard(VOICES[EnemyType.Boss]!.death)).toEqual([]);
     await play(paused, 1.5);
-    expect(heard(Q.voiceDeath)).toHaveLength(1);
+    expect(heard(VOICES[EnemyType.Boss]!.death)).toHaveLength(1);
     audio.dispose();
+  }, 30_000);
+});
+
+describe('the fight of the Coffinwright', () => {
+  // One engine for all of them: it takes most of a second to fill its bank.
+  let ears: Awaited<ReturnType<typeof recorder>>;
+  beforeAll(async () => {
+    ears = await recorder();
+  }, 30_000);
+  // What the test before has started fades out in an empty room.
+  beforeEach(async () => {
+    await ears.play(arena(), 3);
+    ears.forget();
+  });
+  afterAll(() => ears.audio.dispose());
+  const times = (cue: string): number => ears.heard(id(cue)).length;
+  const among = (of: RegExp): string[] => CUES.filter((c) => of.test(c.id) && times(c.id) > 0).map((c) => c.id);
+  /** Steps the real fight and lets the engine listen, until `done`. */
+  const listen = async (w: World, move: boolean, done: () => boolean): Promise<void> => {
+    const inp = createInput();
+    for (let k = 0; k < 60 * 25 && !done(); k++) {
+      await ears.play(w, 1 / 60, () => {
+        if (move) circle(w, inp, 6);
+        stepWorld(w, inp, FIXED_DT);
+      });
+    }
+    expect(done(), 'the scene of this test').toBe(true);
+  };
+
+  it('reels before the pull and pulls once, however many cords there are', async () => {
+    const w = fight(0, 1, EnemyType.Wright);
+    const f = w.director.boss;
+    let red = false;
+    await listen(w, true, () => (red ||= f.web === Web.Red) && f.web === Web.None);
+    expect([times('wright.nail'), times('wright.deep'), times('wright.reel'), times('wright.pull')]).toEqual([3, 0, 1, 1]);
+    // The windlass is silent again before the cords snap: that silence says "now".
+    expect(ears.heard(id('wright.pull'))[0]! - ears.heard(id('wright.reel'))[0]!).toBeGreaterThan(manifest.cues[id('wright.reel')]!.durationSec!);
+  }, 30_000);
+
+  it('tells a new nail from blows on one that stands, also on the very same spot', async () => {
+    const w = fight(0, 1, EnemyType.Wright);
+    let after = 0;
+    await listen(w, false, () => w.director.boss.nails === 1 && w.enemies.attack[w.boss] !== 0 && ++after > 60);
+    expect([times('wright.nail'), times('wright.deep')]).toEqual([1, 2]);
+  }, 30_000);
+
+  it('gives every leg of his way along the cords its steps', async () => {
+    const w = fight(2, 1, EnemyType.Wright);
+    const f = w.director.boss;
+    let legs = 0;
+    await listen(w, true, () => {
+      clearAdds(w);
+      holdLife(w, 2);
+      if (f.web === Web.Walked) legs = f.nails;
+      return legs > 0 && f.web === Web.None;
+    });
+    expect(legs).toBeGreaterThanOrEqual(3);
+    expect(times('wright.run')).toBe(legs);
+  }, 30_000);
+
+  it('has no bell, no water and no words of Osmund in it, from his rise to his fall', async () => {
+    const w = hall(1, EnemyType.Wright);
+    w.debug.god = true;
+    let phase = 0;
+    await listen(w, true, () => {
+      if (w.boss < 0 || w.director.boss.mode !== BossMode.Fight) return phase > 1 && w.boss < 0;
+      if (w.enemies.phase[w.boss] === phase && phase++ === 0) holdLife(w, 1);
+      else if (phase === 2) slay(w, w.boss);
+      return false;
+    });
+    expect(among(/^(boss\.(intro|phase|death|toll|slam|charge|windup)|voice\..*)$/)).toEqual([]);
+    expect(times('boss.roar'), 'he roars when he has risen and when the lid flies open').toBe(2);
+  }, 30_000);
+
+  it('closes the lid on him when the picture does', async () => {
+    const w = arena();
+    await ears.play(w, 1 / 60);
+    w.events.push(Ev.EnemyDeath, 0, EnemyType.Wright, 0, 0, 0, 0, 0, Tier.Boss);
+    await ears.play(w, 9);
+    const start = ears.heard(id('wright.bound'))[0]!;
+    const lids = ears.heard(id('wright.lid')).map((at) => at - start);
+    expect(lids).toHaveLength(WRIGHT_AI.deathShakes.length);
+    for (const [k, after] of WRIGHT_AI.deathShakes.entries()) expect(lids[k]).toBeCloseTo(after, 1);
+    expect(ears.heard(Q.victory)).toHaveLength(1);
   }, 30_000);
 });
 

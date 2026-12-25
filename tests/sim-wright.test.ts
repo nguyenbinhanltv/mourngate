@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LevelDef } from '@/contracts/level';
 import { Ev } from '@/game/core/events';
 import { Affix, Anim, DamageType, EnemyState, EnemyType, HazardShape, HeroState, Life, Tier } from '@/game/core/ids';
-import { angleDelta, yawOf } from '@/game/core/math';
 import { RunRules } from '@/game/run-rules';
 import { Act, BossMode, SCRIPTS, type BossScript } from '@/game/sim/boss';
 import { holdSelf, warning } from '@/game/sim/bosses/parts';
@@ -72,20 +71,6 @@ describe('Wystan', () => {
     expect(damageEnemy(w, b, 500, DamageType.Physical, 0, 0, 0, 0)).toBe(0);
     run(w, input({ stand: true }), seconds(BOSS.introSeconds) + 2);
     expect([e.y[b], w.director.boss.mode]).toEqual([0, BossMode.Fight]);
-  });
-
-  it('stands where he rose, turns to the hero and takes his blows, for he has no moves yet', () => {
-    const w = fight(0, 1, Wright);
-    const e = w.enemies;
-    const b = w.boss;
-    const [x, z] = [e.x[b], e.z[b]];
-    const log = run(w, input({ moveX: 1 }), seconds(2));
-    expect(Math.abs(angleDelta(e.yaw[b]!, yawOf(w.hero.x - e.x[b]!, w.hero.z - e.z[b]!)))).toBeLessThan(0.1);
-    damageEnemy(w, b, 900, DamageType.Physical, 0, 0, 1, 0);
-    log.push(...run(w, input({ stand: true }), seconds(10)));
-    expect([e.x[b], e.z[b], e.anim[b]]).toEqual([x, z, Anim.Idle]);
-    expect(e.hp[b]).toBe(DEF.hp - 900);
-    expect([...only(log, Ev.EnemyAttack), ...only(log, Ev.HazardSpawn), ...only(log, Ev.HeroHit)]).toEqual([]);
   });
 
   it('breaks at two thirds and at one third, and four husks climb out each time', () => {

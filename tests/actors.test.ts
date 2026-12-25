@@ -12,7 +12,7 @@ import { GEAR_LOOKS } from '@/game/render/hero-view';
 import { BEAM_START, beamWidth, dropHeight, SETTLE } from '@/game/render/loot-view';
 import { U } from '@/game/render/uniforms';
 import { TRAIL_LIFE, WeaponTrail } from '@/game/render/weapon-trail';
-import { COMBAT, ENEMIES, LOOT, SKILLS } from '@/game/sim/tuning';
+import { COMBAT, ENEMIES, LOOT, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
 import { createEnemyPool, createHeroSim, createLootPool, type World } from '@/game/sim/world';
 import { BASES } from '@/game/systems/item-gen';
 
@@ -486,6 +486,43 @@ describe('actors view', () => {
     expect(husk).toBeCloseTo(1);
     expect(boss).toBeLessThan(0.4);
     s.dispose();
+  });
+
+  it('burns every great enemy lower than a husk, so that the flames never cover what his arms announce', () => {
+    const s = setup();
+    [EnemyType.Husk, EnemyType.Boss, EnemyType.Wright].forEach((type, i) => {
+      spawn(s.w, i, i * 3);
+      s.w.enemies.type[i] = type;
+      s.w.enemies.tier[i] = type === EnemyType.Husk ? Tier.Normal : Tier.Boss;
+      s.w.enemies.status[i] = Status.Burn;
+    });
+    tick(s, 90);
+    const drawn = s.layers.actors.children.filter((c) => c.name.startsWith('crowd')).map((c) => rowsOf(c as Mesh)).filter((r) => r.count > 0);
+    const [husk, ...great] = drawn.map((r) => r.data[14]!);
+    expect(husk).toBeCloseTo(1);
+    expect(great).toHaveLength(2);
+    for (const burn of great) expect(burn).toBeCloseTo(0.45);
+    s.dispose();
+  });
+
+  it('puts out the light of a dead body at once, but the candles of Wystan only when he shuts the lid', () => {
+    const lit = (type: number, seconds: number): number => {
+      const s = setup();
+      spawn(s.w, 0);
+      s.w.enemies.type[0] = type;
+      s.w.enemies.tier[0] = Tier.Boss;
+      kill(s.w, 0);
+      s.w.enemies.deathT[0] = seconds;
+      tick(s);
+      const row = s.layers.actors.children.filter((c) => c.name.startsWith('crowd')).map((c) => rowsOf(c as Mesh)).find((r) => r.count > 0)!;
+      s.dispose();
+      return row.data[20]!;
+    };
+    expect(lit(EnemyType.Boss, 1)).toBe(0);
+    const shut = WRIGHT_AI.deathShakes[1];
+    expect(lit(EnemyType.Wright, shut - 0.1)).toBeCloseTo(lit(EnemyType.Wright, 0.05));
+    expect(lit(EnemyType.Wright, 0.05)).toBeGreaterThan(0.3);
+    expect(lit(EnemyType.Wright, shut + 1)).toBe(0);
   });
 
   it('keeps corpses when the sim reuses their slots, up to a fixed number', () => {

@@ -6,12 +6,12 @@ import { Act, type BossScript } from '../boss';
 import { breakAlong } from '../breakables';
 import { damageHero } from '../combat';
 import { blameFor, blowDamage } from '../enemies';
-import { hazardSpec, spawnHazard } from '../hazards';
+import { spawnHazard } from '../hazards';
 import { blame, Cause } from '../ledger';
 import { syncBreakables, type Vec2 } from '../nav';
 import { BOSS, BOSS_AI, COMBAT, ENEMIES, type EnemyAttack } from '../tuning';
 import { ATTACK_SLOTS, type World } from '../world';
-import { chargeLength, escort, holdSelf, warning } from './parts';
+import { burnGround, chargeLength, escort, holdSelf, warning } from './parts';
 
 /**
  * Osmund, the Drowned Cantor. What keeps him fair beside the rules of the stage: the bell has a safe ring under it and an
@@ -202,17 +202,7 @@ function leaveCrack(w: World, i: number, x: number, z: number): void {
   const crack = BOSS_AI.crack;
   let n = 0;
   for (let a = 0; a < h.cap; a++) if (h.active[a] && h.kind[a] === HazardKind.FirePatch && h.team[a] === 1) n++;
-  if (n >= crack.max) return;
-  const s = hazardSpec(HazardKind.FirePatch, HazardShape.Circle, 1, x, z, crack.radius);
-  s.windup = crack.windup;
-  s.dur = crack.seconds;
-  s.tickEvery = crack.tick;
-  s.damage = blowDamage(w, i, crack.dps * crack.tick);
-  s.dtype = DamageType.Fire;
-  s.owner = i;
-  s.by = blame(w, i, Cause.Crack);
-  s.keep = true;
-  spawnHazard(w, s);
+  if (n < crack.max) burnGround(w, i, x, z, crack.radius, crack, blame(w, i, Cause.Crack));
 }
 
 // ----------------------------------------------------------------------------------------------------------- the charge

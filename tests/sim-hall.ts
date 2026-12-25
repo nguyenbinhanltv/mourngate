@@ -126,32 +126,49 @@ export function dodge(w: World, inp: HeroInput): void {
   inp.pressed = blow < 0.12 || pinned ? 1 << Slot.Evade : 0;
 }
 
+/** Runs round him at `r` metres, always the same way. The ring shifts towards the middle where it would touch the walls. */
+export function circle(w: World, inp: HeroInput, r: number): void {
+  const h = w.hero;
+  const { x: homeX, z: homeZ } = w.level.boss!;
+  const [bx, bz] = [w.enemies.x[w.boss]! - homeX, w.enemies.z[w.boss]! - homeZ];
+  const share = Math.min(1, Math.max(0, 9.5 - r) / Math.max(1e-3, Math.hypot(bx, bz)));
+  const dx = h.x - homeX - bx * share;
+  const dz = h.z - homeZ - bz * share;
+  const d = Math.hypot(dx, dz);
+  const out = Math.max(-1, Math.min(1, r - d));
+  const length = Math.hypot(1, out);
+  inp.moveX = (dz + dx * out) / d / length;
+  inp.moveZ = (dz * out - dx) / d / length;
+}
+
 // ---------------------------------------------------------------------------------------------------------- ways out
 
 /** Time a player needs to see a warning and start to walk. */
 const REACTION = 0.25;
 type Escape = 'walk' | 'evade';
+/** Seconds into the wind-up at which the mark shows, and seconds from the strike until the last blow has fallen. */
+interface Span { shown?: number; lasts?: number }
 /** Hits taken by a hero who watches the attack that just began for a moment and then leaves in one direction, or stays (null). */
-function hitsWhen(w: World, i: number, direction: number | null, by: Escape): number {
+function hitsWhen(w: World, i: number, direction: number | null, by: Escape, { shown = 0, lasts }: Span): number {
   const { windup, active } = ENEMIES[w.enemies.type[i]!]!.attacks[w.enemies.attack[i]!]!;
   const inp = input({ stand: true });
-  const log = run(w, inp, seconds(REACTION));
+  const log = run(w, inp, seconds(shown + REACTION));
   if (direction !== null) {
     inp.moveX = Math.sin(direction);
     inp.moveZ = Math.cos(direction);
     if (by === 'evade') inp.pressed = 1 << Slot.Evade;
   }
-  log.push(...run(w, inp, seconds(windup - REACTION + active) + 6));
+  log.push(...run(w, inp, seconds(windup - shown - REACTION + (lasts ?? active)) + 6));
   return only(log, Ev.HeroHit).length;
 }
 /** `begin` sets the scene anew and starts the attack. Standing must hurt, and one of sixteen straight ways out must not. */
-export function expectWayOut(w: World, begin: () => number, by: Escape, what: string): void {
+export function expectWayOut(w: World, begin: () => number, by: Escape, what: string, span: Span = {}): void {
   // Blows are counted, not felt.
   w.debug.god = false;
   w.stats.maxHp = w.hero.hp = 1e9;
-  expect(hitsWhen(w, begin(), null, by), `${what}: standing`).toBeGreaterThan(0);
+  expect(hitsWhen(w, begin(), null, by, span), `${what}: standing`).toBeGreaterThan(0);
   let least = Infinity;
-  for (let k = 0; k < 16 && least > 0; k++) least = Math.min(least, hitsWhen(w, begin(), (k * Math.PI) / 8, by));
+  for (let k = 0; k < 16 && least > 0; k++) least = Math.min(least, hitsWhen(w, begin(), (k * Math.PI) / 8, by, span));
   expect(least, `${what}: ${by}`).toBe(0);
 }
 export function clearField(w: World): void {

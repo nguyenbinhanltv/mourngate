@@ -33,11 +33,11 @@ Signatures are fixed; add helpers freely inside your own files.
 | `sim/hazards.ts` | `spawnHazard(w, spec)`, `stepHazards(w, dt)`, `pointInHazard(w, i, x, z, pad)`, `inStorm(w, x, z, pad)`. Areas with the same `HazardPool.lead` are one trail: a victim takes one tick, however many of them it stands in |
 | `sim/nav.ts` | `Nav`, `createNav(level)`, `updateFlow(nav, x, z)`, `sampleFlow(nav, x, z, out)`, `moveCircle(nav, x, z, dx, dz, r, out)`, `lineOfSight(nav, ax, az, bx, bz)`, `findPath(nav, ax, az, bx, bz, out: Float32Array): number`, `setGate(nav, gateIndex, open)`, `queryEnemies(w, x, z, r, out: Int16Array): number` (spatial hash), `nearestOpen(nav, x, z, r, out, reach?, sameSide?)`, `addWall` / `removeWall` / `wallStands` for the walls elites raise. Such a wall gives way before it pushes a body through a gate or a level wall |
 | `sim/enemies.ts` | `spawnEnemy(w, type, x, z, tier, affix, group, ambush): number`, `stepEnemies(w, dt)`, `bodyScale(type, tier)`, `bodyHp(type, tier)`: size and life of a tier, `EnemyDef.elite` included |
-| `sim/boss.ts` | the stage of the great enemies: `startBoss(w, x, z, arena, affix, type?)`, `stepBoss(w, i, dt)`, `stepBossDeath`, phases, chains, rests, rage. `BossScript` is what a great enemy has to bring, `SCRIPTS[type]` who has one; whether a body fights here is said by `Tier.Boss`, not by its type. Views read `BossFight`, they never write it |
-| `sim/bosses/*` | `cantor.ts` (Osmund) and `wright.ts` (Wystan): the moves of one great enemy each; `parts.ts`: what they share. These modules, `boss.ts` and `enemies.ts` import each other in a circle: while loading they may use constants of `tuning.ts` and `ids.ts` only |
-| `sim/director.ts` | `DirectorState`, `createDirector(level, mode?)`, `stepDirector(w, dt)`: packs, gates, the boss and his reward, waves, boss rush |
+| `sim/boss.ts` | the stage of the great enemies: `startBoss(w, x, z, arena, affix, type?)`, `stepBoss(w, i, dt)`, `stepBossDeath`, phases, chains, rests, rage. `BossScript` is what a great enemy has to bring, `SCRIPTS[type]` who has one; whether a body fights here is said by `Tier.Boss`, not by its type. `endChain(w, i)` lets a script make the running attack the last of its chain. Views read `BossFight`, they never write it |
+| `sim/bosses/*` | `cantor.ts` (Osmund) and `wright.ts` (Wystan): the moves of one great enemy each; `parts.ts`: what they share. `wright.ts` also exports `cordCount(f)`, the cords of the web, for the views (see below). These modules, `boss.ts` and `enemies.ts` import each other in a circle: while loading they may use constants of `tuning.ts` and `ids.ts` only |
+| `sim/director.ts` | `DirectorState`, `createDirector(level, mode?)`, `stepDirector(w, dt)`: packs, gates, the boss and his reward, waves, boss rush. Who waits in which round of the Trial is `BOSS_RUSH.order`; a level that names a great enemy (`LevelDef.boss.type`) keeps him in every round |
 | `sim/loot.ts` | `dropLoot(w, x, z, tier, luck)`, `stepLoot(w, dt)`, `pickup(w, i)`; the item goes to `w.lootItems` until `GameApi` moves it to the inventory. `dropItem(w, x, z, item)` and `layDown(w, item)` (the player's own drop, not picked up again until he has walked away) return the drop index or -1 when the ground is full. `World.bagRoom` counts the free slots of the bag: `pickup` lowers it, `RunRules` sets it |
-| `sim/bot.ts` | `createBot(kit?: BotKit): Bot`: plays a run like a careful player, through `HeroInput` alone; `bot(w, input)` before every `stepWorld`. `BotKit` lets it wear items, learn skills and salvage. Its habits (reaction time, spacing, patience) are the table `BOT` in `sim/tuning.ts`. In the game only the debug tools use it (autopilot); it is also the measure of balance in `tests/play-report.ts`, `tests/sim-run.test.ts` and `scripts/parity/rules.mjs` |
+| `sim/bot.ts` | `createBot(kit?: BotKit): Bot`: plays a run like a careful player, through `HeroInput` alone; `bot(w, input)` before every `stepWorld`. `BotKit` lets it wear items, learn skills and salvage. Its habits (reaction time, spacing, patience) are the table `BOT` in `sim/tuning.ts`. In the game only the debug tools use it (autopilot); it is also the measure of balance in `tests/play-report.ts` (one round of the Trial: `--kind bossrush --first 2 --last 2`), `tests/sim-wright-bot.test.ts`, `tests/sim-run.test.ts` and `scripts/parity/rules.mjs` |
 | `systems/stats.ts` | `HeroStats`, `createStats()` (given) |
 | `systems/stats-compute.ts` | `computeStats(p: Profile, out: HeroStats): void`, `xpForLevel(l)`, `itemPower(it)` |
 | `systems/item-gen.ts` | `BASES`, `AFFIXES`, `POWERS`, `generateItem(rng, ilvl, rarity, slot?, uid)`, `rollRarity(rng, luck)` |
@@ -48,7 +48,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
-| `systems/dungeon-gen.ts` | `generateDungeon(seed, tier): LevelDef` |
+| `systems/dungeon-gen.ts` | `generateDungeon(seed, tier): LevelDef`. Every undervault ends in Wystan's yard, a sealed rotunda with a bare floor of 9 m. A seed names the same halls for good (the daily descent lives on it): whoever takes something out keeps its draws from `rng` |
 | `render/stage.ts` | `createStage(canvas, opts): Promise<Stage>` renderer, scene, camera, pipeline, light pool, quality |
 | `render/camera.ts` | `IsoCamera` follow, look-ahead, zoom, trauma shake, free orbit, `screenToGround(nx, ny, out)`, `worldToScreen(x, y, z, out)` |
 | `render/lights.ts` | `LightPool` fixed number of point lights; `flash(x, y, z, color, intensity, radius, life)`, `setStatic(lights: LightDef[])` |
@@ -66,3 +66,18 @@ Signatures are fixed; add helpers freely inside your own files.
 | `ui/hud.ts` | imperative HUD: `createHud(root, api): Hud` `sync(w, cam, dt)` |
 | `ui/panels/*.tsx` | React drawers, `useGame()` |
 | `game.ts` | `Game` wires everything and implements `GameApi` |
+
+### The web of Wystan
+
+He lays it with nails and draws it with a cord, and the views draw what `BossFight` (`sim/boss.ts`) says at each moment.
+
+| Moment | Fields |
+|---|---|
+| nail thrown, 0.35 s into each `nail` | `nails` grows by one, `nailX`/`nailZ` say where, `nailT` runs from -0.95 to 0 in the air and goes on counting. A nail closer than 1.5 m to another has a warning and a blow but no entry: it drives the old one deeper |
+| reel, 0.85 s from the start of `cord` | `web` = `Web.Slack`: all `cordCount(f)` cords hang, no danger |
+| red, 1.15 s | `web` = `Web.Red`: cord n is taut and red when bit n of `taut` is set, the others stay slack. `bound` = 1 when the pull will hold him. Nothing of this changes until the pull |
+| pull | `web`, `taut` and `bound` are 0 again. `Ev.BossBound` when he is held; he goes into `Stun` without an `Active` |
+| `walkcord`, wind-up and way | `web` = `Web.Walked`: only cords 0 to nails - 2, no way back. `stopX`/`stopZ` are where he turns, `torn` nails are out of the floor, and a cord goes with its second nail |
+| end of the chain, a stun, a change of phase, his death | cords go at once; `nailEnd` counts from 0.5 s (and the rest of the last flight) down to 0, then `nails` is 0. It is -1 while they stand, and goes on over his corpse |
+
+The red bands and the lanes of his way are hazards of kind `Cord`, and the seals of kind `CoffinNail`, all with damage 0: they only warn. The blow is dealt once for all of them, by the pull, the seal or his body. `fairWeb` leaves the cord closest to the hero slack while he has no straight way out of 2.8 m or less; `tests/sim-wright-web.test.ts` proves it over thousands of webs.

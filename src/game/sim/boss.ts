@@ -42,7 +42,7 @@ export interface BossScript {
   release(w: World, i: number, k: number, blow: Vec2): number;
   /** Every step of the active time. Returns an Act. */
   act(w: World, i: number, k: number, dt: number): number;
-  /** Every step he lives, whatever he does. */
+  /** Every step he lives, whatever he does, and every step of his corpse. */
   tick?(w: World, i: number, dt: number): void;
   /** His chain is over, by its end, a stun, a change of phase or his death. May be called when nothing is left to take away. */
   drop?(w: World, i: number): void;
@@ -72,7 +72,7 @@ export interface BossFight {
   /** Seconds in the last phase; 1 once berserk. */
   lastPhaseT: number;
   enraged: number;
-  /** Rings or cinders still to come, seconds to the next one, and direction and turn of the opening in the rings. */
+  /** Rings, cinders or blows still to come, seconds to the next one, and direction and turn of the opening in the rings. */
   left: number;
   nextT: number;
   gapYaw: number;
@@ -84,21 +84,30 @@ export interface BossFight {
   readonly nailX: Float32Array;
   readonly nailZ: Float32Array;
   readonly nailT: Float32Array;
-  /** Seconds until the nails sink, -1 while they stand. */
+  /** Seconds until all of them are gone into the floor, -1 while they stand. */
   nailEnd: number;
-  /** One bit per taut cord: bit n runs from nail n to the next. */
-  taut: number;
-  /** Cords: 0 none, 1 slack, 2 red. */
+  /** He has torn out that many, the first ones first. */
+  torn: number;
+  /** Where he turns while he runs along the cords: at nail n, or as near to it as he gets. */
+  readonly stopX: Float32Array;
+  readonly stopZ: Float32Array;
+  /** Web. */
   web: number;
-  /** 1 from the moment the cords turn red when they will hold him. */
+  /** One bit per taut cord: cord n runs from nail n to the next, the last one back to nail 0. */
+  taut: number;
+  /** 1 while the cords are red and will hold him at the pull. */
   bound: number;
 }
-const NAILS = 5;
+/** Cords between the nails: none; all slack and harmless; the taut ones red, the others slack; the taut ones alone, and he runs along them. */
+export const Web = { None: 0, Slack: 1, Red: 2, Walked: 3 } as const;
+/** Nails in one web at most. */
+export const NAILS = 5;
 
 export const createBossFight = (): BossFight => ({
   mode: BossMode.None, homeX: 0, homeZ: 0, arena: 0, chain: -1, step: 0, lastChain: -1, rest: 0, walk: 0, lastPhaseT: 0, enraged: 0,
   left: 0, nextT: 0, gapYaw: 0, gapTurn: 0, mark: 0,
-  nails: 0, nailX: new Float32Array(NAILS), nailZ: new Float32Array(NAILS), nailT: new Float32Array(NAILS), nailEnd: -1, taut: 0, web: 0, bound: 0,
+  nails: 0, nailX: new Float32Array(NAILS), nailZ: new Float32Array(NAILS), nailT: new Float32Array(NAILS), nailEnd: -1,
+  torn: 0, stopX: new Float32Array(NAILS), stopZ: new Float32Array(NAILS), web: Web.None, taut: 0, bound: 0,
 });
 
 /** BossAi.patterns with attack indices in place of ids. */
@@ -139,7 +148,7 @@ export function startBoss(w: World, x: number, z: number, arena: number, affix: 
 
 /** No nail and no cord: the start of a fight, and its end when the hero falls. */
 export function clearWeb(f: BossFight): void {
-  f.nails = f.taut = f.web = f.bound = 0;
+  f.nails = f.torn = f.web = f.taut = f.bound = 0;
   f.nailEnd = -1;
 }
 
@@ -358,6 +367,12 @@ function chainReady(w: World, i: number, chain: readonly number[]): boolean {
   return scriptOf(w, i).ready?.(w, i, first) ?? true;
 }
 
+/** The attack that begins now is the last one of its chain, whatever was to follow. */
+export function endChain(w: World, i: number): void {
+  const f = w.director.boss;
+  if (f.chain >= 0) f.step = CHAINS[w.enemies.type[i]!]![w.enemies.phase[i]!]![f.chain]!.length - 1;
+}
+
 function nextStep(w: World, i: number): void {
   const e = w.enemies;
   const f = w.director.boss;
@@ -405,7 +420,7 @@ function windUp(w: World, i: number): void {
   const active = script.release(w, i, k, blow);
   if (e.state[i] === EnemyState.Windup) enter(e, i, EnemyState.Active, active);
   w.events.push(Ev.EnemyImpact, i, k, blow.x, blow.z, Math.sin(e.yaw[i]!), Math.cos(e.yaw[i]!), atk.radius, type);
-  w.events.push(Ev.Shake, 0, 0, blow.x, blow.z, 0, 0, atk.weight === 'boss' ? COMBAT.trauma.boss : COMBAT.trauma.heavy);
+  if (atk.weight !== 'light') w.events.push(Ev.Shake, 0, 0, blow.x, blow.z, 0, 0, atk.weight === 'boss' ? COMBAT.trauma.boss : COMBAT.trauma.heavy);
 }
 
 /** One step of the active time. Returns what to draw. */
@@ -429,6 +444,7 @@ function act(w: World, i: number, dt: number): number {
 export function stepBossDeath(w: World, i: number, before: number): void {
   const e = w.enemies;
   const script = scriptOf(w, i);
+  script.tick?.(w, i, e.deathT[i]! - before);
   if (before === 0) {
     e.anim[i] = Anim.Death;
     script.drop?.(w, i);

@@ -10,7 +10,7 @@ import {
 import { CAP } from '../core/constants';
 import { Affix, Anim, ANIM_COUNT, ENEMY_TYPE_COUNT, EnemyState, EnemyType, Life, Status, Tier } from '../core/ids';
 import { clamp01, lerp, lerpAngle, smoothstep as smooth } from '../core/math';
-import { COMBAT, ENEMIES } from '../sim/tuning';
+import { COMBAT, ENEMIES, WRIGHT_AI } from '../sim/tuning';
 import type { World } from '../sim/world';
 import type { CharacterAsset, ClipInfo } from './character-loader';
 import { groundHolds, groundUnder } from './ground-field';
@@ -159,6 +159,9 @@ const FROZEN_SECONDS = 0.5;
 export function dissolveAt(age: number, frozen: boolean): number {
   return frozen ? clamp01((age - FROZEN_START) / FROZEN_SECONDS) : clamp01((age - COMBAT.corpseTime) / COMBAT.dissolveTime);
 }
+
+/** Seconds after death until the light of a body goes out, 0 when not named. Wystan lies down among his candles before he shuts the lid. */
+const LIT_FOR: Readonly<Record<number, number>> = { [EnemyType.Wright]: WRIGHT_AI.deathShakes[1] };
 
 const wrap = (v: number): number => v - Math.floor(v);
 
@@ -620,7 +623,8 @@ export class Crowd {
     ease(m.chill, i, s & Status.Chill ? 1 : 0, up, down);
     if (s & Status.Frozen) m.frozen[i] = Math.min(1, m.frozen[i]! + dt * 16);
     else ease(m.frozen, i, 0, up, down);
-    ease(m.burn, i, s & Status.Burn ? 1 : 0, up, down);
+    // On a great enemy the flames are as large as he is: they may not cover what his arms announce.
+    ease(m.burn, i, s & Status.Burn ? (e.tier[i] === Tier.Boss ? 0.45 : 1) : 0, up, down);
     ease(m.venom, i, e.affix[i]! & Affix.Plagued && !dying ? 0.8 : 0, up, down);
     const winding = e.state[i] === EnemyState.Windup && !dying;
     ease(m.glow, i, winding ? 0.3 + 0.7 * clamp01(e.stateT[i]! / Math.max(0.05, e.stateDur[i]!)) : 0, up, down);
@@ -674,12 +678,11 @@ export class Crowd {
       d[o + 11] = s.glow[i]!;
       d[o + 12] = s.chill[i]!;
       d[o + 13] = s.frozen[i]!;
-      // On the boss the flames are as large as he is: they may not cover what his arms announce.
-      d[o + 14] = s.burn[i]! * (s.type[i] === EnemyType.Boss ? 0.45 : 1);
+      d[o + 14] = s.burn[i]!;
       d[o + 15] = s.venom[i]!;
       d[o + 16] = d[o + 17] = d[o + 18] = 0;
       d[o + 19] = s.seed[i]!;
-      d[o + 20] = s.life[i] === Life.Dying ? glow * Math.max(0, 1 - s.age[i]! * 1.5) : glow;
+      d[o + 20] = s.life[i] === Life.Dying ? glow * clamp01(1 - (s.age[i]! - (LIT_FOR[s.type[i]!] ?? 0)) * 1.5) : glow;
       d[o + 21] = hover;
       d[o + 22] = s.olderRow[i]!;
       d[o + 23] = s.olderShare[i]!;

@@ -935,6 +935,20 @@ function drowned(r: Rng, sec: number, f0: (t: number) => number, path: VowelPath
 }
 /** The bronze bell in the Cantor's chest. */
 const TOLL = 73.4;
+/** Dry wood or cord under load: slow stick-slip in short resonances. */
+const creak = (r: Rng, sec: number, rate: Curve, size: number, env: (t: number) => number): Buf =>
+  grind(r, sec, rate, [{ f: 310 * size, t60: 0.07, g: 1 }, { f: 742 * size, t60: 0.05, g: 0.9 }, { f: 1490 * size, t60: 0.035, g: 0.6 }, { f: 2630 * size, t60: 0.02, g: 0.35 }], env);
+/** One tooth of a wooden ratchet. */
+function tooth(r: Rng): Take {
+  const t = new Take(0.09);
+  const f = r.range(820, 940);
+  return t.add(modal(r, 0.08, [{ f, t60: 0.045, g: 1 }, { f: f * 2.3, t60: 0.03, g: 0.7 }, { f: f * 4.1, t60: 0.015, g: 0.4 }])).add(snap(r, 0.0015, 1200, 8000), 0.5);
+}
+/** The throat of an old man: high, thin and full of air where the Cantor is deep and many. */
+const wheeze = (r: Rng, sec: number, f0: Curve, path: VowelPath, env: (t: number) => number): Buf =>
+  beast(r, { sec, f0, path, env, tract: 1.12, sub: 0.2, rough: 0.55, breath: 0.95, air: 0.9, hard: 1.6 });
+/** Air drawn sharply through the nose. */
+const sniffle = (r: Rng, sec: number, env: (t: number) => number): Buf => unit(shape(filt(noise(r, sec, 'pink'), 'bp', line([0, 1500], [sec, 3100]), 1.6), env));
 
 /**
  * Speech without words: the vowels of the written line set the mouth, consonants cut and hiss, the melody is a chant.
@@ -1536,6 +1550,73 @@ const RECIPES: Record<string, Recipe> = {
     // Out of the noise a clean open fifth: the choir is free.
     t.take(choir(r, 5, [50, 57, 62, 69], [[0, 'o'], [2, 'a'], [4.6, 'u']], swell(2.4, 1.1, 1.2), { voices: 6 }), 0.55, 3.8);
     return t.reverb('cathedral', 0.35);
+  },
+
+  // --- The Blind Coffinwright: no bell and no water, everything dry ----------------------------------------------------
+  'wright.windup': (r) => {
+    const t = new Take(0.85);
+    const rise = (x: number): number => (x / 0.5) ** 1.3 * min(1, max(0, 0.62 - x) / 0.1);
+    t.add(whisper(r, 0.7, [[0, 'e'], [0.55, 'i']], 1.12, rise)).add(sniffle(r, 0.62, rise), 0.35);
+    return t.add(creak(r, 0.75, line([0, 26], [0.6, 46]), 1, swell(0.4, 0.22, 0.14)), 0.5).reverb('crypt', 0.14);
+  },
+  'wright.nail': (r, v) => {
+    const t = new Take(1.1);
+    t.add(thump(0.8, 145, 40, 0.03, 0.12, 3), 1.15).take(stone(r, v), 0.8).add(snap(r, 0.004, 900, 9000), 0.7);
+    t.add(plate(r, 0.9, r.range(500, 560), 0.55, 0.96), 0.6);
+    return t.each((c) => drive(unit(c), 1.6)).reverb('crypt', 0.18);
+  },
+  'wright.deep': (r) => {
+    // Iron on iron: higher than the first blow, short, and hardly any floor in it.
+    const t = new Take(0.8);
+    t.add(plate(r, 0.6, r.range(860, 930), 0.24, 0.98)).add(snap(r, 0.003, 1500, 11000), 0.6).add(thump(0.4, 190, 74, 0.02, 0.06, 2.2), 0.8);
+    t.add(unit(debris(r, 0.6, { count: 26, spread: 0.08, f: [900, 5200], t: [0.0008, 0.006], tone: 0.3 })), 0.3, 0.02);
+    return t.reverb('crypt', 0.16);
+  },
+  'wright.reel': (r) => {
+    const t = new Take(1.12);
+    const rise = (x: number): number => 0.25 + 0.75 * (x / 0.95) ** 1.4 * min(1, max(0, 1.04 - x) / 0.08);
+    // The ratchet runs faster and faster, the cord climbs with it.
+    for (let at = 0.02, gap = 0.125; at < 0.96; at += gap, gap *= 0.9) t.take(tooth(r), 0.35 + 0.6 * at, at);
+    t.add(creak(r, 1.04, line([0, 24], [0.95, 120]), 1.25, rise), 0.8);
+    const strain = shape(filt(filt(noise(r, 1.04), 'bp', (x) => 260 * 4.2 ** (x / 0.95), 11), 'bp', (x) => 260 * 4.2 ** (x / 0.95), 5), rise);
+    return t.add(unit(strain), 0.55).reverb('crypt', 0.14);
+  },
+  'wright.pull': (r) => {
+    const t = new Take(1.6);
+    for (let k = 0; k < 5; k++) {
+      const at = k * 0.011 + r.range(0, 0.004);
+      t.add(snap(r, 0.0035, 1300, 12000), 0.6, at).add(string(r, 1.3, [73.4, 87.3, 110, 130.8, 146.8][k]! * r.range(0.99, 1.01), 0.8, 0.42), 0.5, at);
+    }
+    t.add(whoosh(r, { sec: 0.4, apex: 0.05, lo: 500, hi: 2600, body: 0.3, edge: 0.3 }), 0.5).add(thump(1, 130, 36, 0.045, 0.2, 2.8), 1.25);
+    return t.each((c) => drive(unit(c), 1.8)).reverb('crypt', 0.2);
+  },
+  'wright.bound': (r, v) => {
+    const t = new Take(2.1);
+    t.add(snap(r, 0.004, 1100, 10000), 0.6).add(creak(r, 1.3, line([0, 110], [1.2, 22]), 0.9, pluck(0.03, 0.42)), 0.8);
+    t.add(wheeze(r, 1.5, line([0, 236], [0.12, 262], [1.3, 148]), [[0, 'a'], [0.4, 'e'], [1.3, 'u']], (x) => min(1, x / 0.03) * exp(-x / 0.42)), 0.85, 0.05);
+    return t.add(thump(1.2, 120, 34, 0.05, 0.24, 2.8), 1.1, 0.42).take(wood(r, 0.8, 0.8), 0.6, 0.42).take(stone(r, v), 0.45, 0.42).reverb('crypt', 0.2);
+  },
+  'wright.lid': (r) => {
+    const t = new Take(2);
+    t.add(thump(1.6, 118, 30, 0.05, 0.3, 3.2), 1).take(wood(r, 1.2, 0.8), 1.5).take(wood(r, 1.2, 1.3), 0.7, 0.012).add(snap(r, 0.007, 450, 6000), 0.9);
+    // The hollow of the box.
+    t.add(unit(modal(r, 1, [{ f: 84, t60: 0.75, g: 1 }, { f: 137, t60: 0.5, g: 0.8 }, { f: 221, t60: 0.36, g: 0.55 }, { f: 356, t60: 0.22, g: 0.35 }])), 0.7);
+    t.add(unit(shape(filt(noise(r, 1.4, 'pink'), 'bp', drop(1500, 380, 0.18), 0.6), pluck(0.03, 0.24))), 0.6, 0.02);
+    return t.each((c) => drive(unit(c), 1.9)).reverb('crypt', 0.26);
+  },
+  'wright.wax': (r) => {
+    const t = new Take(1.7);
+    t.add(unit(shape(filt(noise(r, 1.5), 'hp', drop(5200, 2600, 0.3)), (x) => min(1, x / 0.02) * (0.3 * exp(-x / 0.5) + 0.7 * exp(-x / 0.09)))), 0.7);
+    t.add(fire(r, 1.6, (x) => min(1, x / 0.05) * exp(-x / 0.42), 1.2)).add(thump(0.6, 105, 48, 0.04, 0.12, 2.2), 0.8);
+    for (let k = 0; k < 9; k++) t.add(unit(shape(filt(noise(r, 0.12, 'pink'), 'bp', r.range(500, 1100), 1.2), swell(0.025, 0.014, 0.03))), 0.4 * r.range(0.4, 1), r.next() ** 1.3 * 0.5);
+    return t.reverb('crypt', 0.18);
+  },
+  'wright.run': (r) => {
+    const t = new Take(1.15);
+    t.add(plate(r, 0.35, r.range(1150, 1300), 0.12, 0.98), 0.35).add(creak(r, 0.25, line([0, 260], [0.22, 90]), 1.6, pluck(0.004, 0.09)), 0.45);
+    for (let k = 0; k < 4; k++) t.take(wood(r, 0.5, 0.9), 0.7 + 0.1 * k, 0.04 + k * 0.2).add(thump(0.4, 118, 42, 0.035, 0.09, 2.6), 0.6, 0.04 + k * 0.2);
+    t.add(whoosh(r, { sec: 0.95, apex: 0.5, lo: 170, hi: 760, body: 0.9, edge: 0.05 }), 0.7);
+    return t.each((c) => drive(unit(c), 1.5)).reverb('crypt', 0.16);
   },
 
   // --- Loot -----------------------------------------------------------------------------------------------------------

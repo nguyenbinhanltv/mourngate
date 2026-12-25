@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { KIT, type KitPiece } from '@/contracts/kit';
 import { CellType, type LevelDef } from '@/contracts/level';
@@ -255,8 +256,18 @@ describe('dungeon generator', () => {
     expect(generateDungeon(77, 5).spawns).not.toEqual(generateDungeon(77, 4).spawns);
   });
 
+  it('keeps halls, doors and groups of every seed: a day or a seed somebody wrote down stays the same place', () => {
+    const hash = createHash('sha256');
+    for (let seed = 1; seed <= 30; seed++) {
+      const l = generateDungeon(seed, seed % 13);
+      hash.update(JSON.stringify([l.w, l.h, l.originX, l.originZ, l.cells.map((c) => Number(c === CellType.Wall)), l.zone, l.gates, l.stations, l.heroSpawn, l.spawns]));
+    }
+    // Taken from the generator before Wystan moved in, without the guards he replaced. A new value here moves every seed.
+    expect(hash.digest('hex').slice(0, 16)).toBe('dcaa3278479d1f11');
+  });
+
   it(`makes ${SEEDS} sound, solvable dungeons in less than 60 ms each`, () => {
-    let bosses = 0, vaults = 0, shrines = 0;
+    let vaults = 0, shrines = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       const tier = seed % 13;
       const name = `seed ${seed} tier ${tier}`;
@@ -275,14 +286,36 @@ describe('dungeon generator', () => {
       const seal = level.gates.find((g) => g.id === 'seal')!;
       expect(seal.needs.some((id) => isElite(level, id)), `${name}: the seal needs an elite`).toBe(true);
       for (const kind of ['waypoint', 'exit', 'chest']) expect(level.stations.some((s) => s.kind === kind), `${name}: ${kind}`).toBe(true);
-      if (level.boss) bosses++;
       if (level.gates.some((g) => g.id === 'vault')) vaults++;
       if (level.stations.some((s) => s.kind === 'shrine')) shrines++;
     }
-    expect(bosses).toBeGreaterThan(SEEDS * 0.35);
-    expect(bosses).toBeLessThan(SEEDS * 0.65);
     expect(vaults).toBeGreaterThan(SEEDS * 0.25);
     expect(shrines).toBeGreaterThan(SEEDS * 0.8);
+  }, 30000);
+
+  it(`ends in Wystan's yard in all of ${SEEDS} seeds: six pieces of his work around a bare floor`, () => {
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const name = `seed ${seed}`;
+      const level = generateDungeon(seed, seed % 13);
+      const { x, z, arenaRadius, type } = level.boss!;
+      expect([type, arenaRadius], name).toEqual([EnemyType.Wright, 11]);
+      const from = (p: { x: number; z: number }): number => Math.hypot(p.x - x, p.z - z);
+      const within = <T extends { x: number; z: number }>(list: readonly T[], r: number): T[] => list.filter((p) => from(p) < r);
+      // A torch at the rim of the cut would miss the wall it hangs on.
+      const props = within(level.props, 16).filter((p) => from(p) < 13 || !/^(torch|banner)_wall/.test(p.piece));
+      expect(findConflicts({ ...level, props, breakables: within(level.breakables, 16), lights: within(level.lights, 13) }), name).toEqual([]);
+      // He is alone, behind the seal, and the way out is his.
+      expect(within(level.spawns, 13), name).toEqual([]);
+      expect(from(level.stations.find((s) => s.kind === 'exit')!), name).toBeCloseTo(9, 5);
+      expect(level.gates.filter((g) => g.sealsForBoss).map(from), name).toEqual([12]);
+
+      const pieces = within(level.props, 11.9);
+      const count = (piece: string): number => pieces.filter((p) => p.piece === piece).length;
+      expect([count('sarcophagus_open'), count('table'), count('weapon_rack'), count('sarcophagus') > 0], name).toEqual([3, 1, 1, true]);
+      expect(count('brazier'), name).toBeGreaterThanOrEqual(4);
+      // Half a cell of the grid is lost at the edge of the bare floor.
+      expect(within(pieces, 8.7).map((p) => p.piece), name).toEqual(['floor_medallion']);
+    }
   }, 30000);
 
   it('hangs, stands and lights its rooms like the campaign', () => {

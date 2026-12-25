@@ -7,6 +7,8 @@ import chainline from './chainline';
 import changeofvow from './changeofvow';
 import cindercleave from './cindercleave';
 import cindermeteor from './cindermeteor';
+import coffinlid from './coffinlid';
+import cordpull from './cordpull';
 import critburst from './critburst';
 import detonate from './detonate';
 import emberdeath from './emberdeath';
@@ -26,6 +28,7 @@ import levelup from './levelup';
 import liftoff from './liftoff';
 import lightningmark from './lightningmark';
 import lootflare from './lootflare';
+import naildrive from './naildrive';
 import penance from './penance';
 import poisonpool from './poisonpool';
 import portal from './portal';
@@ -51,6 +54,6 @@ export const PRESETS: readonly VfxPreset[] = [
   rimeshards, hollowstar, wintersgrasp, shroudoffrost, frostshell, starlesswinter, umbralveil,
   impactring, hitspark, critburst, frostnova, umbralburst, shatter, thermal, hemorrhage, detonate,
   bloodburst, emberdeath, boneburst, waxsplash,
-  slamcrack, chainline, cindermeteor, bosstoll, frostbomb, volatileorb, lightningmark, poisonpool, gravering, gravespawn,
+  slamcrack, chainline, cindermeteor, bosstoll, naildrive, cordpull, coffinlid, frostbomb, volatileorb, lightningmark, poisonpool, gravering, gravespawn,
   levelup, potion, evade, lootflare, breakage, portal, herodeath,
 ];

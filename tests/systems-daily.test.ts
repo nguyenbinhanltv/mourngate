@@ -18,14 +18,15 @@ function print(seed: number, tier: number): string {
 }
 
 describe('the daily descent', () => {
-  // These rows are history: a change here takes a day away from everyone who has played it.
+  // These rows are history: a change here takes a day away from everyone who has played it. It happened once, before the first
+  // of these days, when Wystan's yard became the end of every undervault.
   it.each([
-    ['2027-01-14', 0, 1746565248, ['ironRanks'], '192x176 451b2c75'],
-    ['2027-01-14', 3, 1721398820, ['coldFloors', 'volatileDead', 'longShadow'], '288x136 d0aee671'],
-    ['2027-01-14', 5, 1771731677, ['coldFloors', 'huntingStorm', 'bloodPrice', 'swollenRanks'], '216x240 a9fdd3f7'],
-    ['2027-02-28', 0, 2134788306, ['swiftDead'], '188x232 44c2b0d3'],
-    ['2027-02-28', 3, 2109621878, ['huntingStorm', 'bloodPrice', 'longShadow'], '256x176 82d8bb77'],
-    ['2027-02-28', 5, 2092844259, ['coldFloors', 'huntingStorm', 'thinVeil', 'whettedBlades'], '280x184 67f8f72f'],
+    ['2027-01-14', 0, 1746565248, ['ironRanks'], '192x176 70536e5'],
+    ['2027-01-14', 3, 1721398820, ['coldFloors', 'volatileDead', 'longShadow'], '288x136 ccaadb89'],
+    ['2027-01-14', 5, 1771731677, ['coldFloors', 'huntingStorm', 'bloodPrice', 'swollenRanks'], '216x240 31e5afdf'],
+    ['2027-02-28', 0, 2134788306, ['swiftDead'], '188x232 3d48ccab'],
+    ['2027-02-28', 3, 2109621878, ['huntingStorm', 'bloodPrice', 'longShadow'], '256x176 5fd4605f'],
+    ['2027-02-28', 5, 2092844259, ['coldFloors', 'huntingStorm', 'thinVeil', 'whettedBlades'], '280x184 34c7fb57'],
   ])('is the same for everyone and for ever: %s on tier %i', (day, tier, seed, afflictions, layout) => {
     expect(dailySeed(day, tier)).toBe(seed);
     expect(dungeonAffixesOf(afflictionsOf(seed, tier)).map((a) => a.id)).toEqual(afflictions);

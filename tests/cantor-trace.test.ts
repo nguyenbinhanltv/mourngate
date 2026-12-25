@@ -5,7 +5,7 @@ import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
 import { Affix, DamageType, EnemyState, EnemyType, Status } from '@/game/core/ids';
 import { applyStatus, damageEnemy } from '@/game/sim/combat';
-import { ENEMIES } from '@/game/sim/tuning';
+import { BOSS_RUSH, ENEMIES } from '@/game/sim/tuning';
 import { createInput, type World } from '@/game/sim/world';
 import { run, seconds } from './sim-arena';
 import { clearAdds, dodge, fight, hall, holdLife, slay } from './sim-hall';
@@ -16,6 +16,8 @@ import { clearAdds, dodge, fight, hall, holdLife, slay } from './sim-hall';
  */
 const FILE = fileURLToPath(new URL('./fixtures/cantor-trace.json', import.meta.url));
 const RECORD = process.env.TRACE === 'record';
+/** When this was recorded the Trial was his alone, with these affixes from round to round. */
+Object.assign(BOSS_RUSH, { order: [0, 0, Affix.Stormcaller, Affix.Frozen, Affix.Plagued].map((affix) => ({ type: EnemyType.Boss, affix })) });
 /** Steps between two rows. */
 const EVERY = 30;
 /**

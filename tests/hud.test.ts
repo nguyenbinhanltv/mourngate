@@ -2,8 +2,10 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Ev, HitFlag } from '@/game/core/events';
 import { Affix, EnemyType, LootKind, Rarity } from '@/game/core/ids';
 import { freeEnemy } from '@/game/sim/enemies';
-import { SKILLS } from '@/game/sim/tuning';
+import { ENEMIES, SKILLS } from '@/game/sim/tuning';
+import { SCRIPTS } from '@/game/sim/boss';
 import { Notice } from '@/game/sim/director';
+import { BOSS_WORDS } from '@/game/ui/boss-words';
 import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-text';
 import { isSafeCamp, Meter } from '@/game/ui/hud';
 import { runDetail } from '@/game/run-detail';
@@ -186,6 +188,94 @@ describe('messages', () => {
     expect(cards()).toEqual(['boss']);
     wait(3.2);
     expect(cards()).toEqual(['line', 'side']);
+  });
+});
+
+describe('the words of a great enemy', () => {
+  /** The interface in front of one of them, and everything it is told to show. */
+  const meet = (type: number): { said: () => string[]; seen: () => string[]; appear: () => void; tell: (ev: number, a?: number, b?: number, v?: number) => void; wait: (seconds: number) => void; t: Toasts; card: () => unknown[][] } => {
+    const t = new Toasts({ append() {} } as unknown as HTMLElement);
+    const say = vi.spyOn(t, 'say');
+    const message = vi.spyOn(t, 'message');
+    const intro = vi.spyOn(t, 'bossIntro');
+    const w = (event?: object): World => ({
+      events: { count: event ? 1 : 0, items: [event] }, boss: 0, enemies: { type: [type] }, level: { name: 'Vault', zones: [{ name: 'Vault' }] },
+    }) as unknown as World;
+    return {
+      t,
+      said: () => say.mock.calls.map((c) => c.join(': ')),
+      seen: () => message.mock.calls.map((c) => c[0]),
+      card: () => intro.mock.calls,
+      appear: () => t.bossAppears(w()),
+      tell: (ev, a = 0, b = 0, v = 0) => t.onEvents(w({ type: ev, a, b, v, w: 0 }), 1),
+      wait: (seconds) => { for (let i = 0; i < seconds * 60; i++) t.update(1 / 60); },
+    };
+  };
+
+  it('exist for each of them, and no two share a line', () => {
+    const all: string[] = [];
+    for (const type of Object.keys(SCRIPTS).map(Number)) {
+      expect(BOSS_WORDS[type], ENEMIES[type]!.name).toBeDefined();
+      (function read(node: unknown): void {
+        if (typeof node === 'string') all.push(node);
+        else if (node) Object.values(node).forEach(read);
+      })(BOSS_WORDS[type]);
+    }
+    expect(all.every((line) => line.length > 0)).toBe(true);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('are his own at every moment of the fight', () => {
+    const { t, said, seen, card, appear, tell } = meet(EnemyType.Wright);
+    const banner = vi.spyOn(t, 'banner');
+    appear();
+    expect(card()).toEqual([['Wystan, the Blind Coffinwright', 'He has your measure']]);
+    tell(Ev.BossPhase, 0, 1);
+    tell(Ev.BossPhase, 0, 2);
+    tell(Ev.BossPhase, 0, 2, 1);
+    expect(seen()).toEqual(['The lid splits. Candlelight leaks through.', 'Hot wax runs down every seam.', 'He stops measuring.']);
+    tell(Ev.HeroDeath);
+    tell(Ev.EnemyDeath, 0, EnemyType.Wright);
+    tell(Ev.Toast, Toast.BossSlain, EnemyType.Wright);
+    expect(said()).toEqual([
+      'Wystan: Too long for the box. I will take off the ends.', 'Wystan: Then the last one is mine. Lie down beside me.', 'Wystan: No more measuring. Any length will do.',
+      'Wystan: A good fit.', 'Wystan: It fits.',
+    ]);
+    expect(banner.mock.calls[0]!.slice(0, 2)).toEqual(['The lid is closed', 'The Coffinwright rests']);
+  });
+
+  it('wait until his name has been read, and are not said after something newer', () => {
+    const first = 'Wystan: Stand still. I measure by the sound of your feet.';
+    const a = meet(EnemyType.Wright);
+    a.appear();
+    a.wait(3);
+    expect(a.said()).toEqual([]);
+    a.wait(1.5);
+    expect(a.said()).toEqual([first]);
+    const b = meet(EnemyType.Wright);
+    b.appear();
+    b.tell(Ev.BossPhase, 0, 1);
+    b.wait(6);
+    expect(b.said()).not.toContain(first);
+  });
+
+  it('explain the cord round his body once in a fight', () => {
+    const { t, said, tell } = meet(EnemyType.Wright);
+    tell(Ev.BossBound);
+    tell(Ev.BossBound);
+    expect(said()).toEqual(['Wystan: That is my own cord.']);
+    t.reset();
+    tell(Ev.BossBound);
+    expect(said()).toHaveLength(2);
+  });
+
+  it('leave Osmund to his voice where he has no line on the screen', () => {
+    const { said, appear, tell, wait } = meet(EnemyType.Boss);
+    appear();
+    wait(6);
+    tell(Ev.HeroDeath);
+    tell(Ev.EnemyDeath, 0, EnemyType.Boss);
+    expect(said()).toEqual([]);
   });
 });
 

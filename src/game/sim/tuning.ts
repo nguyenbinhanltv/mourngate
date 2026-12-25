@@ -341,7 +341,7 @@ export const ENEMIES: Readonly<Record<number, EnemyDef>> = {
     ],
   },
   [EnemyType.Wright]: {
-    id: 'wright', name: 'Wystan, the Blind Coffinwright', hp: 7400, speed: 3.5, accel: 10, turnRate: 3, radius: 1.35, height: 5, mass: 1000, keepMin: 0, keepMax: 3.4, xp: 900, flinch: 0, elite: { hp: 1, scale: 1 },
+    id: 'wright', name: 'Wystan, the Blind Coffinwright', hp: 9000, speed: 3.5, accel: 10, turnRate: 3, radius: 1.35, height: 5, mass: 1000, keepMin: 0, keepMax: 3.4, xp: 900, flinch: 0, elite: { hp: 1, scale: 1 },
     attacks: [
       atk({ id: 'nail', name: 'Taking the Measure', anim: Anim.Attack2, windup: 0.35, active: 0.05, recover: 1.1, range: 30, damage: 30, hazard: HazardKind.CoffinNail, radius: 1.7 }),
       atk({ id: 'cord', name: 'Drawing the Cord', anim: Anim.Special1, windup: 2, active: 0.1, recover: 1, range: 30, damage: 44, hazard: HazardKind.Cord, radius: 0.8, weight: 'heavy' }),
@@ -810,10 +810,10 @@ export const WRIGHT_AI = {
   husks: [0, 4, 4],
   votaries: [0, 0, 0],
   deathShakes: [1.2, 3.1],
-  /** A nail this close to another of its web only drives that one deeper. Nails stay `inset` inside the arena; seconds in the air. */
-  nail: { near: 1.5, inset: 0.6, fuse: 0.95 },
-  /** Seconds a band is red, and the farthest way out of it that counts as fair. */
-  cord: { red: 1.15, way: 2.8 },
+  /** A nail this close to another of its web only drives that one deeper. Nails stay `inset` inside the arena. Seconds in the air, and seconds they need to sink. */
+  nail: { near: 1.5, inset: 0.6, fuse: 0.95, sink: 0.5 },
+  /** Seconds a band is red, and the ways out of it that count as fair: straight ones of these lengths, that much farther from every danger than its reach. */
+  cord: { red: 1.15, directions: 16, strides: [0.8, 1.3, 1.8, 2.3, 2.8], spare: 0.05 },
   /** A taut cord this close to his middle holds him: seconds, and share of the stagger bar. */
   bind: { reach: 0.7, seconds: 1.6, stagger: 0.12 },
   /** Wax burns at the nails after the seal, but never at two that are closer than `apart`. */
@@ -903,7 +903,7 @@ export const WAVES = {
   firstDamage: 0.65,
 } as const;
 
-/** Boss rush: the same cantor, harder every time. */
+/** Boss rush, the Trial of Bells: Osmund and Wystan in turn, harder every time. */
 export const BOSS_RUSH = {
   rounds: 5,
   firstDelay: 2.5,
@@ -912,8 +912,8 @@ export const BOSS_RUSH = {
   breather: 6,
   /** Who waits in each round, and the affix he brings. */
   order: [
-    { type: EnemyType.Boss, affix: 0 }, { type: EnemyType.Boss, affix: 0 }, { type: EnemyType.Boss, affix: Affix.Stormcaller },
-    { type: EnemyType.Boss, affix: Affix.Frozen }, { type: EnemyType.Boss, affix: Affix.Plagued },
+    { type: EnemyType.Boss, affix: 0 }, { type: EnemyType.Wright, affix: 0 }, { type: EnemyType.Boss, affix: Affix.Frozen },
+    { type: EnemyType.Wright, affix: Affix.Stormcaller }, { type: EnemyType.Boss, affix: Affix.Plagued },
   ],
   /** Left near the hero before every round but the first. */
   globes: 4,

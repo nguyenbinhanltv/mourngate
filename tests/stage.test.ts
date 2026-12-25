@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { LightDef } from '@/contracts/level';
 import type { GameSettings } from '@/game/api';
 import { CAP } from '@/game/core/constants';
+import { EnemyType } from '@/game/core/ids';
 import { CAMERA } from '@/game/render/camera';
 import { DecalRing } from '@/game/render/decals';
 import { flicker, LIGHT_DEFAULTS, pickFixtures, PooledLighting, PooledLights } from '@/game/render/lights';
@@ -300,6 +301,20 @@ describe('Views', () => {
       views.frame(w, 1, 1 / 60, 1, false);
       expect(framing.at(-1)).toBe(CAMERA.framing.normal);
     }
+  });
+
+  it('breaks the floor open and lets it burn for Osmund, never under the web of Wystan', () => {
+    const heat = (type: number): number => {
+      const { views } = bench();
+      const w = arena();
+      w.boss = 0;
+      w.enemies.type[0] = type;
+      w.enemies.phase[0] = 2;
+      for (let k = 0; k < 300; k++) views.frame(w, 1, 1 / 60, 1, false);
+      return U.bossPhase.value;
+    };
+    expect(heat(EnemyType.Boss)).toBeCloseTo(2, 1);
+    expect(heat(EnemyType.Wright)).toBe(0);
   });
 
   it('hands the settings of the picture on at once', () => {

@@ -486,7 +486,7 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `hauler` | 2.94 x 2.65 x 2.74 | 12,924 | 37 | attack1 1.93 s strike 0.46, attack2 1.47 s strike 0.47, death 0.9 s, death2 0.9 s, hit 0.33 s, idle 3.2 s, run 0.8 s, spawn 0.9 s, special1 2.6 s strike 0.35, stun 1.4 s, walk 1.07 s |
 | `oathbound` | 1.59 x 2.26 x 1.93 | 9,310 | 38 | attack1 1.27 s strike 0.51, attack2 0.87 s strike 0.4, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.53 s, spawn 0.9 s, stun 1.4 s, walk 0.97 s |
 | `cantor` | 8.98 x 5.29 x 7.1 | 43,463 | 63 | attack1 1.73 s strike 0.49, attack2 2.27 s strike 0.51, attack3 1.87 s strike 0.51, death 3.6 s, hit 0.37 s, idle 3.2 s, roar 2.2 s strike 0.5, run 0.97 s, spawn 3.2 s, special1 3.8 s strike 0.34, special2 4.1 s strike 0.22, special3 3 s strike 0.33, stun 1.4 s, walk 1.2 s |
-| `wright` | stand-in |  |  |  |
+| `wright` | 3.47 x 6.03 x 4.6 | 49,905 | 53 | attack1 1.8 s strike 0.53, attack2 1.5 s strike 0.23, attack3 3.07 s strike 0.38, death 4 s, idle 3.2 s, roar 2.4 s, run 0.5 s, spawn 1.97 s, special1 3.1 s strike 0.65, special2 2 s strike 0.55, special3 1.8 s strike 0.61, stun 1.4 s, walk 1 s |
 | `weapon-greatsword` | 0.42 x 0.08 x 1.72 | 2,970 |  |  |
 | `weapon-flail_censer` | 0.34 x 0.35 x 1.22 | 2,700 |  |  |
 | `weapon-warhammer` | 0.46 x 0.29 x 1.52 | 2,586 |  |  |

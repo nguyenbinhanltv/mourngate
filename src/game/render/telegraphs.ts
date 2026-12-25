@@ -1,10 +1,13 @@
 import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, Mesh, MeshStandardNodeMaterial, type BufferGeometry, type MeshBasicNodeMaterial } from 'three/webgpu';
-import { atan, attribute, Fn, mix, normalize, normalLocal, positionGeometry, uniform, varying, vec2, vec3 } from 'three/tsl';
+import { atan, attribute, float, Fn, mix, normalize, normalLocal, positionGeometry, uniform, varying, vec2, vec3 } from 'three/tsl';
 import { CAP } from '../core/constants';
 import { Ev } from '../core/events';
 import { HazardKind, HazardShape, Slot } from '../core/ids';
 import type { GameSettings } from '../api';
 import type { World } from '../sim/world';
+import { NAILS, Web, type BossFight } from '../sim/boss';
+import { cordCount } from '../sim/bosses/wright';
+import { CORD_WAX } from '../vfx/presets/cordpull';
 import { cracks } from '../vfx/presets/looks';
 import {
   alignY, AMBER, BILE, blended, cloneGeometry, DANGER, FROST, GOLD, lift, LIFT, line, litAt, LiveRamp, noise, Order, owned, ramp, rgb, span, ss, TAU, type F, type Look, type Stop, type V2, type V3,
@@ -13,11 +16,12 @@ import {
 import { groundHolds, groundUnder } from './ground-field';
 import type { Stage } from './types';
 import { U } from './uniforms';
+import { staysInWeb } from './web';
 
 /**
  * Draws World.hazards: one instanced draw per shape for warnings, one for ground that stays dangerous (fire, poison) or
- * belongs to the hero (frost, holy ground), one for walls of nails. Everything is a distance field in metres, so rims keep
- * their width at any size.
+ * belongs to the hero (frost, holy ground), one for nails. Everything is a distance field in metres, so rims keep their
+ * width at any size. The web of Wystan is drawn from his fight: his nails with the walls, his cords with the ground.
  */
 export interface Telegraphs {
   /** Once per frame, before World.events is cleared: the flash of a hazard that ends when it fires comes from the queue. */
@@ -38,9 +42,13 @@ const MARGIN = 0.35;
 const LANE = 3.2;
 const NAILS_PER_WALL = 22;
 const WALLS = 6;
+/** A nail of Wystan: size and girth in units of the nail shape, metres it falls and in how many seconds, seconds it takes to sink. */
+const PEG = { size: 1.8, girth: 2.1, drop: 9, fall: 0.35, sink: 0.3 } as const;
+/** Cords between his nails: metres from the middle to the edge, how far a slack one strays, seconds to lay and to tighten them, least light on them. */
+const CORD = { half: 0.065, bow: 0.34, laid: 0.35, tight: 0.12, light: 0.5 } as const;
 
 const Tone = { Danger: 0, Amber: 1 } as const;
-const Soil = { Fire: 0, Poison: 1, Frost: 2, Holy: 3, Ember: 4 } as const;
+const Soil = { Fire: 0, Poison: 1, Frost: 2, Holy: 3, Ember: 4, Cord: 5 } as const;
 
 const AFFIX_BOMB = new Set<number>([HazardKind.VolatileOrb, HazardKind.FrostBomb, HazardKind.LightningMark]);
 /** Areas that an effect preset draws completely: explosions of the hero, his fire wave and his storm. */
@@ -235,7 +243,26 @@ function warningLook(shape: number, m: V2): Look {
   return { glow: mix(danger.at(heat), amber.at(heat), bomb) as unknown as V3, paint, alpha: cover.mul(strength) as F };
 }
 
-/** Ground that stays: `aSpot.w` = Soil, `aState` = seconds since it went off, seconds left, strength, 1 for cones. */
+/** A cord on the floor, harmless and matte: `slack` 1 = it lies in a bow, 0 = straight; `laid` = how much of it is there. */
+function cordLook(m: V2, length: F, seed: F, slack: F, laid: F): { colour: V3; cover: F } {
+  const along = m.y.div(length) as F;
+  const free = along.mul(Math.PI).sin().max(0) as F;
+  const wave = m.y.mul(1.7).add(seed.mul(40)).sin().mul(0.3) as F;
+  const bow = free.mul(slack).mul(CORD.bow).mul(wave.add(ss(0.45, 0.55, seed).mul(1.4)).sub(0.7)) as F;
+  const x = m.x.sub(bow) as F;
+  const there = ss(0, 0.004, along).mul(ss(laid, laid.sub(0.02) as F, along)) as F;
+  const cord = ss(CORD.half * 1.25, CORD.half * 0.8, x.abs() as F).mul(there) as F;
+  // Its own shadow parts it from a pale floor.
+  const shade = ss(CORD.half * 3, CORD.half, x.sub(0.03).abs() as F).mul(there).mul(0.55) as F;
+  const strands = m.y.mul(5.5).add(x.mul(9)).mul(TAU).sin().mul(0.2).add(0.85) as F;
+  const cover = cord.oneMinus().mul(shade.oneMinus()).oneMinus() as F;
+  return { colour: rgb(CORD_WAX).mul(strands).mul(cord.div(cover.max(1e-3))) as V3, cover };
+}
+
+/**
+ * Ground that stays: `aSpot.w` = Soil, `aState` = seconds since it went off, seconds left, strength, 1 for cones. A cord is a Rect with
+ * `aState` = slack, how much of it is laid, strength.
+ */
 function soilLook(m: V2, world: V3): Look {
   const kind = varying(spot.w) as unknown as F;
   const s = flat4(size);
@@ -283,15 +310,24 @@ function soilLook(m: V2, world: V3): Look {
   const crust = is(Soil.Fire).add(is(Soil.Ember)) as F;
   const body = rgb(0x1a100d).mul(crust).add(mix(rgb(0x4a4420), rgb(0x968346), slick).mul(is(Soil.Poison))).add(mix(rgb(0x8fa6b4), rgb(0xd2e2ea), rough.b).mul(is(Soil.Frost))).add(rgb(0x6a5a40).mul(is(Soil.Holy))) as V3;
   const cover = crust.mul(0.86).add(is(Soil.Poison).mul(drift.r.mul(0.3).add(0.42))).add(is(Soil.Frost).mul(rough.r.mul(0.35).add(0.3))).add(is(Soil.Holy).mul(0.08)) as F;
-  return { glow, body, alpha: cover.mul(area).mul(live) as F, light: litAt(world) };
+  const cord = cordLook(m, s.x as F, seed, st.x as F, st.y as F);
+  const isCord = is(Soil.Cord);
+  const lit = litAt(world);
+  return {
+    glow,
+    body: mix(body, cord.colour, isCord) as unknown as V3,
+    alpha: mix(cover.mul(area).mul(live), cord.cover.mul(st.z), isCord) as unknown as F,
+    // Where no lamp reaches the cord still has to be seen.
+    light: mix(lit, lit.max(CORD.light), isCord) as unknown as V3,
+  };
 }
 
-/** Coffin nails that shoot up in two staggered rows. */
+/** Nails: walls of them that shoot up in two staggered rows, and the long ones that Wystan throws. */
 class NailWalls {
   readonly mesh: Mesh;
   private readonly geometry = cloneGeometry('nail');
-  private readonly material = new MeshStandardNodeMaterial({ roughness: 0.45, metalness: 0.7 });
-  /** Foot x, z, height above the floor, seed | lean x, lean z, heat, size. */
+  private readonly material = new MeshStandardNodeMaterial({ roughness: 0.45 });
+  /** Foot x, z, height above the floor, girth | lean x, lean z, heat, size. */
   private readonly foot = new InstancedBufferAttribute(new Float32Array(NAILS_PER_WALL * WALLS * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
   private readonly form = new InstancedBufferAttribute(new Float32Array(NAILS_PER_WALL * WALLS * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
   n = 0;
@@ -302,13 +338,20 @@ class NailWalls {
     const foot = attribute('aFoot', 'vec4') as unknown as V4;
     const form = attribute('aForm', 'vec4') as unknown as V4;
     const dir = normalize(vec3(form.x, 1, form.y)) as unknown as V3;
+    const long = ss(1.2, 1.8, foot.w as F);
     this.material.positionNode = Fn(() => {
       normalLocal.assign(normalize(alignY(normalLocal as unknown as V3, dir)));
-      return alignY(positionGeometry.mul(vec3(1.05, 1, 1.05)).mul(form.w) as V3, dir).add(vec3(foot.x, foot.z.add(groundUnder(foot.xy as V2)), foot.y));
+      // A thick shank under a head of common size: seen from above a wide head would hide the nail and look like a badge.
+      const girth = foot.w.mul(mix(1, 0.5, long.mul(ss(0.86, 0.865, positionGeometry.y as F))));
+      return alignY(positionGeometry.mul(vec3(girth, 1, girth)).mul(form.w) as V3, dir).add(vec3(foot.x, foot.z.add(groundUnder(foot.xy as V2)), foot.y));
     })();
     this.material.maskNode = groundHolds(varying(foot.xy) as unknown as V2).greaterThan(0.5);
     const y = varying(positionGeometry.y) as unknown as F;
-    this.material.colorNode = rgb(0x5c564e);
+    // The long ones are what the eye has to count on a black floor: worn pale, with the cord wound round the foot.
+    const pale = varying(long) as unknown as F;
+    const knot = ss(0.33, 0.29, y).mul(ss(0.1, 0.14, y)).mul(y.mul(48).sin().mul(0.25).add(0.75)) as F;
+    this.material.colorNode = mix(rgb(0x5c564e), mix(mix(rgb(0xc4b89c), rgb(0x9a917e), ss(0.84, 0.87, y)), rgb(CORD_WAX), knot), pale);
+    this.material.metalnessNode = mix(float(0.7), float(0), pale);
     this.material.emissiveNode = ramp(ss(0.55, 0, y).mul(varying(form.z) as unknown as F) as F, DANGER);
     this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.name = 'nail walls';
@@ -328,10 +371,21 @@ class NailWalls {
       const down = Math.min(1, Math.max(0, 1 - left / 0.3));
       const rise = up * (1 + 0.25 * Math.sin(up * Math.PI)) - down * down;
       const tall = 1.55 + seed * 0.75;
-      this.foot.setXYZW(this.n, x + s * along + c * side, z + c * along - s * side, (rise - 1) * tall - 0.1, seed);
+      this.foot.setXYZW(this.n, x + s * along + c * side, z + c * along - s * side, (rise - 1) * tall - 0.1, 1.05);
       this.form.setXYZW(this.n, c * (k % 2 ? 0.16 : -0.16) + (seed - 0.5) * 0.12, -s * (k % 2 ? 0.16 : -0.16) + (seed - 0.5) * 0.12, 0.28 + 0.6 * Math.exp(-age * 5), tall);
       this.n++;
     }
+  }
+  /** One long nail. `t` = seconds since it landed, below 0 while it falls; `end` = seconds until it has sunk, or -1. */
+  peg(x: number, z: number, t: number, end: number): void {
+    if (t < -PEG.fall || this.n >= NAILS_PER_WALL * WALLS) return;
+    const drop = Math.min(0, t / PEG.fall);
+    const down = end < 0 ? 0 : Math.min(1, Math.max(0, 1 - end / PEG.sink));
+    const lean = Math.sin(x * 7.3 + z * 3.7);
+    const shiver = t > 0 ? 0.09 * Math.exp(-7 * t) * Math.sin(70 * t) : 0;
+    this.foot.setXYZW(this.n, x, z, PEG.drop * (1 - (1 + drop) ** 2) - 0.22 - down * down * PEG.size, PEG.girth);
+    this.form.setXYZW(this.n, 0.09 * lean + shiver, 0.05 * lean, t < 0 ? 0.6 : 0.6 * Math.exp(-9 * t), PEG.size);
+    this.n++;
   }
   private show(n: number): void {
     this.mesh.count = n;
@@ -360,7 +414,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
     const { m, pos, lies } = plot();
     return {
       warnings: [HazardShape.Circle, HazardShape.Ring, HazardShape.Cone, HazardShape.Rect].map((shape) => new Batch(`warning ${shape}`, WARNINGS, Order.telegraph + 1, blended(warningLook(shape, m), pos, null, lies, true))),
-      soil: new Batch('burning ground', CAP.hazards, Order.telegraph, blended(soilLook(m, pos), pos, null, lies, true)),
+      soil: new Batch('burning ground', CAP.hazards + NAILS, Order.telegraph, blended(soilLook(m, pos), pos, null, lies, true)),
     };
   });
   const nails = new NailWalls();
@@ -392,6 +446,32 @@ export function createTelegraphs(stage: Stage): Telegraphs {
     }
   };
 
+  /** By cord: how much of it is laid, and how tight it is. */
+  const laid = new Float32Array(NAILS);
+  const tight = new Float32Array(NAILS);
+  const drawWeb = (f: BossFight, dt: number): void => {
+    for (let n = f.torn; n < f.nails; n++) nails.peg(f.nailX[n]!, f.nailZ[n]!, f.nailT[n]!, f.nailEnd);
+    if (f.web === Web.None) {
+      laid.fill(0);
+      tight.fill(0);
+      return;
+    }
+    for (let n = 0, all = cordCount(f); n < all; n++) {
+      const taut = (f.taut & (1 << n)) !== 0;
+      if (taut) tight[n] = Math.min(1, tight[n]! + dt / CORD.tight);
+      else if (f.web === Web.Walked) continue;
+      const x = f.nailX[n]!;
+      const z = f.nailZ[n]!;
+      const m = (n + 1) % f.nails;
+      // He begins to reel while the last nail is still in the air: no cord before there is something to hold it.
+      if (Math.min(f.nailT[n]!, f.nailT[m]!) < 0) continue;
+      laid[n] = Math.min(1, laid[n]! + dt / CORD.laid);
+      const dx = f.nailX[m]! - x;
+      const dz = f.nailZ[m]! - z;
+      soil.add(x, z, Math.atan2(dx, dz), Soil.Cord, Math.hypot(dx, dz), CORD.bow, 0, seedOf(x, z), 1 - tight[n]!, laid[n]!, 1, 0, HazardShape.Rect);
+    }
+  };
+
   return {
     setColours(set) {
       wear(WARNING_COLOURS[set]);
@@ -408,6 +488,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
         const t = h.t[i]!;
         const windup = h.windup[i]!;
         if (!h.fired[i]) {
+          if (kind === HazardKind.CoffinNail && h.damage[i]! > 0 && !staysInWeb(w.director.boss, h.x[i]!, h.z[i]!, t - windup)) nails.peg(h.x[i]!, h.z[i]!, t - windup, -1);
           if (team === 1) {
             const tone = AFFIX_BOMB.has(kind) ? Tone.Amber : Tone.Danger;
             warnings[shape]!.add(h.x[i]!, h.z[i]!, h.yaw[i]!, tone, h.r[i]!, h.r2[i]!, h.gap[i]!, seed, windup > 0 ? Math.min(1, t / windup) : 1, -1, Math.min(1, t / 0.08), isThin(kind, shape), shape);
@@ -430,6 +511,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
         warnings[g.shape]!.add(g.x, g.z, g.yaw, g.tone, g.r, g.r2, g.gap, seedOf(g.x, g.z), 1, g.age, Math.min(1, ((AFTER - g.age) / AFTER) * 2.5), g.thin, g.shape);
         g.age += dt;
       }
+      drawWeb(w.director.boss, dt);
       for (const b of warnings) b.flush();
       soil.flush();
       nails.flush();

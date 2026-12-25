@@ -113,6 +113,16 @@ export const SFX_PROMPTS: Readonly<Record<string, SfxPrompt>> = {
   'boss.stagger': { text: `Giant loses balance, bronze groans, heavy knee hits stone, bell rings out of tune, ${DARK}`, sec: 2.6 },
   'boss.death': { text: `Drowned giant collapses, bell shatters, long choir exhale sinks into deep water, ${DARK}`, sec: 7 },
 
+  'wright.windup': { text: `Very old blind craftsman breathes in sharply through the nose while wood and rope creak, dry, ${DRY}`, sec: 0.8 },
+  'wright.nail': { text: `Huge iron coffin nail falls and is driven into a stone floor in one blow, iron ring, grit, ${DARK}`, sec: 0.9 },
+  'wright.deep': { text: `Iron nail head struck again and sinks deeper, dull iron on iron, short, ${DARK}`, sec: 0.7 },
+  'wright.reel': { text: `Wooden windlass turns faster and faster, ratchet clicks, wet rope creaks and tightens, rising tension, no hit at the end, ${DARK}`, sec: 1 },
+  'wright.pull': { text: `Several long waxed ropes snap taut at once, whip crack, deep string twang, ${DARK}`, sec: 1.2 },
+  'wright.bound': { text: `Ropes tighten round an old giant, choked dry gasp, wood splits, one knee hits stone, ${DARK}`, sec: 1.8 },
+  'wright.lid': { text: `Heavy coffin lid of oak planks falls flat on a stone floor, hollow boom, dust, no ring, ${DARK}`, sec: 1.6 },
+  'wright.wax': { text: `Hot sealing wax poured on stone, hiss, a dozen candle flames catch at once, ${DARK}`, sec: 1.4 },
+  'wright.run': { text: `Giant on wooden soles runs four fast steps along a humming rope, a nail is torn out of stone, ${DARK}`, sec: 0.95 },
+
   'loot.drop.common': { text: `Small leather and iron item lands on stone, dull, ${DRY}`, sec: 0.5 },
   'loot.drop.magic': { text: `Small item lands with a soft two-note glass chime, ${DRY}`, sec: 0.9 },
   'loot.drop.rare': { text: `Item lands with a clear three-note golden chime, ${DRY}`, sec: 1.3 },

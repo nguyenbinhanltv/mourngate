@@ -1,0 +1,401 @@
+{
+  "version": 1,
+  "character": "wright",
+  "height": 4.59,
+  "triangles": 49905,
+  "clips": {
+    "idle": {
+      "duration": 3.2,
+      "loop": true,
+      "events": []
+    },
+    "walk": {
+      "duration": 1.0,
+      "loop": true,
+      "stride": 3.0,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.02,
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.52,
+          "socket": "Socket_RightHand"
+        }
+      ]
+    },
+    "run": {
+      "duration": 0.5,
+      "loop": true,
+      "stride": 6.0,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack1": {
+      "duration": 1.8,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "wright.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.47,
+          "id": "boss.sweep",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "footstep",
+          "t": 0.49,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.5278
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.528,
+          "id": "slamcrack",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.5944
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.78,
+          "end": 1.0
+        }
+      ]
+    },
+    "attack2": {
+      "duration": 1.5,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "wright.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.2,
+          "id": "enemy.hauler.sweep",
+          "socket": "Socket_LeftHand"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.2333
+        },
+        {
+          "type": "hit_end",
+          "t": 0.2667
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.55,
+          "end": 1.0
+        }
+      ]
+    },
+    "attack3": {
+      "duration": 3.0667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "wright.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.365,
+          "id": "wright.lid",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.377
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.377,
+          "id": "coffinlid",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.4098
+        },
+        {
+          "type": "footstep",
+          "t": 0.41,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.9,
+          "end": 1.0
+        }
+      ]
+    },
+    "special1": {
+      "duration": 3.1,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "wright.reel",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.64,
+          "id": "wright.pull",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.645,
+          "id": "cordpull",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.6452
+        },
+        {
+          "type": "hit_end",
+          "t": 0.6774
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.86,
+          "end": 1.0
+        }
+      ]
+    },
+    "special2": {
+      "duration": 2.0,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "wright.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.5,
+          "id": "wright.wax",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.55
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.55,
+          "id": "waxsplash",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.6
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.78,
+          "end": 1.0
+        }
+      ]
+    },
+    "special3": {
+      "duration": 1.8,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "wright.reel",
+          "socket": "Socket_RightHand"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.6,
+          "id": "wright.run",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "footstep",
+          "t": 0.611,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.6111
+        },
+        {
+          "type": "hit_end",
+          "t": 0.6667
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.78,
+          "end": 1.0
+        }
+      ]
+    },
+    "roar": {
+      "duration": 2.4,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "wright.lid",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.38,
+          "id": "boss.roar",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.39,
+          "id": "wright.wax",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.4,
+          "id": "coffinlid",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "footstep",
+          "t": 0.8,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.82,
+          "socket": "Socket_RightHand"
+        }
+      ]
+    },
+    "stun": {
+      "duration": 1.4,
+      "loop": true,
+      "events": []
+    },
+    "death": {
+      "duration": 4.0,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.01,
+          "id": "wright.bound",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.3,
+          "id": "wright.lid",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.3,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5375,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.775,
+          "id": "wright.lid",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.775,
+          "id": "coffinlid",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.775,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "spawn": {
+      "duration": 1.9667,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "wright.reel",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "vfx_spawn",
+          "t": 0.08,
+          "id": "gravespawn",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.8,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.8,
+          "id": "wright.lid",
+          "socket": "Socket_Chest"
+        }
+      ]
+    }
+  }
+}

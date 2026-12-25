@@ -2,7 +2,7 @@ import type { LevelDef } from '@/contracts/level';
 import type { GameApi, GameSettings } from './api';
 import { createAudio, type AudioEngine } from './audio/engine';
 import { Ev } from './core/events';
-import { Life, Tier } from './core/ids';
+import { EnemyType, Life, Tier } from './core/ids';
 import { clamp01, damp } from './core/math';
 import { createActors, type ActorsView } from './render/actors';
 import { CAMERA } from './render/camera';
@@ -149,7 +149,8 @@ export class Views {
     this.stage.setHurt(Math.min(1, Math.max(pulse, this.hurt)));
     this.death = damp(this.death, w.hero.dead ? 1 : 0, w.hero.dead ? 1.8 : 6, dt);
     this.stage.setDeath(this.death);
-    this.phase = damp(this.phase, w.boss >= 0 ? w.enemies.phase[w.boss]! : 0, 1.4, dt);
+    // The floor breaks open and burns for Osmund alone: under the web of Wystan nothing may glow red but his warnings.
+    this.phase = damp(this.phase, w.boss >= 0 && w.enemies.type[w.boss] === EnemyType.Boss ? w.enemies.phase[w.boss]! : 0, 1.4, dt);
     U.bossPhase.value = this.phase;
   }
 
