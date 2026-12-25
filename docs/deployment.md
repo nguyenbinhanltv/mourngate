@@ -2,7 +2,7 @@
 
 Goal: the game runs at **https://mourngate.alandev.io.vn**, served from the k3s cluster, namespace `indie-game-libraries`, kept in step by Argo CD.
 
-State: a plan, read by three independent reviewers on 2026-12-25 (cluster, web delivery, publishing) and corrected after their findings. The files of section 3 are written and were tried on one machine, for arm64 and amd64, on 2026-12-25. The owner approved the plan and took the decisions of section 7 on the same day. Nothing has been pushed, published or applied.
+State: steps 0 to 3 are done, and the repository of step 4 exists; next is the first push of `main`. The plan was read by three independent reviewers on 2026-12-25 (cluster, web delivery, publishing) and corrected after their findings. The files of section 3 are written and were tried on one machine, for arm64 and amd64, on 2026-12-25. The owner approved the plan and took the decisions of section 7 on the same day. The checks of the workflow pass in a Linux container, and `dist` is the same there, byte for byte. The container passes 15 of 15 browser checks on WebGPU and title, combat and perf on WebGL 2.
 
 ## 1. What is there already
 
@@ -13,7 +13,7 @@ State: a plan, read by three independent reviewers on 2026-12-25 (cluster, web d
 | Namespace | `indie-game-libraries` holds five games, no quota, no network policy |
 | Ingress, certificates | ingress-nginx, class `nginx`; cert-manager, issuer `letsencrypt-prod`, DNS challenge through Cloudflare |
 | Name | `mourngate.alandev.io.vn` goes through Cloudflare and reaches the cluster: 404, because no Ingress knows the name yet |
-| Repository | none on GitHub; the project has no remote |
+| Repository | `nguyenbinhanltv/mourngate`, public |
 
 Three of the five games are delivered the same way, and MOURNGATE follows them:
 
