@@ -10,9 +10,12 @@ import { TIER_COUNT, unlockNextTier } from './tiers';
 export const PROFILE_VERSION = 3;
 export const CLASS_COUNT = Object.keys(ClassId).length;
 
-/** Weapon, helm and armour each class starts with. */
-const STARTER: Readonly<Record<number, readonly string[]>> = {
-  [ClassId.Penitent]: ['greatsword', 'coif', 'hauberk'],
+/**
+ * Weapon, helm and armour each class starts with: what he wears in the picture of the class choice, so that the hero who
+ * steps into the crypt is the one the player chose, and the first helm or chest that drops is a change that he sees.
+ */
+export const STARTER: Readonly<Record<number, readonly [weapon: string, helm: string, armor: string]>> = {
+  [ClassId.Penitent]: ['greatsword', 'greathelm', 'plate_penitent'],
   [ClassId.Rimebinder]: ['staff_rime', 'hood_votive', 'robe_mourner'],
 };
 

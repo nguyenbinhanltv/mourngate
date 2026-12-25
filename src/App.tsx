@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { GameApi, PanelId } from './game/api';
+import { EquipSlot } from './game/systems/items';
 import { GameContext, useGame } from './game/ui/use-game';
 import { paintCursor, type CursorKind } from './game/ui/cursor';
 import { CharacterPanel } from './game/ui/panels/character';
-import { warmItemArt } from './game/ui/panels/item-art';
+import { warmItemArt, warmOutfit } from './game/ui/panels/item-art';
 import { ParagonBoard } from './game/ui/panels/paragon';
 import { DeathScreen, LoadingScreen, PauseMenu, TitleScreen } from './game/ui/panels/screens';
 import { HelpPanel, SettingsPanel } from './game/ui/panels/settings';
@@ -48,6 +49,11 @@ export function App({ api }: { api: GameApi }): ReactNode {
     root.current!.style.setProperty('--cursor', `${image('point')}, default`);
     root.current!.style.setProperty('--cursor-use', `${image('use')}, pointer`);
   }, []);
+  // Not before the title has asked for its own pictures. Of both heroes, because the character panel changes between them.
+  const titled = screen === 'title';
+  useEffect(() => {
+    if (titled) api.profile.equipped.forEach((gear, classId) => warmOutfit(classId, gear[EquipSlot.Helm]?.base ?? null, gear[EquipSlot.Armor]?.base ?? null));
+  }, [api, titled]);
   return (
     <GameContext value={api}>
       <div ref={root} className="mg" onContextMenu={(e) => e.preventDefault()}>

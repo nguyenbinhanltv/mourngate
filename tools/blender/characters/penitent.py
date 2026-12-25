@@ -41,6 +41,7 @@ import mg  # noqa: E402
 from mg import animate as A, export as X, materials as M, noise, preview as V, rig as R, scene as S, sculpt as K  # noqa: E402
 from mg.util import co, get_attr, set_attr, unit  # noqa: E402
 
+import gear_lib  # noqa: E402
 import penitent_anim as AN  # noqa: E402
 from penitent_lib import MAPS, around, bake_maps, baked_mesh, dome, drape, limb, loft, near_field, paint, plates, ringline, rivets, sheet, split_bake  # noqa: E402
 
@@ -651,6 +652,7 @@ def anim():
     cl = AN.write_all(arm, AN.clips())
     AN.sunk(arm, lo, cl)
     p = X.character(arm, lo, OUT / f'{ID}.glb', cl)
+    gear_lib.cut_base(ID, p, lo)                                           # order of the triangles and gear.json: docs/gear-on-body.md
     n = mg.util.tri_count(lo)
     h = float(co(lo)[:, 2].max())
     X.events(cl, OUT / 'anim-events.json', ID, h, n)

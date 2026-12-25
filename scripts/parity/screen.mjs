@@ -334,7 +334,7 @@ async function setup({ hudMask, ranges }) {
 
 /** Whatever can appear in a run is compiled and uploaded behind the loading screen: a tour of the level creates nothing new. */
 async function loading() {
-  const { stage, views, level, w, h, ids, hazards, visit, clear, still, shot, foe } = P;
+  const { game, stage, views, level, w, h, ids, hazards, visit, clear, still, shot, foe } = P;
   const { renderer } = stage;
   const count = () => ({ pipelines: renderer._pipelines.caches.size, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
   const late = P.late = [];
@@ -362,7 +362,8 @@ async function loading() {
   const own = h.classId;
   for (const classId of Object.values(ids.ClassId)) step(`class ${classId}`, () => { h.classId = classId; still(2); });
   h.classId = own;
-  views.actors.setEquipment(null, null, null);
+  // Back into his own clothes: everything after this measures him in what he wears in the game.
+  views.wear(game.profile.equipped[game.profile.classId]);
   views.decals.clear();
 }
 
@@ -375,7 +376,9 @@ async function camera() {
     let top = Infinity;
     for (const root of heroRoots) root.traverse((o) => {
       if (!o.isSkinnedMesh || !o.visible || !root.visible) return;
-      for (let i = 0; i < o.geometry.getAttribute('position').count; i++) {
+      // Only what is drawn: the places for helm and chest, and the shell with them, have vertices to spare.
+      const { index, drawRange: { start, count }, attributes } = o.geometry;
+      for (const i of index ? new Set(index.array.subarray(start, Math.min(index.count, start + count))) : Array(attributes.position.count).keys()) {
         o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
         top = Math.min(top, project(v.x, v.y, v.z).y);
       }

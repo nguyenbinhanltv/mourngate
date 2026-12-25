@@ -24,6 +24,7 @@
 .lines dd { color: var(--c-gold); letter-spacing: 0.04em; }
 
 .doll { position: absolute; left: calc(18.9 * var(--u)); right: 0; top: 0; bottom: 0; overflow: hidden; background: radial-gradient(58% 60% at 52% 34%, rgb(150 118 78 / 0.42), rgb(92 72 48 / 0.16) 60%, transparent), linear-gradient(90deg, #060707, transparent 20% 80%, #060707), var(--stone-tile) 50% 0 / calc(44 * var(--u)), #0b0b0a; box-shadow: inset 0 0 calc(5 * var(--u)) #000; }
+/* One picture, or two on each other. No filter here: the helm's also carries patches of the chest (docs/gear-on-body.md, 5). */
 .effigy { position: absolute; left: 50%; bottom: calc(0.6 * var(--u)); width: auto; height: calc(53 * var(--u)); transform: translateX(-51%); }
 .worn { position: absolute; width: calc(5.1 * var(--u)); height: calc(7.65 * var(--u)); }
 .worn-helm { left: calc(1.1 * var(--u)); top: calc(1.4 * var(--u)); }

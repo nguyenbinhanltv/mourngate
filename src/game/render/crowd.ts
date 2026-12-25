@@ -49,8 +49,12 @@ export const limited = (knee: number, shoulder: number, per: F = float(1) as F):
   const over = bright.sub(knee).max(0);
   return vec4(own.mul(bright.sub(over).add(over.div(over.div(shoulder).add(1))).div(bright.max(0.001))).add(emissive), output.a);
 })() as unknown as V4;
-/** Brightness of the painted surface: the measure of the light that falls on it. Dark iron counts as more than it is, or it would lose its highlights. */
-export const surfaceBrightness = (): F => brightness(diffuseColor.rgb as unknown as V3).max(0.12) as F;
+/**
+ * Brightness of the painted surface: the measure of the light that falls on it. What is darker than `least` counts as
+ * `least`, or black iron would lose its highlights. It also loses its pattern there: under a strong light everything
+ * below `least` comes out equally bright.
+ */
+export const surfaceBrightness = (least: number): F => brightness(diffuseColor.rgb as unknown as V3).max(least) as F;
 
 /* ------------------------------------------------------------------------------------------------ baked animation */
 
@@ -320,7 +324,7 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
   // Moon shafts and the hero light hang at the height of a giant's back, where the inverse square burns him white.
   if (look) {
     m.fog = false;
-    const lit = limited(look.knee, look.shoulder, surfaceBrightness()).toVar() as V4;
+    const lit = limited(look.knee, look.shoulder, surfaceBrightness(0.12)).toVar() as V4;
     const own = lit.rgb.add(diffuseColor.rgb.mul(U.heroFront.rgb).mul(brightness(diffuseColor.rgb as V3).mul(facing.oneMinus()).mul(look.front)));
     const air = atmosphere(positionWorld, cameraViewMatrix.mul(vec4(positionWorld, 1)).z.negate() as F).toVar();
     m.outputNode = vec4(mix(own, air.rgb, air.a.mul(mix(float(look.low), float(look.high), smoothF(0.8, 3.4, positionWorld.y.sub(pose.y) as F)))), lit.a);

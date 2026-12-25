@@ -5,10 +5,12 @@ import {
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CONTRACT_VERSION, validateAnimEvents, validateCharacter, type AnimEvent, type AnimEventsFile } from '@/contracts/asset-manifest.schema';
+import type { GearFile } from '@/contracts/gear';
 import { glbBytes, json, readAsset } from '../core/asset-file';
 import { ANIM_COUNT, ANIM_NAMES, CLIP_FALLBACK, ENEMY_ASSET, LOOPING } from '../core/ids';
 import { clamp01, smoothstep } from '../core/math';
 import { ENEMIES, SKILLS } from '../sim/tuning';
+import { loadGearFile } from './gear-loader';
 
 export interface ClipInfo {
   clip: AnimationClip;
@@ -44,6 +46,10 @@ export interface ActorAssets {
   /** By ClassId. */
   heroes: CharacterAsset[];
   weapons: Map<string, WeaponAsset>;
+  /** By ClassId: the helms and chests that have a model. Null for a hero who always wears today's look. */
+  gear: (GearFile | null)[];
+  /** Where their files are, below public/assets. A page of dev/ may look elsewhere. */
+  gearDir?: string;
   dispose(): void;
 }
 
@@ -133,13 +139,14 @@ export async function loadActorAssets(onProgress?: (done: number) => void): Prom
     onProgress?.(++done / total);
     return v;
   });
-  const [enemies, heroes, weapons] = await Promise.all([
+  const [enemies, dressed, weapons] = await Promise.all([
     Promise.all(ENEMY_ASSET.map((id) => step(loadCharacter(id)))),
-    Promise.all(HERO_ASSET.map((id) => step(loadCharacter(id)))),
+    Promise.all(HERO_ASSET.map((id) => step(loadCharacter(id).then(async (body) => ({ body, gear: await loadGearFile(id, body) }))))),
     Promise.all(WEAPON_BASES.map((id) => step(loadWeapon(id)))),
   ]);
+  const heroes = dressed.map((h) => h.body);
   return {
-    enemies, heroes, weapons: new Map(weapons.map((w) => [w.base, w])),
+    enemies, heroes, weapons: new Map(weapons.map((w) => [w.base, w])), gear: dressed.map((h) => h.gear),
     dispose() {
       for (const c of [...enemies, ...heroes]) disposeTree(c.root);
       for (const w of weapons) disposeTree(w.root);

@@ -1,0 +1,9 @@
+{ "version": 1, "hero": "penitent", "triangles": 38517,
+  "parts": [["helm", 2500], ["halo", 1900], ["nails", 1150], ["embers", 620], ["thigh_L", 360], ["cuisse_L", 420], ["greave_L", 850], ["boot_L", 480], ["thigh_R", 360], ["cuisse_R", 420], ["greave_R", 850], ["boot_R", 480], ["belt", 1150], ["bells", 1150], ["swag", 948], ["gauntlet_L", 1050], ["gauntlet_R", 1050], ["wrapchain", 760], ["loosechain", 560], ["sleeve_L", 520], ["sleeve_R", 520], ["plate_L", 1150], ["plate_R", 1150], ["cuirass", 1150], ["skirt", 850], ["tasset_L", 520], ["tasset_R", 520], ["cloakL", 2050], ["cloakR", 2050], ["tabardF", 2100], ["tabardB", 900], ["cowl", 2949], ["pauldron_L", 2700], ["pauldron_nails", 380], ["wax", 700], ["pauldron_R", 1250]],
+  "cuts": {"helm": 2500, "arms": 18098, "chest": 20398},
+  "pieces": {
+    "hood_votive": {"slot": "helm", "cut": "helm", "triangles": 3308},
+    "crown_nails": {"slot": "helm", "cut": "helm", "triangles": 3350},
+    "coif": {"slot": "helm", "cut": "helm", "triangles": 3410, "tail": {"triangles": 1250, "with": ["hauberk"]}},
+    "hauberk": {"slot": "chest", "cut": "chest", "triangles": 10694},
+    "robe_mourner": {"slot": "chest", "cut": "arms", "triangles": 10345} } }

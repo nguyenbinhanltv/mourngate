@@ -1,0 +1,9 @@
+{ "version": 1, "hero": "rimebinder", "triangles": 31837,
+  "parts": [["stubs", 3000], ["circlet", 1000], ["needles", 330], ["cap", 1150], ["mask", 1698], ["hood", 1500], ["arm_L", 1350], ["arm_R", 1350], ["manacle", 520], ["thigh_L", 300], ["shin_L", 520], ["boot_L", 480], ["thigh_R", 300], ["shin_R", 520], ["boot_R", 480], ["belt", 1500], ["bells", 900], ["sleeve_L", 1050], ["sleeve_R", 1050], ["robe", 1250], ["coat", 4599], ["icicles", 650], ["bodice", 1700], ["votives", 440], ["star", 2500], ["cape", 1700]],
+  "cuts": {"crown": 5480, "head": 8678, "sleeves": 16898, "coat": 18998, "collar": 27197},
+  "pieces": {
+    "greathelm": {"slot": "helm", "cut": "head", "triangles": 3000},
+    "crown_nails": {"slot": "helm", "cut": "crown", "triangles": 2500},
+    "coif": {"slot": "helm", "cut": "crown", "triangles": 0},
+    "plate_penitent": {"slot": "chest", "cut": "collar", "triangles": 9420},
+    "mantle_frost": {"slot": "chest", "cut": "collar", "triangles": 8349} } }

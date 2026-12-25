@@ -2,7 +2,7 @@
 
 This is what a file must look like so that it replaces the figure or piece the game draws now, without a change in code. Look and style are in `art-bible.md`. How files get in from aaa-studio is in `studio-contract.md`.
 
-The tables between `<!-- table -->` marks are written by `pnpm exec tsx scripts/export-spec.ts` from the code that uses the files (`contracts/kit.ts`, `sim/tuning.ts`, `core/ids.ts`, the stand-ins in `character-loader.ts` and `kit-loader.ts`). Change the code first, then run the script. `--check` tells whether a table is behind.
+The tables between `<!-- table -->` marks are written by `pnpm exec tsx scripts/export-spec.ts` from the code that uses the files (`contracts/kit.ts`, `contracts/gear.ts`, `sim/tuning.ts`, `core/ids.ts`, the stand-ins in `character-loader.ts` and `kit-loader.ts`). Change the code first, then run the script. `--check` tells whether a table is behind.
 
 ## 1. How a file replaces a stand-in
 
@@ -10,9 +10,10 @@ The tables between `<!-- table -->` marks are written by `pnpm exec tsx scripts/
 |---|---|---|
 | Character | `characters/<id>/<id>.glb` and `characters/<id>/anim-events.json` | a figure built in code |
 | Weapon | `characters/weapon-<base>/weapon-<base>.glb` | a weapon built in code |
+| Helm, chest | `gear/<hero>/<base>.glb`, named in `gear/<hero>/gear.json` | the hero's own body with the dye of the item |
 | Kit | `env/arch.glb`, `env/props.glb` | each missing piece is built in code, the others come from the file |
 
-Same path, same names, and the next page load shows it. When a character breaks a rule of section 4, the game writes the reasons to the console and keeps the stand-in.
+Same path, same names, and the next page load shows it. When a character or a piece of gear breaks a rule of section 4, the game writes the reasons to the console and keeps what it drew before.
 
 After every export:
 
@@ -82,7 +83,7 @@ Metres. "Height" is the highest point in the rest pose and goes into `anim-event
 
 `root` at the origin, then `hips`, `spine`, `chest`, `neck`, `head`; on each side `clavicle`, `upperarm`, `forearm`, `hand`, `thigh`, `shin`, `foot`, `toe` with `_L` or `_R`. Cloth, chains and hair are chains named `cape_1`, `cape_2` and so on below the bone that carries them.
 
-* Heroes need exactly `hips`, `spine` and `head`: legs keep running below the spine while the arms strike, and the helmet gets its dye above the pivot of `head`.
+* Heroes need exactly `hips`, `spine` and `head`: legs keep running below the spine while the arms strike, and the helmet gets its dye above the pivot of `head`. That holds for today's shapes, where helm and chest are one mesh; a piece of its own (4.7) is dyed as a whole.
 * Other bones may differ, as long as all clips of a character use the same ones.
 * Rest pose: standing straight or in the natural hunch, arms 0 to 45 degrees below horizontal, never pointing forward.
 
@@ -296,6 +297,57 @@ Metallic-roughness (Principled BSDF) with up to four textures, named after the c
 * The hero's armour is recoloured by gear: metalness above 0.5 takes the metal dye, the rest takes the cloth dye.
 * Texel density near 512 px per metre on heroes and the boss, 350 on enemies; the hero is about 110 px tall on a 720p screen.
 
+### 4.7 Gear pieces
+
+A helm or a chest that a hero wears instead of the one on his body. The game has one slot for each, with room that is made behind the loading screen; a change of gear writes the arrays and pictures of the file into it (`game/render/wardrobe.ts`). So a piece either fits exactly or it is not drawn. `docs/gear-on-body.md` tells how one is built and judged, `tools/blender/mg/export.py` writes both files.
+
+<!-- table:gear -->
+| Slot | Triangles, budget | Triangles, room | Vertices, room | Colour, ORM, normal, px | Emissive, px |
+| --- | --- | --- | --- | --- | --- |
+| helm | 3,600 | 4,000 | 4,096 | 512 | 256 |
+| chest | 11,000 | 12,000 | 12,288 | 1024 | 256 |
+
+| Hero | Slot | Shape | Item | Drawn from | Also worn, in its own dye, by |
+| --- | --- | --- | --- | --- | --- |
+| `penitent` | helm | `greathelm` | Banded Greathelm | his body as it is | `mask_wax`, `sallet` |
+| `penitent` | helm | `hood_votive` | Votive Hood | `gear/penitent/hood_votive.glb` |  |
+| `penitent` | helm | `crown_nails` | Crown of Nails | `gear/penitent/crown_nails.glb` |  |
+| `penitent` | helm | `coif` | Mail Coif | `gear/penitent/coif.glb` |  |
+| `penitent` | chest | `plate_penitent` | Penitent Plate | his body as it is | `cuirass_bell`, `mantle_frost` |
+| `penitent` | chest | `robe_mourner` | Mourner's Robe | `gear/penitent/robe_mourner.glb` | `rags_saint` |
+| `penitent` | chest | `hauberk` | Rusted Hauberk | `gear/penitent/hauberk.glb` |  |
+| `rimebinder` | helm | `greathelm` | Banded Greathelm | `gear/rimebinder/greathelm.glb` | `sallet` |
+| `rimebinder` | helm | `hood_votive` | Votive Hood | his body as it is | `mask_wax` |
+| `rimebinder` | helm | `crown_nails` | Crown of Nails | `gear/rimebinder/crown_nails.glb` |  |
+| `rimebinder` | helm | `coif` | Mail Coif | `gear/rimebinder/coif.glb` |  |
+| `rimebinder` | chest | `plate_penitent` | Penitent Plate | `gear/rimebinder/plate_penitent.glb` | `hauberk`, `cuirass_bell` |
+| `rimebinder` | chest | `robe_mourner` | Mourner's Robe | his body as it is | `rags_saint` |
+| `rimebinder` | chest | `mantle_frost` | Frost Mantle | `gear/rimebinder/mantle_frost.glb` |  |
+<!-- /table:gear -->
+
+**`gear/<hero>/gear.json`** tells how the body is cut and which pieces there are:
+
+```json
+{ "version": 1, "hero": "penitent", "triangles": 38517, "parts": [["helm", 2500], ["halo", 1900], "..."],
+  "cuts": { "helm": 2500, "arms": 18098, "chest": 20398 },
+  "pieces": { "coif": { "slot": "helm", "cut": "helm", "triangles": 3410, "tail": { "triangles": 1250, "with": ["hauberk"] } } } }
+```
+
+* `parts` are the runs of the body in the order of its index, `cuts` the first triangle behind each cut. A helm moves the beginning of what is drawn of the body, a chest its end. No vertex may be used on both sides of a cut.
+* `triangles` of a piece counts all of them. `0` means that there is no file and the cut alone makes the look, as with the Rimebinder's coif: his own hood without the lights on it.
+* `tail`: the last triangles of a piece, drawn only over the named bases of the other slot.
+
+**`gear/<hero>/<base>.glb`**
+
+* One mesh with one material, skinned to the skeleton of the hero: every joint by the same name and with the same rest pose (inverse bind matrices within 0.0001). No clips, no sockets, no bones of its own.
+* Attributes: position, normal, one uv, joints, weights. The exporter packs uv as normalised u16, joints as u8 and weights as normalised u8 that add up to 1; plain floats work as well.
+* Pictures inside the file and square, in exactly the sizes above. The emissive map only if something glows. The red of the ORM map is the occlusion.
+* All pieces of a hero share one material in the game. What is not a picture must therefore be as on his body: normal scale 0.7 (Penitent) or 0.8 (Rimebinder), emissive strength 2.6, every factor 1, one-sided, no alpha.
+* Below z 1.70 (Rimebinder 1.64) a helm without its tail stays within x ±0.135, y -0.175 to +0.155 (±0.12, ±0.14) of Blender's space. Then it fits every collar.
+* All pieces and their pictures for the character panel together weigh at most 6,000,000 bytes.
+
+A piece is worn in the colours of its own pictures. Where another base borrows its shape, that base's dye is laid over it: metalness above 0.5 takes the metal dye, the rest the cloth dye, as in 4.6.
+
 ## 5. Weapons
 
 Static GLB. The origin is the middle of the right hand, the blade points along +Y, the cutting edge along +X, the flat sides along ±Z. In Blender that is blade up (+Z), edge to +X.
@@ -486,7 +538,7 @@ Materials: two to four per file, shared by all pieces (stone, wood, metal, cloth
 Written by the script. "Stand-in" means that the code still draws it.
 
 <!-- table:state -->
-| File | Width x depth x height | Triangles | Joints | Clips |
+| File | Width x depth x height | Triangles | Joints | Clips, cuts |
 | --- | --- | --- | --- | --- |
 | `penitent` | 1.46 x 0.73 x 2.07 | 38,517 | 53 | attack1 0.5 s strike 0.26, attack2 0.5 s strike 0.26, attack3 0.7 s strike 0.33, core 0.67 s strike 0.34, death 0.9 s, evade 0.33 s, guard 0.37 s strike 0.32, hit 0.3 s, idle 3.2 s, run 0.53 s, spawn 0.9 s, stun 1.4 s, tactical 0.7 s strike 0.29, ultimate 1 s strike 0.61, walk 1.07 s |
 | `rimebinder` | 1.32 x 0.7 x 2.06 | 31,837 | 52 | attack1 0.4 s strike 0.35, attack2 0.4 s strike 0.33, attack3 0.53 s strike 0.36, core 0.6 s strike 0.4, death 0.73 s, evade 0.33 s, guard 0.37 s strike 0.32, hit 0.3 s, idle 3.2 s, run 0.6 s, spawn 0.9 s, stun 1.4 s, tactical 0.57 s strike 0.43, ultimate 1.07 s strike 0.48, walk 0.97 s |
@@ -504,6 +556,16 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `weapon-orb_umbral` | 0.3 x 0.3 x 0.45 | 2,630 |  |  |
 | `weapon-scythe_choir` | 0.83 x 0.09 x 1.86 | 2,807 |  |  |
 | `weapon-mace_nail` | 0.54 x 0.48 x 1.34 | 2,914 |  |  |
+| `gear/penitent/hood_votive` | 0.35 x 0.46 x 0.5 | 3,308 | 53 | his body is cut at `helm` |
+| `gear/penitent/crown_nails` | 0.44 x 0.41 x 0.5 | 3,350 | 53 | his body is cut at `helm` |
+| `gear/penitent/coif` | 0.64 x 0.43 x 0.47 | 3,410 | 53 | his body is cut at `helm`; the last 1,250 only over `hauberk` |
+| `gear/penitent/robe_mourner` | 1.31 x 0.71 x 1.32 | 10,345 | 53 | his body is cut at `arms` |
+| `gear/penitent/hauberk` | 1.08 x 0.55 x 1.37 | 10,694 | 53 | his body is cut at `chest` |
+| `gear/rimebinder/greathelm` | 0.28 x 0.3 x 0.43 | 3,000 | 52 | his body is cut at `head` |
+| `gear/rimebinder/crown_nails` | 0.4 x 0.4 x 0.38 | 2,500 | 52 | his body is cut at `crown` |
+| `gear/rimebinder/coif` | only a cut |  |  | his body is cut at `crown` |
+| `gear/rimebinder/plate_penitent` | 1.01 x 0.56 x 1.22 | 9,420 | 52 | his body is cut at `collar` |
+| `gear/rimebinder/mantle_frost` | 0.98 x 0.95 x 1.61 | 8,349 | 52 | his body is cut at `collar` |
 | `env/arch` | 58 of 58 pieces | 105,004 |  |  |
 | `env/props` | 64 of 64 pieces | 160,738 |  |  |
 <!-- /table:state -->

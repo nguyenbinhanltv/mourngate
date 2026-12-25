@@ -1,3 +1,4 @@
+import type { GearSlotId } from '@/contracts/gear';
 import { FIXED_DT } from '../core/constants';
 import { clamp } from '../core/math';
 import type { World } from '../sim/world';
@@ -8,6 +9,12 @@ import { LootView } from './loot-view';
 import type { Actors, Stage } from './types';
 
 export interface ActorsView extends Actors {
+  /** When the clothes of the hero are read: `sync` after that shows them. Behind the loading screen. */
+  ready(): Promise<void>;
+  /** Fetches the clothes he may still find, one file after the other. For the time after the loading screen. */
+  prefetch(): void;
+  /** The shapes of helm and chest on the screen, for tests and pages of dev/. */
+  readonly shown: Readonly<Record<GearSlotId, string>>;
   /** Enemy under the cursor or -1: gets a pale rim. */
   setHover(enemy: number): void;
   /** Bodies drawn this frame, for budgets and tests. */
@@ -41,6 +48,11 @@ export function createActors(stage: Pick<Stage, 'layers' | 'cam'>, assets: Actor
       loot.sync(w, alpha, dt, hero.at.x, hero.at.z);
     },
     heroSocket: (name, out) => hero.socket(name, out),
+    ready: () => hero.ready(),
+    prefetch: () => hero.prefetch(),
+    get shown() {
+      return hero.shown;
+    },
     setEquipment: (weapon, helm, armor) => hero.setEquipment(weapon, helm, armor),
     setHover: (i) => crowd.setHover(i),
     dispose(): void {

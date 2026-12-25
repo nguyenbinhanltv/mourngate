@@ -36,7 +36,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 |---|---|---|
 | Reactions | tested | Shatter, Thermal shock, Hemorrhage, Detonation: two ailments on one enemy do more than their sum. Rewards swapping between the two vows. |
 | Second vow: Rimebinder | tested, played | Frost and shadow caster on the same character, with a body and three weapons of her own. X swaps in the middle of a fight and grants a short bonus. |
-| Gear on the body | weapons played, armour planned | The weapon in the hand is the one that is worn. Helm and chest only dye the body so far, see the queue. |
+| Gear on the body | tested, played | Weapon, helm and chest are the ones that are worn (`gear-on-body.md`): four helms and three chests on both classes, cut into the body without a gap, in the game and in the character panel. A piece is fetched when it is first needed. Open: dyes in the panel, icons that match the figure, mail that still reads at 720p. |
 
 ## Wave D: craft and feel
 
@@ -74,7 +74,6 @@ Best value for the effort first. One entry per milestone.
 
 | Feature | What the player gets | What it needs |
 |---|---|---|
-| Gear on the body | The helm and chest that drop are the ones the hero wears, not only a change of colour. A drop is seen, not read. | Blender: four helms and three chests per class on the existing skeleton. `hero-view.ts` swaps meshes instead of dyes. |
 | Bells that ask for more | Two of the four bells reward a player who changes how he plays (33 against 9 %, 38 against 8 %), two give their whole gain to one who ignores the rule. These two should ask for something as well. | `BELL.dead` and `BELL.far` in `sim/tuning.ts`: the far toll weak near the hero and strong at a distance, with a line to its target; a toll of the dead that grows with an unbroken chain. The slot to press glows while a rule holds. Then the bench of `tests/bells-report.ts` again. |
 | Contracts of the ringers | One optional task per undervault: a named elite with a trait of its own, an urn carried to the altar, a pack killed within a time. Told by the tracker, paid in materials. | Rules in the director, texts, a line in the tracker. |
 | Last rites | A staggered elite or one below a tenth of its life can be finished with the basic attack in one heavy blow of its own: 0.6 s, not hittable, heals a little. Weight without hitstop, and a goal in a crowded fight. | One clip per class, one rule, one effect. The reference shows no finisher, so it must stay short. |

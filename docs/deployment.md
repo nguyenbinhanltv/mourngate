@@ -38,6 +38,8 @@ push to main -> Actions: types, tests, assets, build -> image, tried the way the
 
 A first visit loads about 300 files, **51 MB, 39 MB as sent**; 35 of the 39 MB are models. Cloudflare neither caches nor compresses `.glb` by default ([cache](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/), [compression](https://developers.cloudflare.com/speed/optimization/content/compression/)), so every model would come from the cluster for every new player. A 0.4 MB model of another game arrived at 0.2 to 0.45 MB/s (two samples, only a hint). At that speed a first visit takes one and a half to more than three minutes.
 
+Helms and chests come on top, after the title: one file at a time once the first picture is drawn, so they delay nobody. The nine pieces weigh 5.0 MB (4.1 as sent), their 30 pictures for the character panel 0.7, of which only those of worn outfits are fetched; `assets:check` fails above 6 MB for both. Only what the hero wears is waited for, 1.3 MB at most, and nothing for a new save.
+
 Done before the first release:
 
 1. **Names with a hash.** `cantor.glb` becomes `cantor.1a2b3c4d.glb`, computed from the bytes in `dist`. The build puts one table (plain path to hashed name, about 5 KB) into `index.html`, as data: the page is asked for on every visit, so it always has the names of its own release, and a changed sound changes no script. JSON files are never rewritten: every name, also one read from `ground.json` or `audio-manifest.json`, goes through one function `assetUrl(path)`. Without a table (dev server, tests, scripts) it returns the plain path. A path that is not in the table is not requested.

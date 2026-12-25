@@ -41,7 +41,7 @@ export interface AnimEventsFile {
 
 export interface AssetEntry {
   id: string;
-  kind: 'character' | 'environment' | 'texture' | 'audio' | 'icon' | 'weapon';
+  kind: 'character' | 'environment' | 'texture' | 'audio' | 'icon' | 'weapon' | 'gear';
   /** Relative to public/assets. */
   path: string;
   bytes: number;
