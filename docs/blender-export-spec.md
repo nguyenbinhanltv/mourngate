@@ -18,6 +18,7 @@ Same path, same names, and the next page load shows it. When a character or a pi
 After every export:
 
 ```
+node scripts/shrink-pictures.mjs                   # encodes the pictures of new models for their size on the screen, once
 pnpm exec tsx scripts/asset-manifest.ts            # hashes, sizes, licence -> public/assets/manifest.json
 pnpm exec tsx scripts/asset-manifest.ts --check    # everything below that a machine can check
 pnpm exec tsx scripts/export-spec.ts               # refreshes section 8

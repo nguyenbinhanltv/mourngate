@@ -7,8 +7,10 @@
 // A long run goes through the queue in several jobs, so that others get their turn; the report is one.
 // Writes screenshots and report.json to --out. Exits 1 when a check fails, the page logs an error or an asset file is refused.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { extname, join, relative } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { build, createServer, preview } from 'vite';
 import { launch, until, watch } from './browser.mjs';
 
@@ -27,6 +29,8 @@ if (site && has('dev')) { console.error('--url and --dev exclude each other'); p
 
 /** Seconds: the queue ends a job after MAX, a job begins no further check after BUDGET, and the title has to stand after LOAD. */
 const [MAX, BUDGET, LOAD] = site ? [290, 60, 180] : [170, 95, 60];
+/** Megabytes that a first visit may load before the title stands. */
+const FIRST_VISIT = 22;
 
 let base = '';
 const ensure = (ok, text) => { if (!ok) throw new Error(text); };
@@ -90,12 +94,26 @@ async function walkToItem(page) {
   await hold([]);
 }
 
+/** Megabytes, as the server of the live site sends them, of all files that the page asked for before the title stood. */
+async function firstVisit(page) {
+  const files = await page.evaluate(() => [location.href, ...performance.getEntriesByType('resource').filter((r) => r.startTime < performance.getEntriesByName('first frame')[0].startTime).map((r) => r.name)]);
+  const sizes = await Promise.all([...new Set(files)].filter((url) => url.startsWith(new URL(base).origin)).map(async (url) => {
+    const body = Buffer.from(await (await fetch(url)).arrayBuffer());
+    return /^$|html|js|css|glb/.test(extname(new URL(url).pathname)) ? gzipSync(body, { level: 9 }).length : body.length;
+  }));
+  return { files: sizes.length, megabytes: +(sizes.reduce((a, b) => a + b, 0) / 1e6).toFixed(2) };
+}
+
 const CHECKS = {
   async title(page, note) {
     await open(page);
     await page.waitForTimeout(600);
     await shot(page, '00-title');
     note('backend', await page.evaluate('__game.backend'));
+    if (has('dev')) return;
+    const first = await firstVisit(page);
+    note('first visit', first);
+    ensure(first.files > 40 && first.megabytes <= FIRST_VISIT, `a first visit loads ${first.megabytes} MB in ${first.files} files before the title, more than ${FIRST_VISIT} MB`);
   },
   async idle(page, note) {
     await enter(page);
@@ -201,8 +219,8 @@ const CHECKS = {
     await page.keyboard.press('KeyC');
     await page.waitForTimeout(700);
     await shot(page, '04-loot-and-ui');
-    const dps = await page.evaluate(() => { const g = __game; const i = g.profile.inventory.findIndex((it) => it && (g.profile.classId === 0)); const before = JSON.stringify([g.stats.damageMin, g.stats.maxHp, g.stats.armor, g.stats.resist, g.stats.critChance]); let ok = false; for (let k = 0; k < 33 && !ok; k++) ok = !!g.profile.inventory[k] && g.equip(k); return { i, ok, before, after: JSON.stringify([g.stats.damageMin, g.stats.maxHp, g.stats.armor, g.stats.resist, g.stats.critChance]) }; });
-    note('equip', dps);
+    const dps = await page.evaluate(() => { const g = __game; const i = g.profile.inventory.findIndex((it) => it && (g.profile.classId === 0)); const before = JSON.stringify(g.stats); let ok = false; for (let k = 0; k < 33 && !ok; k++) ok = !!g.profile.inventory[k] && g.equip(k); return { i, ok, before, after: JSON.stringify(g.stats) }; });
+    note('equip', dps.ok);
     ensure(dps.ok && dps.before !== dps.after, 'equipping an item does not change the stats');
   },
   async panels(page, note) {
@@ -459,7 +477,10 @@ async function stale() {
   const names = JSON.parse(/id="asset-table"[^>]*>([^<]*)</.exec(output.find((o) => o.fileName === 'index.html').source)[1]);
   return readdirSync('public', { recursive: true }).find((f) => {
     if (!statSync(join('public', f)).isFile()) return false;
+    // The build packs the models and writes their new sizes into the list. The packed ones carry the hash of what they are now.
+    if (f === join('assets', 'manifest.json')) return false;
     const name = names[relative('assets', f)];
+    if (f.endsWith('.glb')) return !statSync(join('dist/assets', name), { throwIfNoEntry: false }) || !name.includes(createHash('sha256').update(readFileSync(join('dist/assets', name))).digest('hex').slice(0, 8));
     return !same(join('dist', name ? join('assets', name) : f), readFileSync(join('public', f)));
   });
 }

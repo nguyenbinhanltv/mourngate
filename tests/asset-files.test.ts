@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +6,8 @@ import { build } from 'vite';
 import type * as Files from '@/game/core/asset-file';
 import type * as Urls from '@/game/core/asset-url';
 import type * as Loader from '@/game/render/character-loader';
-import { assetNames } from '../vite.config';
+import { unpackGlb } from '@/game/core/packed-glb';
+import { assetNames, hashedName } from '../vite.config';
 
 const TABLE = { 'characters/husk/husk.glb': 'characters/husk/husk.1a2b3c4d.glb', 'audio/audio-manifest.json': 'audio/audio-manifest.5e6f7a8b.json' };
 type Core = typeof Urls & typeof Files;
@@ -146,10 +147,10 @@ describe('the build', () => {
     put('index.html', '<!doctype html><html><head></head><body><script type="module" src="/main.js"></script></body></html>');
     put('main.js', 'console.log(1);');
     put('public/robots.txt', 'all');
-    put('public/assets/manifest.json', '{}');
+    put('public/assets/manifest.json', '{"assets":[{"path":"env/arch.glb","bytes":1}]}');
     put('public/assets/audio/step.stone_1.ogg', 'step');
     put('public/assets/audio/audio-manifest.json', '{"files":["step.stone_1.ogg"]}');
-    put('public/assets/env/arch.glb', 'arch');
+    cpSync('public/assets/characters/weapon-falchion/weapon-falchion.glb', join(root, 'public/assets/env/arch.glb'));
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -159,7 +160,19 @@ describe('the build', () => {
     expect(table['audio/step.stone_1.ogg']).toMatch(/^audio\/step\.stone_1\.[0-9a-f]{8}\.ogg$/);
     const script = files.find((f) => f.endsWith('.js'))!;
     expect(files).toEqual([script, ...Object.values(table).map((f) => `assets/${f}`), 'assets/manifest.json', 'index.html', 'robots.txt'].sort());
-    for (const [plain, hashed] of Object.entries(table)) expect(read(`assets/${hashed}`)).toBe(readFileSync(join(root, 'public/assets', plain), 'utf8'));
+    for (const [plain, hashed] of Object.entries(table)) if (!plain.endsWith('.glb')) expect(read(`assets/${hashed}`)).toBe(readFileSync(join(root, 'public/assets', plain), 'utf8'));
+  });
+
+  it('packs the models, and the name is that of the packed file', async () => {
+    const { table } = await make();
+    const [sent, own] = [join(root, 'dist/assets', table['env/arch.glb']!), join(root, 'public/assets/env/arch.glb')].map((f) => Uint8Array.from(readFileSync(f)).buffer) as [ArrayBuffer, ArrayBuffer];
+    expect(table['env/arch.glb']).toBe(hashedName('env/arch.glb', new Uint8Array(sent)));
+    expect(sent.byteLength).toBeLessThan(own.byteLength * 0.9);
+    // What a server sends is compared with the list.
+    const { assets } = JSON.parse(readFileSync(join(root, 'dist/assets/manifest.json'), 'utf8')) as { assets: { path: string; bytes: number }[] };
+    expect(assets.find((x) => x.path === 'env/arch.glb')!.bytes).toBe(sent.byteLength);
+    expect(unpackGlb(sent).byteLength).toBeGreaterThan(sent.byteLength);
+    expect(unpackGlb(own)).toBe(own);
   });
 
   it('gives one new name when one sound changes, and leaves the scripts alone', async () => {

@@ -36,7 +36,7 @@ pnpm build && pnpm preview
 
 ## Files of a build
 
-`pnpm build` names every file of `public/assets` after its contents (`cantor.glb` becomes `cantor.1a2b3c4d.glb`), so a server may let browsers keep all of `dist/assets` for good, except `manifest.json`. The table of names is in `index.html`, which must be asked for on every visit. In the code an address below `assets/` comes from `assetUrl()` in `src/game/core/asset-url.ts` and from nowhere else. `dist/licenses.md` has the licences of the libraries.
+`pnpm build` names every file of `public/assets` after its contents (`cantor.glb` becomes `cantor.1a2b3c4d.glb`), so a server may let browsers keep all of `dist/assets` for good, except `manifest.json`. The table of names is in `index.html`, which must be asked for on every visit. It also packs the models (`scripts/pack-glb.ts`), which makes meshes and clips smaller for an eighth of a millimetre of accuracy; the files in `public/assets` stay plain GLB. In the code an address below `assets/` comes from `assetUrl()` in `src/game/core/asset-url.ts` and from nowhere else. `dist/licenses.md` has the licences of the libraries.
 
 ## Checks
 

@@ -1,14 +1,15 @@
 /// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
 import { configDefaults } from 'vitest/config';
+import { packGlb } from './scripts/pack-glb';
 
-/** For the scripts and checks, which look it up under this name. The game does not ask for it. */
+/** For the scripts and checks, which look it up under this name and compare what a server sends with it. The game does not ask for it. */
 const PLAIN = 'manifest.json';
 /** Sent compressed. Sounds and pictures are compressed already. */
 const SHRINKS = /\.(glb|json)$/;
@@ -20,13 +21,15 @@ export function hashedName(path: string, bytes: Uint8Array): string {
 }
 
 /**
- * Renames the files that dist/assets has from public/, and writes the new names into index.html as
+ * Packs the models that dist/assets has from public/, renames all files there, and writes the new names into index.html as
  * <script type="application/json" id="asset-table" data-mb="45">{"characters/cantor/cantor.glb":"characters/cantor/cantor.1a2b3c4d.glb", ...}.
  * It is data and not code, so `script-src 'self'` lets it pass. src/game/core/asset-url.ts reads it.
  */
 export function assetNames(): Plugin {
   let config: ResolvedConfig;
   let table: Record<string, string> = {};
+  /** What the packed models are on the way. */
+  const packed = new Map<string, { bytes: number; sha256: string }>();
   return {
     name: 'mourngate:asset-names',
     apply: 'build',
@@ -40,7 +43,12 @@ export function assetNames(): Plugin {
       table = {};
       let sent = 0;
       for (const f of files) {
-        const bytes = readFileSync(join(from, f));
+        let bytes: Uint8Array<ArrayBuffer> = Uint8Array.from(readFileSync(join(from, f)));
+        if (f.endsWith('.glb')) {
+          bytes = new Uint8Array(packGlb(bytes.buffer));
+          packed.set(f, { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+          if (config.build.write) writeFileSync(join(from, f), bytes);
+        }
         table[f] = hashedName(f, bytes);
         sent += SHRINKS.test(f) ? gzipSync(bytes).length : bytes.length;
       }
@@ -48,6 +56,11 @@ export function assetNames(): Plugin {
     },
     writeBundle({ dir }) {
       for (const [plain, hashed] of Object.entries(table)) renameSync(join(dir!, 'assets', plain), join(dir!, 'assets', hashed));
+      const list = join(dir!, 'assets', PLAIN);
+      if (!existsSync(list)) return;
+      const all = JSON.parse(readFileSync(list, 'utf8')) as { assets: { path: string }[] };
+      for (const a of all.assets) Object.assign(a, packed.get(a.path));
+      writeFileSync(list, `${JSON.stringify(all, null, 2)}\n`);
     },
   };
 }

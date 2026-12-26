@@ -21,6 +21,7 @@ Later releases. The owner decided that every finished piece of work goes to `mai
 | Release | From merge to page | `check-http.sh` | `verify.mjs --url`, WebGPU |
 |---|---|---|---|
 | 2: standing bells, a start without a hitch (2026-12-25, 23:16) | 7 minutes | 412 of 412 files, 50.1 MB as sent, 22 s | title, combat, loot, panels, runs: 5 of 5 |
+| 3: gear on the body, bells that ask, contracts, a trodden first zone (2026-12-26, 07:14) | 8 minutes | 453 of 453 files, 55.1 MB as sent, 23.5 s | title, combat, boss, loot, panels, runs: 6 of 6 |
 
 The first try of release 3 stopped before the image: a test that needs 29 s on GitHub's machine had a limit of 30 s, passed on the pull request and failed on `main`. The page kept the old version meanwhile. A test that takes long there gets at least three times its measured time.
 
@@ -55,7 +56,7 @@ Done before the first release:
 3. **The assets of the release before stay in the image**, in a layer of their own. A tab that was open during a release still finds its files.
 4. **A cache rule at Cloudflare** for this host and `/assets/`: eligible for cache, edge time "use the origin's header, otherwise bypass", browser time "respect origin"; and Smart Tiered Cache, which applies to the whole zone.
 
-After the first release, by size: smaller pictures inside the models (22.6 MB, the largest part); the second hero, the great enemy and the weapons not worn loaded later (about 10 MB); meshes and clips compressed (12 MB as sent). Under 20 MB is only possible with the first.
+Since release 4 the numbers above are history. A first visit loads 70 files and **20.1 MB as sent** before the title: meshes and clips are packed by the build, the pictures inside the models are smaller, and the great enemies and six weapons (7 MB) follow after the title, before the helms and chests. The largest parts left are the props (6.9 MB), the walls (3.1), the two heroes (3.7) and the ground (1.7). `verify.mjs title` fails above 22 MB, also with `--url`.
 
 ## 3. Files added or changed
 

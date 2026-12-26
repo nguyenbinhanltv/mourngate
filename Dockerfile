@@ -10,6 +10,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY index.html tsconfig.json vite.config.ts ./
+COPY scripts/pack-glb.ts scripts/
 COPY public public
 COPY src src
 # nginx sends the .gz next to a file. Sounds and pictures are compressed already, so they get none.

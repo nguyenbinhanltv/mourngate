@@ -48,6 +48,7 @@ const fail = (e: unknown): void => {
   console.error(e);
   showNotice(e instanceof LostFile ? NO_FILE : NO_PICTURE, again);
 };
+game.onFail = fail;
 
 /** Tools for developers in a file of their own. Players do not load it, and the game runs without it. */
 const loadTools = async (): Promise<void> => {

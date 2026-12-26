@@ -5,6 +5,7 @@
 !index.html
 !tsconfig.json
 !vite.config.ts
+!scripts/pack-glb.ts
 !public
 !src
 !deploy/nginx.conf

@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture } from 'three/webgpu';
 import { DEFAULT_SHAPE, GEAR_GLOW, GEAR_HEROES, GEAR_ROOM, GEAR_SLOTS, shapeOf, type GearFile, type GearPiece, type GearSlotId } from '@/contracts/gear';
+import { patiently } from '../core/next-frame';
 import type { ActorAssets } from './character-loader';
 import { closeGear, fetchGearPiece, readGearPiece, type GearModel, type GearPictures } from './gear-loader';
 
@@ -32,7 +33,7 @@ function blank(side: number, css: string): HTMLCanvasElement {
   c.fillRect(0, 0, side, side);
   return canvas;
 }
-function pictureSlot(side: number, css: string, srgb: boolean): { texture: Texture; empty: HTMLCanvasElement } {
+export function pictureSlot(side: number, css: string, srgb: boolean): { texture: Texture; empty: HTMLCanvasElement } {
   const empty = blank(side, css);
   const texture = new Texture(empty, undefined, RepeatWrapping, RepeatWrapping, LinearFilter, LinearMipmapLinearFilter);
   texture.flipY = false;
@@ -111,14 +112,6 @@ const filesOf = ({ heroes, gearDir }: Pick<ActorAssets, 'heroes' | 'gearDir'>): 
   fetch: (classId, shape) => fetchGearPiece(GEAR_HEROES[classId]!, shape, gearDir),
   read: (classId, shape, piece, bytes) => readGearPiece(`${GEAR_HEROES[classId]!} ${shape}`, bytes, piece, heroes[classId]!.meshes[0]!),
 });
-
-/** A connection may hang without failing. Nobody waits longer than this for a hat. */
-const PATIENCE = 12_000;
-async function patiently(p: Promise<unknown>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([p, new Promise((done) => { timer = setTimeout(done, PATIENCE); })]);
-  clearTimeout(timer);
-}
 
 /** Why there is no piece: its file did not come, which may change, or it came and cannot be used. */
 type Missing = 'lost' | 'broken';

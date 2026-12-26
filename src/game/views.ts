@@ -48,6 +48,7 @@ export class Views {
 
   /** `lost` is called when the graphics device is gone, which can happen while the models are still on their way. */
   static async create(canvas: HTMLCanvasElement, hudRoot: HTMLElement, api: GameApi, forceWebGL: boolean, progress: (v: number) => void, lost: () => void): Promise<Views> {
+    const carried = api.profile.equipped.flatMap((gear) => gear[EquipSlot.Weapon]?.base ?? []);
     const stage = await createStage(canvas, { forceWebGL });
     stage.onLost = lost;
     progress(0.12);
@@ -56,7 +57,7 @@ export class Views {
     const tell = (): void => progress(0.12 + 0.18 * kitDone + 0.3 * bodies);
     const [kit, assets] = await Promise.all([
       loadKit().then((k) => { kitDone = 1; tell(); return k; }),
-      loadActorAssets((v) => { bodies = v; tell(); }),
+      loadActorAssets((v) => { bodies = v; tell(); }, carried),
     ]);
     const decals = new DecalRing(stage);
     const vfx = createVfx(stage, { decal: (kind, x, z, yaw, size, life) => decals.add(kind, x, z, yaw, size, life) });
@@ -79,10 +80,15 @@ export class Views {
     this.hurt = this.death = this.phase = U.foe.value.w = 0;
   }
 
-  /** Compiles every shader, uploads every texture and paints the HUD behind the loading screen. */
-  async warm(w: World): Promise<void> {
+  /** The great enemy who stands in the world has no model yet: `warm` has to come before the next frame. */
+  lacksFoe(w: World): boolean {
+    return w.boss >= 0 && this.actors.lacks(w.enemies.type[w.boss]!);
+  }
+
+  /** Compiles every shader, uploads every texture and paints the HUD behind the loading screen. `foes`: the great enemies are close. */
+  async warm(w: World, foes: boolean): Promise<void> {
     this.actors.sync(w, 0, 0);
-    await this.actors.ready();
+    await this.actors.ready(foes);
     this.actors.sync(w, 0, 0);
     this.level?.update(w, 0);
     this.weather.update(0);
@@ -116,10 +122,12 @@ export class Views {
     this.hud.sync(w, stage.cam, dt);
     this.screen(w, dt);
     stage.render(dt);
-    // Only now, because the clothes he does not wear are no part of the loading.
+    // Only now, because what the start can do without is no part of the loading.
     if (this.fresh) {
       this.fresh = false;
-      actors.prefetch();
+      // scripts/verify.mjs weighs what a new visitor loads before this.
+      performance.mark('first frame');
+      void actors.prefetch();
     }
   }
 

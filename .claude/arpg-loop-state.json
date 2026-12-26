@@ -1,12 +1,12 @@
 {
   "updated": "2026-12-26",
-  "phase": "5: live at mourngate.alandev.io.vn since 2026-12-25; release 3 brings gear on the body, bells that ask, contracts and a trodden first zone",
+  "phase": "5: live at mourngate.alandev.io.vn since 2026-12-25; release 4 brings the first visit from 43 to 20 MB",
   "parityScore": "236/236",
-  "parityNote": "Whole score repeated on 2026-12-26 on the joined version of release 3, WebGPU: 236 of 236 (HUD 49, rules 101, picture 86), the same 2 details out as before (width of the floor border 0.50 instead of 0.45, height of the Votary with candles 2.30 instead of 1.70). WebGL 2: 85 of 86 of the picture; grade-top-haze 0.43 instead of 0.45, as before this release. Seven passes still prove little: snow-/crypt-/boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual.",
+  "parityNote": "Whole score repeated on 2026-12-26 on release 4 (packed models, late great enemies), WebGPU: 236 of 236 (HUD 49, rules 101, picture 86), the same 2 details out as before (width of the floor border 0.50 instead of 0.45, height of the Votary with candles 2.30 instead of 1.70). WebGL 2: 85 of 86 of the picture; grade-top-haze 0.42 instead of 0.45, as before. Seven passes still prove little: snow-/crypt-/boss-hemisphere, grade-bloom, world-enemy-heights, world-portal, evade-visual.",
   "gates": {
     "typecheck": "pass",
     "build": "pass",
-    "unitTests": "1163 of 1163",
+    "unitTests": "1190 of 1190",
     "openTests": [],
     "browser": {
       "pass": [
@@ -28,23 +28,25 @@
       ],
       "open": []
     },
-    "webgl2": "title, combat, boss, loot, panels, runs, perf and leak pass at 1080p, longest frame 16.8 ms"
+    "webgl2": "title, idle, combat, boss, loot, runs, perf and leak pass at 1080p, longest frame 16.8 ms"
   },
   "metrics": {
-    "scene": "45 enemies, 23 effects, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
+    "scene": "42 enemies, 28 effects, 1920x1080, resolution 1.0, WebGPU, Apple M4, all finished models",
     "medianFrameMs": 16.7,
     "p95FrameMs": 16.7,
     "simMs": 0.2,
     "drawCalls": 180,
-    "triangles": 1698607,
+    "triangles": 1617088,
     "gpuMemoryDeltaAfter10Resets": {
       "geometries": 0,
       "textures": 0
     },
     "p99FrameMs": 16.8,
     "note": "Frame times are capped by the display.",
-    "gpuMemoryMb": 1071,
-    "maxFrameMs": 16.8
+    "gpuMemoryMb": 969,
+    "maxFrameMs": 16.8,
+    "firstVisitMb": 20.11,
+    "firstVisitFiles": 70
   },
   "expansion": {
     "shipped": [
@@ -66,7 +68,8 @@
       "standing bells",
       "gear on the body: helms and chests of both heroes, also in the panel",
       "bells that ask for more: all four rules pay whoever follows them",
-      "contracts of the ringers: One Toll, The Nailed Lid, Three on One Rope"
+      "contracts of the ringers: One Toll, The Nailed Lid, Three on One Rope",
+      "half the first download: packed models, smaller pictures, great enemies and spare weapons after the title"
     ],
     "inGameNotYetGated": [
       "leaping ultimate",
@@ -79,7 +82,7 @@
     "inProgress": []
   },
   "standIns": [],
-  "next": "Nothing runs: the owner stopped the loop on 2026-12-26 after release 3. First in the queue when it goes on: half the first download.",
+  "next": "Nothing runs: the owner stopped the loop on 2026-12-26 and asked for this one piece of work. First in the queue when it goes on: last rites.",
   "playTest": {
     "by": "bot (src/game/sim/bot.ts)",
     "campaign": "24 of 24 runs won, level 1, lowest tier",
@@ -95,20 +98,19 @@
     "person": "nobody has played or listened yet"
   },
   "loop": {
-    "iteration": 11,
-    "target": "The first zone looks trodden, not cut (11), with gear on the body, the bells that ask (9) and the contracts (10) joined into one release",
-    "lens": "expansion and parity",
-    "why": "Bells paid those who ignored them; undervaults had one goal only; gear that dropped was never seen on the hero; the first zone, which every new player sees, repeated its pillars and had paper edges on its snow.",
+    "iteration": 12,
+    "target": "Half the first download",
+    "lens": "performance",
+    "why": "A stranger waited for 43 MB before the title, and most of it was not needed to begin.",
     "queue": [
-      "Half the first download",
       "Last rites",
       "Your own dead",
       "Sets",
       "A second set of rooms",
       "Share the daily"
     ],
-    "finding": "Pay on the spot makes running straight to a contract and home 3 to 6 times better than a whole run, so all of it lies in the last chest.",
-    "nextTarget": "Half the first download (43 MB before the title, goal 22)",
+    "finding": "What stands in for a late model has to have its shaders to the letter: GLTFLoader's turned green channel (normalScale.y = -1) and the integer type of skinIndex each cost a rebuilt pipeline until the shell had them too.",
+    "nextTarget": "Last rites",
     "done": [
       {
         "iteration": 1,

@@ -24,6 +24,8 @@ Signatures are fixed; add helpers freely inside your own files.
 |---|---|
 | `core/asset-url.ts` | `assetUrl(path)`: address of a file below `assets/`, null when the build has no such file. `LISTED`, `DOWNLOAD`. The build writes the table of names into `index.html` |
 | `core/asset-file.ts` | `readAsset(path, read, tries?)` asks again after a failure and throws `LostFile` when a file of the build stays away. `glbBytes`, `json`, `picture` read an answer, and give null when it is not the file |
+| `core/model-file.ts`, `core/unpack.worker.ts`, `core/packed-glb.ts` | `readModel(path)`: a model as plain GLB. `pnpm build` packs every model (`scripts/pack-glb.ts`), and one worker unpacks them; if it fails, the page does. `public/` and the dev server have the plain files |
+| `core/next-frame.ts` | `nextFrame()`, `patiently(p, ms)` |
 | `core/notice.ts` | `showNotice(text, press)`: one message with one button in front of everything, without React, so it works before the game is there and after it has stopped |
 | `sim/world.ts` | pools, `HeroSim`, `HeroInput`, `World` (given) |
 | `sim/create.ts` | `createWorld(level: LevelDef, stats: HeroStats, seed: number): World` |
@@ -63,6 +65,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/terrain.ts` | `createTerrain(level, fields, layers, rock): Terrain` snow ground of the yards with its lips, drifts and footprints; `heightAt`, `seat` (see engine-notes) |
 | `render/brink.ts` | outline of snow that ends over a drop, cut from what carries it |
 | `render/actors.ts` | `createActors(stage, assets): Actors` with `sync(w, alpha, dt)`; crowd (one draw per type), hero, sockets, weapon trails, afterimages |
+| `render/late.ts` | the great enemies and the weapons nobody wears come after the title. Until then a shell with the same shaders stands in their place; `LateModels` fetches them one by one (`Actors.prefetch`), or at once when somebody needs one (`Actors.ready(true)`). `Actors.lacks(type)` makes the game wait behind the loading screen (see engine-notes) |
 | `render/hero-view.ts` | the heroes: poses, class change, weapon, afterimages. `setEquipment` only notes the three bases; the next `sync` dresses him, so it may come before the class is known. `ready()` waits for the pieces he wears |
 | `contracts/gear.ts` | `gear.json`, which base has which shape (`GEAR_SHAPES`), how large a piece may be (`GEAR_ROOM`), `bodyRange` and `pieceTriangles`: what is drawn of the body and of a piece |
 | `render/wardrobe.ts`, `render/gear-loader.ts` | `Wardrobe`: one `GearSlot` each for helm and chest, made once and overwritten at every change (see engine-notes); `look(classId, slot, base)` is null while a piece is on its way. `prefetch` fetches the files of all pieces after the loading screen of every level, also those that were lost before |

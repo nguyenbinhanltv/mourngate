@@ -9,10 +9,11 @@ import { Anim, ANIM_COUNT, ClassId, DamageType, HeroState } from '../core/ids';
 import { angleDelta, clamp, clamp01, damp, lerp, lerpAngle } from '../core/math';
 import { SKILLS } from '../sim/tuning';
 import type { HeroSim, World } from '../sim/world';
-import { DEFAULT_WEAPON, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
+import { DEFAULT_WEAPON, disposeTree, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
 import { applyRows, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
 import { applyGear, gearUniforms, TAKES_DYE, type GearUniforms } from './gear';
 import { HeroShell, type Worn } from './hero-shell';
+import { fits, onlyMesh, pourPictures, pourVertices, type Drawn, type Pause } from './late';
 import { HERO_ORDER, Silhouette } from './silhouette';
 import { NOISE, U } from './uniforms';
 import { Wardrobe, type GearSlot, type Look } from './wardrobe';
@@ -200,12 +201,16 @@ class Afterimages {
 /** Puts a view material on an asset mesh and gives the asset back unchanged: its own material keeps track of the textures. */
 class MaterialSwap {
   private readonly own: Mesh['material'];
-  constructor(private readonly mesh: Mesh, private readonly material: MeshStandardNodeMaterial, casts: boolean) {
+  constructor(readonly mesh: Mesh, private readonly material: MeshStandardNodeMaterial, casts: boolean) {
     this.own = mesh.material;
     mesh.material = material;
     mesh.castShadow = casts;
     mesh.receiveShadow = true;
     mesh.renderOrder = HERO_ORDER;
+  }
+  /** The mesh as its file describes it. */
+  get described(): Drawn {
+    return { geometry: this.mesh.geometry, material: this.own };
   }
   restore(): void {
     this.mesh.material = this.own;
@@ -522,20 +527,44 @@ export class HeroView {
   constructor(parent: Object3D, fx: Object3D, private readonly assets: ActorAssets) {
     this.wardrobe = Wardrobe.of(assets, () => { this.stale = true; });
     this.figures = assets.heroes.map((a, i) => new Figure(a, assets.gear[i] ?? null, this.wardrobe.slots, parent, fx, i));
-    for (const w of assets.weapons.values()) {
-      w.root.visible = false;
-      w.root.traverse((o) => {
-        const mesh = o as Mesh;
-        if (!mesh.isMesh) return;
-        this.weaponSwaps.push(new MaterialSwap(mesh, this.weaponMaterial(mesh.material as MeshStandardMaterial, w), true));
-        mesh.userData.shadowless = true;
-      });
-      this.figures[0]!.sockets.right.add(w.root);
-    }
+    for (const w of assets.weapons.values()) this.rack(w);
     this.shell = new BarrierShell(fx);
     this.trail = new WeaponTrail(fx);
     this.showClass(ClassId.Penitent);
     this.dress(this.classId);
+  }
+
+  /** Makes a weapon ready to be held. */
+  private rack(w: WeaponAsset): void {
+    w.root.visible = false;
+    w.root.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      this.weaponSwaps.push(new MaterialSwap(mesh, this.weaponMaterial(mesh.material as MeshStandardMaterial, w), true));
+      mesh.userData.shadowless = true;
+    });
+    this.figures[0]!.sockets.right.add(w.root);
+  }
+
+  /** Puts the model of a weapon in the place of its shell. */
+  async receive(real: WeaponAsset, pause: Pause): Promise<void> {
+    const { weapons } = this.assets;
+    const shell = weapons.get(real.base)!;
+    const [to, from] = [onlyMesh(shell.root), onlyMesh(real.root)];
+    const swap = this.weaponSwaps.find((s) => s.mesh === to)!;
+    if (from && fits(swap.described, from)) {
+      await pourPictures(swap.described, from, pause);
+      pourVertices(to!.geometry, from.geometry);
+      Object.assign(shell, { bladeFrom: real.bladeFrom, bladeTo: real.bladeTo, shell: false });
+    } else {
+      this.weaponSwaps.splice(this.weaponSwaps.indexOf(swap), 1);
+      swap.restore();
+      shell.root.removeFromParent();
+      disposeTree(shell.root);
+      weapons.set(real.base, real);
+      this.rack(real);
+    }
+    this.stale = true;
   }
 
   /** Metal that heats up along the blade while a strong skill winds up. */
@@ -544,7 +573,10 @@ export class HeroView {
     m.name = `weapon ${w.base}`;
     m.side = src.side;
     const s = surfaceOf(src);
-    const along = smoothstep(float(w.bladeFrom - 0.05), float(w.bladeTo), positionGeometry.y);
+    // Read again with every draw, because a shell does not know its blade yet.
+    const from = uniform(0).onObjectUpdate(() => w.bladeFrom - 0.05);
+    const to = uniform(1).onObjectUpdate(() => w.bladeTo);
+    const along = smoothstep(from, to, positionGeometry.y);
     m.colorNode = s.base;
     m.roughnessNode = s.rough;
     m.metalnessNode = s.metal;
@@ -594,7 +626,11 @@ export class HeroView {
   }
 
   private holdWeapon(): void {
-    const next = this.assets.weapons.get(this.weaponBase ?? '') ?? this.assets.weapons.get(DEFAULT_WEAPON[this.classId] ?? '') ?? null;
+    const { weapons } = this.assets;
+    const want = weapons.get(this.weaponBase ?? '');
+    // While a weapon is on its way he keeps the one in his hand, unless that belongs to the other class.
+    const hands = this.weapon?.root.parent === this.figures[this.classId]!.sockets.right ? this.weapon : null;
+    const next = (want?.shell ? hands : want) ?? weapons.get(DEFAULT_WEAPON[this.classId] ?? '') ?? null;
     const hand = this.figures[this.classId]!.sockets.right;
     if (next === this.weapon && next?.root.parent === hand) return;
     if (this.weapon) this.weapon.root.visible = false;

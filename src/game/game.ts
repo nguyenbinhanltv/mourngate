@@ -2,6 +2,7 @@ import type { LevelDef } from '@/contracts/level';
 import type { DailyDescent, GameApi, GameSettings, ItemRef, PanelId, RunOptions, RunSummary } from './api';
 import { InputLayer, type Hotkey } from './core/input';
 import { Loop } from './core/loop';
+import { nextFrame } from './core/next-frame';
 import { Rng } from './core/rng';
 import { createWorld } from './sim/create';
 import { createDirector } from './sim/director';
@@ -35,7 +36,6 @@ const HOT_PANEL: Readonly<Partial<Record<Hotkey, PanelId>>> = { character: 'char
 const STATION_PANEL: Readonly<Record<string, PanelId>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint' };
 /** Pages of a menu: closing one leads back to the menu it was opened from. */
 const isSheet = (id: PanelId | null): boolean => id === 'settings' || id === 'help';
-const nextFrame = (): Promise<unknown> => Promise.race([new Promise(requestAnimationFrame), new Promise((r) => setTimeout(r, 60))]);
 /** Seeds of runs nobody named. Everything after the seed is deterministic. */
 const newSeed = (): number => (Math.random() * 0x7fffffff) | 0;
 /** So often another undervault is drawn while its contract is of the same kind as the last one. */
@@ -63,6 +63,8 @@ export class Game implements GameApi {
   onFrame: ((dt: number) => void) | null = null;
   /** The graphics device is gone, and the game stands still for good: only a new page brings the picture back. */
   onLost: (() => void) | null = null;
+  /** The game cannot go on, because a file that it needs now did not come. */
+  onFail: ((why: unknown) => void) | null = null;
 
   private rules: RunRules | null = null;
   private readonly subs = new Set<() => void>();
@@ -134,7 +136,31 @@ export class Game implements GameApi {
     const now = performance.now();
     const dt = (now - this.last) / 1000;
     this.last = now;
-    if (!this.busy && !this.halted && this.world) this.advance(dt);
+    if (this.busy || this.halted || !this.world) return;
+    if (this.views.lacksFoe(this.world)) void this.awaitFoe(this.world);
+    else this.advance(dt);
+  }
+
+  /** On a slow line a hero can reach a great enemy before his model does: then the world waits behind the loading screen. */
+  private async awaitFoe(w: World): Promise<void> {
+    this.busy = true;
+    this.progress(0.5);
+    await this.warm(w, true).catch((e: unknown) => this.fail(e));
+  }
+
+  /** The loading screen stays, and somebody else says why. */
+  private fail(why: unknown): void {
+    if (!this.onFail) throw why;
+    this.onFail(why);
+  }
+
+  /** The last step behind the loading screen. */
+  private async warm(w: World, foes: boolean): Promise<void> {
+    await this.views.warm(w, foes);
+    this.last = performance.now();
+    this.busy = false;
+    this.loading = 1;
+    this.notify();
   }
 
   private halt(): void {
@@ -224,7 +250,11 @@ export class Game implements GameApi {
     p.tier = opts.tier;
     this.summary = null;
     this.panel = null;
-    await this.build(opts, 0);
+    try {
+      await this.build(opts, 0);
+    } catch (e) {
+      return this.fail(e);
+    }
     this.save();
   }
 
@@ -252,11 +282,7 @@ export class Game implements GameApi {
     this.views.wear(p.equipped[p.classId]!);
     this.progress(from + (1 - from) * 0.45);
     await nextFrame();
-    await this.views.warm(w);
-    this.last = performance.now();
-    this.busy = false;
-    this.loading = 1;
-    this.notify();
+    await this.warm(w, opts.kind === 'bossrush');
   }
 
   /** The place of a run. Where nobody has named a seed the ringers rather ask for something else than the last time. */
