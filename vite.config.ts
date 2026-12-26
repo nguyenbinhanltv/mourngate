@@ -58,7 +58,8 @@ export default defineConfig({
   server: { port: 5188 },
   // Several checks may run at the same time on one desktop. The limit is there to end a test that hangs, not to judge a busy machine.
   // Working copies under artifacts carry tests of their own.
-  test: { maxWorkers: 3, testTimeout: 20_000, exclude: [...configDefaults.exclude, 'artifacts/**'] },
+  // The machines of GitHub are three times slower than a desk, and not always equally slow.
+  test: { maxWorkers: 3, testTimeout: process.env.CI ? 60_000 : 20_000, exclude: [...configDefaults.exclude, 'artifacts/**'] },
   build: {
     target: 'es2023',
     chunkSizeWarningLimit: 1600,

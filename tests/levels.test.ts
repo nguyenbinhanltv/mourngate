@@ -415,7 +415,7 @@ describe('dungeon generator', () => {
     expect(pairs).toBeGreaterThan(160);
     expect(places / (400 + pairs)).toBeGreaterThan(10);
     for (const n of rules) expect(n).toBeGreaterThan(100);
-  }, 30000);
+  }, 120_000);
 
   it('stands a bell in the fullest undervaults as well, a little closer to a pack', () => {
     // One seed in two hundred, and the daily descent of 2027-01-04 on the first tier: no hall leaves 5 m to every spawn group.
@@ -464,7 +464,7 @@ describe('dungeon generator', () => {
       for (const s of level.stations) expect(Math.hypot(s.x - x, s.z - z), `${name}: ${s.kind}`).toBeGreaterThanOrEqual(kind === ContractKind.Lid ? 4.5 : 3.6);
     }
     for (const n of kinds) expect(n).toBeGreaterThan(80);
-  }, 30000);
+  }, 120_000);
 
   it('leads away from all the ground around a coffin, where walls and pillars would make a pocket with a careless one', () => {
     const way = new Float32Array(256);
