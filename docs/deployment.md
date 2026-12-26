@@ -22,6 +22,8 @@ Later releases. The owner decided that every finished piece of work goes to `mai
 |---|---|---|---|
 | 2: standing bells, a start without a hitch (2026-12-25, 23:16) | 7 minutes | 412 of 412 files, 50.1 MB as sent, 22 s | title, combat, loot, panels, runs: 5 of 5 |
 
+The first try of release 3 stopped before the image: a test that needs 29 s on GitHub's machine had a limit of 30 s, passed on the pull request and failed on `main`. The page kept the old version meanwhile. A test that takes long there gets at least three times its measured time.
+
 ## 1. What is there already
 
 | Part | State |
