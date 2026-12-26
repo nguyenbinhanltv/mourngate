@@ -63,6 +63,15 @@ A helm or a chest is written into buffers and textures that exist since the load
 * Decode pictures with `createImageBitmap` (off the main thread) and close them when the next one takes their place: 12.6 MB for a chest.
 * **MSAA and varyings:** at the edge of a thin triangle a varying is taken outside of it, and a colour comes out below 0. `pow` of that is NaN, and one such pixel turned into a black block of 16 px in the half-size passes, on WebGL2 only. Decode colours in the vertex stage and `saturate()` what arrives.
 
+## A model that comes later
+
+Great enemies and spare weapons arrive while the game runs (`render/late.ts`). A shell takes part in `precompile()`: one triangle and pictures of one pixel. Then the model is poured into it, a picture or 3 ms of baked poses per frame. Measured on both backends: no new pipeline, module or program, and no longer frame than without.
+
+* The shell keeps its materials, geometries and textures for good; only contents change. Any new material or texture object gives another cache key, and that is a shader built on the main thread.
+* **Everything that decides about a shader has to be true of the shell already:** which maps there are, one shared picture for occlusion, roughness and metal, factors, side, attribute types. `fits()` compares it, and `tests/late.test.ts` holds the shells against the real files. GLTFLoader turns the green channel over (`normalScale.y = -1`) for a mesh without tangents. A model that does not fit still arrives, with its own materials and one hitch.
+* A picture of another size needs `texture.dispose()` first, then the new `source` and `needsUpdate`; the bind groups follow by themselves. The shell must not use a `DataTexture`: that mark stays on the object, and three would upload an `ImageBitmap` as an array of numbers.
+* Replaced attributes are picked up when names, array types and sizes stay the same. Whole numbers therefore are `Uint32Array` on both sides, see above.
+
 ## Paint on the ground
 
 `render/ground-field.ts` holds the height of the ground as one 512 x 512 texture of half floats. `level-view.ts` bakes it once per level from the terrain, the floor pieces and the low props. Every warning, mark, crack and ring reads it twice:

@@ -1304,6 +1304,8 @@ try {
   await page.evaluate(() => __game.openPanel(null));
   await page.evaluate(seed);
   const ranges = Object.fromEntries(targets.map((t) => [t.id, [t.acceptance.min ?? -1e9, t.acceptance.max ?? 1e9]]));
+  // Great enemies and weapons that the start did not wait for.
+  await page.evaluate(() => __game.views.actors.prefetch());
   await page.evaluate(setup, { hudMask: manifest.meta.hudMask.rects, ranges });
   if (opt('eval')) await page.evaluate(`(async () => { ${opt('eval')} })()`);
   for (const part of [loading, camera, labs, zones, depths, fixtures, blows, dangers, interfaceLook, lootLook, worldLook, fight]) if (wanted(part)) await page.evaluate(part);

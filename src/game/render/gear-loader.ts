@@ -1,7 +1,8 @@
 import { type BufferAttribute, type InterleavedBufferAttribute, type MeshStandardMaterial, type SkinnedMesh, type Texture } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GEAR_GLOW, GEAR_ROOM, validateGear, type GearFile, type GearHero, type GearPiece } from '@/contracts/gear';
-import { glbBytes, json, readAsset } from '../core/asset-file';
+import { json, readAsset } from '../core/asset-file';
+import { readModel } from '../core/model-file';
 import type { CharacterAsset } from './character-loader';
 
 /** Safari before 17 and Firefox before 98 get an <img> from GLTFLoader, which has nothing to close. */
@@ -44,7 +45,7 @@ export async function loadGearFile(hero: GearHero, body: CharacterAsset, dir = '
 
 /** The bytes of a piece. Throws when they do not come. */
 export async function fetchGearPiece(hero: GearHero, base: string, dir = 'gear'): Promise<ArrayBuffer> {
-  const bytes = await readAsset(`${dir}/${hero}/${base}.glb`, glbBytes);
+  const bytes = await readModel(`${dir}/${hero}/${base}.glb`);
   if (!bytes) throw new Error(`${base}.glb is not there`);
   return bytes;
 }

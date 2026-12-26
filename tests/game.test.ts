@@ -45,7 +45,7 @@ beforeEach(() => {
   game = new Game();
   inside = game as unknown as Inside;
   const hud = { setVisible: (v: boolean) => { hudVisible = v; }, setLabels: () => {}, toggleMap: () => false };
-  game.views = { hud, frame: () => {}, wear: () => {}, settings: () => {}, audio: { play: () => {} }, level: { setStation: () => {} } } as unknown as Game['views'];
+  game.views = { hud, frame: () => {}, wear: () => {}, lacksFoe: () => false, settings: () => {}, audio: { play: () => {} }, level: { setStation: () => {} } } as unknown as Game['views'];
   inside.input = { poll: () => {}, consume: () => {} };
   game.profile = createProfile();
   computeStats(game.profile, game.stats);

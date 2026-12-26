@@ -4,7 +4,8 @@ import {
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KIT, type KitFile, type KitPieceId } from '@/contracts/kit';
-import { glbBytes, json, picture, readAsset } from '../core/asset-file';
+import { json, picture, readAsset } from '../core/asset-file';
+import { readModel } from '../core/model-file';
 import { Rng } from '../core/rng';
 import { createEnvMaterial, createLevelFields, type EnvRole, type EnvSource, type LevelFields } from './materials-env';
 import { createDriftMaterial } from './terrain';
@@ -67,7 +68,7 @@ export function dealLooks<P extends { readonly piece: KitPieceId }>(props: reado
 export async function loadKit(dir = 'env/'): Promise<Kit> {
   const loader = new GLTFLoader();
   const roots = await Promise.all(FILES.map(async (f) => {
-    const glb = await readAsset(`${dir}${f}.glb`, glbBytes);
+    const glb = await readModel(`${dir}${f}.glb`);
     if (!glb) return null;
     const { scene } = await loader.parseAsync(glb, '');
     await shrinkGlow(scene);

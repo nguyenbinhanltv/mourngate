@@ -6,11 +6,13 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CONTRACT_VERSION, validateAnimEvents, validateCharacter, type AnimEvent, type AnimEventsFile } from '@/contracts/asset-manifest.schema';
 import type { GearFile } from '@/contracts/gear';
-import { glbBytes, json, readAsset } from '../core/asset-file';
+import { json, readAsset } from '../core/asset-file';
 import { ANIM_COUNT, ANIM_NAMES, CLIP_FALLBACK, ENEMY_ASSET, LOOPING } from '../core/ids';
 import { clamp01, smoothstep } from '../core/math';
+import { readModel } from '../core/model-file';
 import { ENEMIES, SKILLS } from '../sim/tuning';
 import { loadGearFile } from './gear-loader';
+import { LATE_FOES, shellCharacter, shellWeapon } from './late';
 
 export interface ClipInfo {
   clip: AnimationClip;
@@ -32,6 +34,8 @@ export interface CharacterAsset {
   clips: ClipInfo[];
   /** True when nobody has made the files yet, or they break the contract, and the code-built figure is used. */
   standIn: boolean;
+  /** Holds the place of a model whose file is still on its way (late.ts). */
+  shell?: boolean;
 }
 export interface WeaponAsset {
   base: string;
@@ -40,6 +44,8 @@ export interface WeaponAsset {
   /** Blade segment that draws the trail, metres along +Y. */
   bladeFrom: number;
   bladeTo: number;
+  /** Holds the place of a model whose file is still on its way (late.ts). */
+  shell?: boolean;
 }
 export interface ActorAssets {
   enemies: CharacterAsset[];
@@ -80,7 +86,7 @@ function clipInfo(clip: AnimationClip, loop: boolean, stride: number, events: re
 }
 
 export async function loadCharacter(id: string, dir = 'characters'): Promise<CharacterAsset> {
-  const [glb, timing] = await Promise.all([readAsset(`${dir}/${id}/${id}.glb`, glbBytes), readAsset(`${dir}/${id}/anim-events.json`, json)]);
+  const [glb, timing] = await Promise.all([readModel(`${dir}/${id}/${id}.glb`), readAsset(`${dir}/${id}/anim-events.json`, json)]);
   if (!glb || !timing) return buildStandIn(id);
   const problems = validateAnimEvents(timing);
   if (problems.length) return reject(id, problems);
@@ -114,7 +120,7 @@ function reject(id: string, problems: readonly string[]): CharacterAsset {
 }
 
 export async function loadWeapon(base: string, dir = 'characters'): Promise<WeaponAsset> {
-  const glb = (await readAsset(`${dir}/weapon-${base}/weapon-${base}.glb`, glbBytes)) ?? (await readAsset(`${dir}/weapon-${base}.glb`, glbBytes));
+  const glb = (await readModel(`${dir}/weapon-${base}/weapon-${base}.glb`)) ?? (await readModel(`${dir}/weapon-${base}.glb`));
   if (!glb) return buildWeapon(base);
   const root = (await new GLTFLoader().parseAsync(glb, '')).scene;
   root.updateMatrixWorld(true);
@@ -131,18 +137,24 @@ export async function loadWeapon(base: string, dir = 'characters'): Promise<Weap
   return { base, root, bladeFrom: y('Socket_Weapon_Base') ?? to * 0.35, bladeTo: to };
 }
 
-/** `onProgress` receives 0..1. */
-export async function loadActorAssets(onProgress?: (done: number) => void): Promise<ActorAssets> {
-  const total = ENEMY_ASSET.length + HERO_ASSET.length + WEAPON_BASES.length;
+/**
+ * `onProgress` receives 0..1. With `carried`, the weapons that the heroes wear, only what the first minutes need: the great
+ * enemies and all other weapons are shells, and the view fetches them later. Without it everything is loaded.
+ */
+export async function loadActorAssets(onProgress?: (done: number) => void, carried?: readonly string[]): Promise<ActorAssets> {
+  const isLate = (id: string): id is keyof typeof LATE_FOES => carried !== undefined && id in LATE_FOES;
+  // Whoever carries nothing, or something of which nobody has made a model, gets the first weapon of his class.
+  const now = new Set<string>(carried ? [...carried, ...DEFAULT_WEAPON] : WEAPON_BASES);
+  const total = ENEMY_ASSET.filter((id) => !isLate(id)).length + HERO_ASSET.length + WEAPON_BASES.filter((id) => now.has(id)).length;
   let done = 0;
   const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => {
     onProgress?.(++done / total);
     return v;
   });
   const [enemies, dressed, weapons] = await Promise.all([
-    Promise.all(ENEMY_ASSET.map((id) => step(loadCharacter(id)))),
+    Promise.all(ENEMY_ASSET.map((id) => (isLate(id) ? shellCharacter(id) : step(loadCharacter(id))))),
     Promise.all(HERO_ASSET.map((id) => step(loadCharacter(id).then(async (body) => ({ body, gear: await loadGearFile(id, body) }))))),
-    Promise.all(WEAPON_BASES.map((id) => step(loadWeapon(id)))),
+    Promise.all(WEAPON_BASES.map((id) => (now.has(id) ? step(loadWeapon(id)) : shellWeapon(id)))),
   ]);
   const heroes = dressed.map((h) => h.body);
   return {

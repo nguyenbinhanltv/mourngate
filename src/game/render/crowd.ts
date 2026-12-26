@@ -12,8 +12,9 @@ import { Affix, Anim, ANIM_COUNT, ENEMY_TYPE_COUNT, EnemyState, EnemyType, Life,
 import { clamp01, lerp, lerpAngle, smoothstep as smooth } from '../core/math';
 import { COMBAT, ENEMIES, WRIGHT_AI } from '../sim/tuning';
 import type { World } from '../sim/world';
-import type { CharacterAsset, ClipInfo } from './character-loader';
+import { disposeTree, type CharacterAsset, type ClipInfo } from './character-loader';
 import { groundHolds, groundUnder } from './ground-field';
+import { fits, inSlices, pourPictures, pourVertices, refill, type Pause } from './late';
 import { NOISE, U } from './uniforms';
 import { atmosphere } from './weather';
 
@@ -81,6 +82,14 @@ export function boneTexture(data: Float32Array<ArrayBuffer>, bones: number, rows
 
 /** Samples every distinct clip at 30 fps. Clips that share a fallback share their rows. */
 export function bakeClips(c: CharacterAsset, mesh: SkinnedMesh): BakedClips {
+  const poses = bakePoses(c, mesh);
+  for (;;) {
+    const pose = poses.next();
+    if (pose.done) return pose.value;
+  }
+}
+/** The same, one pose per step: a great enemy has a thousand. */
+export function* bakePoses(c: CharacterAsset, mesh: SkinnedMesh): Generator<void, BakedClips> {
   const { bones, boneInverses } = mesh.skeleton;
   const first = new Int32Array(ANIM_COUNT);
   const frames = new Int32Array(ANIM_COUNT);
@@ -105,6 +114,7 @@ export function bakeClips(c: CharacterAsset, mesh: SkinnedMesh): BakedClips {
       mixer.update(0);
       c.root.updateMatrixWorld(true);
       bones.forEach((b, i) => writeRows(m.multiplyMatrices(b.matrixWorld, boneInverses[i]!).multiply(mesh.bindMatrix), data, ((row + f) * bones.length + i) * 3));
+      yield;
     }
     action.stop();
   }
@@ -362,6 +372,11 @@ class CrowdMesh {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
 
+  /** Other vertices for the same material. */
+  pour(from: BufferGeometry): void {
+    pourVertices(this.geometry, from);
+  }
+
   commit(): void {
     this.geometry.instanceCount = this.count;
     if (this.count > 0) this.buffer.needsUpdate = true;
@@ -525,16 +540,51 @@ export class Crowd {
   /** Strength of all flashes: a swing through a whole pack lights up as much picture as one through three bodies. */
   private glare = 1;
 
-  constructor(parent: Object3D, fx: Object3D, assets: readonly CharacterAsset[]) {
+  constructor(private readonly parent: Object3D, fx: Object3D, private readonly assets: CharacterAsset[]) {
     this.clips = assets.map((a) => a.clips);
     this.baked = assets.map((a) => bakeClips(a, a.meshes[0]!));
-    const make = (dissolves: boolean): CrowdMesh[][] => assets.map((a, t) => a.meshes.map((mesh) => new CrowdMesh(this.baked[t]!, mesh, a.height, dissolves, LOOKS[t])));
-    this.solid = make(false);
-    this.dissolving = make(true);
+    this.solid = assets.map((_, t) => this.draws(t, false));
+    this.dissolving = assets.map((_, t) => this.draws(t, true));
     this.all = [...this.solid, ...this.dissolving].flat();
-    for (const d of this.all) parent.add(d.mesh);
     this.aura = new EliteAura(fx);
     for (let t = 0; t < ENEMY_TYPE_COUNT; t++) for (const a of ENEMIES[t]!.attacks) this.strikeAt[t * ANIM_COUNT + a.anim] = a.windup / (a.windup + a.active + a.recover);
+  }
+
+  private draws(type: number, dissolves: boolean): CrowdMesh[] {
+    const a = this.assets[type]!;
+    const list = a.meshes.map((mesh) => new CrowdMesh(this.baked[type]!, mesh, a.height, dissolves, LOOKS[type]));
+    for (const d of list) this.parent.add(d.mesh);
+    return list;
+  }
+
+  /** Puts the model of a type in the place of its shell. Nobody of this type is in the world until then. */
+  async receive(type: number, real: CharacterAsset, pause: Pause): Promise<void> {
+    const shell = this.assets[type]!;
+    const [from, to] = [real.meshes[0]!, shell.meshes[0]!];
+    const baked = await inSlices(bakePoses(real, from), pause);
+    const old = this.baked[type]!;
+    if (real.meshes.length === 1 && real.height === shell.height && fits(to, from)) {
+      await pourPictures(to, from, pause);
+      refill(old.texture, baked.texture);
+      this.baked[type] = { ...baked, texture: old.texture };
+      await pause();
+      for (const d of [...this.solid[type]!, ...this.dissolving[type]!]) d.pour(from.geometry);
+      shell.shell = false;
+    } else {
+      // A stand-in, or a file that has changed: it gets materials of its own, which costs a moment.
+      this.baked[type] = baked;
+      this.assets[type] = real;
+      for (const list of [this.solid, this.dissolving]) {
+        for (const d of list[type]!) {
+          this.all.splice(this.all.indexOf(d), 1);
+          d.dispose();
+        }
+        this.all.push(...(list[type] = this.draws(type, list === this.dissolving)));
+      }
+      old.texture.dispose();
+      disposeTree(shell.root);
+    }
+    this.clips[type] = real.clips;
   }
 
   /** Enemy under the cursor, or -1. */
