@@ -1,0 +1,17 @@
+MOURNGATE
+Copyright 2026 An Nguyen
+
+Two kinds of terms apply to this repository and to the game that is built from it.
+
+1. The source code is under the Apache License, Version 2.0. The text is in LICENSE. That is every file here, except for
+   part 2.
+
+2. All rights are reserved for the models, the pictures, the sounds and the texts of the game:
+   - everything in public/assets, and the same models, pictures and sounds when the scripts of this repository make them
+     anew;
+   - the texts for players (names, descriptions, dialogue), also where they stand in the source code.
+   You may play the game where its owner publishes it. Without written permission you may not copy, change, publish or
+   sell these parts. Whoever uses the code puts something else in their place.
+
+Parts made by others are covered by neither and keep their own licences. The game names them, with the full texts, in
+licenses.md, a file that every build writes and every copy of the game carries.

@@ -69,4 +69,4 @@ Going back to an earlier release, and how the cluster is set up: [`docs/deployme
 
 ## Licence
 
-The source code is under the MIT License. The models, pictures, sounds and texts of the game are not: all rights reserved. [`LICENSE`](LICENSE) has the terms of both.
+The source code is under the [Apache License 2.0](LICENSE). The models, pictures, sounds and texts of the game are not: all rights reserved. [`NOTICE`](NOTICE) has the terms of both.
