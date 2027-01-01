@@ -14,7 +14,7 @@
 // yaw=20         degrees, 0 = he faces the camera, 180 = seen from behind.
 // mood=crypt|snow|boss  framing=normal|elite|boss  weapon=<base>  gl=1 (WebGL 2)
 // grid=1         eight directions side by side, each cut out of a 1080p picture, so the pixels are those of the game;
-//                zoom=2 enlarges them.
+//                zoom=2 enlarges them, lines=720 takes them from a 1280x720 picture.
 // from=/artifacts/x   reads x/<class>/gear.json and x/<class>/<base>.glb instead of /assets/gear: files that are not finished.
 import { Mesh, MeshStandardNodeMaterial, PlaneGeometry, type AnimationClip, type Interpolant, type Object3D } from 'three/webgpu';
 import { float, floor, fract, hash, max, positionWorld, smoothstep, texture, vec2 } from 'three/tsl';
@@ -183,7 +183,9 @@ await stage.precompile();
 
 if (query.get('grid') === '1') {
   // Room for a staff held up high. Metres stay the same in every framing, so the cells of a boss fight are smaller.
-  const cell = { width: Math.round(280 / distance), height: Math.round(330 / distance) };
+  const lines = num('lines', 1080);
+  const size = lines / 1080 / distance;
+  const cell = { width: Math.round(280 * size), height: Math.round(330 * size) };
   const zoom = num('zoom', 1);
   const sheet = document.createElement('canvas');
   sheet.width = cell.width * 4;
@@ -195,12 +197,12 @@ if (query.get('grid') === '1') {
   document.body.append(page);
   const c = sheet.getContext('2d')!;
   stage.renderer.setAnimationLoop(null);
-  stage.resize(1920, 1080);
+  stage.resize(Math.round((lines * 16) / 9), lines);
   stage.cam.snap(0, 0);
   const feet = { x: 0, y: 0, visible: true };
   stage.cam.worldToScreen(0, 0, 0, feet);
   const { domElement: screen } = stage.renderer;
-  const density = screen.width / 1920;
+  const density = screen.height / lines;
   for (let i = 0; i < 8; i++) {
     // The first frames of a stage still fill shadow maps and lights; later ones only turn him.
     for (let k = i ? 2 : 12; k > 0; k--) {

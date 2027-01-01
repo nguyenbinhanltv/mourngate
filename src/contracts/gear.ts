@@ -34,7 +34,7 @@ export const GEAR_SHAPES: Readonly<Record<GearHero, Readonly<Record<string, stri
   },
   rimebinder: {
     greathelm: 'greathelm', hood_votive: 'hood_votive', crown_nails: 'crown_nails', coif: 'coif', sallet: 'greathelm', mask_wax: 'hood_votive',
-    plate_penitent: 'plate_penitent', hauberk: 'plate_penitent', robe_mourner: 'robe_mourner', mantle_frost: 'mantle_frost', cuirass_bell: 'plate_penitent', rags_saint: 'robe_mourner',
+    plate_penitent: 'plate_penitent', hauberk: 'hauberk', robe_mourner: 'robe_mourner', mantle_frost: 'mantle_frost', cuirass_bell: 'plate_penitent', rags_saint: 'robe_mourner',
   },
 };
 /** An empty slot, and a base nobody knows, look like the body. */

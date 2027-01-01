@@ -23,33 +23,10 @@ from mg.util import co, get_attr, normals, set_attr, set_co, smoothstep, unit  #
 
 import gear_lib  # noqa: E402
 import gear_parts as GP  # noqa: E402
+from gear_parts import grid, notches, on_surface, ragged, sleeve, torn, tree_of, turn  # noqa: E402
 from penitent_lib import loft, paint  # noqa: E402
 
 TAU = 2 * np.pi
-turn = lambda a: (a + np.pi) % TAU - np.pi                               # an angle as -pi .. pi; 0 in front, + to his left
-
-
-def grid(name, P, thick, mat, closed=True):
-    """Rows of points (rows, columns, 3) as a closed double sheet; the given points are its outside."""
-    nv, nu = P.shape[:2]
-    f = [(j * nu + i, j * nu + (i + 1) % nu, (j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu if closed else nu - 1)]
-    return S.solidify(S._fix(mg.util.new_obj(name, P.reshape(-1, 3), f, mat)), thick, -1)
-
-
-def ragged(a, seed, coarse, fine):
-    """Torn edge: one length per angle, 0 .. coarse + fine."""
-    ring = np.stack([np.cos(a), np.sin(a), 0 * a], 1) * .5
-    return coarse * noise.fbm(ring, 5, 2, seed, kind='billow') + fine * noise.fbm(ring, 20, 2, seed + 1, kind='billow')
-
-
-def notches(a, cuts):
-    """Slits up from a hem: (angle, height, half width as an angle)."""
-    h = np.zeros(len(a))
-    for at, deep, w in cuts:
-        h = np.maximum(h, deep * np.clip(1 - np.abs(turn(a - at)) / w, 0, 1) ** .6)
-    return h
-
-
 LEGS = ['thigh_L', 'thigh_R', 'cuisse_L', 'cuisse_R']
 
 
@@ -63,69 +40,12 @@ SLITS = ((-.10, .215, .150), (np.pi + .12, .185, .140), (1.02, .075, .10), (-1.3
 
 
 def skirt(a, z, inwards=0.0, table=SKIRT):
-    """Points of the skirt for a grid of angles and heights: heavy folds that begin under the belt; round crests, narrow valleys."""
-    q = S.spline(table, 80)[::-1]
-    rx, rf, rb = (np.interp(z, q[:, 0], q[:, i]) for i in (1, 2, 3))
-    c, s = np.cos(a), np.sin(a)                                          # c > 0 is his front
-    e = 2 / 2.25
-    way = np.clip((1.02 - z) / .42, 0, 1.2)
-    warp = .42 * np.sin(2 * a + 1.1) + .28 * np.sin(3 * a + 4.0) + .30 * way * np.sin(a * 1.0 + 2.2)
-    pipe = lambda t: np.abs(np.cos(t / 2)) ** .8
-    each = 1 + .60 * np.sin(4 * a + .6) * np.sin(1.0 * a + 2.0)          # no two folds are equally deep
-    fold = (pipe(9 * a + 3.0 * warp) - .64) * .060 * each * smoothstep(0, 1, way) + (pipe(19 * a - 3.0 * warp + 1.0) - .64) * .014 * smoothstep(.0, .5, way)
-    P = np.stack([rx * np.sign(s) * np.abs(s) ** e, -np.where(c > 0, rf, rb) * np.sign(c) * np.abs(c) ** e, z], -1)
-    n = unit(np.stack([s / rx, -c / np.where(c > 0, rf, rb), 0 * z + .15], -1) * (1, 1, 1))
-    # his bells hang in front of the left hip: the mail is drawn in behind them, or they would be buried in it
-    bells = .015 * np.exp(-(turn(a - .86) / .34) ** 2) * smoothstep(.72, .86, z) * smoothstep(1.08, .98, z)
-    return P + n * (fold - inwards - bells)[..., None]
-
-
-def sleeve(b, s, m, name, start, end, thick, r=0.0, seed=1, cuts=(), rag=(.02, .012), nu=150, nv=84):
-    """Wide sleeve from the share `start` of the way shoulder - elbow to `end`; it droops on the side that is below."""
-    q = S.spline(GP.arm_path(b, s, 1.2), 200)
-    d = unit(np.gradient(q, axis=0))
-    way = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
-    t0, t1 = (np.linalg.norm(q - b.J(f'upperarm_{s}', f), axis=1).argmin() for f in (0, 1))
-    mm = 1 if s == 'L' else -1
-    a = np.linspace(0, TAU, nu, endpoint=False)                          # 0 below, on towards the front
-    at = lambda f: way[t0] + (way[t1] - way[t0]) * f
-    v = np.linspace(0, 1, nv)[:, None]
-    lift = ragged(a, seed, *rag) + notches(a, cuts)
-    w = at(start) + (at(end) - lift[None] - at(start)) * v               # metres along the path
-    f = (w - way[t0]) / (way[t1] - way[t0])
-    C, D = (np.stack([np.interp(w, way, x[:, i]) for i in range(3)], -1) for x in (q, d))
-    D = unit(D)
-    below = unit(np.array([-mm * .62, 0, -.78]) - D * (D @ np.array([-mm * .62, 0, -.78]))[..., None])
-    front = np.cross(D, below) * mm
-    front *= np.sign(front[..., 1:2]) * -1
-    c, sn = np.cos(a)[None], np.sin(a)[None]
-    rad = np.interp(f, [-.4, 0, .15, .40, .70, 1.0, 1.15], [.112, .131, .128, .118, .117, .126, .132])
-    droop = np.interp(f, [0, .3, .7, 1.0, 1.15], [0, .008, .026, .048, .054]) * np.clip(c, 0, 1) ** 1.4
-    # it bunches above the elbow: slanting rolls, deepest on the inside of the bend
-    roll = np.abs(np.cos((f * 9.0 + .55 * np.sin(a[None] + 1.0) + .3 * np.sin(2 * a[None])) * np.pi / 2)) ** .8 - .64
-    rolls = roll * .012 * np.interp(f, [.10, .35, .75, 1.0], [0, 1, 1, .2]) * (.7 + .3 * sn)
-    open_ = (np.abs(np.cos((5 * a[None] + 1.2 + 1.8 * f + 1.1 * np.sin(2 * a[None] + seed)) / 2)) ** .8 - .64) * .042 * smoothstep(.15, 1.0, f)
-    out = c[..., None] * below + sn[..., None] * front
-    P = C + out * (rad + droop + rolls + open_ + r)[..., None]
-    return grid(name, P, thick, m), q[max(0, t0 - 10):]
-
-
-def torn(ob, at, r, seed, deep):
-    """Hole in the mail; returns where the dark padding is seen through it."""
-    p, n = co(ob), normals(ob)
-    d = np.linalg.norm((p - at) * (1, .6, .8), axis=1) + .016 * noise.fbm(p, 34, 2, seed)
-    k = smoothstep(r, r * .72, d)
-    set_co(ob, p - n * (k * deep)[:, None])
-    return lambda q, _n: np.linalg.norm((q - at) * (1, .6, .8), axis=1) + .016 * noise.fbm(q, 34, 2, seed) < r * .84
+    return GP.skirt(a, z, table, inwards)
 
 
 def hauberk(P, b):
     m = GP.Mats(.5)
-    # Pale worn wires over dark gaps: at five pixels a ring the eye takes that for mail, and an even brown for suede. So there are two irons: one still
-    # grey and polished, one eaten by rust, in patches of a hand's breadth with single rings of the other between them.
-    iron = dict(bump=.12, edge_amount=.95, edge_lo=.0, edge_hi=1.0, edge_metal=.15, metal=.15, dirt='#0d0908', dirt_amount=1.0, detail=.5, macro=5, patina_scale=5, patina_rough=.75, grime='#1d1512', grime_amount=.30, grime_z=(.58, .75), streaks=.2)
-    m.of('mail', 'rust', **iron, base='#ad9b87', dark='#786b5f', light='#ccbaa3', edge='#f4e9d8', patina='#ab6a42', patina_amount=.20)
-    m.of('rusty', 'rust', **iron, base='#b0744f', dark='#794b35', light='#d69366', edge='#f0c49a', patina='#ad613a', patina_amount=.16)
+    GP.irons(m)
     m.of('lining', 'wool', base='#231c19', dark='#151110', light='#322825', edge='#4a3c35', edge_amount=.3)
     m.of('pad', 'linen', base='#c4b597', dark='#94866a', light='#ded1b4', edge='#ebdfc6', edge_amount=.6, dirt_amount=.8, grime='#6a563f', grime_amount=.5, grime_z=(.48, .62), detail=1.0, streaks=.3)
     m.of('ox', 'ox', base='#732c26', dark='#471b18', light='#8c3b33', edge='#a86b58', edge_amount=.35, grime='#33241c', grime_amount=.65, grime_z=(.32, .74), detail=.8, streaks=.45)
@@ -162,25 +82,11 @@ def hauberk(P, b):
     def rust(q):
         mixed = noise.fbm(q, 4.6, 2, 77) * 1.5 + .8 * noise.fbm(q, 60, 1, 78)
         return mixed + .10 - .36 * smoothstep(1.38, 1.60, q[:, 2]) - .18 * smoothstep(1.02, .84, q[:, 2]) - .85 * smoothstep(.16, .22, np.abs(q[:, 0])) * (q[:, 2] > 1.1)
-    GP.mail_cloth(c, .048, .0060, limbs=limbs, other=(m.rusty, rust), broad=1)
+    GP.mail_cloth(c, .048, .0060, limbs=limbs, other=(m.rusty, rust), broad=1, rows=.6)
     tear = torn(c, np.array((-.080, -.215, 1.345)), .036, 7, .012)       # the one hole of the picture
 
-    # light and dark: bright where the mail rubs or stands out, deep rust and dirt in the folds, one dark band under the arms and over the belt
-    p, n = co(c), normals(c)
-    ridge, valley = np.clip(crest * 2.4, 0, 1), np.clip(-crest * 3.2, 0, 1)
-    top_ = smoothstep(1.36, 1.60, p[:, 2]) * smoothstep(.0, .7, n[:, 2])
-    edge, cav = get_attr(c, 'mg_edge'), get_attr(c, 'mg_cav')
-    set_attr(c, 'mg_edge', np.clip(edge * (.80 + .35 * ridge + .45 * top_ + .30 * smoothstep(1.02, .84, p[:, 2])) * (1 - .3 * valley), 0, 1))
-    set_attr(c, 'mg_cav', np.clip(cav * 1.2 + .3 * valley, 0, 2))
-
-    def inside(p, n):
-        r = p[:, :2] - (0, .01)
-        k = (np.einsum('ij,ij->i', r, n[:, :2]) < -.15 * np.linalg.norm(r, axis=1)) & (p[:, 2] < 1.06) & (np.abs(p[:, 0]) < .33)
-        for q in paths:
-            i, e = GP._nearest(q, p)
-            k |= (np.einsum('ij,ij->i', p - q[i], n) < -.2 * e) & (i > 45) & (e < .20)
-        return k
-    paint(c, m.lining, inside)
+    GP.worn_mail(c, crest)
+    paint(c, m.lining, GP.inside_of(paths))
     paint(c, m.lining, tear)
     P.add('mail', c, 6600)
 
@@ -231,17 +137,6 @@ def hauberk(P, b):
 # --- coif ------------------------------------------------------------------------------------------------------------
 HOOD = [(1.578, .100, .118, .108, 0, 0, 2.2), (1.615, .113, .132, .126, 0, 0, 2.2), (1.690, .119, .136, .145, 0, 0, 2.2), (1.755, .123, .138, .151, 0, 0, 2.15), (1.800, .124, .137, .148, 0, 0, 2.1), (1.822, .119, .131, .142, 0, 0, 2.1),
         (1.845, .120, .130, .143, 0, .002, 2.1), (1.875, .101, .108, .123, 0, .006, 2.05), (1.898, .064, .066, .080, 0, .012, 2), (1.908, .02, .02, .025, 0, .016, 2)]
-
-
-def on_surface(tree, start, towards):
-    """First point of a shape that a ray from `start` meets."""
-    hit = tree.ray_cast(Vector(start), Vector(unit(np.asarray(towards, float))))[0]
-    assert hit is not None, f'nothing at {start}'
-    return np.array(hit)
-
-
-def tree_of(ob):
-    return BVHTree.FromPolygons([v.co.copy() for v in ob.data.vertices], [tuple(f.vertices) for f in ob.data.polygons])
 
 
 def cape(b, m, skin, nu=260, nv=64, nt=18):
@@ -297,7 +192,7 @@ def face(x, z):
 def worn(ob, ring, amp, m, lining, light, limbs=(), deep=None):
     """Rings, then light and dark by the folds: bright where the mail rubs, dirt in the valleys. deep: how much of the dirt a place takes."""
     crest = K.curvature(ob, .030)
-    GP.mail_cloth(ob, ring, amp, limbs=limbs, broad=1)                 # it lies on the hauberk, and beside that one it must not be a dark bib
+    GP.mail_cloth(ob, ring, amp, limbs=limbs, broad=1, rows=.55)                 # it lies on the hauberk, and beside that one it must not be a dark bib
     p, n = co(ob), normals(ob)
     ridge, valley = np.clip(crest * 2.4, 0, 1), np.clip(-crest * 3.0, 0, 1) * (1 if deep is None else deep(p))
     set_attr(ob, 'mg_edge', np.clip(get_attr(ob, 'mg_edge') * (.55 + .45 * ridge + light(p, n)) * (1 - .6 * valley), 0, 1))
