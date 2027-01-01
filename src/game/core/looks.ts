@@ -44,5 +44,9 @@ export const LOOKS = {
   apart: 1,
   /** What hides the hero is lowered to a stub and stays down while he is near. It went through a net of dots, and came and went four times a second. */
   lowered: 1,
+  /** The bolt of the second hero is a splinter of ice with a point at both ends. It was a blue rod, sawn off at the back. */
+  bolt: 1,
+  /** His star is a star: blades of ice round a dark heart. It was a white cloud with a flat card in it, since its light asked for a size it never has. */
+  star: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

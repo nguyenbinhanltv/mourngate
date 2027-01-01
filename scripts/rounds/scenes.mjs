@@ -19,6 +19,7 @@ export const SCENES = {
   fallen: 'the hero walks up to his own dead; odd seeds the first hero in the crypt, even ones the second in the snow',
   chilled: 'nine bodies around the hero: a third as they are, a third chilled, a third frozen; odd seeds in the crypt, even ones in the snow; from 3 on the second hero',
   frost: 'the second hero in a pack: odd seeds the ice out of the floor, even ones the shell of shards round him',
+  flight: 'the shots of the second hero on their way into a pack (film it): 1 and 2 one bolt, 3 and 4 the three of the last cast, 5 to 8 the star; odd seeds in the crypt, even ones in the snow',
   blast: 'fire has just struck the ground in a pack, and the next warning lies over it: 1 and 4 a falling stone, 2 and 5 a heavy blow, 3 and 6 lightning; odd seeds on snow, even ones in the crypt',
   hands: 'the hero nearer than the game ever shows him, for what his hands do; odd seeds the first hero, even ones the second: 1 and 2 he stands, 3 and 4 he runs, 5 and 6 the basic attack, 7 and 8 the core skill, 9 to 15 he stands with each of the other weapons',
   hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
@@ -220,6 +221,17 @@ export async function stageScenes() {
       ring(s);
       press(s % 2 ? Slot.Tactical : Slot.Guard);
       play(s % 2 ? 42 : 34);
+    }],
+    flight: [() => CAMPAIGN, (s) => {
+      h.classId = ClassId.Rimebinder;
+      const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
+      visit(spot.x, spot.z, 0.6);
+      for (let k = 0; k < 6; k++) foe([0, 3, 0, 1, 0, 3][k], (s > 2 && s < 5 ? 7 : 4.5) + Math.sin(k * 1.05 + s) * 1.6, (s > 2 && s < 5 ? 9.3 : 6) + Math.cos(k * 1.05 + s) * 1.4);
+      for (let i = 0; i < e.cap; i++) if (e.life[i]) e.maxHp[i] = e.hp[i] = 1e5;
+      press(s > 4 ? Slot.Core : Slot.Basic);
+      const own = () => { let n = 0; for (let i = 0; i < w.projectiles.cap; i++) if (w.projectiles.active[i] && w.projectiles.team[i] === 0) n++; return n; };
+      for (let n = 0; n < 240 && own() < (s > 2 && s < 5 ? 3 : 1); n++) play(1);
+      play(s > 4 ? 16 : s > 2 ? 6 : 8);
     }],
     blast: [() => CAMPAIGN, (s) => {
       const spot = pickOf(s % 2 ? fights('snow') : fights('crypt'), s);

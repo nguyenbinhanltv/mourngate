@@ -323,3 +323,16 @@ hides the ribbon when it counts the spark, and keeps the sum as a detail with a 
 Tried against faults made on purpose: effects 2.5 times slower give 12 frames for the spark, a ribbon twice as slow gives 13 for the two together, and both fail.
 
 Named by all three judges on both sides: the star of the Rimebinder (`hands.8`), white without a shape and with a flat card in it, and his bolt (`hands.6`), a tube. That is round 18.
+
+## Round 18: what the Rimebinder throws
+
+Eight stills of the new scene `flight`, in snow and crypt, and two films of nine frames near the hero; three judges, one pair twice the same. Repairs of what all judges of round 17 had named
+on both sides.
+
+| Switch | What | New to old | |
+|---|---|---|---|
+| `bolt` | a faceted crystal with a point at both ends and two splinters in its wake, in the ice of round 8. It was a blue rod, sawn off at the back | 15 to 0 | **kept** |
+| `star` | twelve blades of three lengths round a dark heart, turning, in soft cold air. It was a white cloud with a flat grey card in it | 15 to 0 | **kept** |
+
+The defect was seen in every old picture and in no new one. Tried first for the star: the shell of bright lines that its light was meant to have. Round the blades it looked like lightning, so the
+air is soft and has no line. One judge calls the star "a bit rigid and decal-like", without counting it as a defect. Pictures of the first hero are the same to the pixel.

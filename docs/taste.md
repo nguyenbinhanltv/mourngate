@@ -42,4 +42,5 @@ What won and what lost, with the votes, is in the record of each system in `roun
 * In a dark scene a strong edge on an enemy helps, even one that looks like noise in a bright scene.
 * Light that gathers round the fight helps in a wide dark hall and is not seen anywhere else.
 * A shaft of light that has an outline is a tube.
+* What flies needs a shape of its own before it needs light. Ice with a form beat a brighter cloud 30 to 0 (round 18).
 * The white arc behind the steel is the force of a swing. Cooler or shorter lost 0 to 24 (round 17).

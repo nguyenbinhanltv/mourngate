@@ -2,13 +2,14 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-11-20`. **Rounds on it:** 7 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
+**Branch:** `feat/rounds-11-20`. **Rounds on it:** 8 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 18 | The frost bolt and the star of the Rimebinder look like ice and have a shape | look, repair | three of three judges of round 17, on both sides of four pairs: the core skill is a white cloud without a shape with a flat grey card in it, and the bolt of the basic attack a sawn-off blue tube |
+| 19 | A feature, chosen by research at the start of the round | feature | three rounds of looks in a row. Ideas that are open stand below |
+| 20 | Whole build against the one before round 11 | check | every tenth round; then checks with parity, pull request, live |
 
 ## Done
 
@@ -31,6 +32,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 15 | The Answer: a blow that goes through an evade may be answered. Within 1.5 s the next basic attack or core skill strikes with full force and staggers twice as much; a gold ring at the feet runs down meanwhile | 15 tests of its own. Counted first: the bot evaded 8 to 22 times a minute, 5 to 20 % of them through a blow, and nobody but the wearer of one set had anything of it. Bot with and without, same seeds: against the great enemies +10 % damage (Penitent) and +3 % (Rimebinder), in dungeons +3 % and 0 %, no dungeon slower; the vigils (three runs each) are too few to say. Wystan died 5 % sooner, below the 90 s of his plan, so he has 9,400 life instead of 9,000: 104, 104 and 96 s at levels 10, 25 and 50, before 104, 108 and 95. One reviewer: the first ring was white, like the one that is always there, and nobody saw it run down; now it is gold and opens towards the camera |
 | 16 | The heroes hold their weapons: fingers closed round the handle, the wrist in line with the forearm, the second hand where it reaches | 29 to 5, 53 the same, as a repair; defect seen 25 times before, 9 after (`votes.md`). Cause, measured: the handle ran through the flesh of the hand, and the wrist was bent by more than 45° in 67 % (Penitent) and 55 % (Rimebinder) of all frames; now in 0.5 and 2 %. The judges found one new fault, a sleeve through the shoulder plate of the running Rimebinder; it was mended after the vote and looked at, not voted on again. New scene `hands` in `shoot.mjs`: nearer than the game ever is, with every weapon |
 | 17 | The flash of a hit was short already; what stayed white was the ribbon behind the blade, and it stays | Three versions of a ribbon that cools were tried and are out: two lost 0 to 12 each, with 18 the same, and the third changed nothing that can be measured (`votes.md`). `hit-flash` counted the ribbon together with the spark. It now counts the spark, 4 frames where the reference has 3 and allows 2 to 7, and the two together in a detail of their own, 8 frames and at most 9. So the target passes because it is measured differently, and not because the game has changed. Mended on the way: `shoot.mjs` began the first scene of the second hero before his model had come, and the first film had no ribbon |
+| 18 | The bolt of the Rimebinder is a splinter of ice with a point at both ends, and his star a star: twelve blades round a dark heart | 15 to 0 and 15 to 0, as repairs; defect seen 30 times before, 0 after (`votes.md`). Cause of the white cloud: the dark heart of the star was there since the beginning, for a light wider than 1.8 m, and the star is as large as its rule says, which makes 1.4 m. It was never seen. The bolt borrowed the spike of the bone spear, whose back is open. 3 tests of their own, and a new scene `flight` in `shoot.mjs` |
 
 ## Open for the owner
 
