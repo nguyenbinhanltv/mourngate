@@ -310,19 +310,27 @@ A helm or a chest that a hero wears instead of the one on his body. The game has
 
 | Hero | Slot | Shape | Item | Drawn from | Also worn, in its own dye, by |
 | --- | --- | --- | --- | --- | --- |
-| `penitent` | helm | `greathelm` | Banded Greathelm | his body as it is | `mask_wax`, `sallet` |
+| `penitent` | helm | `greathelm` | Banded Greathelm | his body as it is |  |
 | `penitent` | helm | `hood_votive` | Votive Hood | `gear/penitent/hood_votive.glb` |  |
 | `penitent` | helm | `crown_nails` | Crown of Nails | `gear/penitent/crown_nails.glb` |  |
+| `penitent` | helm | `mask_wax` | Wax Death-Mask | `gear/penitent/mask_wax.glb` |  |
+| `penitent` | helm | `sallet` | Weeper's Sallet | `gear/penitent/sallet.glb` |  |
 | `penitent` | helm | `coif` | Mail Coif | `gear/penitent/coif.glb` |  |
-| `penitent` | chest | `plate_penitent` | Penitent Plate | his body as it is | `cuirass_bell`, `mantle_frost` |
+| `penitent` | chest | `plate_penitent` | Penitent Plate | his body as it is |  |
 | `penitent` | chest | `robe_mourner` | Mourner's Robe | `gear/penitent/robe_mourner.glb` | `rags_saint` |
 | `penitent` | chest | `hauberk` | Rusted Hauberk | `gear/penitent/hauberk.glb` |  |
-| `rimebinder` | helm | `greathelm` | Banded Greathelm | `gear/rimebinder/greathelm.glb` | `sallet` |
-| `rimebinder` | helm | `hood_votive` | Votive Hood | his body as it is | `mask_wax` |
+| `penitent` | chest | `cuirass_bell` | Bell Cuirass | `gear/penitent/cuirass_bell.glb` |  |
+| `penitent` | chest | `mantle_frost` | Frost Mantle | `gear/penitent/mantle_frost.glb` |  |
+| `rimebinder` | helm | `greathelm` | Banded Greathelm | `gear/rimebinder/greathelm.glb` |  |
+| `rimebinder` | helm | `hood_votive` | Votive Hood | his body as it is |  |
 | `rimebinder` | helm | `crown_nails` | Crown of Nails | `gear/rimebinder/crown_nails.glb` |  |
+| `rimebinder` | helm | `mask_wax` | Wax Death-Mask | `gear/rimebinder/mask_wax.glb` |  |
+| `rimebinder` | helm | `sallet` | Weeper's Sallet | `gear/rimebinder/sallet.glb` |  |
 | `rimebinder` | helm | `coif` | Mail Coif | `gear/rimebinder/coif.glb` |  |
-| `rimebinder` | chest | `plate_penitent` | Penitent Plate | `gear/rimebinder/plate_penitent.glb` | `hauberk`, `cuirass_bell` |
+| `rimebinder` | chest | `plate_penitent` | Penitent Plate | `gear/rimebinder/plate_penitent.glb` |  |
 | `rimebinder` | chest | `robe_mourner` | Mourner's Robe | his body as it is | `rags_saint` |
+| `rimebinder` | chest | `hauberk` | Rusted Hauberk | `gear/rimebinder/hauberk.glb` |  |
+| `rimebinder` | chest | `cuirass_bell` | Bell Cuirass | `gear/rimebinder/cuirass_bell.glb` |  |
 | `rimebinder` | chest | `mantle_frost` | Frost Mantle | `gear/rimebinder/mantle_frost.glb` |  |
 <!-- /table:gear -->
 
@@ -581,13 +589,21 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `weapon-mace_nail` | 0.54 x 0.48 x 1.34 | 2,914 |  |  |
 | `gear/penitent/hood_votive` | 0.35 x 0.46 x 0.5 | 3,308 | 53 | his body is cut at `helm` |
 | `gear/penitent/crown_nails` | 0.44 x 0.41 x 0.5 | 3,350 | 53 | his body is cut at `helm` |
+| `gear/penitent/mask_wax` | 0.86 x 0.34 x 0.34 | 3,310 | 53 | his body is cut at `helm` |
+| `gear/penitent/sallet` | 0.37 x 0.37 x 0.37 | 3,180 | 53 | his body is cut at `helm` |
 | `gear/penitent/coif` | 0.64 x 0.43 x 0.47 | 3,410 | 53 | his body is cut at `helm`; the last 1,250 only over `hauberk` |
 | `gear/penitent/robe_mourner` | 1.31 x 0.71 x 1.32 | 10,345 | 53 | his body is cut at `arms` |
-| `gear/penitent/hauberk` | 1.08 x 0.55 x 1.37 | 10,694 | 53 | his body is cut at `chest` |
+| `gear/penitent/hauberk` | 1.08 x 0.54 x 1.37 | 10,696 | 53 | his body is cut at `chest` |
+| `gear/penitent/cuirass_bell` | 0.95 x 0.58 x 1.17 | 9,829 | 53 | his body is cut at `chest` |
+| `gear/penitent/mantle_frost` | 1.15 x 0.86 x 1.53 | 10,581 | 53 | his body is cut at `chest` |
 | `gear/rimebinder/greathelm` | 0.28 x 0.3 x 0.43 | 3,000 | 52 | his body is cut at `head` |
 | `gear/rimebinder/crown_nails` | 0.4 x 0.4 x 0.38 | 2,500 | 52 | his body is cut at `crown` |
+| `gear/rimebinder/mask_wax` | 0.58 x 0.44 x 0.29 | 2,620 | 52 | his body is cut at `crown` |
+| `gear/rimebinder/sallet` | 0.35 x 0.43 x 0.46 | 3,400 | 52 | his body is cut at `head` |
 | `gear/rimebinder/coif` | only a cut |  |  | his body is cut at `crown` |
 | `gear/rimebinder/plate_penitent` | 1.01 x 0.56 x 1.22 | 9,420 | 52 | his body is cut at `collar` |
+| `gear/rimebinder/hauberk` | 0.9 x 0.66 x 1.54 | 10,874 | 52 | his body is cut at `sleeves` |
+| `gear/rimebinder/cuirass_bell` | 1.05 x 0.53 x 0.79 | 9,907 | 52 | his body is cut at `collar` |
 | `gear/rimebinder/mantle_frost` | 0.98 x 0.95 x 1.61 | 8,349 | 52 | his body is cut at `collar` |
 | `env/arch` | 58 of 58 pieces | 105,004 |  |  |
 | `env/props` | 64 of 64 pieces | 160,738 |  |  |

@@ -147,9 +147,10 @@ class Body:
         return ob
 
     def clear(self, p, parts, gap):
-        """Points (..., 3) of one sheet of cloth, moved outwards until they lie `gap` (number or one per point) outside of these parts.
+        """Points (..., 3) of one sheet of cloth, moved outwards until they lie `gap` (number or one per point) outside of these parts,
+        or of a BVHTree of something new.
         For the `lay` of penitent_lib.drape or before S.solidify: a double sheet would be pressed flat."""
-        tree, q = self.tree(parts), np.asarray(p, float).reshape(-1, 3).copy()
+        tree, q = parts if isinstance(parts, BVHTree) else self.tree(parts), np.asarray(p, float).reshape(-1, 3).copy()
         for i, g in enumerate(np.broadcast_to(np.asarray(gap, float).ravel() if np.ndim(gap) else gap, len(q))):
             a, n, _, d = tree.find_nearest(Vector(q[i]), .25)
             if a is None:

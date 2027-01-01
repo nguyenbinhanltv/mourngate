@@ -2,6 +2,7 @@
 public/assets/ui/heroes/<class>.webp                         as he starts, for the class choice
 public/assets/ui/heroes/gear/<class>-<chest>.webp            for the character panel: the hero in a chest, without a helm
 public/assets/ui/heroes/gear/<class>-<chest>-<helm>.webp     what a helm changes in that picture; the two stacked are the dressed hero
+A chest that borrows the shape of another one (GEAR_SHAPES in src/contracts/gear.ts) has pictures of its own, in the dye it has in the game.
 
 BL="node scripts/slot.mjs blender 1 --max 240 -- /opt/homebrew/bin/blender -b --factory-startup --python-exit-code 1"
 $BL --python tools/blender/characters/effigies.py -- [penitent] [rimebinder]
@@ -11,6 +12,7 @@ Run both again after every export of a hero, of his gear or of the weapon he sta
 import json
 import math
 import pathlib
+import re
 import sys
 
 import bpy
@@ -34,7 +36,7 @@ HEROES = {
 }
 # Helm and chest that are part of the body itself, DEFAULT_SHAPE in src/contracts/gear.ts.
 OWN = {'penitent': ('greathelm', 'plate_penitent'), 'rimebinder': ('hood_votive', 'robe_mourner')}
-# 84 and not the 88 of the big pictures: all 30 layers together stay below 800 kB (docs/gear-on-body.md, 3.3).
+# 84 and not the 88 of the big pictures: a player downloads all of these layers (docs/gear-on-body.md, 3.3).
 LAYER_QUALITY = 84
 # A change of less than this, out of 1, is no shadow that anybody sees: the least that keeps patches of the body out of the layer of a helm.
 UNSEEN = 3 / 255
@@ -136,7 +138,58 @@ def worn(who, base, arm, piece, chest):
     return ob
 
 
-def dress(who, chest, table):
+def dyes(who):
+    """{base: (shape it borrows, tint of cloth, tint of metal, how far)} of the chests without a shape of their own, read from the tables of the game."""
+    code = (ROOT / 'src/contracts/gear.ts').read_text()
+    shapes = dict(re.findall(r"(\w+): '(\w+)'", re.search(rf'GEAR_SHAPES.*?\n  {who}: {{(.*?)\n  }}', code, re.S)[1]))
+    code = (ROOT / 'src/game/render/gear.ts').read_text()
+    looks = {b: (int(c, 16), int(m, 16), float(a)) for b, c, m, a in re.findall(r'(\w+): look\(0x(\w+), 0x(\w+), ([\d.]+)', code)}
+    takes = [float(x) for x in re.search(r'TAKES_DYE[^=]*= \[(.*?)\]', code)[1].split(',')][list(HEROES).index(who)]
+    out = {}
+    for base, shape in shapes.items():
+        if base == shape:
+            continue
+        c, m, a = looks[base]
+        out[base] = (shape, tint(c), tint(m), a * (takes if shape in OWN[who] else 1))      # a piece takes the dye whole, his own body as far as his class does
+    return out
+
+
+def tint(rgb):
+    """applyGear of render/gear.ts: linear, and as bright as any other one."""
+    c = np.array([(rgb >> k & 255) / 255 for k in (16, 8, 0)])
+    c = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+    return c / max(.05, c @ (.3, .5, .2))
+
+
+def dye(ob, cloth, metal, amount):
+    """What Figure.skin of render/hero-view.ts does to the colours of a mesh. Where he is worn the game keeps up to .35 of the old colour, in spots: here the mean."""
+    ob.data.materials[0] = ma = ob.data.materials[0].copy()
+    nodes, link = ma.node_tree.nodes, ma.node_tree.links.new
+    skin = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    base, shine = skin.inputs['Base Color'].links[0].from_socket, skin.inputs['Metallic'].links[0].from_socket
+
+    def node(kind, **values):
+        n = nodes.new(kind)
+        for k, v in values.items():
+            setattr(n, k, v)
+        return n
+    luma = node('ShaderNodeVectorMath', operation='DOT_PRODUCT')
+    luma.inputs[1].default_value = (.3, .5, .2)
+    link(base, luma.inputs[0])
+    hue = node('ShaderNodeMix', data_type='VECTOR', clamp_factor=True)
+    hue.inputs[4].default_value, hue.inputs[5].default_value = cloth, metal
+    link(shine, hue.inputs[0])
+    lit = node('ShaderNodeVectorMath', operation='SCALE')
+    link(hue.outputs[1], lit.inputs[0])
+    link(luma.outputs['Value'], lit.inputs['Scale'])
+    out = node('ShaderNodeMix', data_type='VECTOR')
+    out.inputs[0].default_value = amount * (1 - .35 / 2)
+    link(base, out.inputs[4])
+    link(lit.outputs[0], out.inputs[5])
+    link(out.outputs[1], skin.inputs['Base Color'])
+
+
+def dress(who, chest, table, colours=None):
     """The hero of stage() in a chest: (scene, meshes he shows under any helm, {helm: its own meshes})."""
     sc, arm, body = stage(who)
     pieces, (own_helm, _) = table['pieces'], OWN[who]
@@ -146,6 +199,8 @@ def dress(who, chest, table):
     under = [o for o in drawn(sc.objects) if o != body] + [share(body, neck, cut(chest, table['triangles']))]
     if chest in pieces:
         under.append(worn(who, chest, arm, pieces[chest], chest))
+    if colours:                                                          # of the piece, or of his body where that is the shape
+        dye(under[-1], *colours)
     over = {h: [share(body, cut(h, 0), neck)] if cut(h, 0) < neck else [] for h in helms}
     for h in helms:
         if h in pieces and pieces[h]['triangles']:
@@ -204,13 +259,15 @@ def save(a, path):
 
 def gear(who, *chests):
     table = json.loads((gear_lib.OUT / who / 'gear.json').read_text())
-    have = [OWN[who][1], *(b for b, p in table['pieces'].items() if p['slot'] == 'chest')]
+    borrowed = dyes(who)
+    have = [OWN[who][1], *(b for b, p in table['pieces'].items() if p['slot'] == 'chest'), *borrowed]
     if set(chests) - set(have):
         raise SystemExit(f'{who} has the chests {", ".join(have)}')
     out = OUT / 'gear'
     out.mkdir(parents=True, exist_ok=True)
     for chest in chests or have:
-        sc, under, over = dress(who, chest, table)
+        shape, *colours = borrowed.get(chest, (chest,))
+        sc, under, over = dress(who, shape, table, colours)
         sc.render.dither_intensity = 0                                   # two pictures of the same thing must be equal, and noise costs bytes
         bare = shot(sc, under)
         save(bare, out / f'{who}-{chest}.webp')

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { DEFAULT_SHAPE, GEAR_HEROES, shapeOf } from '@/contracts/gear';
+import { DEFAULT_SHAPE, GEAR_HEROES, GEAR_SHAPES, shapeOf } from '@/contracts/gear';
 import { assetUrl } from '../../core/asset-url';
 import { TAU } from '../../core/constants';
 import { makeCanvas, noise2, Relief, type Ctx, type MaterialId } from '../icons';
@@ -441,7 +441,9 @@ export const plainOutfit = (classId: number): Outfit => [assetUrl(`ui/heroes/${G
  */
 export function wornOutfit(classId: number, helm: string | null, chest: string | null): Outfit | null {
   const hero = GEAR_HEROES[classId]!;
-  const [head, body] = [shapeOf(hero, 'helm', helm), shapeOf(hero, 'chest', chest)];
+  const head = shapeOf(hero, 'helm', helm);
+  // A chest that borrows a shape has pictures of its own too, in its dye: every known base has some under its name.
+  const body = chest !== null && chest in GEAR_SHAPES[hero] ? chest : DEFAULT_SHAPE[hero].chest;
   if (head === DEFAULT_SHAPE[hero].helm && body === DEFAULT_SHAPE[hero].chest) return null;
   const layers = [assetUrl(`ui/heroes/gear/${hero}-${body}.webp`), assetUrl(`ui/heroes/gear/${hero}-${body}-${head}.webp`)];
   return layers.every((url) => url !== null) ? layers : null;
