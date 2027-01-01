@@ -79,7 +79,7 @@ function bodiesOf(level: LevelDef): Body[] {
   for (const s of level.stations) add(STATION_PIECE[s.kind], s.x, s.z, s.rotY ?? 0, 1, 0);
   for (const b of level.bells ?? []) add('bell_standing', b.x, b.z, b.rotY, 1, 0);
   const { contract } = level;
-  if (contract?.kind === ContractKind.Lid) add('sarcophagus', contract.x, contract.z, contract.rotY, 1, 0);
+  if (contract?.kind === ContractKind.Lid || contract?.kind === ContractKind.Grave) add(contract.kind === ContractKind.Lid ? 'sarcophagus' : 'sarcophagus_open', contract.x, contract.z, contract.rotY, 1, 0);
   return out;
 }
 

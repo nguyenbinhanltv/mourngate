@@ -29,7 +29,7 @@ interface Inside {
 /** Lets runs be built: remembers the level that the views were given. */
 function allowBuilding(): { entered: LevelDef | null } {
   const seen: { entered: LevelDef | null } = { entered: null };
-  Object.assign(game.views, { enter: (level: LevelDef) => { seen.entered = level; }, warm: async () => {} });
+  Object.assign(game.views, { furnish: async () => {}, enter: (level: LevelDef) => { seen.entered = level; }, warm: async () => {} });
   vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
   return seen;
 }

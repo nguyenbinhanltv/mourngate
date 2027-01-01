@@ -348,11 +348,11 @@ export interface FallenSim {
 
 /** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
 export interface ContractSim {
-  /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope = rises. */
+  /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope and Grave = rises. */
   state: number; count: number;
-  /** Rope: seconds until it pulls and the length of the clock, 0 = it lies slack. */
+  /** Rope: seconds until it pulls and the length of the clock, 0 = it lies slack. Grave: until he gets up. */
   clock: number; clockMax: number;
-  /** 1 while its bodies hunt, and how many there are: 0, 1 (Lid) or 3 (Rope). */
+  /** 1 while its bodies hunt, and how many there are: 0, 1 (Lid, Grave) or 3 (Rope). */
   awake: number; bodies: number;
   /** Per body, 3 long: enemy index or -1 (also once somebody else has the row of his corpse); not 0 = lies; where it stands or fell. */
   readonly who: Int16Array; readonly down: Uint8Array; readonly x: Float32Array; readonly z: Float32Array;

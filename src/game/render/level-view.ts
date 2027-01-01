@@ -9,6 +9,7 @@ import { CAP, CELL } from '../core/constants';
 import { BreakableKind, ContractKind, ContractState } from '../core/ids';
 import { clamp01, damp } from '../core/math';
 import { Rng } from '../core/rng';
+import { inGrave } from '../sim/contracts';
 import { ChestState } from '../sim/director';
 import { gateOpen } from '../sim/nav';
 import type { World } from '../sim/world';
@@ -596,7 +597,9 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     batches.want('bell_standing_bell', roleOf('bell_standing_bell', BELL_HANG, 1, undefined));
   }
   const nailed = level.contract?.kind === ContractKind.Lid ? level.contract : undefined;
-  if (nailed) for (const id of COFFIN) batches.want(id, 'prop');
+  const grave = level.contract?.kind === ContractKind.Grave ? level.contract : undefined;
+  const coffinOf = nailed ?? grave;
+  if (coffinOf) for (const id of COFFIN) batches.want(id, 'prop');
   batches.want('chest', 'prop');
   batches.want('chest_lid', 'clip');
   if (level.gates.length > 0) batches.want('gate_grille', 'clip', level.gates.length);
@@ -683,7 +686,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   let rewardState: number = ChestState.None, rewardFall = 0, rewardHops = 2;
 
   const ringAt = glyphs.length;
-  if (nailed) glyphs.push({ kind: GlyphKind.Contract, x: nailed.x, y: 0.03, z: nailed.z, yaw: nailed.rotY, rule: 0 });
+  if (coffinOf) glyphs.push({ kind: nailed ? GlyphKind.Contract : GlyphKind.Grave, x: coffinOf.x, y: 0.03, z: coffinOf.z, yaw: coffinOf.rotY, rule: 0 });
   // Standing bells, after everything else: place() draws its tints from one stream.
   const bellAt = glyphs.length;
   const bellBodies = bells.map((b) => {
@@ -691,8 +694,8 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     return place('bell_standing_bell', b.x, BELL_HANG, b.z, b.rotY, 1);
   });
   if (bells.length > 0) glyphs.push(...bellGlyphs(bells));
-  // The coffin of a contract, shut and open: one of the two is always hidden and costs nothing.
-  const coffin = nailed && COFFIN.map((id) => ({ batch: batches.get(id, 'prop'), i: place(id, nailed.x, 0, nailed.z, nailed.rotY, 1, false) }));
+  // The coffin of a contract or its grave, shut and open: one of the two is always hidden and costs nothing.
+  const coffin = coffinOf && COFFIN.map((id) => ({ batch: batches.get(id, 'prop'), i: place(id, coffinOf.x, 0, coffinOf.z, coffinOf.rotY, 1, false) }));
 
   // Gates: y = height of the grille, v = its speed while falling.
   const grilles = level.gates.length > 0 ? batches.get('gate_grille', 'clip') : null;
@@ -867,10 +870,25 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     coffin!.forEach(({ batch, i }, k) => batch.hide(i, open !== (k === 1)));
     stale = true;
   };
-  if (coffin) openCoffin(false);
+  if (coffin) openCoffin(!nailed);
+  /** Shut once he lies in it. The ring shows on what ground he has to fall, and burns while he stands there. */
+  const syncGrave = (w: World, yaw: number, dt: number): void => {
+    const { state, clock } = w.contract;
+    if (state !== coffinState) {
+      if (coffinOpen === (state === ContractState.Kept)) openCoffin(!coffinOpen);
+      coffinState = state;
+    }
+    const here = clock === 0 && inGrave(w) ? 1 : 0;
+    ring = damp(ring, state >= ContractState.Kept ? 0 : 1, first ? 1e3 : 3, dt);
+    fixtures.setGlyph(ringAt, ring < 0.004 ? 0 : ring);
+    if (here !== nailsGone) fixtures.signGlyph(ringAt, (nailsGone = here), yaw, 1);
+  };
   /** Open from the moment he climbs out. Only over a hero who fell he pulls the lid shut again. */
   const syncCoffin = (w: World, dt: number): void => {
-    if (!nailed) return;
+    if (!nailed) {
+      if (grave) syncGrave(w, grave.rotY, dt);
+      return;
+    }
     const { state, count } = w.contract;
     if (state !== coffinState) {
       const shut = state === ContractState.Open || (state === ContractState.Lost && (coffinState === ContractState.Open || w.hero.dead !== 0));

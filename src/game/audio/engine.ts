@@ -890,8 +890,10 @@ class Engine implements AudioEngine {
     // Over a hero who fell only the lid is heard: he has his own last sound.
     const lid = kind === ContractKind.Lid && (state === ContractState.Running || (state === ContractState.Lost && v === ContractEnd.HeroFell));
     if (lid) this.emit(Q.lid, x, z, CONTRACT_GAIN);
-    else if (state === ContractState.Kept) this.emit(Q.objective, x, z);
-    else if (state === ContractState.Lost) this.emit(Q.bellEnd, x, z);
+    else if (state === ContractState.Kept) {
+      this.emit(Q.objective, x, z);
+      if (kind === ContractKind.Grave) this.emit(Q.lid, x, z, CONTRACT_GAIN);
+    } else if (state === ContractState.Lost) this.emit(Q.bellEnd, x, z);
   }
 
   /** The call of the ringers, and the last three seconds before the rope pulls. */

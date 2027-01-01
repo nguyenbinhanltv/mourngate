@@ -248,6 +248,7 @@ export function audit(level: LevelDef): string[] {
     need(typeAt(level, contract.x, contract.z) === CellType.Floor, 'the contract is not on floor');
     // Before the coffin and behind it, or in the middle of the three.
     const off = contract.kind === ContractKind.Rope ? 0 : 1.6;
+    if (contract.from) need(wide.near(contract.from.x, contract.from.z, 0.6), 'the Hauler has no way to his grave');
     for (const side of [-off, off]) need(hero.near(contract.x + Math.sin(contract.rotY) * side, contract.z + Math.cos(contract.rotY) * side, 0.6), 'the contract cannot be reached');
   }
   for (const g of level.gates) {

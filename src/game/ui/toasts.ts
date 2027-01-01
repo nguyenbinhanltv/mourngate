@@ -6,7 +6,7 @@ import type { World } from '../sim/world';
 import { BELL_CUT, BELL_PAID, BELL_WORDS, bellLine } from './bell-words';
 import { BOSS_WORDS, type BossWords } from './boss-words';
 import { formatNumber } from './combat-text';
-import { beatLine, CONTRACT_PAID, CONTRACT_WORDS, lostLine, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from './contract-words';
+import { beatLine, CONTRACT_PAID, CONTRACT_WORDS, HAULER_WAITS, lostLine, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from './contract-words';
 import { css, HUD_LIGHT, iconCanvas, makeCanvas, paintGlyph, Relief } from './icons';
 
 /** Values of `a` in Ev.Toast. `b`, `v` and `w` as noted. */
@@ -268,7 +268,7 @@ export class Toasts {
       else if (e.type === Ev.BellOver && BELL_CUT[e.v]) this.message(BELL_CUT[e.v]!);
       else if (e.type === Ev.Fallen) this.sideCard(ownDead(e.v));
       else if (e.type === Ev.Contract) this.contract(e.a, e.b, e.v);
-      else if (e.type === Ev.ContractBeat && beatLine(e.a, e.v)) this.message(beatLine(e.a, e.v), BEAT_WAIT);
+      else if (e.type === Ev.ContractBeat) this.beat(beatLine(e.a, e.v, w.level.contract?.kind));
     }
   }
 
@@ -277,9 +277,13 @@ export class Toasts {
     const { ask, hint } = CONTRACT_WORDS[kind]!;
     this.atTop(this.big, ask, () => this.fillBanner(RINGERS_ASK, ask, 'contract', hint, true), false, ASK_WAIT);
   }
+  private beat(line: string): void {
+    if (line) this.message(line, BEAT_WAIT);
+  }
   private contract(kind: number, state: number, v: number): void {
     if (state === ContractState.Lost && lostLine(v)) this.message(lostLine(v));
     else if (state === ContractState.Open && kind === ContractKind.Rope) this.message(ROPE_SINKS);
+    else if (state === ContractState.Open && kind === ContractKind.Grave) this.message(HAULER_WAITS);
     else if (state === ContractState.Kept) this.sideFirst({ icon: 'contract', kicker: CONTRACT_PAID.kicker, title: CONTRACT_WORDS[kind]!.paid, xp: 0, gold: 0, note: CONTRACT_PAID.where });
   }
   /** For what he has worked for: the last kill often opens a gate too, and that card would hold the place for six seconds. */

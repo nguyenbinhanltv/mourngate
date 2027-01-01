@@ -285,7 +285,7 @@ export const LAST_RATE = [0.88, 0.94, 1] as const;
 export const LAST_GAIN = [2, 1.7, 1.4] as const;
 
 /** What a contract borrows from the Coffinwright, by ContractKind: his sounds are loaded in his own yard only. Here they are softer. */
-export const CONTRACT_SOUNDS: readonly (readonly number[])[] = [[], [Q.nail, Q.lid], [Q.reel, Q.pull]];
+export const CONTRACT_SOUNDS: readonly (readonly number[])[] = [[], [Q.nail, Q.lid], [Q.reel, Q.pull], [Q.lid]];
 export const CONTRACT_GAIN = 0.6;
 /** The nail of The Last Measure and its cord, loudness and speed. Not his own sounds: they are loaded in his yard only, and hush the music. */
 export const OWN_NAIL = { drive: [0.55, 1.35], pull: [1, 0.72] } as const;

@@ -7,8 +7,9 @@ import {
 } from 'three/tsl';
 import { BellRule } from '../core/ids';
 import { Rng } from '../core/rng';
+import { CONTRACT } from '../sim/tuning';
 import { bellCover, bellGlow, bellSign, bellThread, bellTone } from './bell-glyph';
-import { contractGlow, nailedRing } from './contract-glyph';
+import { contractGlow, graveRing, nailedRing } from './contract-glyph';
 import { groundHolds, groundUnder } from './ground-field';
 import type { LevelFields } from './materials-env';
 import { look, U } from './uniforms';
@@ -35,10 +36,11 @@ export interface MistSpec { x: number; y: number; z: number; size: number }
 /**
  * Chest = the shine that leaves the seam of a closed chest, Hoard = its light on the ground. Bell = the glow behind a standing
  * bell, BellFoot = the sign of its rule around it, BellMark = the same around the hero while the rule holds, BellThread = the
- * way from him to the foe whom the Bell Across the Water has marked. Contract = the broken ring around the nailed coffin.
+ * way from him to the foe whom the Bell Across the Water has marked. Contract = the broken ring around the nailed coffin,
+ * Grave = the ground around an open grave on which he has to fall.
  */
-export const GlyphKind = { Waypoint: 0, Shrine: 1, Portal: 2, Chest: 3, Hoard: 4, Bell: 5, BellFoot: 6, BellMark: 7, BellThread: 8, Contract: 9 } as const;
-/** `rule` = BellRule for the kinds of a bell, nails that are gone for the contract. */
+export const GlyphKind = { Waypoint: 0, Shrine: 1, Portal: 2, Chest: 3, Hoard: 4, Bell: 5, BellFoot: 6, BellMark: 7, BellThread: 8, Contract: 9, Grave: 10 } as const;
+/** `rule` = BellRule for the kinds of a bell, nails that are gone for the contract, 1 while the Hauler stands by his grave. */
 export interface GlyphSpec { kind: number; x: number; y: number; z: number; yaw: number; rule?: number }
 
 export interface FixtureSpecs { flames: readonly FlameSpec[]; shafts: readonly ShaftSpec[]; mist: readonly MistSpec[]; glyphs: readonly GlyphSpec[] }
@@ -51,7 +53,7 @@ export interface Fixtures {
   /** 0 off .. 1 on, takes effect at once; the shader breathes by itself. */
   setGlyph(i: number, level: number): void;
   placeGlyph(i: number, x: number, y: number, z: number): void;
-  /** Signs of a bell: the rule, where the sign points (or how many of the dead he has gathered), and the share of its time that is left. For the coffin the nails that are gone and its yaw. */
+  /** Signs of a bell: the rule, where the sign points (or how many of the dead he has gathered), and the share of its time that is left. For the coffin the nails that are gone and its yaw, for the grave whether he stands there. */
   signGlyph(i: number, rule: number, yaw: number, left: number): void;
   /** The thread: its direction, its length in metres, and 0..1 what the toll at its end would be worth. */
   threadGlyph(i: number, yaw: number, length: number, worth: number): void;
@@ -443,7 +445,8 @@ function glyphs(plane: BufferGeometry, list: readonly GlyphSpec[], at: Instanced
   const toll = vec3(px.mul(3.6), py.mul(5), 0).sub(past.mul(float(BEHIND_BELL).div(past.z)));
   const isBell = is(gB.x as F, GlyphKind.Bell), isSign = gB.x.greaterThan(GlyphKind.Bell + 0.5), isThread = is(gB.x as F, GlyphKind.BellThread);
   const isContract = is(gB.x as F, GlyphKind.Contract);
-  const span = select(is(gB.x as F, GlyphKind.BellFoot).or(isContract), float(FOOT_RADIUS * SIGN_REACH * 2), float(MARK_RADIUS * SIGN_REACH * 2));
+  const isGrave = is(gB.x as F, GlyphKind.Grave);
+  const span = select(isGrave, float(CONTRACT.grave.reach * SIGN_REACH * 2), select(is(gB.x as F, GlyphKind.BellFoot).or(isContract), float(FOOT_RADIUS * SIGN_REACH * 2), float(MARK_RADIUS * SIGN_REACH * 2)));
   /** Metres beside and along the thread. */
   const strip = vec2(px.mul(THREAD_WIDTH), py.add(0.5).mul(gA.w.add(THREAD_PAST)));
   const way = vec2(gB.z.sin(), gB.z.cos());
@@ -499,9 +502,9 @@ function glyphs(plane: BufferGeometry, list: readonly GlyphSpec[], at: Instanced
 
     // Bell: a soft light that breathes with its swing and is gone where it meets the ground. Its sign lies on the ground.
     const glowing = soft.pow(1.7).mul(smoothstep(float(0.05), float(0.8), positionWorld.y)).mul(U.time.mul(Math.PI / 1.6).sin().mul(0.16).add(0.5)).mul(veiled);
-    const threaded = is(kind, GlyphKind.BellThread), nailed = is(kind, GlyphKind.Contract), out = q.mul(SIGN_REACH) as V2;
-    const lines = select(threaded, bellThread(along.x as F, along.y as F, left, seed), select(nailed, nailedRing(out, seed, yaw), bellSign(out, seed, yaw, left))).mul(groundHolds(positionWorld.xz as V2)) as V2;
-    const glow = select(nailed, contractGlow(lines.x as F), bellGlow(lines.x as F, select(threaded, float(BellRule.Far), seed) as F));
+    const threaded = is(kind, GlyphKind.BellThread), nailed = is(kind, GlyphKind.Contract), dug = is(kind, GlyphKind.Grave), out = q.mul(SIGN_REACH) as V2;
+    const lines = select(threaded, bellThread(along.x as F, along.y as F, left, seed), select(nailed, nailedRing(out, seed, yaw), select(dug, graveRing(out, seed), bellSign(out, seed, yaw, left)))).mul(groundHolds(positionWorld.xz as V2)) as V2;
+    const glow = select(nailed.or(dug), contractGlow(lines.x as F), bellGlow(lines.x as F, select(threaded, float(BellRule.Far), seed) as F));
     const bell = select(is(kind, GlyphKind.Bell), bellTone(seed).mul(glowing), glow.mul(1.5));
     const bed = select(kind.greaterThan(GlyphKind.Bell + 0.5), bellCover(lines), float(0)).mul(level.min(1));
 

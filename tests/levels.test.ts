@@ -7,7 +7,7 @@ import { Affix, BreakableKind, ContractKind, EnemyType } from '@/game/core/ids';
 import { AFFIX_BITS } from '@/game/sim/affixes';
 import { bodyHp } from '@/game/sim/enemies';
 import { createNav, findPath, isOpen, lineOfSight, nearestOpen, setGate, walkLine, type Nav } from '@/game/sim/nav';
-import { CONTRACT } from '@/game/sim/tuning';
+import { CONTRACT, ENEMIES } from '@/game/sim/tuning';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { LevelBuilder, LOOKS } from '@/game/systems/levels/builder';
@@ -436,13 +436,13 @@ describe('dungeon generator', () => {
     for (const level of [buildMourngate(), buildArena('snow'), buildArena('crypt'), buildArena('boss', { boss: true })]) expect(level.bells ?? []).toEqual([]);
   });
 
-  it('asks for one of three contracts in each of 400 seeds, and always leaves a way to it', () => {
-    const kinds = [0, 0, 0];
+  it('asks for one of four contracts in each of 400 seeds, and always leaves a way to it', () => {
+    const kinds = [0, 0, 0, 0];
     for (let seed = 1; seed <= 400; seed++) {
       const name = `seed ${seed}`;
       const tier = seed % 6;
       const level = generateDungeon(seed, tier);
-      const { kind, x, z, rotY, seed: his, gifts, every, bell } = level.contract!;
+      const { kind, x, z, rotY, seed: his, gifts, every, bell, from } = level.contract!;
       kinds[kind]!++;
       expect([Math.fround(his), his >= 0 && his < 1, new Set(gifts).size, gifts.every((g) => AFFIX_BITS.includes(g as (typeof AFFIX_BITS)[number]))], name).toEqual([his, true, 3, true]);
       // Whoever fights the three hand to hand keeps some ground to stand on.
@@ -456,7 +456,7 @@ describe('dungeon generator', () => {
       // Open from the start, pots smashed: to both sides of a coffin, where he climbs out, or to each of the three.
       const nav = openNav(level, ...level.gates.map((g) => g.id));
       const hero = new Walk(level, nav, HERO_RADIUS);
-      const places = kind === ContractKind.Lid ? [[0, CONTRACT.lid.out], [0, -CONTRACT.lid.out]] : [[-1.05, 0.61], [1.05, 0.61], [0, -1.21]];
+      const places = kind !== ContractKind.Rope ? [[0, CONTRACT.lid.out], [0, -CONTRACT.lid.out]] : [[-1.05, 0.61], [1.05, 0.61], [0, -1.21]];
       for (const [across, along] of places as [number, number][]) {
         const at = { x: x + Math.cos(rotY) * across + Math.sin(rotY) * along, z: z - Math.sin(rotY) * across + Math.cos(rotY) * along };
         if (!isOpen(nav, at.x, at.z, HERO_RADIUS)) expect(nearestOpen(nav, at.x, at.z, HERO_RADIUS, at), name).toBe(true);
@@ -464,8 +464,15 @@ describe('dungeon generator', () => {
       }
       for (const s of [...level.spawns, ...level.bells!]) expect(Math.hypot(s.x - x, s.z - z), name).toBeGreaterThanOrEqual(4.25);
       for (const s of level.stations) expect(Math.hypot(s.x - x, s.z - z), `${name}: ${s.kind}`).toBeGreaterThanOrEqual(kind === ContractKind.Lid ? 4.5 : 3.6);
+      expect(from !== undefined, name).toBe(kind === ContractKind.Grave);
+      if (!from) continue;
+      // Far enough to be led, and on ground that a body of his width gets off.
+      expect(Math.hypot(from.x - x, from.z - z), name).toBeGreaterThan(CONTRACT.grave.reach + 2);
+      expect(Math.hypot(from.x - x, from.z - z), name).toBeLessThan(15);
+      expect(isOpen(nav, from.x, from.z, ENEMIES[EnemyType.Hauler]!.radius), name).toBe(true);
+      expect(hero.near(from.x, from.z, 0.3), name).toBe(true);
     }
-    for (const n of kinds) expect(n).toBeGreaterThan(80);
+    for (const n of kinds) expect(n).toBeGreaterThan(70);
   }, 120_000);
 
   it('leads away from all the ground around a coffin, where walls and pillars would make a pocket with a careless one', () => {

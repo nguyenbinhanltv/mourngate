@@ -7,7 +7,7 @@ import { FRENZIED, onEnemyDeath, primeAffixes, stepAffixes, stepRising } from '.
 import { stepBoss, stepBossDeath } from './boss';
 import { breakAlong } from './breakables';
 import { damageHero } from './combat';
-import { blowShare } from './contracts';
+import { blowShare, paceShare } from './contracts';
 import { groupAwake, noteDeath, wakeGroup } from './director';
 import { cancelHazards, hazardSpec, insideWedge, spawnHazard } from './hazards';
 import { attackCause, blame } from './ledger';
@@ -309,7 +309,7 @@ const swift = (w: World): boolean => (w.tier.affixes & DungeonAffix.swiftDead) !
 /** Walking speed right now, m/s. */
 export function paceOf(w: World, i: number, def: EnemyDef): number {
   const e = w.enemies;
-  let v = def.speed * (1 + (e.seed[i]! * 2 - 1) * AI.speedSpread);
+  let v = def.speed * (1 + (e.seed[i]! * 2 - 1) * AI.speedSpread) * paceShare(w, i);
   if (e.chill[i]! > 0) v *= 1 - STATUS.chillSlow;
   if (has(w, i, Affix.Hasted)) v *= FRENZIED.speed;
   if (swift(w)) v *= DUNGEON.swiftDead.speed;
@@ -695,6 +695,11 @@ function closeIn(w: World, i: number, def: EnemyDef, thinks: boolean): void {
     followFlow(w, i, pace);
     return;
   }
+  // Where he does not fit between two things on the straight way, the flow field of his width knows another.
+  if (!fitsThrough(w, i) && followFlow(w, i, pace)) {
+    e.ai1[i] = 0;
+    return;
+  }
   const lead = clamp01((prey.d - 2) / 2) * AI.lead;
   const cx = prey.x + prey.vx * lead;
   const cz = prey.z + prey.vz * lead;
@@ -710,12 +715,24 @@ function closeIn(w: World, i: number, def: EnemyDef, thinks: boolean): void {
   if (prey.d < ring + 1.2) wish.yaw = yawOf(prey.x - x, prey.z - z);
 }
 
-function followFlow(w: World, i: number, pace: number): void {
+/** True when a large body walks straight to its place before the hero without being caught on the way. */
+function fitsThrough(w: World, i: number): boolean {
+  const r = w.enemies.radius[i]!;
+  if (r <= NAV.radii[0]) return true;
+  const x = w.enemies.x[i]!;
+  const z = w.enemies.z[i]!;
+  const share = Math.max(0, 1 - (w.hero.radius + r + AI.slotGap) / prey.d);
+  return walkLine(w.nav, x, z, x + (prey.x - x) * share, z + (prey.z - z) * share, r - 0.06);
+}
+
+/** Returns false when no way leads to the hero. */
+function followFlow(w: World, i: number, pace: number): boolean {
   const e = w.enemies;
-  sampleFlow(w.nav, e.x[i]!, e.z[i]!, at, e.radius[i]!);
+  const way = sampleFlow(w.nav, e.x[i]!, e.z[i]!, at, e.radius[i]!);
   wish.vx = at.x * pace;
   wish.vz = at.z * pace;
   if (at.x !== 0 || at.z !== 0) wish.yaw = yawOf(at.x, at.z);
+  return way >= 0;
 }
 
 /** Walks straight to a point and slows down over the last bit. */

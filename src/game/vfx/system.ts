@@ -660,7 +660,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         if (e.v !== BellEnd.HeroFell) bellRing(e.x, e.z, e.b, CALL_REACH.over, 0);
         return;
       case Ev.Contract:
-        if (e.a === ContractKind.Lid && (e.b === ContractState.Running || (e.b === ContractState.Lost && e.v === ContractEnd.HeroFell))) lidMoves(w, e);
+        if (e.a === ContractKind.Grave ? e.b === ContractState.Kept : e.a === ContractKind.Lid && (e.b === ContractState.Running || (e.b === ContractState.Lost && e.v === ContractEnd.HeroFell))) lidMoves(w);
         return;
       case Ev.BossBound: {
         const p = fill(e.x, e.z, 0, 1, w.enemies.radius[e.a]!);
@@ -687,10 +687,10 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     p.variant = 1;
     start('cordpull', p);
   };
-  /** The nailed coffin opens, or he pulls it shut over the hero. The outline of a lid runs along the coffin, which is longer than it is deep. */
-  const lidMoves = (w: World, e: GameEvent): void => {
-    const { rotY } = w.level.contract!;
-    const p = fill(e.x, e.z, Math.cos(rotY), -Math.sin(rotY), COFFIN_LIGHT);
+  /** The nailed coffin opens, or he pulls it shut over the hero; the grave closes over whom it was dug for. The outline of a lid runs along the coffin, which is longer than it is deep. */
+  const lidMoves = (w: World): void => {
+    const { x, z, rotY } = w.level.contract!;
+    const p = fill(x, z, Math.cos(rotY), -Math.sin(rotY), COFFIN_LIGHT);
     p.variant = 2;
     start('coffinlid', p);
   };
