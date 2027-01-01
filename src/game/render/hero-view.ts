@@ -10,7 +10,7 @@ import { LOOKS } from '../core/looks';
 import { angleDelta, clamp, clamp01, damp, dist2, lerp, lerpAngle } from '../core/math';
 import { ENEMIES, runningStep, SKILLS } from '../sim/tuning';
 import type { FallenSim, HeroSim, World } from '../sim/world';
-import { covered, forward, pullOf } from './ahead';
+import { covered, coveredByLimbs, forward, LIMBS, pullOf } from './ahead';
 import { DEFAULT_WEAPON, disposeTree, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
 import { applyRows, bakeEnd, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
 import { applyGear, gearUniforms, TAKES_DYE, type GearUniforms } from './gear';
@@ -768,10 +768,13 @@ export class HeroView {
       if (e.life[i] === Life.Free) continue;
       const near = e.z[i]! - z;
       const radius = e.radius[i]!;
-      const share = covered(e.x[i]! - x, near, radius, ENEMIES[e.type[i]!]!.height * (e.scale[i] || 1));
+      const side = e.x[i]! - x;
+      const height = ENEMIES[e.type[i]!]!.height * (e.scale[i] || 1);
+      const limbs = LOOKS.found * (LIMBS[e.type[i]!] ?? 0);
+      const share = Math.max(covered(side, near, radius, height), limbs && coveredByLimbs(side, near, limbs, height));
       if (share <= 0) continue;
       most = Math.max(most, share);
-      pull = Math.max(pull, pullOf(near, radius));
+      pull = Math.max(pull, pullOf(near, Math.max(radius, limbs)));
     }
     this.ahead = damp(this.ahead, forward(most), AHEAD_SPEED, dt);
     // The distance is kept while he goes back, or he would sink into the body.

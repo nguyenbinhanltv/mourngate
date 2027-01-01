@@ -36,5 +36,7 @@ export const LOOKS = {
   ice: 1,
   /** On a chilled enemy who is about to strike the cold edge gives way to the red one. Both together were lilac, which warns of nothing. */
   omen: 1,
+  /** The arms, bells and pipes of a great enemy count as somebody large too, and the hero is drawn in front of them. Only the trunk counted. */
+  found: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

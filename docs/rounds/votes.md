@@ -203,3 +203,19 @@ Nine stills, three judges, one pair twice the same; a repair.
 | no water at all, the flat colour | 15 to 0, 12 | **kept** |
 
 Named by all three on both sides: the hero cannot be found before Osmund, worst under his hammer (`cantor.2`, `cantor.5`, `cantor.8`).
+
+## Round 11: the hero before the great enemies
+
+`found` counts the limbs of Osmund (4.2 m from his middle) and of Wystan (3 m) as a body that hides the hero. Round 6 had counted only the trunk, so he stayed
+a dim shape under a bell, beside the trunk and behind the pipes of a bent back. Written down as a repair in the queue of round 10, before any picture of it.
+Fourteen stills in two folders, three judges, one pair twice the same; each moment was played twice, because the switch changes a value that takes time. The
+dust in the air does not fall the same way the second time, so single bright points differ in every pair; where nothing covers the hero nothing else does.
+
+| Folder | Moments | Votes | Defect seen |
+|---|---|---|---|
+| `v1` | Osmund and Wystan, seeds 1, 2, 4, 8 | 14 to 0, 10 the same | 9 times before, 0 after |
+| `v2` | both, seeds 3, 5, 6 | 0 to 0, 18 the same | none |
+
+**Kept.** Osmund alone in `v1`: 12 to 0. In `v2` he is free, or the trunk covers him and the old rule was enough.
+
+Named on both sides: the damage number over Osmund is cut by the upper edge of the picture (`cantor.2`), and the thin edge of a red cone is faint.

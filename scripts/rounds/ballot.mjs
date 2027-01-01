@@ -119,7 +119,11 @@ function main() {
   } else {
     const key = JSON.parse(readFileSync(join(out, 'key.json'), 'utf8'));
     const votes = key.map((_, j) => { const f = join(out, `judge-${j + 1}`, 'votes.txt'); return existsSync(f) ? readVotes(readFileSync(f, 'utf8')) : {}; });
-    const r = tally(key, votes, repair.split(','));
+    const repairs = repair.split(',').filter(Boolean);
+    const strange = repairs.filter((n) => !key.flat().some((p) => p.change === n));
+    // A change is called like its folder. With a wrong name a repair would be counted by the rule of taste, and dropped.
+    if (strange.length) { console.error(`no change "${strange.join('", "')}" in this vote, but ${[...new Set(key.flat().map((p) => p.change))].filter((n) => n !== 'identical').join(', ')}`); process.exit(64); }
+    const r = tally(key, votes, repairs);
     for (const n of r.notes) console.log(n);
     for (const [name, c] of Object.entries(r.changes)) {
       console.log(`\n${c.keep ? 'KEEP' : 'DROP'} ${name}${c.repair ? ' (repair)' : ''}: ${c.new} to ${c.old}, ${c.same} the same | judges ${Object.entries(c.judges).map(([j, s]) => `${j}: ${s.new}-${s.old}-${s.same}`).join(', ')} | defect seen ${c.flawOld} times before, ${c.flawNew} after`);
