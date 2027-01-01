@@ -16,6 +16,8 @@ import { placeContract } from './levels/contracts';
  */
 
 type Archetype = 'nave' | 'rotunda' | 'ossuary' | 'flooded' | 'chapel';
+/** How a room is furnished: as its outline wants it, or as one of the rooms that came later (recast). */
+type Look = Archetype | 'bonehall' | 'cistern' | 'chandlery';
 type Role = 'start' | 'fight' | 'elite' | 'guard' | 'treasure' | 'shrine' | 'final';
 /** Side index: north, east, south, west. */
 type Dir = 0 | 1 | 2 | 3;
@@ -27,6 +29,7 @@ export interface Room {
   depth: number;
   role: Role;
   kind: Archetype;
+  look: Look;
   /** Half width (x) and half depth (z). */
   hw: number;
   hd: number;
@@ -136,6 +139,7 @@ export function generateDungeon(seed: number, tier: number, contract?: number): 
   for (const room of plan.rooms) raiseRoom(b, room);
   for (const link of plan.links) raiseCorridor(b, link);
   populate(b, plan, rng, tier);
+  recast(plan, new Rng(Math.imul(seed, 0x2545f491) ^ (tier * 0xc2b2ae35)));
   for (const link of plan.links) dressCorridor(b, link);
   for (const room of plan.rooms) composeRoom(b, room);
   for (const room of plan.rooms) lightGaps(b, room);
@@ -268,7 +272,7 @@ function makeRoom(rng: Rng, cell: number, depth: number, last: number, role: Rol
   } else if (kind === 'flooded') [hw, hd] = [10, 8];
   else cuts = [4, 4, 0, 0];
   const zone = role === 'final' ? 2 : share < 0.3 ? 0 : share < 0.8 ? 1 : 2;
-  return { col: cell % COLS, row: Math.floor(cell / COLS), depth, role, kind, hw, hd, cuts, x: 0, z: 0, zone, doors: [] };
+  return { col: cell % COLS, row: Math.floor(cell / COLS), depth, role, kind, look: kind, hw, hd, cuts, x: 0, z: 0, zone, doors: [] };
 }
 
 /** How far a door may move from the middle of a room side before its frame meets the corner. */
@@ -312,6 +316,25 @@ function layOut(plan: Plan): [number, number] {
     link.b.doors.push({ dir: back, offset, kind: link.gate === 'none' ? 'arch' : 'gate', onward: false });
   }
   return [w, h];
+}
+
+/**
+ * The later rooms. Each takes the place of an older one with the outline it needs, after doors and groups are set and with dice
+ * of its own: halls, doors and groups of a seed are the same with and without them.
+ */
+const LATER: readonly { look: Look; from: readonly Archetype[]; zones: readonly number[] }[] = [
+  { look: 'bonehall', from: ['ossuary'], zones: [1, 2] },
+  { look: 'cistern', from: ['flooded'], zones: [1, 2] },
+  { look: 'chandlery', from: ['nave', 'chapel'], zones: [1] },
+];
+const LATER_CHANCE = 0.8;
+
+function recast(plan: Plan, dice: Rng): void {
+  for (const { look, from, zones } of LATER) {
+    const wanted = dice.chance(LATER_CHANCE);
+    const fit = plan.rooms.filter((r) => r.role !== 'start' && r.role !== 'final' && from.includes(r.kind) && zones.includes(r.zone));
+    if (wanted && fit.length > 0) dice.pick(fit).look = look;
+  }
 }
 
 // ---- structure --------------------------------------------------------------------------------------------------------
@@ -578,12 +601,15 @@ function lightGaps(b: LevelBuilder, room: Room): void {
 }
 
 /** What stands along the walls. */
-const FURNITURE: Readonly<Record<Archetype | 'surface', Weighted<KitPieceId>>> = {
+const FURNITURE: Readonly<Record<Look | 'surface', Weighted<KitPieceId>>> = {
   nave: [['pew', 3], ['pew_broken', 3], ['rubble_m', 3], ['sarcophagus', 2], ['candelabra', 2], ['statue_headless', 1], ['pillar_drum', 1], ['book_stand', 1]],
   rotunda: [['sarcophagus', 3], ['pillar_slim', 2], ['statue_ringer', 2], ['rubble_m', 3], ['candelabra', 2], ['cage_hanging', 1]],
   ossuary: [['sarcophagus', 4], ['cage_hanging', 2], ['headstone_b', 2], ['rubble_m', 3], ['pillar_drum', 1]],
   flooded: [['rubble_m', 4], ['pillar_drum', 3], ['pillar_broken_b', 2], ['rock_b', 2], ['rubble_l', 1]],
   chapel: [['pew', 3], ['sarcophagus', 2], ['statue_ringer', 2], ['candelabra', 2], ['rubble_m', 3], ['book_stand', 1]],
+  bonehall: [['bier_skulls', 3], ['skull_heap', 3], ['bone_pillar', 1], ['sarcophagus', 1], ['cage_hanging', 1], ['rubble_m', 2]],
+  cistern: [['rubble_m', 3], ['water_basin', 2], ['pillar_drum', 2], ['rock_b', 2]],
+  chandlery: [['mould_table', 3], ['candle_rack', 3], ['candelabra', 2], ['rubble_m', 2], ['weapon_rack', 1]],
   surface: [['headstone_a', 3], ['headstone_b', 3], ['cross_ring', 2], ['rock_b', 2], ['rock_a', 1], ['rubble_m', 3], ['stump', 1], ['pillar_drum', 1]],
 };
 /** Taller pieces on the camera side would stand in front of the fight. */
@@ -594,12 +620,34 @@ function furnish(b: LevelBuilder, room: Room): void {
   let gap = 0;
   for (const { x, z, nx, nz, yaw, cameraSide } of rimOf(room, 0.8)) {
     if ((gap -= 0.8) > 0) continue;
-    const piece = pickWeighted(rng, FURNITURE[room.zone === 0 && rng.chance(0.6) ? 'surface' : room.kind]);
+    const piece = pickWeighted(rng, FURNITURE[room.zone === 0 && rng.chance(0.6) ? 'surface' : room.look]);
     const [width, depth, height] = KIT[piece].size;
     if (cameraSide && height > LOW_PIECE) continue;
     const inset = depth / 2 + rng.range(0.55, 0.9);
     if (b.tryProp(piece, x + nx * inset, z + nz * inset, yaw + rng.range(-0.12, 0.12))) gap = width + rng.range(0.4, 1.8);
   }
+}
+
+/** Half the length of a side that is one straight wall. */
+const wallHalf = (room: Room, dir: Dir): number => (dir % 2 ? room.hd : room.hw) - Math.max(room.cuts[dir], room.cuts[((dir + 1) % 4) as Dir]);
+
+/** Stands a piece with its back to the wall of a side, where `at` metres from the middle there is wall enough for it. */
+function backToWall(b: LevelBuilder, room: Room, piece: KitPieceId, dir: Dir, at: number): boolean {
+  const [width, depth] = KIT[piece].size;
+  if (Math.abs(at) + width / 2 > wallHalf(room, dir) - 0.3 || room.doors.some((d) => d.dir === dir && Math.abs(d.offset - at) < DOOR_SPAN / 2 + width / 2)) return false;
+  const inset = WALL_FACE + depth / 2 + 0.06;
+  return b.tryProp(piece, doorX(room, dir, at, inset), doorZ(room, dir, at, inset), INWARD[dir], 1, true);
+}
+/** Metres from the line of a wall to its face. */
+const WALL_FACE = 0.4;
+
+/** The corners of a room: north-west, north-east, south-west, south-east. `inset` metres in from both walls, and past the cut. */
+function cornersOf(room: Room, inset: number): { x: number; z: number; north: boolean; side: -1 | 1 }[] {
+  const [nw, ne, se, sw] = room.cuts;
+  return ([[-1, true, nw], [1, true, ne], [-1, false, sw], [1, false, se]] as const).map(([side, north, cut]) => {
+    const r = inset + cut / 2;
+    return { x: room.x + side * (room.hw - r), z: room.z + (north ? -1 : 1) * (room.hd - r), north, side };
+  });
 }
 
 function wallBanner(b: LevelBuilder, room: Room, at: number): void {
@@ -614,7 +662,7 @@ function composeRoom(b: LevelBuilder, room: Room): void {
   b.moonshaft(x + rng.range(-1.5, 1.5), z - rng.range(0.5, 2), mood, room.role === 'final' ? { intensity: 100, radius: 14 } : {});
   markWayOn(b, room);
   if (room.role === 'final') dressFinal(b, room);
-  else DRESS[room.kind](b, room);
+  else DRESS[room.look](b, room);
   if (room.role === 'treasure') {
     const head = headOf(room);
     for (const side of [-2, 2]) candleNook(b, doorX(room, head, side, 1.5), doorZ(room, head, side, 1.5));
@@ -656,7 +704,7 @@ function fillRoom(b: LevelBuilder, room: Room): void {
   }
 }
 
-const DRESS: Readonly<Record<Archetype, (b: LevelBuilder, room: Room) => void>> = {
+const DRESS: Readonly<Record<Look, (b: LevelBuilder, room: Room) => void>> = {
   nave(b, room) {
     const { x, z, hw, hd } = room;
     const { rng } = b;
@@ -694,7 +742,11 @@ const DRESS: Readonly<Record<Archetype, (b: LevelBuilder, room: Room) => void>> 
       const px = x + Math.sin(a) * (hw - 1.5);
       const pz = z - Math.cos(a) * (hw - 1.5);
       if (north) b.tryProp(deg === 45 ? 'statue_ringer' : 'statue_headless', px, pz, -a, 1, true);
-      else if (b.tryProp('brazier', px, pz)) b.light('brazier', px, 1.6, pz);
+      else if (b.tryProp('brazier', px, pz)) {
+        b.light('brazier', px, 1.6, pz);
+        // It may be a beacon: whoever lights it has to come close.
+        b.clearing(px - Math.sin(a) * 1.3, pz + Math.cos(a) * 1.3, 0.8);
+      }
     }
     for (const deg of [22, 338]) {
       const a = (deg * Math.PI) / 180;
@@ -727,7 +779,7 @@ const DRESS: Readonly<Record<Archetype, (b: LevelBuilder, room: Room) => void>> 
   flooded(b, room) {
     const { x, z, hw, hd } = room;
     b.inlay('floor_medallion', x, z);
-    b.light('crystal', x - hw + 2.4, 1.2, z - hd + 2.2);
+    b.light('crystal', x - hw + 1.9, 0.9, z - hd + 3.5);
     b.light('crystal', x + hw - 2.4, 1.2, z + hd - 2.2);
     wallTorch(b, room, 0, -3.4);
     wallTorch(b, room, 0, 3.4);
@@ -756,7 +808,107 @@ const DRESS: Readonly<Record<Archetype, (b: LevelBuilder, room: Room) => void>> 
     }
     candleNook(b, x - hw + 1.5, z + hd - 2.6);
   },
+
+  // Walls of the dead between the torches, pillars of them where the corners are cut, and the last ones on their biers.
+  bonehall(b, room) {
+    const { x, z, hw, hd } = room;
+    const { rng } = b;
+    for (const c of cornersOf(room, 1.5)) if (c.north) b.tryProp('bone_pillar', c.x, c.z, 0, 1, true);
+    for (const at of [0, -4.4, 4.4]) backToWall(b, room, 'bone_wall', 0, at);
+    for (const at of [-2.2, 2.2]) wallTorch(b, room, 0, at);
+    for (const dir of [1, 3] as const) {
+      if (!backToWall(b, room, 'bone_wall', dir, -2.9)) backToWall(b, room, 'bone_wall', dir, 2.9);
+      wallTorch(b, room, dir, 0.2);
+      const at = [3.2, 2.6, -3.2].find((d) => backToWall(b, room, 'bier_skulls', dir, d));
+      if (at !== undefined) b.light('candles', doorX(room, dir, at, 1.2), 1.7, doorZ(room, dir, at, 1.2));
+    }
+    for (const side of [-1, 1]) candleNook(b, x + side * (hw - 3.4), z + hd - 1.7);
+    b.inlay('floor_grate', x + 2, z + 2);
+    for (const [dx, dz] of [[-3, 2.4], [-1.4, -2.6], [0.4, 3.4], [3.2, -2.2]] as const) b.inlay('floor_tomb', x + dx, z + dz);
+    b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: [['skull_heap', 3], ['bones_pile', 2]], count: 8, hug: 1.8, scale: [0.85, 1.15] });
+    if (room.role !== 'treasure') b.tryProp('cage_hanging', x + rng.pick([-1, 1]) * (hw - 1.6), z + hd - 3.4);
+  },
+
+  // The flooded hall with its water still in it: the vault stands on pillars in the pools, and the wheel that drew from them.
+  cistern(b, room) {
+    const { x, z, hw, hd } = room;
+    b.pool(x - hw, z - hd, x + hw, z + hd);
+    for (const [dx, dz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] as const) b.inlay('floor_grate', x + dx, z + dz);
+    let wheel = false;
+    for (const { x: cx, z: cz, north, side } of cornersOf(room, 1.9)) {
+      const dry = b.isFree(cx, cz);
+      if (north && dry) b.tryProp('cistern_pillar', cx, cz);
+      else if (north && !wheel) {
+        wheel = true;
+        b.prop('bell_wheel', cx - side * 0.5, cz, side * 0.35, { y: IN_WATER });
+        b.prop('sluice', cx - side * 1.1, z - hd + 0.85, 0, { y: IN_WATER });
+      } else if (north) b.prop('cistern_pillar', cx, cz, 0, { y: IN_WATER });
+      else if (dry) b.tryProp('water_basin', cx, cz);
+      else b.prop('pillar_broken_b', cx + side * 0.3, cz, side, { y: IN_WATER });
+    }
+    for (const side of [-1, 1]) {
+      b.tryProp('cistern_pillar', x + side * 6.6, z);
+      candleNook(b, x + side * 4, z + hd - 1.6);
+    }
+    b.light('crystal', x - hw + 1.9, 0.9, z - hd + 3.5);
+    b.light('crystal', x + hw - 2.4, 1.2, z + hd - 2.2);
+    wallTorch(b, room, 0, -2.3);
+    wallTorch(b, room, 0, 2.3);
+    if (!backToWall(b, room, 'water_basin', 0, 0)) backToWall(b, room, 'water_basin', b.rng.pick([1, 3] as const), 0);
+    b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: [['roots', 3], ['rubble_m', 2], ['pillar_drum', 1]], count: 5, hug: 1.6 });
+  },
+
+  // The wax works: racks, moulds and vats along the walls, and the great candles that were poured for an office nobody held.
+  chandlery(b, room) {
+    const { x, z, hw, hd } = room;
+    const { rng } = b;
+    for (const c of cornersOf(room, 1.35)) {
+      if (!c.north || !b.tryProp('candle_great', c.x, c.z, rng.range(-3, 3))) continue;
+      b.light('candles', c.x, 2.7, c.z, { intensity: 9, radius: 6 });
+      b.candles(c.x - c.side * 0.9, c.z + 0.9, 2);
+    }
+    // Two that run into each other would fight for the same height.
+    const spills: number[] = [];
+    const spill = (sx: number, sz: number): void => {
+      for (let k = 0; k < spills.length; k += 2) if (Math.hypot(spills[k]! - sx, spills[k + 1]! - sz) < SPILL_APART) return;
+      if ([[0, 0], [SPILL, 0], [-SPILL, 0], [0, SPILL], [0, -SPILL]].some(([dx, dz]) => !b.isFree(sx + dx!, sz + dz!))) return;
+      spills.push(sx, sz);
+      b.inlay('wax_spill', sx, sz, rng.range(-3, 3));
+    };
+    const work = [...WAX_WORK];
+    let vats = 0;
+    for (const dir of [0, 3, 1] as const) {
+      const half = wallHalf(room, dir);
+      for (let at = -half + 1.7; at <= half - 1.7; at += 2.85) {
+        const next = work.findIndex((piece) => (piece !== 'wax_vat' || vats < 2) && backToWall(b, room, piece, dir, at));
+        if (next < 0) continue;
+        const piece = work.splice(next, 1)[0]!;
+        work.push(piece);
+        const front = (d: number): readonly [number, number] => [doorX(room, dir, at, d), doorZ(room, dir, at, d)];
+        if (piece === 'wax_vat') {
+          vats++;
+          const [fx, fz] = front(2.3);
+          b.light('torch', fx, 0.7, fz);
+          spill(fx, fz);
+        } else if (piece === 'mould_table') b.light('candles', front(1.1)[0], 1.5, front(1.1)[1]);
+        else wallTorch(b, room, dir, at + 1.45);
+      }
+    }
+    for (const side of [-1, 1]) {
+      b.breakableCluster(x + side * (hw - 1.7), z + hd - 1.8, 3, 1.3, [Crate, Barrel, Barrel]);
+      candleNook(b, x + side * (hw - 3.6), z + hd - 1.5);
+    }
+    for (let k = 0; k < 4; k++) spill(x + rng.range(-0.75, 0.75) * hw, z + rng.range(-0.7, 0.7) * hd);
+    b.scatter(x - hw, z - hd, x + hw, z + hd, { pieces: [['candles_a', 2], ['candles_b', 1]], count: 5, hug: 2, scale: [0.7, 1] });
+  },
 };
+/** Half a pool of wax, and metres between two of them. */
+const SPILL = 1.4;
+const SPILL_APART = 2.9;
+/** What stands in the pools of a cistern has its foot this far under the floor. */
+const IN_WATER = -0.55;
+/** Along the walls of the wax works, in this order; what does not fit somewhere waits for the next place. */
+const WAX_WORK: readonly KitPieceId[] = ['wax_vat', 'candle_rack', 'mould_table', 'candle_rack'];
 
 /** Wystan's yard: degrees clockwise from the far side of the room, metres from its middle. */
 const YARD = {

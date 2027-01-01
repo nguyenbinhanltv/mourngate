@@ -127,6 +127,8 @@ export interface LevelDef {
   stations: StationDef[];
   /** Standing bells. Left out: none. */
   bells?: readonly BellDef[];
+  /** Still water below the floor of these rectangles (x0, z0, x1, z1); it shows where the floor is gone. The third mood has its own everywhere. Left out: none. */
+  pools?: readonly (readonly [number, number, number, number])[];
   /** What the ringers ask for here. Left out: nothing. */
   contract?: ContractDef;
   heroSpawn: { x: number; z: number; yaw: number };

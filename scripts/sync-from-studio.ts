@@ -722,7 +722,7 @@ function convertModel(a: SheetAsset, src: Source): Job {
   if (path.endsWith('.glb')) {
     const glb = readGlb(raw);
     if (unpack(glb)) bytes = writeGlb(glb);
-    const kit = path.match(/^env\/(arch|props)\.glb$/)?.[1] as 'arch' | 'props' | undefined;
+    const kit = path.match(/^env\/(arch|props|vault)\.glb$/)?.[1] as 'arch' | 'props' | 'vault' | undefined;
     const box = measureBounds(glb);
     const r = a.kind === 'weapon' ? checkWeapon(a.id, glb) : kit ? checkKitFile(kit, glb) : { problems: [...glbProblems(glb.json), ...(box ? [] : ['has no visible mesh'])], warnings: [] };
     job.problems.push(...r.problems);

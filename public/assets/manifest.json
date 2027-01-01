@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-26T04:11:53.933Z",
+  "generatedAt": "2027-01-01T19:44:53.348Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3293,6 +3293,15 @@
       "path": "env/props.glb",
       "bytes": 12079680,
       "sha256": "86e53d22e81a9ac4daeb91be2a73fbf27dd58ab1a5bf08068294623ce1f11ea6",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "vault",
+      "kind": "environment",
+      "path": "env/vault.glb",
+      "bytes": 3064704,
+      "sha256": "83e1a75cd81d555041bf8fe5510f0a0767eaf1894fbf21beee0484d7ede92373",
       "source": "blender",
       "licence": "project-made"
     },

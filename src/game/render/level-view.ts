@@ -302,11 +302,15 @@ function layFloors(level: LevelDef): { modules: FloorModule[]; plan: FloorPlan }
   return { modules: out, plan: { i0, j0, ni, nj, at } };
 }
 
-function createWater(level: LevelDef, fields: LevelFields): { mesh: Mesh; dispose(): void } | null {
+const inPool = (level: LevelDef, x: number, z: number): boolean => level.pools?.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1) ?? false;
+
+/** The black water round the last hall, as one disc. */
+function createMoat(level: LevelDef, fields: LevelFields): Water | null {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let c = 0; c < level.cells.length; c++) {
     if (level.cells[c] !== CellType.Pit || level.zones[level.zone[c]!]?.mood !== 'boss') continue;
     const x = level.originX + (c % level.w) * CELL, z = level.originZ + Math.floor(c / level.w) * CELL;
+    if (inPool(level, x, z)) continue;
     x0 = Math.min(x0, x); x1 = Math.max(x1, x + CELL); z0 = Math.min(z0, z); z1 = Math.max(z1, z + CELL);
   }
   if (x0 > x1) return null;
@@ -326,7 +330,32 @@ function createWater(level: LevelDef, fields: LevelFields): { mesh: Mesh; dispos
   geometry.setAttribute('position', new BufferAttribute(position, 3));
   geometry.setAttribute('normal', new BufferAttribute(normal, 3));
   geometry.setIndex(index);
+  return fillWater(geometry, fields, { cx, cz, island, r });
+}
 
+/** The water below the floor of some rooms (LevelDef.pools): their walls are its banks. */
+function createPools(level: LevelDef, fields: LevelFields): Water | null {
+  if (!level.pools?.length) return null;
+  const position: number[] = [], normal: number[] = [], index: number[] = [];
+  for (const [x0, z0, x1, z1] of level.pools) {
+    const k = position.length / 3;
+    for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]] as const) {
+      // A hair above the moat, which may reach under the same room.
+      position.push(x, WATER_LEVEL + 0.02, z);
+      normal.push(0, 1, 0);
+    }
+    index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
+  geometry.setIndex(index);
+  return fillWater(geometry, fields, null);
+}
+
+interface Water { mesh: Mesh; dispose(): void }
+/** `moat`: water that runs out into the void `r` metres round cx, cz, with an island in its middle. */
+function fillWater(geometry: BufferGeometry, fields: LevelFields, moat: { cx: number; cz: number; island: Node<'float'>; r: number } | null): Water {
   const m = new MeshStandardNodeMaterial();
   m.name = 'black-water';
   const g = positionWorld.xz;
@@ -342,7 +371,7 @@ function createWater(level: LevelDef, fields: LevelFields): { mesh: Mesh; dispos
   const toEye = cameraPosition.sub(positionWorld).normalize();
   const fresnel = n.dot(toEye).max(0).oneMinus().pow(4);
   // Under the island the plane is only the dark behind the joints between the slabs.
-  const open = step(island, g.sub(vec2(cx, cz)).length());
+  const open = moat ? step(moat.island, g.sub(vec2(moat.cx, moat.cz)).length()) : float(1);
   m.colorNode = vec4(vec3(0.006, 0.011, 0.01).mul(open), 1);
   m.roughnessNode = mix(float(1), float(0.24), open);
   // The sky of a vaultless hall: a faint reflection of the haze. It is not a light source, so it must not bloom.
@@ -351,7 +380,7 @@ function createWater(level: LevelDef, fields: LevelFields): { mesh: Mesh; dispos
   m.emissiveNode = U.fogColor.mul(fresnel.mul(0.5).add(smoothstep(float(0.62), float(1.05), mid).mul(0.16)).add(0.02)).add(bank.mul(0.07)).mul(open);
   m.mrtNode = mrt({ emissive: vec4(0, 0, 0, 1) });
   // The rim dissolves into the void behind it instead of ending in a circle.
-  m.outputNode = vec4(mix(output.rgb, deep(fields, positionWorld), smoothstep(float(r - 7), float(r - 0.5), g.sub(vec2(cx, cz)).length())), 1);
+  if (moat) m.outputNode = vec4(mix(output.rgb, deep(fields, positionWorld), smoothstep(float(moat.r - 7), float(moat.r - 0.5), g.sub(vec2(moat.cx, moat.cz)).length())), 1);
   m.lightMapNode = fields.glowAt(g).rgb;
   const mesh = new Mesh(geometry, m);
   mesh.name = 'black-water';
@@ -525,7 +554,8 @@ class Shards {
 
 // --------------------------------------------------------------------------------------------------------------- view
 
-const FLAME_OF: Readonly<Partial<Record<KitPieceId, FlameSize>>> = { brazier: 'brazier', torch_wall: 'torch', lantern_floor: 'lantern' };
+/** The first flame of a piece; any other is that of a candle. */
+const FLAME_OF: Readonly<Partial<Record<KitPieceId, FlameSize>>> = { brazier: 'brazier', torch_wall: 'torch', lantern_floor: 'lantern', wax_vat: 'torch', candle_great: 'lantern' };
 const LIGHT_FLAME: Readonly<Partial<Record<LightDef['kind'], FlameSize>>> = { brazier: 'brazier', torch: 'torch', fire: 'fire' };
 /** Grilles disappear into the wall above the arch. */
 const GATE_CLIP = 4.85;
@@ -591,14 +621,15 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
     if (CARRIES.test(id)) for (const { geometry } of parts) field.mesh(geometry, x, y, z, yaw, scale, STEPS.test(id));
     if (role === 'occluder') occluders.add(batch, i, x, y, z, yaw, scale, flames.length, flames.length + anchors.length / 3);
     if (anchors.length === 0) return i;
-    const size = FLAME_OF[id] ?? 'candle';
+    const first = FLAME_OF[id] ?? 'candle';
     const cos = Math.cos(yaw) * scale, sin = Math.sin(yaw) * scale;
     for (let k = 0; k < anchors.length; k += 3) {
       const ax = anchors[k]!, az = anchors[k + 2]!;
-      const halo = k > 0 ? 0 : size === 'candle' ? Math.min(1.2, 0.5 + anchors.length * 0.025) : 1;
+      const size = k > 0 ? 'candle' : first;
+      const halo = k > 0 ? 0 : first === 'candle' ? Math.min(1.2, 0.5 + anchors.length * 0.025) : 1;
       flames.push({ x: x + ax * cos + az * sin, y: y + anchors[k + 1]! * scale, z: z - ax * sin + az * cos, size, halo });
     }
-    if (size === 'candle' && !level.lights.some((l) => l.kind !== 'moonshaft' && (l.x - x) ** 2 + (l.z - z) ** 2 < 1)) clusterLights.push({ kind: 'candles', x, y: y + 0.55, z, intensity: 1.9, radius: 2.2 });
+    if (first === 'candle' && !level.lights.some((l) => l.kind !== 'moonshaft' && (l.x - x) ** 2 + (l.z - z) ** 2 < 1)) clusterLights.push({ kind: 'candles', x, y: y + 0.55, z, intensity: 1.9, radius: 2.2 });
     return i;
   };
 
@@ -676,7 +707,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   }
   const shaftList: ShaftSpec[] = level.lights.filter((l) => l.kind === 'moonshaft').map((l) => ({ x: l.x, z: l.z, radius: SHAFT_RADIUS, color: l.color ?? 0xc9d2a0 }));
   const fixtures = createFixtures({ flames, shafts: shaftList, mist: mistOver(level), glyphs }, kit.fields);
-  const water = createWater(level, kit.fields);
+  const waters = [createMoat(level, kit.fields), createPools(level, kit.fields)].filter((w) => w !== null);
   const footing = createFooting(level, plan, kit.fields);
   const ringing = bells.length > 0 ? new BellsView(bells, batches.get('bell_standing_bell', 'occluder'), bellBodies, fixtures, bellAt) : null;
 
@@ -689,7 +720,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   // Everything visible until the first update, so that a precompile sees the whole level.
   for (const b of batches.all) b.refresh(null);
   if (terrain) ground.add(terrain.object);
-  if (water) ground.add(water.mesh);
+  for (const w of waters) ground.add(w.mesh);
   if (footing) ground.add(footing.object);
   stage.layers.ground.add(ground);
   stage.layers.props.add(props);
@@ -883,7 +914,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
       fixtures.object.removeFromParent();
       fixtures.dispose();
       terrain?.dispose();
-      water?.dispose();
+      for (const w of waters) w.dispose();
       footing?.dispose();
       kit.fields.clear();
       setGround(null);
@@ -907,7 +938,7 @@ function mistOver(level: LevelDef): MistSpec[] {
       const px = x + rng.range(0, 5), pz = z + rng.range(0, 5);
       const c = cellAt(level, px, pz);
       if (c < 0 || level.cells[c] !== CellType.Pit) continue;
-      const wet = level.zones[level.zone[c]!]?.mood === 'boss';
+      const wet = level.zones[level.zone[c]!]?.mood === 'boss' || inPool(level, px, pz);
       out.push({ x: px, y: wet ? WATER_LEVEL + rng.range(0.08, 0.2) : rng.range(-2.6, -0.7), z: pz, size: rng.range(8, 13) });
     }
   }

@@ -7,7 +7,7 @@ import { AFFIX_BITS } from '../../sim/affixes';
 import { headcount } from '../../sim/director';
 import { CONTRACT, HERO } from '../../sim/tuning';
 import type { Plan, Room } from '../dungeon-gen';
-import { bestSpot, clearance, facing, solidsOf, toSolid, within, type Solid } from './bells';
+import { bestSpot, clearance, facing, looseIn, solidsOf, toSolid, within, type Solid } from './bells';
 
 /**
  * Places the contract of a dungeon (docs/contracts.md, section 3). Like the bells it only reads the finished level and
@@ -76,17 +76,30 @@ function quietHalls(level: LevelDef, plan: Plan): Room[] {
 function spotsIn(level: LevelDef, halls: readonly Room[], station: number, coffin = false): Place[] {
   const solids = solidsOf(level);
   return halls.flatMap((room) => {
-    const also = coffin ? locksNothingUp(level, solids, room) : undefined;
+    const also = coffin ? both(locksNothingUp(level, solids, room), hidesNothing(level, room)) : undefined;
     const spot = bestSpot(level, room, solids, QUIET.south, QUIET.group, { clear: QUIET.clear, places: 0, also }, station);
     return spot ? [{ x: spot.x, z: spot.z, rotY: facing(room, spot.x, spot.z), bell: -1 }] : [];
   });
+}
+
+type Fits = (x: number, z: number) => boolean;
+const both = (one: Fits, other: Fits): Fits => (x, z) => one(x, z) && other(x, z);
+
+/** Tells where a coffin stands on nothing that lies about: bestSpot keeps its middle clear of that, not its ends. */
+function hidesNothing(level: LevelDef, room: Room): Fits {
+  const loose = looseIn(level, room);
+  const [long, deep] = KIT.sarcophagus.size;
+  return (x, z) => {
+    const coffin = { x, z, yaw: facing(room, x, z), r: 0, hx: long / 2, hz: deep / 2 };
+    return loose.every((p) => toSolid(coffin, p.x, p.z) > 0);
+  };
 }
 
 /**
  * Tells where a coffin leaves the ground of a hall in one piece: with a wall or a pillar beside it, it could shut off a corner.
  * Asked cell by cell, as findPath does it: through a gap between two cells he gets by hand, but no click leads him.
  */
-function locksNothingUp(level: LevelDef, all: readonly Solid[], room: Room): (x: number, z: number) => boolean {
+function locksNothingUp(level: LevelDef, all: readonly Solid[], room: Room): Fits {
   const cols = Math.round((room.hw * 2) / CELL);
   const rows = Math.round((room.hd * 2) / CELL);
   const xOf = (c: number): number => room.x - room.hw + ((c % cols) + 0.5) * CELL;

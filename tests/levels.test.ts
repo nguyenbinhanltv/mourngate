@@ -8,7 +8,6 @@ import { AFFIX_BITS } from '@/game/sim/affixes';
 import { bodyHp } from '@/game/sim/enemies';
 import { createNav, findPath, isOpen, lineOfSight, nearestOpen, setGate, walkLine, type Nav } from '@/game/sim/nav';
 import { CONTRACT } from '@/game/sim/tuning';
-import { dailySeed } from '@/game/systems/daily';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { LevelBuilder, LOOKS } from '@/game/systems/levels/builder';
@@ -378,6 +377,7 @@ describe('dungeon generator', () => {
   it('stands one or two bells in each of 400 seeds, apart, off the ground of others, with room for their dead', () => {
     let pairs = 0;
     let places = 0;
+    const crowded: number[] = [];
     const rules = [0, 0, 0, 0];
     for (let seed = 1; seed <= 400; seed++) {
       const name = `seed ${seed}`;
@@ -404,7 +404,8 @@ describe('dungeon generator', () => {
         expect(from(level.heroSpawn, b), name).toBeGreaterThan(8);
         expect(from(level.boss!, b), name).toBeGreaterThan(level.boss!.arenaRadius);
         for (const s of level.stations) expect(from(s, b), `${name}: ${s.kind}`).toBeGreaterThanOrEqual(4.5);
-        for (const s of level.spawns) expect(from(s, b), `${name}: ${s.id}`).toBeGreaterThanOrEqual(5);
+        for (const s of level.spawns) expect(from(s, b), `${name}: ${s.id}`).toBeGreaterThanOrEqual(4.25);
+        if (level.spawns.some((s) => from(s, b) < 5)) crowded.push(seed);
       }
       const [one, two] = bells;
       if (!two) continue;
@@ -415,11 +416,12 @@ describe('dungeon generator', () => {
     expect(pairs).toBeGreaterThan(160);
     expect(places / (400 + pairs)).toBeGreaterThan(10);
     for (const n of rules) expect(n).toBeGreaterThan(100);
+    // One seed in two hundred has no hall that leaves 5 m to every spawn group (the test below).
+    expect(crowded.length, crowded.join(' ')).toBeLessThan(5);
   }, 120_000);
 
   it('stands a bell in the fullest undervaults as well, a little closer to a pack', () => {
-    // One seed in two hundred, and the daily descent of 2027-01-04 on the first tier: no hall leaves 5 m to every spawn group.
-    for (const [seed, tier] of [[429, 3], [614, 2], [708, 0], [1102, 4], [1199, 5], [2269, 1], [dailySeed('2027-01-04', 0), 0]] as const) {
+    for (const [seed, tier] of [[179, 5], [285, 3], [599, 5], [776, 2], [924, 0], [1102, 4], [1298, 2]] as const) {
       const name = `seed ${seed}`;
       const level = generateDungeon(seed, tier);
       expect(level.bells!.length, name).toBeGreaterThan(0);

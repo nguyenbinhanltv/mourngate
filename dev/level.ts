@@ -27,6 +27,7 @@ history.replaceState(null, '', `?${query}`);
 const b = await bench();
 const { stage } = b;
 const kit = await loadKit(query.get('stand') === '1' ? '/none/' : query.get('base') ?? undefined);
+await kit.need(level.props);
 
 const nav = createNav(level);
 const breakables = createBreakablePool();
