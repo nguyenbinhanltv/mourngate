@@ -2,15 +2,15 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-21-30`. **Rounds on it:** 4 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7) and 11 to 20 (pull request 9).
+**Branch:** `feat/rounds-21-30`. **Rounds on it:** 5 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7) and 11 to 20 (pull request 9).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 25 | The red edge of a great enemy's cone is as clear as the filled circles | look | two judges of round 11, on both sides |
 | 26 | The basic attack and the names of loot stay on with one press, for players who cannot hold a key down | feature | left over from round 22, both guidelines ask for it |
 | 27 | The left forearm of the Penitent turns like that of the Rimebinder since round 23 | look, repair | left over from round 23 |
+| 28 | The hero can be found behind Osmund, and the danger on the ground in front of him too | look | round 11 and the pictures of round 25: his body covers a third of his own cone |
 
 ## Done
 
@@ -40,6 +40,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 22 | Keys of one's own: every action of the keyboard on the key the player wants | A feature of rules and words, so tests and a played check, no vote. Chosen because loot filter, comparison of items, locks, gamepad, shake and flashes were there already, and this was the first thing that both guidelines for accessible games ask for and the game had not. Ten tests, and the check `keys` of `verify.mjs`: choose, refuse F5, swap, strike and walk with the new keys, nothing on the old one, still there after a reload, back again. HUD 49 of 49; the walks through every panel with the keyboard and with the gamepad: 0 problems. Those checks failed at first for another reason: Vite also read the pages of the working copies under `artifacts` and packed their React beside ours, so no panel opened (`optimizeDeps.entries` in `vite.config.ts`; an old cache needs `npx vite optimize --force` once). Left open: the mouse buttons, the gamepad, and a press instead of a hold |
 | 23 | The free left hand of the Rimebinder turns the way an arm turns, past the raised thumb, and at most 36° in a frame | One reviewer for each version, as for an obvious fault: 6 to 2, 3 the same, two defects sure on the old side and none on the new (`votes.md`). The forearm turned by up to 177° in one frame and turns by 72° now. Only the clips of the left arm are new; body, pictures and events are as before. Left open: the last third of the evade. Found on the way: the scenes of the rounds had shown the second hero in the clothes of the first and with a greatsword (repaired in `scenes.mjs`). |
 | 24 | What the player sees is what the rule counts with, on every shape of screen and at every zoom | A repair of rules, so tests and a played check, no vote. Measured with `npx tsx tests/unseen-report.ts --aspect 1.333 --zoom 0.75`, 8 runs each, blows begun unseen before and after: 16 to 10 1.6 to 0 %, 4 to 3 9.7 to 0, square 23 to 0, 9 to 16 45 to 1.5, 16 to 9 with the wheel all the way in 25 to 0.4. That last one nobody had noticed, and every player can do it. What is left on the tall screen are the great enemies, whom the rule does not bind. Two steps: down to 4 to 3, where the HUD begins to shrink too, the camera keeps its width and shows more above and below, so the rules are the same for everybody; past that, and for the zoom, the game tells the simulation what is seen (`World.view`). 21 to 9 and 32 to 9 were looked at: nothing is missing at the sides, and nothing had to change. At 16 to 9 picture and numbers are as before. 14 tests of their own, which fail when the rule is broken in three ways, and the check `shapes` of `verify.mjs`, which changes the window in a fight. 4 to 3 still runs at 60 pictures a second. Left open: on a square screen the hero takes 14 % more damage (24 runs), because the casters stand closer |
+| 25 | A heavy blow cracks the stone: crooked lines that thin out, chipped edges, dust in the middle | Began as another round. The red edge of a cone was said to be faint, and it is not: measured along the edge over 35 places and four moments, cones have 164 to 185 of red over the floor, circles 173 to 181. What the judges of round 11 had before them was a picture from the first 0.08 s, in which every warning comes up; 50 ms later it is as bright as any. So nothing was changed there. The same pictures showed a web of flat black strokes under every heavy blow. 30 to 0 of three judges, the defect seen 30 times before and never after, the identical pair called the same by all. The cracks are a distance and not ink in the atlas, so they stay sharp on a mark 10 m wide; four pictures instead of two; they fade at the end and no longer close. 60 pictures a second, WebGPU and WebGL 2. Scenes `warned` and `cracks` are new |
 
 ## Open for the owner
 

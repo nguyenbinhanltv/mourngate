@@ -22,6 +22,8 @@ export const SCENES = {
   flight: 'the shots of the second hero on their way into a pack (film it): 1 and 2 one bolt, 3 and 4 the three of the last cast, 5 to 8 the star; odd seeds in the crypt, even ones in the snow',
   blast: 'fire has just struck the ground in a pack, and the next warning lies over it: 1 and 4 a falling stone, 2 and 5 a heavy blow, 3 and 6 lightning; odd seeds on snow, even ones in the crypt',
   hands: 'the hero nearer than the game ever shows him, for what his hands do; odd seeds the first hero, even ones the second: 1 and 2 he stands, 3 and 4 he runs, 5 and 6 the basic attack, 7 and 8 the core skill, 9 to 15 he stands with each of the other weapons',
+  warned: 'an enemy has announced a blow, halfway to it: 1 and 2 the cone of Osmund, 3 and 4 that of Wystan, 5 and 6 that of a hauler on snow, 7 and 8 in the crypt; 9 a circle and 10 a lane of Osmund, 11 a lane of Wystan, to compare',
+  cracks: 'the floor a moment after a heavy blow: 1 and 2 the bell of Osmund in his choir, 3 and 4 his chains, 5 and 6 the lid of Wystan; 7 the bell on snow, 8 in the crypt, 9 and 10 the nails of the first hero; 11 the bell in the crypt from its first moment on (film it)',
   hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
@@ -250,6 +252,37 @@ export async function stageScenes() {
       play(Math.max(0, hit - 30));
       spawnHazard(w, Object.assign(hazardSpec(ids.HazardKind.MortarRed, ids.HazardShape.Circle, 1, h.x + 0.5, h.z + 0.4, 2.3), { windup: 1.6 }));
       play(Math.min(30, hit) + [9, 18, 30][(s * 2) % 3]);
+    }],
+    warned: [(s) => (s > 4 && s < 9 ? CAMPAIGN : { kind: 'bossrush', tier: 0, seed: 11 }), (s) => {
+      const { Cone, Circle, Rect } = ids.HazardShape;
+      const want = s === 9 ? Circle : s > 9 ? Rect : Cone;
+      if (s > 4 && s < 9) {
+        const spot = pickOf(s < 7 ? fights('snow') : fights('crypt'), s);
+        visit(spot.x, spot.z, 0.6);
+        for (let k = 0; k < 3; k++) foe([EnemyType.Hauler, EnemyType.Husk, EnemyType.Husk][k], Math.sin(k * 2.1 + s) * 2.4, Math.cos(k * 2.1 + s) * 2.4);
+        game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 1, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      } else great(s === 3 || s === 4 || s === 11 ? EnemyType.Wright : EnemyType.Boss, s % 2 ? 0 : 2);
+      const { hazards } = w;
+      const halfway = () => hazards.active.findIndex((on, i) => on && hazards.team[i] === 1 && hazards.shape[i] === want && hazards.t[i] >= hazards.windup[i] * 0.5 && hazards.t[i] < hazards.windup[i] * 0.75);
+      w.debug.god = true;
+      for (let n = 0; n < 2400 && halfway() < 0; n++) {
+        for (let i = 0; i < e.cap; i++) if (e.life[i] && i !== w.boss) e.hp[i] = e.maxHp[i] = 1e5;
+        play(1);
+      }
+      if (halfway() < 0) console.error(`warned.${s}: nobody announced such a blow`);
+    }],
+    cracks: [() => CAMPAIGN, (s) => {
+      const { boss } = level;
+      const spot = s < 7 ? { x: boss.x + Math.sin(s * 2) * 5, z: boss.z + Math.cos(s * 2) * 5 } : pickOf(s % 2 && s < 11 ? fights('snow') : fights('crypt'), s);
+      visit(spot.x, spot.z, 0.6);
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 1, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      const yaw = s * 1.7;
+      const lane = (power, length) => ({ power, x: h.x - Math.sin(yaw) * length * 0.45, z: h.z - Math.cos(yaw) * length * 0.45, dx: Math.sin(yaw), dz: Math.cos(yaw), tx: h.x + Math.sin(yaw) * length * 0.55, tz: h.z + Math.cos(yaw) * length * 0.55 });
+      const [id, at] = s > 8 && s < 11 ? ['naildrive', { radius: 2.4, x: h.x + 1.4, z: h.z + 0.8 }]
+        : s > 6 || s < 3 ? ['slamcrack', { radius: 4.4, x: h.x - 1.2, z: h.z + 0.6 }]
+          : s < 5 ? ['chainline', lane(1.2, 15)] : ['coffinlid', { ...lane(1.6, 7), radius: 1.6 }];
+      vfx.play(id, { yaw, ...at });
+      play(s > 10 ? 1 : 110);
     }],
     chilled: [() => CAMPAIGN, (s) => {
       be(s < 3 ? ClassId.Penitent : ClassId.Rimebinder);

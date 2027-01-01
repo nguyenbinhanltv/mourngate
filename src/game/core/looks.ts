@@ -52,5 +52,7 @@ export const LOOKS = {
   worn: 1,
   /** The first pillar of the ultimate is a thin shaft with the fight to be seen behind it. It was a broad white beam. */
   beam: 1,
+  /** A heavy blow cracks the stone in crooked lines that thin out, with chipped edges and dust where it struck. It was a web of flat black strokes. */
+  cracked: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

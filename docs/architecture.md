@@ -76,7 +76,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/hero-shell.ts` | `HeroShell`: body, helm and chest in one mesh, for his outline behind walls, his shadows and his afterimages |
 | `render/gear.ts` | the dyes of helms and chests |
 | `render/crowd.ts` | baked-animation instancing (see engine-notes) |
-| `render/decals.ts` | fixed ring buffer `DecalRing.add(kind, x, z, yaw, size, life)` |
+| `render/decals.ts` | fixed ring buffer `DecalRing.add(kind, x, z, yaw, size, life)`; cracks are kept as a distance in the last row of its atlas |
 | `render/telegraphs.ts` | draws `HazardPool` wind-ups and active areas, the web of Wystan, and what hurts nobody: the nails before a nailed coffin and the rope of a contract |
 | `render/loot-view.ts` | drops, beams, globes |
 | `render/weather.ts` | snow, ash, embers, rain around the camera |

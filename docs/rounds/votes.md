@@ -391,6 +391,21 @@ plate of the first and with a greatsword in his hand, because it changed his cla
 on ice, bolts and stars stand, since both sides of a pair had the same wrong clothes; but no judge of those scenes has seen him in his robe with the staff, and that holds for his half of `hands`
 in round 16, too. How he holds the staff was measured there, and looked at in Blender only.
 
+## Round 25: broken stone
+
+`cracked` draws what a heavy blow leaves on the floor: the bell and the chains of Osmund, the lid of Wystan, the nails, the Last Nail and the ultimate. It was a
+spider's web of straight black strokes with the same width from the middle to the tip. Now a few crooked lines fork and thin out to hairs, one edge is
+chipped and pale, the plate on the other side lies in the shade, and the middle is crushed and dusty. Ten stills, three judges, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `cracked` | 30 to 0 | 30 times before, 0 after | **kept** |
+
+One judge finds the pale tips of the largest cracks a bit embossed. No picture of the vote shows the end of a mark: until then the cracks closed within a second, which
+a film showed; now they only fade.
+
+A still lies about what takes time. The faint cone of round 11 was a picture from the first 0.08 s of a warning. Whoever calls something faint should see it in a film first.
+
 ## Dark halls, the beam of the ultimate, litter (beside the rounds)
 
 Sixteen stills, three judges, one pair twice the same (nobody was fooled); the older side is `ae2832e`. Each change has a switch of its own.
