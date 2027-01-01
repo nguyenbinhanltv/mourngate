@@ -138,6 +138,14 @@ class PieceBatch {
     this.gpuC.array[s * 4 + 2] = v;
     this.upload(this.gpuC, 2);
   }
+  /** Height above which an instance of the role clip is not drawn. */
+  clip(i: number, height: number): void {
+    this.c[i * 4 + 3] = height;
+    const s = this.slot[i]!;
+    if (s < 0) return;
+    this.gpuC.array[s * 4 + 3] = height;
+    this.upload(this.gpuC, 2);
+  }
   /** Takes effect with the next refresh. */
   hide(i: number, on: boolean): void {
     this.hidden[i] = on ? 1 : 0;
@@ -380,6 +388,7 @@ const STAYS = /^bell_standing/;
 
 class Occluders {
   private readonly list: { batch: PieceBatch; i: number; x: number; z: number; sin: number; cos: number; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; probes: number; leader: number; flame0: number; flame1: number }[] = [];
+  private readonly hung: { batch: PieceBatch; i: number; frame: number; top: number }[] = [];
   private level = new Float32Array(0);
   private want = new Uint8Array(0);
   /** Seconds that each one still stays away. */
@@ -393,6 +402,11 @@ class Occluders {
       batch, i, x, z, sin: Math.sin(yaw), cos: Math.cos(yaw), x0: min.x * k, x1: max.x * k, z0: min.z * k, z1: max.z * k,
       y0: Math.max(OCCLUDER_KEEP, y), y1: y + max.y * scale, probes: STAYS.test(id) ? ON_HIM : PROBES.length, leader: -1, flame0, flame1,
     });
+  }
+  /** The grille of a gate is cut with the frame it hangs in: raised, it stayed in the air over a frame that was gone. */
+  hang(batch: PieceBatch, i: number, x: number, z: number, top: number): void {
+    const frame = this.list.findIndex((o) => Math.hypot(o.x - x, o.z - z) < 0.5);
+    if (frame >= 0) this.hung.push({ batch, i, frame, top });
   }
   /** Torches and banners follow the wall they hang on. */
   link(): void {
@@ -433,6 +447,7 @@ class Occluders {
       level[k] = next;
       o.batch.fade(o.i, next);
       if (o.flame1 > o.flame0) fixtures.setFlames(o.flame0, o.flame1, 1 - next);
+      if (LOOKS.lowered) for (const h of this.hung) if (h.frame === k) h.batch.clip(h.i, h.top + (OCCLUDER_KEEP - h.top) * next);
     }
   }
 }
@@ -677,7 +692,9 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const grilles = level.gates.length > 0 ? batches.get('gate_grille', 'clip') : null;
   const gates = level.gates.map((g) => {
     const open = g.needs.length === 0;
-    return { i: grilles!.add(g.x, open ? GATE_RISE : 0, g.z, g.rotY, 1, 1, 0.5, GATE_CLIP), x: g.x, z: g.z, yaw: g.rotY, y: open ? GATE_RISE : 0, v: 0, t: 0, fresh: true };
+    const i = grilles!.add(g.x, open ? GATE_RISE : 0, g.z, g.rotY, 1, 1, 0.5, GATE_CLIP);
+    occluders.hang(grilles!, i, g.x, g.z, GATE_CLIP);
+    return { i, x: g.x, z: g.z, yaw: g.rotY, y: open ? GATE_RISE : 0, v: 0, t: 0, fresh: true };
   });
 
   for (const l of level.lights) {

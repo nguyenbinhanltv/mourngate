@@ -8,7 +8,7 @@ import { GlyphKind } from '@/game/render/fixtures';
 import { groundAt } from '@/game/render/ground-field';
 import { createKit } from '@/game/render/kit-loader';
 import { createLevelView } from '@/game/render/level-view';
-import { cellAt, createLevelFields, distanceField } from '@/game/render/materials-env';
+import { cellAt, createLevelFields, distanceField, OCCLUDER_KEEP } from '@/game/render/materials-env';
 import { createTerrain } from '@/game/render/terrain';
 import type { Stage } from '@/game/render/types';
 import { HERO_SHADOW_LAYER, U } from '@/game/render/uniforms';
@@ -114,6 +114,32 @@ describe('level view', () => {
     setGate(world.nav, 0, false);
     run(view, world, 0.7);
     expect(height()).toBeCloseTo(0, 5);
+  });
+
+  it('cuts the grille with the frame it hangs in, raised and shut, and gives it back', () => {
+    const g = level.gates.find((q) => Math.abs(Math.sin(q.rotY)) < 0.1)!;
+    const k = level.gates.indexOf(g);
+    const attr = (name: string, get: 'getY' | 'getW'): number => {
+      const { geometry } = meshes(layers.props).find((m) => m.name === 'gate_grille:clip')! as Mesh<InstancedBufferGeometry>;
+      for (let n = 0; n < geometry.instanceCount; n++) if (Math.hypot(geometry.getAttribute('iA').getX(n) - g.x, geometry.getAttribute('iA').getZ(n) - g.z) < 0.01) return geometry.getAttribute(name)[get](n);
+      return NaN;
+    };
+    for (const open of [true, false]) {
+      // Before the gate nothing hides him, behind it the frame does.
+      at(g.x, g.z + 4);
+      setGate(world.nav, k, open);
+      run(view, world, 3);
+      const whole = attr('iC', 'getW');
+      expect(whole).toBeGreaterThan(4.5);
+      at(g.x, g.z - 2);
+      run(view, world, 1);
+      expect(attr('iC', 'getW')).toBeCloseTo(OCCLUDER_KEEP, 5);
+      // Nothing of a raised one is left: its lower edge hangs higher than the cut.
+      if (open) expect(attr('iA', 'getY')).toBeGreaterThan(OCCLUDER_KEEP + 1);
+      at(g.x, g.z + 4);
+      run(view, world, 3);
+      expect(attr('iC', 'getW')).toBeCloseTo(whole, 5);
+    }
   });
 
   it('works only on the rows of snow in view', () => {

@@ -336,3 +336,20 @@ on both sides.
 
 The defect was seen in every old picture and in no new one. Tried first for the star: the shell of bright lines that its light was meant to have. Round the blades it looked like lightning, so the
 air is soft and has no line. One judge calls the star "a bit rigid and decal-like", without counting it as a defect. Pictures of the first hero are the same to the pixel.
+
+## Round 20: the whole build against the one before round 11
+
+Twenty stills of ten kinds of scene, at places and in fights that no round had looked at (seeds 11 and 12), three judges, one pair twice the same; the older side is
+`535588e`. No switch hangs on this vote.
+
+| | Votes | Defect seen |
+|---|---|---|
+| ten rounds against none | 15 to 0, 45 the same | 11 times before, 2 after |
+
+Each judge has 5 to 0. The votes come from the cold fight in the crypt (6 to 0), Osmund (5 to 0), the fight in the crypt (3 to 0) and one in the snow: the net of dots over walls
+and pillars, and numbers at the edge of the picture, are what they name on the old side. On foot, in the halls, in a pack and before Wystan they see no difference.
+
+Named on the new side, and corrected in this round: a rail with spikes in the air (`frost-fight.11`). Round 14 lowers the frame of a gate, and the raised grille stayed where it was. It is cut
+with its frame now.
+
+Named on both sides, and so the work of the next rounds: one slab of the floor that is white (`crypt-walk.12`), and Osmund, who hides most of the hero (`cantor.11`).

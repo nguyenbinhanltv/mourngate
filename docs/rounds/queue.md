@@ -2,13 +2,17 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-11-20`. **Rounds on it:** 9 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
+**Branch:** `feat/rounds-11-20`. **Rounds on it:** 10 of 10. The next ten go on `feat/rounds-21-30`. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 20 | Whole build against the one before round 11 | check | every tenth round; then checks with parity, pull request, live |
+| 21 | One slab in the floor of the crypt is white | look, repair | a judge of round 20, on both sides (`crypt-walk.12`); one look is enough to see it |
+| 22 | A feature, chosen by research at the start of the round | feature | features and looks take turns |
+| 23 | The free left hand of the Rimebinder no longer turns by 90 to 170° within one frame | look, repair | left over from round 16 |
+| 24 | What the player sees on a screen that is narrower or wider than 16 to 9 is what the rule of round 19 counts with | feature, repair | left over from round 19 |
+| 25 | The red edge of a great enemy's cone is as clear as the filled circles | look | two judges of round 11, on both sides |
 
 ## Done
 
@@ -33,6 +37,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 17 | The flash of a hit was short already; what stayed white was the ribbon behind the blade, and it stays | Three versions of a ribbon that cools were tried and are out: two lost 0 to 12 each, with 18 the same, and the third changed nothing that can be measured (`votes.md`). `hit-flash` counted the ribbon together with the spark. It now counts the spark, 4 frames where the reference has 3 and allows 2 to 7, and the two together in a detail of their own, 8 frames and at most 9. So the target passes because it is measured differently, and not because the game has changed. Mended on the way: `shoot.mjs` began the first scene of the second hero before his model had come, and the first film had no ribbon |
 | 18 | The bolt of the Rimebinder is a splinter of ice with a point at both ends, and his star a star: twelve blades round a dark heart | 15 to 0 and 15 to 0, as repairs; defect seen 30 times before, 0 after (`votes.md`). Cause of the white cloud: the dark heart of the star was there since the beginning, for a light wider than 1.8 m, and the star is as large as its rule says, which makes 1.4 m. It was never seen. The bolt borrowed the spike of the bone spear, whose back is open. 3 tests of their own, and a new scene `flight` in `shoot.mjs` |
 | 19 | Nobody begins a blow from where the player cannot see him: the picture is a rule now. Casters walk in first, back off only as far as it reaches, and below the hero, where it is narrow, go round to the side | Chosen by research: blows from outside the picture are what players of these games complain about most. Cause, measured: a caster held fire beyond 9 m, a circle, but the picture ends 4.9 m below the hero (above the bar of the skills) and 6.8 m above him. 48 runs of the bot with both heroes, old rule and new, same seeds: attacks begun unseen 12 to 0.4 %, hits from them 11.6 to 0.1 %, damage taken per second the same (12.6), kills per minute 39.3 to 42.0. 10 tests of its own, one of which ties the rule to the camera; broken in three ways, they fail. Changed on the way: the duel of `systems-balance.test.ts` has the elite come from eight sides, because from straight below he now stands closer and falls in 5 s instead of 9 (from all sides 9.1 to 8.5); the lower limit of the one boss fight in `sim-run.test.ts` is 60 s instead of 75, because one seed in 24 was below 75 before this round too; Osmund's last phase is recorded anew, because his votaries stand elsewhere; the watcher of the ledger knows that the risen of the rope start with a part of their life. Not covered: the great enemies themselves, and pictures narrower than 16 to 9. `npx tsx tests/unseen-report.ts` counts it all again |
+| 20 | Whole build against the one before round 11 | 15 to 0 with 45 the same, at twenty places that no round had looked at; defect seen 11 times before, 2 after (`votes.md`). Found and corrected: the raised grille of a gate stayed in the air when round 14 lowered the frame round it; one test more. Otherwise nothing got worse. Bot, 120 dungeons of the same seeds: all won with both, time +0.1 % (± 1.7), damage taken a minute -6 % (± 6), deaths 3 to 0. Speed in turn, three runs each on a quiet desktop: 16.7 to 16.8 ms for the slowest twentieth with both. Code 0.9 % larger. Brightness, contrast, fine detail and edges are inside their limits, at most 2.3 % over all. `hitstop-global` of `rules.mjs` missed, and the fault was in the check: it took the world for frozen when a boss who had been struck hard stopped for two steps while the hero walked, because the clock of a walking hero stands at 0. It looks at his place too now, and notices a world that stands still for 50 ms. `light-pillar` is at its limit of 0.1 s and misses it by chance with both builds: once in three runs now, once in two before |
 
 ## Open for the owner
 
@@ -40,7 +45,7 @@ Round 14 lowers what hides the hero. "Decided" in `taste.md` has a pale net of h
 
 ## Ideas, not ordered
 
-The thin red edge of a great enemy's cone and the glowing cracks are faint beside the filled red circles (two judges of round 11, on both sides). The free left hand of the Rimebinder still turns by 90 to 170° within one frame in guard, evade, tactical, hit, death and the second basic attack, as it always did. The fists of the enemies are still modelled without a handle in them (`grip.py` can close them). In a pack a life bar still runs through the number of the body beside it (one judge of round 17, `pack.1` to `pack.3`). What a player asks for comes before all of this.
+The free left hand of round 23 turns too fast in guard, evade, tactical, hit, death and the second basic attack. Osmund hides most of the hero when he stands right behind him (a judge of round 20, on both sides). The glowing cracks are faint beside the filled red circles (two judges of round 11). The fists of the enemies are still modelled without a handle in them (`grip.py` can close them). In a pack a life bar still runs through the number of the body beside it (one judge of round 17, `pack.1` to `pack.3`). What a player asks for comes before all of this.
 
 ## Taken by another branch, not for the rounds
 
