@@ -4,7 +4,7 @@ import {
   type BufferGeometry, type MeshStandardMaterial, type Node, type Object3D, type SkinnedMesh, type Texture,
 } from 'three/webgpu';
 import {
-  Fn, If, attribute, cameraViewMatrix, diffuseColor, emissive, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalViewGeometry, normalWorld, normalize, output, positionGeometry, positionLocal, positionViewDirection, positionWorld, smoothstep,
+  Fn, If, attribute, cameraViewMatrix, diffuseColor, emissive, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalWorld, normalize, output, positionGeometry, positionLocal, positionViewDirection, positionWorld, smoothstep,
   texture, textureLoad, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { CAP } from '../core/constants';
@@ -305,8 +305,6 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
   const grain = noise.b.mul(0.55).add(noise.r.mul(0.45)).sub(0.24).div(0.52).saturate() as F;
   const facing = fresnel(1).toVar() as F;
   const edge = facing.pow(3) as F;
-  /** The same from the shape alone, without the relief: a soft band instead of a line along every fold. */
-  const round = (normalViewGeometry.dot(positionViewDirection) as F).saturate().oneMinus().toVar() as F;
 
   if (dissolving) m.maskNode = grain.greaterThan(dissolve.mul(1.04).sub(0.02));
 
@@ -333,9 +331,7 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     const e = surface.glow.mul(windup.mul(4).add(more.x).mul(frozen.mul(0.85).oneMinus())).toVar() as V3;
     e.addAssign(vec3(1, 0.24, 0.06).mul(edge.mul(windup).mul(pulse).mul(0.34)));
     // Dark bodies on a dark floor keep an outline in the colour of the air.
-    const above = normalWorld.y.mul(0.65).add(0.35).saturate();
-    const back = round.pow(2.5).mul(above).mul(1.5);
-    e.addAssign(U.ambient.rgb.mul(mix(edge.mul(0.14), back, switched('rims').mul(U.snow.oneMinus()))).mul(look?.outline ?? 1));
+    e.addAssign(U.ambient.rgb.mul(edge).mul(0.14 * (look?.outline ?? 1)));
     // Elite and champion rim from above and behind; polished trim picks the colour up too.
     const lit = normalWorld.y.mul(0.5).add(0.62).saturate();
     e.addAssign(rim.rgb.mul(edge.mul(lit).mul(0.8).add(surface.metal.mul(0.07))));
