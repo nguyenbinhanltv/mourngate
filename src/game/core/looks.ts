@@ -30,5 +30,7 @@ export const LOOKS = {
   pools: 1,
   /** What falls from the sky is black with fire in its cracks. It glowed all over and was a flat orange block at the foot of its trail. */
   clods: 1,
+  /** Behind somebody large the hero is drawn in front, before a soft shade. He was a dim shape with the skulls of a hauler showing through. */
+  seen: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

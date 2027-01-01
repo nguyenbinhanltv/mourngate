@@ -6,6 +6,7 @@
 //   --film NxM  N pictures with M ms between them instead of one, as one sheet; for everything that moves
 //   --replay    plays each moment twice from its start, for a switch that changes what happens and not only how it looks
 //   --size      1280x720 by default
+//   --gl        on WebGL 2 instead of WebGPU
 // The clock and the random numbers are the script's own, so a moment is the same in every run and on every machine.
 // Writes numbers.json next to the pictures: brightness, contrast, fine detail, edges and near-black share of each.
 import { spawnSync } from 'node:child_process';
@@ -42,7 +43,7 @@ let bad = 0;
 try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   const problems = watch(page);
-  await page.goto(`http://localhost:${server.httpServer.address().port}/?test=1&without=${opt('without', '')}`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${server.httpServer.address().port}/?test=1${args.includes('--gl') ? '&gl=1' : ''}&without=${opt('without', '')}`, { waitUntil: 'load' });
   await page.waitForFunction('window.__game && window.__game.loading >= 1 && window.__game.panel === "title"', null, { timeout: 90000 });
   await page.evaluate(() => __game.openPanel(null));
   await page.evaluate(() => __game.views.actors.prefetch());

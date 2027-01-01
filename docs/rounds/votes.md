@@ -117,3 +117,15 @@ First tries that were thrown away before the vote: a plain darker void (more bla
 over the last stones, which looked like torn cardboard.
 
 Named on both sides: the flat orange block at the foot of a red trail, which then became `clods`.
+
+## Round 6: the hero behind somebody large
+
+Six stills and two films of four by three frames, three judges, one pair twice the same. A repair.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `seen` | behind a hauler or a great enemy the hero is drawn in front of him, in his own light, before a soft shade; he was a dim shape with skulls showing through | 19 to 0, 5 | **kept** |
+
+A defect was seen 13 times in the old pictures and twice in the new ones. The five votes for "the same" are four on the films, where he walks past in half a
+second, and one on a still with two haulers. The fights `crypt-fight` and `cantor` were photographed too and left out of the ballot: nobody covers him
+there, and the pictures with and without the switch are the same to the pixel.

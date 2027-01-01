@@ -16,6 +16,7 @@ export const SCENES = {
   ultimate: 'the ultimate at its blow, in a pack',
   nail: 'the Last Nail ends an elite in a pack; odd seeds the first hero, even ones the second',
   fallen: 'the hero walks up to his own dead; odd seeds the first hero in the crypt, even ones the second in the snow',
+  hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
 export async function stageScenes() {
@@ -189,6 +190,43 @@ export async function stageScenes() {
       play(6);
       press(Slot.Basic);
       play(2);
+    }],
+    hidden: [(s) => (s === 5 || s === 6 ? { kind: 'bossrush', tier: 0, seed: 11 } : CAMPAIGN), (s) => {
+      const man = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      if (s > 6) {
+        h.classId = man;
+        const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s - 6);
+        visit(spot.x - 1.8, spot.z, 1.5);
+        const i = foe(EnemyType.Hauler, 1.8, 1.5);
+        game.autopilot = (_, out) => {
+          [e.x[i], e.z[i]] = [e.px[i], e.pz[i]] = [spot.x, spot.z + 1.5];
+          Object.assign(out, { moveX: 1, moveZ: 0, aimX: h.x + 2, aimZ: h.z, held: 0, pressed: 0, clickMove: false, stand: false, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+        };
+        return;
+      }
+      if (s > 4) {
+        great(s === 5 ? EnemyType.Boss : EnemyType.Wright, 0);
+        h.classId = man;
+        cam.snap(h.x, h.z);
+      } else {
+        h.classId = man;
+        const spot = pickOf(s < 3 ? fights('crypt') : fights('snow'), s);
+        visit(spot.x, spot.z, 0.2);
+        foe(EnemyType.Hauler, s % 2 ? 0.35 : -0.4, 1.35, s === 4 ? Tier.Elite : Tier.Normal);
+        foe(EnemyType.Husk, -1.9, 0.5);
+        foe(EnemyType.Husk, 1.8, -0.9);
+        if (s === 3) foe(EnemyType.Hauler, -1.3, 1.9);
+        for (let i = 0; i < e.cap; i++) if (e.life[i]) { e.maxHp[i] *= 6; e.hp[i] = e.maxHp[i]; }
+      }
+      press(Slot.Basic);
+      play(10 + s * 2);
+      if (s < 5) return;
+      // He walks and charges as he likes, so he is held in front of the hero.
+      const [x, z] = s === 5 ? [0.3, 2.7] : [-0.7, 2];
+      for (let i = 0; i < 20; i++) {
+        [e.x[w.boss], e.z[w.boss]] = [e.px[w.boss], e.pz[w.boss]] = [h.x + x, h.z + z];
+        play(1);
+      }
     }],
     fallen: [() => CAMPAIGN, (s) => {
       h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;

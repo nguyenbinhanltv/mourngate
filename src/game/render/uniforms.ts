@@ -1,4 +1,4 @@
-import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector3, Vector4 } from 'three/webgpu';
+import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { renderGroup, uniform, uniformArray } from 'three/tsl';
 import { LOOKS, type LookName } from '../core/looks';
 import { Rng } from '../core/rng';
@@ -12,6 +12,8 @@ export const U = {
   time: uniform(0),
   /** Interpolated hero position on the ground. */
   hero: uniform(new Vector3()),
+  /** While somebody large covers the hero: x = metres that his depth moves towards the camera, y = 0..1. See render/ahead.ts. */
+  ahead: uniform(new Vector2()),
   /** The great enemy: xyz = the middle of his body, w = 0..1 while there is one. Light in the air thins out in front of him. */
   foe: uniform(new Vector4(0, 0, 0, 0)),
   /** Camera world position is available as cameraPosition in TSL. */

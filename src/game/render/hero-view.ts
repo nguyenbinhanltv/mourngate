@@ -3,12 +3,14 @@ import {
   Quaternion, SkinnedMesh, SphereGeometry, Vector3,
   type AnimationAction, type Bone, type DataTexture, type InstancedBufferGeometry, type MeshStandardMaterial, type Node, type NodeBuilder, type Object3D,
 } from 'three/webgpu';
-import { Fn, attribute, float, instanceIndex, int, mix, mrt, normalLocal, normalize, normalWorld, positionGeometry, positionLocal, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraProjectionMatrix, float, instanceIndex, int, mix, mrt, normalLocal, normalize, normalWorld, positionGeometry, positionLocal, positionView, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { bodyRange, DEFAULT_SHAPE, GEAR_HEROES, GEAR_SLOTS, pieceTriangles, type GearFile, type GearSlotId } from '@/contracts/gear';
-import { Anim, ANIM_COUNT, ClassId, DamageType, FallenState, HeroState } from '../core/ids';
+import { Anim, ANIM_COUNT, ClassId, DamageType, FallenState, HeroState, Life } from '../core/ids';
+import { LOOKS } from '../core/looks';
 import { angleDelta, clamp, clamp01, damp, dist2, lerp, lerpAngle } from '../core/math';
-import { runningStep, SKILLS } from '../sim/tuning';
+import { ENEMIES, runningStep, SKILLS } from '../sim/tuning';
 import type { FallenSim, HeroSim, World } from '../sim/world';
+import { covered, forward, pullOf } from './ahead';
 import { DEFAULT_WEAPON, disposeTree, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
 import { applyRows, bakeEnd, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
 import { applyGear, gearUniforms, TAKES_DYE, type GearUniforms } from './gear';
@@ -314,7 +316,17 @@ class HeroMaterial extends MeshStandardNodeMaterial {
   override setupLightMap(): LightingNode {
     return new FrontLight();
   }
+
+  /** Behind somebody large he is drawn in front of him (ahead.ts). Only the depth moves: light and fog still read where he is. */
+  override setupModelViewProjection(): Node {
+    const here = cameraProjectionMatrix.mul(vec4(positionView, 1));
+    const ahead = cameraProjectionMatrix.mul(vec4(positionView.sub(positionView.normalize().mul(U.ahead.x)), 1));
+    return vec4(here.xy, ahead.z.div(ahead.w).mul(here.w), here.w);
+  }
 }
+
+/** 1/s: he is in front after about a fifth of a second. */
+const AHEAD_SPEED = 14;
 
 const CLASS_TINT: readonly Color[] = [new Color(1, 0.62, 0.3), new Color(0.36, 0.72, 1)];
 
@@ -360,7 +372,7 @@ class Figure {
     const bare = DEFAULT_SHAPE[GEAR_HEROES[classId]!];
     this.worn = { helm: { shape: bare.helm, piece: null, model: null }, chest: { shape: bare.chest, piece: null, model: null } };
     this.shell = new HeroShell(asset.meshes, slots, gear?.parts);
-    this.behind = new Silhouette(this.shell, body, tint);
+    this.behind = new Silhouette(this.shell, body, root, tint);
     this.ghosts = new Afterimages(this.shell, body, tint);
     fx.add(this.ghosts.mesh);
     this.remains = new Remains(this.shell, end, parent);
@@ -744,7 +756,31 @@ export class HeroView {
     this.ghost(h, f, dt);
     this.figures.forEach((g, i) => g.remains.sync(w.fallen, i === w.fallen.classId, x, z));
     this.shell.update(h, w.stats.maxHp, x, at.y, z, dt);
+    this.step(w, x, z, dt);
   }
+
+  /** In front of whoever covers him, if that one is large. */
+  private step(w: World, x: number, z: number, dt: number): void {
+    const e = w.enemies;
+    let most = 0;
+    let pull = 0;
+    for (let i = 0; i < e.cap; i++) {
+      if (e.life[i] === Life.Free) continue;
+      const near = e.z[i]! - z;
+      const radius = e.radius[i]!;
+      const share = covered(e.x[i]! - x, near, radius, ENEMIES[e.type[i]!]!.height * (e.scale[i] || 1));
+      if (share <= 0) continue;
+      most = Math.max(most, share);
+      pull = Math.max(pull, pullOf(near, radius));
+    }
+    this.ahead = damp(this.ahead, forward(most), AHEAD_SPEED, dt);
+    // The distance is kept while he goes back, or he would sink into the body.
+    if (most > 0) this.pull = pull;
+    const on = this.ahead < 0.01 ? 0 : this.ahead * LOOKS.seen;
+    U.ahead.value.set(this.pull * on, on);
+  }
+  private ahead = 0;
+  private pull = 0;
 
   /** Chooses clips for both halves and returns the clip phase of the upper one. */
   private animate(w: World, h: HeroSim, f: Figure, dx: number, dz: number, alpha: number, dt: number): number {
