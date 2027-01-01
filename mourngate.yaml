@@ -38,7 +38,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       containers:
-      - image: ghcr.io/nguyenbinhanltv/mourngate:535588e05d488bbe2d5d9f84c516eac3e56d8c26
+      - image: ghcr.io/nguyenbinhanltv/mourngate:61d95c7f8fcabdb5502556d07db5771658bf4fd3
         lifecycle:
           preStop:
             exec:
