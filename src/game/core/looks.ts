@@ -40,5 +40,7 @@ export const LOOKS = {
   found: 1,
   /** A blow of fire chars the ground in streaks with the floor between them, and throws little soot. It was a flat black disc under a black cloud. */
   charred: 1,
+  /** A damage number looks for a free place by the head it belongs to, and stays inside the picture. One in three lay on another. */
+  apart: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

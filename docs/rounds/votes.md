@@ -236,3 +236,26 @@ repair in the queue of round 10. Thirteen stills, each moment played twice, thre
 A first version with fewer, softer rays and a larger core was not shown to anybody: it still looked like smoke.
 
 Named on both sides: in the crypt a pack beside a fresh burn is hard to pick out (`blast.4`).
+
+## Round 13: damage numbers
+
+`apart` gives a new number the first free place on a spiral by its head: off the other numbers, off the life bars, under the bar of the great enemy and inside
+the picture. A small one without a free place is not shown. Numbers of bodies taller than 3.8 m start on the chest.
+
+The bot fought for up to 90 seconds on each of eight seeds, and every frame with two or more numbers was counted. A number counts as covered when another one
+lies on more than 15 % of it, also in the 0.13 s in which it slams in at nearly twice its size.
+
+| Fight | Hero | Covered before | after | Cut by the upper edge before | after |
+|---|---|---|---|---|---|
+| dungeon | Penitent | 32.3 % | 3.7 % | 1.1 % | 0.5 % |
+| dungeon | Rimebinder | 32.7 % | 7.3 % | 3.1 % | 0.8 % |
+| vigil | Penitent | 30.2 % | 3.6 % | 2.3 % | 0.7 % |
+| vigil | Rimebinder | 26.7 % | 4.5 % | 6.0 % | 1.0 % |
+| great enemies | Penitent | 49.5 % | 17.0 % | 4.6 % | 1.0 % |
+| great enemies | Rimebinder | 63.2 % | 9.7 % | 5.9 % | 2.1 % |
+
+Against the great enemies two or more numbers were on the screen in 2895 frames before and 9465 after (Penitent), 2429 and 4996 (Rimebinder): most of them had
+not been drawn.
+
+Twelve stills, each moment played twice, three judges, one pair twice the same: **kept**, 25 to 1 with 10 the same, by the rule of taste as well. Cantor,
+ultimate, core and hall 21 to 0, pack 3 to 0, snow 1 to 1. Defect seen 24 times before, 4 after: a number keeps its place, and a life bar can walk under it.

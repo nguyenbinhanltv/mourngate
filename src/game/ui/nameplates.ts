@@ -18,6 +18,8 @@ export class Overlay {
   u = 7.2;
   width = 0;
   height = 0;
+  /** Life bars of this frame, four numbers each: x, y, width, height. Damage numbers keep off them. */
+  readonly bars: number[] = [];
   private x0 = 0;
   private y0 = 0;
   private x1 = 0;
@@ -43,6 +45,7 @@ export class Overlay {
     this.x0 = this.width;
     this.y0 = this.height;
     this.x1 = this.y1 = 0;
+    this.bars.length = 0;
   }
 
   /** Every drawer reports the box it touched. */
@@ -186,6 +189,7 @@ export class Nameplates {
     ctx.fillRect(x, cy, w, h);
     paintLife(ctx, x, cy, w, h, share, tail, shield, this.look.danger);
     o.touch(x - b, cy - b, w + b * 2, h + b * 2);
+    o.bars.push(x - b, cy - b, w + b * 2, h + b * 2);
   }
 
   private drawElite(o: Overlay, w: World, i: number, cx: number, cy: number, share: number): void {
@@ -215,6 +219,7 @@ export class Nameplates {
       ctx.fillRect(cx - sw / 2, cy + bh + u * 0.14, sw, u * 0.32);
     }
     o.touch(px, py, plate.width, plate.height);
+    o.bars.push(px, py, plate.width, plate.height);
   }
 
   /** Name, kind and affix discs are painted once per elite into a pooled canvas. */
@@ -325,7 +330,7 @@ export function paintLife(ctx: Ctx, x: number, y: number, w: number, h: number, 
 
 // ================================================================ bar of the current enemy
 
-const TOP = { half: 28, h: 9.4 } as const;
+export const TOP = { half: 28, h: 9.4 } as const;
 const BOSS_FILL = { w: 45.8, y: 3.75, h: 1.3 } as const;
 /** Stagger line under the fill; the lower rail runs below it. */
 const STAGGER_Y = 5.8;
