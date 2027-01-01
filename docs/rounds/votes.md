@@ -97,3 +97,23 @@ After the vote the ring of `hollow` grew from 1.45 to 1.65 m. Its edge is thinne
 where `impact-ring-size` asks for 3.4 to 4; now it is 3.6. This size was looked at in films, not voted on.
 
 Named on both sides: a large enemy in front of the hero hides him, and the sparks on the bodies he hits are still white for a frame.
+
+## Round 4: areas without a shape in the crypt
+
+Stills, three judges, 16 pairs and one twice the same. All are repairs, so a tie would do.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `depths` | the crypt stands on broken masonry in black water, where one flat colour began at an edge like a ruler | 11 to 0, 1 | **kept** |
+| `copings` | the tops of walls and pillars are rubble that the sky touches, and no longer black boxes | 8 to 0, 10 | **kept** |
+| `pools` | a moonbeam thins out before the floor and lights the stones it falls on; it ended in the air as a round block | 9 to 1, 8 | **kept** |
+| `clods` | what falls from the sky is black with fire in its cracks; it was a flat orange block | one reviewer: 2 to 0, 1 | **kept** as an obvious fix |
+
+The vote against `pools` praises a "rocky pit" that is not in that pair, and the same judge calls the pair before it, where nobody
+fights, an "identical fight": the two lines were most likely swapped. They are counted as written; the other way round it is 12 to 0
+and 9 to 0, with the same result.
+
+First tries that were thrown away before the vote: a plain darker void (more black, still no shape), and rock in facets with heaps
+over the last stones, which looked like torn cardboard.
+
+Named on both sides: the flat orange block at the foot of a red trail, which then became `clods`.

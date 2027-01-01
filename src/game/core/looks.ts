@@ -22,5 +22,13 @@ export const LOOKS = {
   warnings: 1,
   /** The blow of the core skill opens as a ring round the hero. It began as a white disc that swallowed him for a tenth of a second. */
   hollow: 1,
+  /** The crypt stands on rock in black water. Beyond its last stone was one flat colour with an edge like a ruler. */
+  depths: 1,
+  /** The tops of walls and pillars are rubble that the sky touches. The dirt of the wall's foot lay on them and made them black boxes. */
+  copings: 1,
+  /** A beam of the moon thins out before the floor, and lights the stones it falls on. It ended in the air as a round block. */
+  pools: 1,
+  /** What falls from the sky is black with fire in its cracks. It glowed all over and was a flat orange block at the foot of its trail. */
+  clods: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

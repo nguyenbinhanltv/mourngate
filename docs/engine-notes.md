@@ -100,6 +100,15 @@ The snow of the first zone is one mesh with one draw (`snow-ground` in `render/t
 * Slopes from screen derivatives (`slopeOf`, the thickness of a patch of snow) must be weighted with the snow. On wet stone they glitter as single orange pixels beside a fire.
 * **Old footprints** are instances in the draw of the hero's prints. Their strength is stored as a negative time. They follow the same ways as the mask (`walkWays`), to the gates and stations only, and lie on floor only, never on a drift. Of the four who walked there, the outer two left the clear rows that lead on beside the paving.
 
+## Under the crypt
+
+`render/footing.ts` closes the hole around the built zones, two draws and 13,000 to 18,000 triangles, 40 to 50 ms while a level loads.
+
+* **The masonry** is a grid of 0.4 m outside of the modules of the floor: a shoulder of 0.1 to 0.8 m nearly level with them, torn by noise, then the steep side down to the water. Nothing is laid where snow or the arena has an edge of its own. Its pattern runs along the slope (`uv`), or it smears.
+* **The water** (`deep`) is found along the ray of sight, on a plane 6 m below the floor. The masonry, the water and the rim of the arena's own water all fade into it, so no edge shows where one ends. In the snow it is the plain `voidColor`.
+* Both do their own fog. The fog of the scene fades everything below the floor into one colour, which was the flat slab.
+* The alpha of the baked light (`bakeGlow`) is what the pool of a weak moonbeam lacks. Shaders lift the light there in its own colour, so the stones show in it.
+
 ## Other rules of the picture
 
 * The trail of a swing ends at a fixed distance from the hero (`SWEEP` in hero-view.ts), not at a share of the blade. Every new sword model moved the edge otherwise: 2.08 m instead of 1.8 +/- 0.2 after one re-export.

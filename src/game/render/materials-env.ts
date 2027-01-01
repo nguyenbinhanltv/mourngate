@@ -144,7 +144,7 @@ function createRelief(): DataTexture {
  * World-space maps of the current level, read by every environment material. Materials are compiled once with the kit;
  * a new level only swaps the textures.
  * mask: R snow, G closeness to walls (0 open floor .. 1 against a wall), B worn path, A boss zone.
- * glow: baked irradiance of all fixtures and shafts with wall shadows.
+ * glow: baked irradiance of all fixtures and shafts with wall shadows, A what the pool of a weak shaft lacks.
  */
 export interface LevelFields {
   setLevel(mask: DataTexture, glow: DataTexture, minX: number, minZ: number, sizeX: number, sizeZ: number): void;
@@ -339,6 +339,8 @@ export function bakeMask(level: LevelDef): DataTexture {
 const GLOW_SHARE = 0.5;
 /** Radius of the cold pool under a moon shaft, metres. */
 export const SHAFT_RADIUS = 2.3;
+/** Light that every shaft leaves on the floor at least. Most are set to a third of it, and then the beam ends in nothing. */
+const POOL = 3.6;
 
 /** Irradiance on the ground from all fixtures plus `extra`, one texel per cell, shadowed by walls and pillars. */
 export function bakeGlow(level: LevelDef, extra: readonly LightDef[]): DataTexture {
@@ -351,26 +353,26 @@ export function bakeGlow(level: LevelDef, extra: readonly LightDef[]): DataTextu
     const r = kit.solid.r * (p.scale ?? 1) * 0.85;
     for (let z = p.z - r; z <= p.z + r; z += CELL / 2) for (let x = p.x - r; x <= p.x + r; x += CELL / 2) if ((x - p.x) ** 2 + (z - p.z) ** 2 <= r * r) { const c = cellAt(level, x, z); if (c >= 0) block[c] = 1; }
   }
-  const sum = new Float32Array(w * h * 3);
+  const sum = new Float32Array(w * h * 3), moon = new Float32Array(w * h);
   const colour = new Color();
   for (const l of [...level.lights, ...extra]) {
     const base = LIGHT_DEFAULTS[l.kind];
     colour.setHex(l.color ?? base.color);
     const power = (l.intensity ?? base.intensity) * GLOW_SHARE;
     const reach = l.kind === 'moonshaft' ? SHAFT_RADIUS * 1.5 : (l.radius ?? base.radius) * 1.15;
-    addLight(level, block, sum, l, colour, power, reach);
+    addLight(level, block, sum, moon, l, colour, power, reach);
   }
   const data = new Uint16Array(w * h * 4);
   for (let c = 0; c < w * h; c++) {
     for (let k = 0; k < 3; k++) data[c * 4 + k] = DataUtils.toHalfFloat(sum[c * 3 + k]!);
-    data[c * 4 + 3] = DataUtils.toHalfFloat(1);
+    data[c * 4 + 3] = DataUtils.toHalfFloat(moon[c]!);
   }
   const t = fieldTexture(data, w, h);
   t.name = 'level-glow';
   return t;
 }
 
-function addLight(level: LevelDef, block: Uint8Array, sum: Float32Array, l: LightDef, colour: Color, power: number, reach: number): void {
+function addLight(level: LevelDef, block: Uint8Array, sum: Float32Array, moon: Float32Array, l: LightDef, colour: Color, power: number, reach: number): void {
   const { w, h, originX, originZ } = level;
   const x0 = Math.max(0, Math.floor((l.x - reach - originX) / CELL)), x1 = Math.min(w - 1, Math.ceil((l.x + reach - originX) / CELL));
   const z0 = Math.max(0, Math.floor((l.z - reach - originZ) / CELL)), z1 = Math.min(h - 1, Math.ceil((l.z + reach - originZ) / CELL));
@@ -382,7 +384,11 @@ function addLight(level: LevelDef, block: Uint8Array, sum: Float32Array, l: Ligh
       const flat = Math.hypot(dx, dz);
       if (flat > reach) continue;
       let e: number;
-      if (l.kind === 'moonshaft') e = power * 0.13 * (1 - ramp(SHAFT_RADIUS * 0.55, SHAFT_RADIUS * 1.25, flat));
+      if (l.kind === 'moonshaft') {
+        const pool = 1 - ramp(SHAFT_RADIUS * 0.55, SHAFT_RADIUS * 1.25, flat);
+        e = power * 0.13 * pool;
+        moon[j * w + i] = Math.max(moon[j * w + i]!, Math.max(0, POOL - power * 0.13) * pool);
+      }
       else {
         const d2 = flat * flat + high * high;
         e = ((power * high) / (d2 * Math.sqrt(d2))) * (1 - (flat / reach) ** 2) ** 2;
@@ -482,7 +488,9 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   const broad = fields.noiseAt(flat.mul(0.11) as V2);
   const mid = fields.noiseAt(flat.mul(0.53).add(vec2(seed.mul(3.7), seed.mul(5.1))) as V2);
   const mask = fields.maskAt(p.xz as V2);
-  const baked = fields.glowAt(p.xz as V2).rgb;
+  const lit = fields.glowAt(p.xz as V2);
+  // Where the moon falls in, its own colour is lifted to what a beam of that kind has to leave on the stones.
+  const baked = lit.rgb.mul(lit.a.mul(look('pools')).div(lit.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).max(0.05)).add(1)) as V3;
   const st = uv() as V2;
   // The air takes fine detail before it takes light: from the hero to the top of the picture, textures blur and relief flattens.
   const far = smoothstep(float(1), float(7.5), U.hero.z.sub(p.z)) as F;
@@ -520,9 +528,15 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   albedo = albedo.mul(tint).mul(mix(vec3(1, 1, 0.97), vec3(0.9, 1.01, 1.15), seed)).mul(broad.r.mul(0.7).add(0.62)) as V3;
   const wall = mask.g;
   const low = smoothstep(float(1.5), float(0), p.y).mul(up.abs().oneMinus()) as F;
-  const grime = wall.mul(up.max(0)).mul(0.75).add(low.mul(0.6)).mul(mid.r.mul(0.7).add(0.55)).clamp(0, 0.85).mul(mask.r.mul(-0.65).add(1)) as F;
+  // The top of a wall or a pillar is as close to the wall as its foot, but no dirt is swept there.
+  const coping = smoothstep(float(1.7), float(2.5), p.y).mul(smoothstep(float(0.5), float(0.85), up)).mul(mask.r.oneMinus()).mul(look('copings')) as F;
+  const grime = wall.mul(up.max(0)).mul(coping.oneMinus()).mul(0.75).add(low.mul(0.6)).mul(mid.r.mul(0.7).add(0.55)).clamp(0, 0.85).mul(mask.r.mul(-0.65).add(1)) as F;
   albedo = mix(albedo, albedo.mul(vec3(0.29, 0.27, 0.24)), grime) as V3;
   ao = ao.mul(grime.mul(0.6).oneMinus()) as F;
+
+  // Rubble and mortar, as where a wall is cut open.
+  const joint = smoothstep(float(0.02), float(0.16), mid.g);
+  albedo = mix(albedo, vec3(0.14, 0.126, 0.102).mul(joint.mul(0.85).add(0.15)).mul(mid.b.mul(0.9).add(broad.r.mul(0.5)).add(0.15)), coping.mul(0.8)) as V3;
 
   // Moss likes shade, upward faces and wall feet. None grows on snow or metal.
   const moss = smoothstep(float(0.56), float(0.8), broad.a.mul(0.12).add(mid.r.mul(0.55)).add(wall.mul(0.26)).add(up.mul(0.1)))
@@ -577,7 +591,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   // Tall pieces nearer to the camera than the hero turn into dark silhouettes that frame the picture. Not in the snow:
   // the open sky lights everything there.
   const near = smoothstep(float(3.5), float(8), p.z.sub(U.hero.z)).mul(smoothstep(float(0.4), float(1.6), p.y));
-  albedo = albedo.mul(near.mul(mask.r.mul(-0.68).add(0.72)).oneMinus()) as V3;
+  albedo = albedo.mul(near.mul(mask.r.mul(-0.68).add(0.72)).mul(coping.mul(-0.6).add(1)).oneMinus()) as V3;
 
   if (role === 'occluder') {
     // The cut looks onto dark rubble instead of into an empty shell; it is lit like the flat top it stands for.
@@ -604,7 +618,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   // Water gives back the lamps above it: soft streaks, and never brighter than what they light.
   if (role === 'floor') m.outputNode = mix(output, limited(0.16, 0.2), look('puddles'));
   // The bake is made for the ground; it thins out with height and on faces that look away from the floor.
-  m.lightMapNode = baked.mul(p.y.max(0).mul(-0.38).exp()).mul(up.mul(0.3).add(0.7)).mul(mask.r.mul(-0.5).add(1)).mul(flicker).add(skyBounce(mask.r as F));
+  m.lightMapNode = baked.mul(p.y.max(0).mul(-0.38).exp()).mul(up.mul(0.3).add(0.7)).mul(mask.r.mul(-0.5).add(1)).mul(flicker).add(skyBounce(mask.r as F)).add(U.ambient.rgb.mul(vec3(1.15, 1, 0.8)).mul(coping.mul(1.5)));
   let light: V3 | null = glow;
   const own = vec3(src.emissive.r, src.emissive.g, src.emissive.b) as V3;
   if (src.emissiveMap) light = (light ?? vec3(0)).add(texture(src.emissiveMap, st).rgb.mul(own)) as V3;
