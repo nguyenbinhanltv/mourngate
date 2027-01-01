@@ -1,0 +1,236 @@
+// The fixed moments that scripts/rounds/shoot.mjs photographs. `stageScenes` runs in the page and leaves window.S behind.
+/** Name of a scene and what it shows. The name is the scene type of a vote: none may lose. */
+export const SCENES = {
+  'snow-walk': 'the courtyard, nobody near, the hero on his way',
+  'snow-fight': 'a fight of the bot in the courtyard',
+  'crypt-walk': 'the nave and its side rooms, nobody near',
+  'crypt-fight': 'a fight of the bot in the crypt',
+  'hall-walk': 'an undervault from a seed, nobody near',
+  'hall-fight': 'a fight of the bot in an undervault',
+  'frost-fight': 'the same in the crypt with the second hero',
+  arena: 'the sunken choir, empty',
+  cantor: 'Osmund in his choir, the bot fights him',
+  wright: 'Wystan in his yard, the bot fights him',
+  pack: 'a pack around the hero, who strikes with the basic attack',
+  core: 'the core skill at its blow, in a pack',
+  ultimate: 'the ultimate at its blow, in a pack',
+};
+
+export async function stageScenes() {
+  const load = (m) => import(`/src/game/${m}.ts`);
+  const [ids, enemies, nav, rng, bot, { LOOKS }, { U }] = await Promise.all(['core/ids', 'sim/enemies', 'sim/nav', 'core/rng', 'sim/bot', 'core/looks', 'render/uniforms'].map(load));
+  const { EnemyType, EnemyState, Life, Slot, Tier, ClassId } = ids;
+  const game = window.__game;
+  const { views } = game;
+  const { stage, vfx, decals } = views;
+  const { renderer, cam } = stage;
+  renderer.setAnimationLoop(null);
+  stage.autoResolution = false;
+  stage.setQuality('high');
+  game.setSettings({ damageNumbers: true });
+
+  const draw = stage.render.bind(stage);
+  let owed = 0;
+  // Views run every frame, and only a picture that is kept is drawn.
+  stage.render = (dt) => { owed += dt; U.time.value += dt; };
+  const render = () => { renderer.updateFrame(owed); draw(owed); owed = 0; };
+
+  const dice = (seed) => {
+    let s = 20251 + seed * 7919;
+    Math.random = () => {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  let w, h, e, level;
+  const born = structuredClone(game.profile);
+  /** A new world and a new hero every time: broken urns, experience and open gates of the last scene would show. */
+  const enter = async (run, seed) => {
+    dice(seed);
+    Object.assign(game.profile, structuredClone(born));
+    await game.startRun(run);
+    game.openPanel(null);
+    w = game.world; h = w.hero; e = w.enemies; level = w.level;
+  };
+  /** Everything as if the page had just opened: the clock at 0, no lights of old blows, no marks, nobody there. */
+  const reset = (seed) => {
+    dice(seed);
+    game.autopilot = null;
+    game.frozen = false;
+    for (let i = 0; i < e.cap; i++) if (e.life[i]) enemies.freeEnemy(w, i);
+    w.boss = -1;
+    for (const pool of [w.hazards, w.projectiles, w.loot]) { pool.active.fill(0); pool.used = 0; }
+    w.director.groupState.fill(3);
+    w.director.groupNext.fill(0);
+    w.director.breather = Infinity;
+    w.events.clear();
+    vfx.clear();
+    decals.clear();
+    for (const f of stage.lights.flashes) { f.t = 1e6; f.peak = 0; }
+    owed = 0;
+    draw(-U.time.value);
+    U.time.value = 0;
+    U.windShift.value.set(0, 0, 0);
+    w.time = 0;
+    w.rng = new rng.Rng(700 + seed);
+    w.debug.god = true;
+    h.hp = w.stats.maxHp;
+    h.resource = w.stats.maxResource;
+    h.cooldown.fill(0);
+    h.buffs.fill(0);
+    h.state = 0;
+  };
+  const still = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) { views.frame(w, 1, dt, 1, false); w.events.clear(); } };
+  const play = (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) game.advance(dt); };
+
+  const cellAt = (x, z) => {
+    const cx = Math.floor((x - level.originX) * 2);
+    const cz = Math.floor((z - level.originZ) * 2);
+    return cx < 0 || cz < 0 || cx >= level.w || cz >= level.h ? -1 : cz * level.w + cx;
+  };
+  const moodAt = (x, z) => level.zones[level.zone[cellAt(x, z)]]?.mood ?? 'crypt';
+  const visit = (x, z, yaw = 0) => {
+    const at = { x, z };
+    nav.nearestOpen(w.nav, x, z, h.radius, at);
+    window.__sim.placeHero(w, at.x, at.z, yaw);
+    still(1, 0.26);
+    cam.snap(h.x, h.z);
+    stage.setMood(moodAt(h.x, h.z), 0);
+    still(12);
+    for (let i = 0; i < 3; i++) { still(10); render(); }
+  };
+  const foe = (type, dx, dz, tier = Tier.Normal) => {
+    const i = enemies.spawnEnemy(w, type, h.x + dx, h.z + dz, tier, 0, -1, false);
+    e.state[i] = EnemyState.Chase;
+    e.yaw[i] = e.pyaw[i] = Math.atan2(-dx, -dz);
+    return i;
+  };
+  const near = (r) => { let n = 0; for (let i = 0; i < e.cap; i++) if (e.life[i] === Life.Alive && Math.hypot(e.x[i] - h.x, e.z[i] - h.z) < r) n++; return n; };
+  const fights = (mood) => level.spawns.filter((s) => moodAt(s.x, s.z) === mood);
+  const pickOf = (all, seed) => all[((seed * 5 + 1) * 7) % all.length];
+
+  /** The hero walks for a moment, so that he is seen in the pose the player sees most. */
+  const walk = (seed) => {
+    const a = seed * 2.4;
+    game.autopilot = (_, out) => Object.assign(out, { moveX: Math.sin(a), moveZ: Math.cos(a), aimX: h.x + Math.sin(a), aimZ: h.z + Math.cos(a), held: 0, pressed: 0, clickMove: false, stand: false, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+    play(36);
+  };
+  /** The pack of a place wakes and the bot fights it, until blows fall. */
+  const brawl = (spot, seed) => {
+    const g = level.spawns.indexOf(spot);
+    visit(spot.x, spot.z + 2.5, Math.PI);
+    w.director.breather = 0;
+    w.director.groupState.fill(3);
+    w.director.groupState[g] = 0;
+    game.autopilot = bot.createBot(null, false, false);
+    let n = 0;
+    while (n++ < 420 && near(4.5) < 3) play(1);
+    if (near(8) < 3) for (let k = 0; k < 7; k++) foe(k % 5 === 4 ? EnemyType.Oathbound : EnemyType.Husk, Math.sin(k * 0.9 + seed) * (3 + (k % 3)), Math.cos(k * 0.9 + seed) * (3 + (k % 3)));
+    play(40 + seed * 9);
+  };
+  const ring = (seed) => {
+    const spot = pickOf(seed % 2 ? fights('crypt') : fights('snow'), seed);
+    visit(spot.x, spot.z, 0.6);
+    for (let k = 0; k < 8; k++) foe([0, 0, 3, 0, 0, 1, 0, 2][k], Math.sin(k * 0.78 + seed) * (1.9 + (k % 3) * 0.5), Math.cos(k * 0.78 + seed) * (1.9 + (k % 3) * 0.5));
+    for (let i = 0; i < e.cap; i++) if (e.life[i]) { e.maxHp[i] *= 6; e.hp[i] = e.maxHp[i]; }
+  };
+  const press = (slot) => {
+    let first = true;
+    game.autopilot = (_, out) => {
+      const bit = 1 << slot;
+      Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 1.2, aimZ: h.z + 1.6, held: bit, pressed: first ? bit : 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      first = false;
+    };
+  };
+  const great = (type, seed) => {
+    const { boss } = level;
+    boss.type = type;
+    w.director.groupState.fill(3);
+    visit(boss.x, boss.z + boss.arenaRadius * 0.45, Math.PI);
+    w.director.breather = 0;
+    for (let i = 0; i < 1500 && !(w.boss >= 0 && e.state[w.boss] !== EnemyState.Cutscene); i++) play(1);
+    game.autopilot = bot.createBot(null, false, false);
+    play(300 + seed * 130);
+  };
+
+  const CAMPAIGN = { kind: 'campaign', tier: 0, seed: 7 };
+  const hall = (seed) => ({ kind: 'dungeon', tier: 0, seed: 400 + seed });
+  const inHall = (seed) => pickOf(level.spawns.filter((s) => Math.hypot(s.x - level.boss.x, s.z - level.boss.z) > 20), seed);
+  const STAGE = {
+    'snow-walk': [() => CAMPAIGN, (s) => { const at = pickOf(fights('snow'), s); visit(at.x, at.z); walk(s); }],
+    'snow-fight': [() => CAMPAIGN, (s) => brawl(pickOf(fights('snow'), s), s)],
+    'crypt-walk': [() => CAMPAIGN, (s) => { const at = pickOf(fights('crypt'), s); visit(at.x, at.z); walk(s); }],
+    'crypt-fight': [() => CAMPAIGN, (s) => brawl(pickOf(fights('crypt'), s), s)],
+    'hall-walk': [hall, (s) => { const at = inHall(s); visit(at.x, at.z); walk(s); }],
+    'hall-fight': [hall, (s) => brawl(inHall(s), s)],
+    'frost-fight': [() => CAMPAIGN, (s) => { h.classId = ClassId.Rimebinder; brawl(pickOf(fights('crypt'), s + 3), s); }],
+    arena: [() => CAMPAIGN, (s) => { const { boss } = level; visit(boss.x + Math.sin(s * 2) * 4, boss.z + Math.cos(s * 2) * 4); walk(s); }],
+    cantor: [() => ({ kind: 'bossrush', tier: 0, seed: 11 }), (s) => great(EnemyType.Boss, s)],
+    wright: [() => ({ kind: 'bossrush', tier: 0, seed: 11 }), (s) => great(EnemyType.Wright, s)],
+    pack: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Basic); play(14); }],
+    core: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Core); play(16); }],
+    ultimate: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Ultimate); play(40); }],
+  };
+
+  const size = [renderer.domElement.width, renderer.domElement.height];
+  const overlay = document.querySelector('.hud-overlay');
+  const base64 = (blob) => new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result.slice(r.result.indexOf(',') + 1)); r.readAsDataURL(blob); });
+  /** Draws the frozen moment again. Without time in it, so that a switch is the only difference. */
+  const photo = (ink, x, y, wide, high) => {
+    renderer.updateFrame(0);
+    draw(owed);
+    owed = 0;
+    ink.drawImage(renderer.domElement, x, y, wide, high);
+    if (overlay?.width) ink.drawImage(overlay, x, y, wide, high);
+  };
+  const pack = async (c) => {
+    const ink = c.getContext('2d');
+    const { data } = ink.getImageData(0, 0, c.width, c.height);
+    return { w: c.width, h: c.height, px: await base64(new Blob([data])), jpg: await base64(await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })) };
+  };
+  const turn = (names, v) => { for (const n of names) LOOKS[n] = v; };
+  const stageIt = async (scene, seed) => {
+    const [run, go] = STAGE[scene];
+    await enter(run(seed), seed);
+    h.classId = ClassId.Penitent;
+    reset(seed);
+    go(seed);
+  };
+
+  window.S = { LOOKS, ids, game, get w() { return w; }, play, still, render, async take({ scene, seed, looks, film, replay }) {
+    const states = looks.length ? [['old', 0], ['new', 1]] : [['new', null]];
+    const out = {};
+    for (const [k, [state, v]] of states.entries()) {
+      if (v !== null) turn(looks, v);
+      if (k === 0 || replay || film) await stageIt(scene, seed);
+      if (film) {
+        const [n, ms] = film;
+        const cols = Math.ceil(Math.sqrt(n));
+        const [tw, th] = [Math.round(size[0] / 2), Math.round(size[1] / 2)];
+        const c = new OffscreenCanvas(tw * cols, th * Math.ceil(n / cols));
+        const ink = c.getContext('2d', { willReadFrequently: true });
+        ink.font = '20px sans-serif';
+        for (let i = 0; i < n; i++) {
+          const [x, y] = [(i % cols) * tw, Math.floor(i / cols) * th];
+          photo(ink, x, y, tw, th);
+          ink.fillStyle = '#fff';
+          ink.fillText(`${i * ms} ms`, x + 10, y + 26);
+          play(Math.round((ms / 1000) * 60));
+        }
+        out[state] = await pack(c);
+      } else {
+        // The views read the switches once more, in no time.
+        game.frozen = true;
+        views.frame(w, 1, 0, 1, false);
+        const c = new OffscreenCanvas(...size);
+        photo(c.getContext('2d', { willReadFrequently: true }), 0, 0, ...size);
+        out[state] = await pack(c);
+      }
+    }
+    turn(looks, 1);
+    game.autopilot = null;
+    return out;
+  } };
+}

@@ -1,6 +1,7 @@
 import type { Autopilot, Game } from './game';
 import { createDebugCommands } from './debug-commands';
 import { ENEMY_ASSET, ProjectileKind } from './core/ids';
+import { LOOKS } from './core/looks';
 import { SCRIPTS } from './sim/boss';
 import { createBot } from './sim/bot';
 import { placeHero } from './sim/hero';
@@ -26,9 +27,12 @@ export interface Tools {
   test: boolean;
   vfx: string | null;
   foe: string | null;
+  /** Names out of core/looks.ts, with commas between them: these changes are switched off. */
+  without: string | null;
 }
 
 export function installDebug(game: Game, tools: Tools): void {
+  for (const name of (tools.without ?? '').split(',')) if (name in LOOKS) (LOOKS as Record<string, number>)[name] = 0;
   let bot: Autopilot | null = createBot(game);
   const cmd = createDebugCommands(game, () => {
     game.autopilot = game.autopilot ? null : bot;
@@ -46,5 +50,5 @@ export function installDebug(game: Game, tools: Tools): void {
   }
   const foe = (ENEMY_ASSET as readonly string[]).indexOf(tools.foe ?? '');
   if (SCRIPTS[foe]) void cmd.spawnBoss(foe);
-  if (tools.debug || tools.test) Object.assign(window, { __game: game, __cmd: cmd, __setBot: (b: Autopilot | null) => void (bot = b), __sim: { placeHero, PRESETS, sim: { missiles } } });
+  if (tools.debug || tools.test) Object.assign(window, { __game: game, __cmd: cmd, __looks: LOOKS, __setBot: (b: Autopilot | null) => void (bot = b), __sim: { placeHero, PRESETS, sim: { missiles } } });
 }

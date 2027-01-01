@@ -115,6 +115,13 @@ function hue([r, g, b]) {
   return (60 * (hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d) + 360) % 360;
 }
 
+/** Sharpness of the whole picture: mean step of luma from a pixel to its right and lower neighbour. */
+function edges(luma, w, h) {
+  let sum = 0;
+  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) { const i = y * w + x; sum += Math.hypot(luma[i + 1] - luma[i], luma[i + w] - luma[i]); }
+  return sum / ((w - 1) * (h - 1));
+}
+
 /** Statistics of one image. `grid` is mean luma in 9 rows x 8 columns, NaN where the HUD covers the cell. */
 export function measure({ w, h, ch, px }, mask = 'none') {
   const hist = new Uint32Array(256);
@@ -160,7 +167,7 @@ export function measure({ w, h, ch, px }, mask = 'none') {
   const mid = [0, 0, 0];
   for (let v = out.p25; v <= out.p75; v++) for (let c = 0; c < 3; c++) mid[c] += byLuma[v * 3 + c];
   return {
-    ...out, ...detail(luma, w, h), mean: sum / n, midHue: hue(mid),
+    ...out, ...detail(luma, w, h), edges: edges(luma, w, h), mean: sum / n, midHue: hue(mid),
     below16: below16 / n, below40: below40 / n,
     satMean: satSum / n, satMedian: pick(satHist, 0.5) / 100,
     corner: mean(zone.corner) / Math.max(1, mean(zone.centre)),

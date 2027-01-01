@@ -52,7 +52,7 @@ game.onFail = fail;
 
 /** Tools for developers in a file of their own. Players do not load it, and the game runs without it. */
 const loadTools = async (): Promise<void> => {
-  const tools: Tools = { debug: query.get('debug') === '1', test: query.get('test') === '1', vfx: query.get('vfx'), foe: query.get('foe') };
+  const tools: Tools = { debug: query.get('debug') === '1', test: query.get('test') === '1', vfx: query.get('vfx'), foe: query.get('foe'), without: query.get('without') };
   if (!tools.debug && !tools.test && !tools.vfx) return;
   const { installDebug } = await import('./game/debug-install');
   installDebug(game, tools);
