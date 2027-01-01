@@ -7,7 +7,7 @@ import { Fn, attribute, float, instanceIndex, int, mix, mrt, normalLocal, normal
 import { bodyRange, DEFAULT_SHAPE, GEAR_HEROES, GEAR_SLOTS, pieceTriangles, type GearFile, type GearSlotId } from '@/contracts/gear';
 import { Anim, ANIM_COUNT, ClassId, DamageType, HeroState } from '../core/ids';
 import { angleDelta, clamp, clamp01, damp, lerp, lerpAngle } from '../core/math';
-import { SKILLS } from '../sim/tuning';
+import { runningStep, SKILLS } from '../sim/tuning';
 import type { HeroSim, World } from '../sim/world';
 import { DEFAULT_WEAPON, disposeTree, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
 import { applyRows, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
@@ -712,7 +712,7 @@ export class HeroView {
     this.twist = damp(this.twist, clamp(turn, -1.2, 1.2), 14, dt);
     this.loop = (this.loop + dt / clip.duration) % 1;
 
-    const step = def?.steps[Math.min(h.combo, def.steps.length - 1)];
+    const step = runningStep(h);
     const strike = step ? step.windup / (step.windup + step.active + step.recover) : 0;
     const phase = running ? this.stride : clip.loop ? this.loop : warpStrike(t, strike, clip.hitStart);
     const seconds = FADE[anim] ?? FADE_SKILL;
@@ -732,7 +732,7 @@ export class HeroView {
     let strength = 0;
     let want = 0;
     if (def && clip.hitStart >= 0) {
-      const { weight } = def.steps[Math.min(h.combo, def.steps.length - 1)]!;
+      const { weight } = runningStep(h)!;
       on = phase > clip.hitStart - TRAIL_LEAD && phase < clip.hitEnd + TRAIL_TAIL;
       strength = TRAIL_STRENGTH[weight] * (def.shape === 'arc' ? 1 : 0.6);
       const l = TRAIL_LOOK[def.dtype] ?? TRAIL_WARM;

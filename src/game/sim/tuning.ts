@@ -130,6 +130,8 @@ export interface SkillDef {
   /** Fraction of move speed kept while casting. */
   moveWhile: number;
   steps: SkillStep[];
+  /** Basic only: the blow that ends an elite, see NAIL. */
+  nail?: SkillStep;
   /** Extra numbers per skill, documented where they are used. */
   p: Readonly<Record<string, number>>;
 }
@@ -145,6 +147,7 @@ const penitent: SkillDef[] = [
       step(Anim.Attack2, 0.13, 0.05, 0.32, 0.6, 'light', 0.5, 0.8),
       step(Anim.Attack3, 0.23, 0.067, 0.4, 1.05, 'medium', 0.9, 2.4),
     ],
+    nail: { ...step(Anim.Core, 0.26, 0.07, 0.27, 1.05, 'heavy', 1.1, 3), shake: 2 },
     p: { lastArc: 220, lastRange: 3.1, lastGain: 15 },
   },
   {
@@ -193,6 +196,7 @@ const rimebinder: SkillDef[] = [
       step(Anim.Attack2, 0.13, 0.04, 0.22, 0.77, 'light', 0, 0.8),
       step(Anim.Attack3, 0.2, 0.05, 0.3, 0.72, 'medium', 0, 1.6),
     ],
+    nail: { ...step(Anim.Core, 0.26, 0.07, 0.27, 1.05, 'heavy', 0, 3), shake: 2 },
     /** `arcDeg` lies between two shards of the third cast: all three meet a man-sized target at 4.5 m. */
     p: { speed: 21, shots: 1, lastShots: 3, chill: 1.2, projectile: ProjectileKind.FrostShard },
   },
@@ -235,6 +239,36 @@ const rimebinder: SkillDef[] = [
 ];
 /** SKILLS[classId][slot] for slots Basic..Swap. */
 export const SKILLS: Readonly<Record<number, SkillDef[]>> = { [ClassId.Penitent]: penitent, [ClassId.Rimebinder]: rimebinder };
+
+/**
+ * The Last Nail: the basic attack ends an elite that is nearly dead, or open and badly hurt, in one blow. The hero cannot
+ * be hit while he swings, and takes some life back. Great enemies have an end of their own.
+ */
+export const NAIL = {
+  /** Combo step that Ev.SkillCast and Ev.SkillImpact carry for it. */
+  step: 3,
+  /** Share of life below which an elite is ready for it: always, and while his stagger bar is full. */
+  below: 0.1,
+  belowOpen: 0.25,
+  /** Without a clicked victim: half angle around the aim, degrees. */
+  cone: 50,
+  /** Everybody else this close to him takes the blow as a plain hit, metres. */
+  radius: 2,
+  /** A victim who got away by more than this is only missed, metres. */
+  slack: 1.2,
+  /** Seconds the hero stays out of reach after the blow. */
+  grace: 0.1,
+  /** Share of maximum life that comes back, and resource over a basic hit. */
+  heal: 0.06,
+  gain: 2,
+} as const;
+
+/** The step of the skill that runs: a swing of the combo, or the Last Nail. */
+export function runningStep(h: { classId: number; slot: number; combo: number; nail: number }): SkillStep | undefined {
+  const def = SKILLS[h.classId]?.[h.slot];
+  if (!def || h.slot !== Slot.Basic) return def?.steps[0];
+  return h.nail >= 0 && def.nail ? def.nail : def.steps[Math.min(h.combo, def.steps.length - 1)];
+}
 
 export interface EnemyAttack {
   id: string;

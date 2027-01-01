@@ -3,6 +3,7 @@ import { AFFIX_NAMES, BellRule, EnemyState, Life, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { crossesOver } from '../sim/bells';
+import { nailReady } from '../sim/combat';
 import { BOSS, ENEMIES } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { BELL_RGB } from './bell-words';
@@ -94,6 +95,8 @@ const ENGAGE = 13;
 /** Bell Across the Water: the light over those on whom a blow would toll, and the arrow that points at them, half as wide as it is high. */
 const ACROSS = css(BELL_RGB[BellRule.Far]!);
 const ARROW = { half: 0.95, high: 1.5, above: 0.55 } as const;
+/** The nail over an elite whom the next basic attack ends: half the width of its head, half that of its shaft, its length, and how far it dips, twice a second. */
+const NAIL_MARK = { head: 0.95, shaft: 0.36, high: 3.3, above: 0.5, dip: 0.4 } as const;
 
 const _p = { x: 0, y: 0, visible: false };
 
@@ -164,7 +167,8 @@ export class Nameplates {
       const cy = Math.round(_p.y * o.dpr - (elite ? 3.6 : 1.3) * u);
       if (elite) this.drawElite(o, w, i, cx, cy, share);
       else this.drawCommon(o, cx, cy, share, this.tail[i]!, e.shield[i]! / Math.max(1, e.maxHp[i]!), tier === Tier.Champion, calls);
-      if (calls) drawArrow(o, cx, cy - (elite ? ELITE.above : ARROW.above) * u);
+      if (elite && nailReady(w, i)) drawNail(o, cx, cy - (ELITE.above + NAIL_MARK.above + NAIL_MARK.dip * Math.abs(Math.sin(w.time * TAU))) * u);
+      else if (calls) drawArrow(o, cx, cy - (elite ? ELITE.above : ARROW.above) * u);
     }
   }
 
@@ -249,6 +253,32 @@ export class Nameplates {
     list.forEach((name, k) => c.drawImage(iconCanvas(name), cx + (k - (list.length - 1) / 2) * pitch - size / 2, (ELITE.above + ELITE.h + 0.75) * u, size, size));
     return c;
   }
+}
+
+/** One blow ends this one: a coffin nail whose tip stands at (cx, tip). */
+function drawNail(o: Overlay, cx: number, tip: number): void {
+  const { ctx, u } = o;
+  const { head, shaft, high } = NAIL_MARK;
+  const top = tip - high * u;
+  ctx.beginPath();
+  ctx.moveTo(cx, tip);
+  ctx.lineTo(cx - shaft * u, tip - high * 0.55 * u);
+  ctx.lineTo(cx - shaft * u, top + 0.45 * u);
+  ctx.lineTo(cx - head * u, top + 0.45 * u);
+  ctx.lineTo(cx - head * u, top);
+  ctx.lineTo(cx + head * u, top);
+  ctx.lineTo(cx + head * u, top + 0.45 * u);
+  ctx.lineTo(cx + shaft * u, top + 0.45 * u);
+  ctx.lineTo(cx + shaft * u, tip - high * 0.55 * u);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(2, 0.42 * u);
+  ctx.strokeStyle = '#050607';
+  ctx.stroke();
+  ctx.fillStyle = '#ffe3ae';
+  ctx.fill();
+  const edge = head * u + ctx.lineWidth;
+  o.touch(cx - edge, top - ctx.lineWidth, edge * 2, high * u + ctx.lineWidth * 2);
 }
 
 /** Strike this one: an arrow whose tip stands at (cx, tip). */

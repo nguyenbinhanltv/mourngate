@@ -69,6 +69,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Snow that looks trodden, not cut | tested, seen | Three broken pillars that read as the whole one after it broke (`pillar_broken_a`, `_b`, `_c`, dealt out in turns). Lips of snow with a soft, broken outline (`render/brink.ts`), drifts that wear the ground's own surface, and deep snow, slush and wet stone in stages along the ways people walk. Open: one lip edge in ten is straight for more than 0.38 m; a few prints more would lead the eye better. |
 | A start without a hitch | played | The picture stood still right after "Enter": the HUD painted its bar, globes and map in the first frame it was seen, and the first click built the audio graph. Both happen behind the loading screen now; the sound still waits for the first gesture. The longest frame of a new visitor's first seconds went from 217–417 ms to 33–50 ms |
 | Half the first download | tested, played | A stranger waits for 20 MB before the title instead of 43. Models are packed at build time and unpacked by a worker, the pictures inside them are encoded for the size at which they are seen, and the great enemies and the weapons nobody wears come after the title, into places that stand ready for them: no new shader, so no hitch. Whoever is faster than his line waits behind the loading screen until the great enemy is there. `verify.mjs title` fails above 22 MB. Open: the second hero (1.8 MB) still comes before the title, because a change of vow shows him at once. |
+| The Last Nail | tested, played by the bot, filmed | The basic attack ends an elite below a tenth of his life, or below a quarter while he is staggered: one blow of 0.6 s in which the hero cannot be hit, and which gives 6 % life back. A nail over his name says when. In the roadmap it was called Last rites, but a legendary power has that name. With 35 % instead of a quarter the second hero won a duel in 7.7 s instead of 12.3: the bot decided the number. |
 
 ## Queue
 
@@ -76,7 +77,6 @@ Best value for the effort first. One entry per milestone.
 
 | Feature | What the player gets | What it needs |
 |---|---|---|
-| Last rites | A staggered elite or one below a tenth of its life can be finished with the basic attack in one heavy blow of its own: 0.6 s, not hittable, heals a little. Weight without hitstop, and a goal in a crowded fight. | One clip per class, one rule, one effect. The reference shows no finisher, so it must stay short. |
 | Your own dead | Where the hero last fell for good in an undervault, his body lies in the next one with part of the ash he carried. A loss gives a reason to go back. | One field in the save, one place per level from its own dice, the look of the hero as he was dressed. |
 | Sets | Two or three pieces that belong together change one skill; seen on the body since gear is worn. A goal between legendaries. | Two sets per class, rules in the power table, a line on the item card. |
 | A second set of rooms | Ossuary, cistern and chandlery next to the present halls. After ten descents a player knows every room by heart. | About twelve pieces in Blender, room recipes in `systems/dungeon-gen.ts`. |

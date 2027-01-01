@@ -14,6 +14,7 @@ export const SCENES = {
   pack: 'a pack around the hero, who strikes with the basic attack',
   core: 'the core skill at its blow, in a pack',
   ultimate: 'the ultimate at its blow, in a pack',
+  nail: 'the Last Nail ends an elite in a pack; odd seeds the first hero, even ones the second',
 };
 
 export async function stageScenes() {
@@ -172,6 +173,16 @@ export async function stageScenes() {
     pack: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Basic); play(14); }],
     core: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Core); play(16); }],
     ultimate: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Ultimate); play(40); }],
+    nail: [() => CAMPAIGN, (s) => {
+      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      ring(s);
+      const i = foe(EnemyType.Oathbound, 1.3, 1.7, Tier.Elite);
+      e.hp[i] = e.maxHp[i] * 0.08;
+      // First the mark over him, then the blow.
+      play(6);
+      press(Slot.Basic);
+      play(2);
+    }],
   };
 
   const size = [renderer.domElement.width, renderer.domElement.height];

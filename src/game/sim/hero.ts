@@ -8,7 +8,7 @@ import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, deaf
 import { breakAlong, breakInWedge } from './breakables';
 import {
   applyStatus, areaScale, attackSpeed, damageHero, endBuff, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
-  pushTaken, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedWeapon,
+  nailReady, pushTaken, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedWeapon,
 } from './combat';
 import { canOpenLid, openLid } from './contracts';
 import { freeHazard, hazardSpec, spawnHazard } from './hazards';
@@ -16,7 +16,7 @@ import { powerSource } from './ledger';
 import { pickup, wanted } from './loot';
 import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, syncBreakables, walkLine, type Vec2 } from './nav';
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
-import { AI, BELL, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, RANK, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { AI, BELL, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /**
@@ -30,6 +30,8 @@ export const LmbMode = { None: 0, Walk: 1, Attack: 2, Fetch: 3 } as const;
 export const Denied = { No: 0, Resource: 1, Cooldown: 2 } as const;
 
 const EPS = 1e-6;
+/** Metres his step forward adds to the reach of the Last Nail. */
+const NAIL_STEP_IN = 0.6;
 const DEG = Math.PI / 180;
 /** Skills that repeat while their button is held, in order of priority. */
 const HELD_SLOTS = [Slot.Ultimate, Slot.Tactical, Slot.Guard, Slot.Core] as const;
@@ -44,10 +46,7 @@ const want = { x: 0, z: 0, left: Infinity };
 
 const LEVEL_OF: Readonly<Record<Weight, number>> = { light: 0, medium: 1, heavy: 2 };
 const skillOf = (h: HeroSim, slot: number): SkillDef => SKILLS[h.classId]![slot]!;
-const stepOf = (h: HeroSim): SkillStep => {
-  const steps = skillOf(h, h.slot).steps;
-  return steps[h.slot === Slot.Basic ? h.combo : 0]!;
-};
+const stepOf = (h: HeroSim): SkillStep => runningStep(h)!;
 const held = (input: HeroInput, slot: number): boolean => (input.held & (1 << slot)) !== 0;
 const enemyAlive = (w: World, i: number): boolean => i >= 0 && w.enemies.life[i] === Life.Alive;
 const steering = (input: HeroInput): boolean => input.moveX * input.moveX + input.moveZ * input.moveZ > 0.01;
@@ -352,6 +351,7 @@ function toIdle(h: HeroSim): void {
   h.stateDur = 0;
   h.slot = -1;
   h.fired = 0;
+  h.nail = -1;
   h.y = 0;
 }
 
@@ -367,9 +367,9 @@ function isFree(h: HeroSim, slot: number): boolean {
   return h.fired > 0 && slot !== h.slot && recovery >= def.cancelAt * step.recover - EPS;
 }
 
-/** Leaves the running attack. A Basic swing that connected its hit frame moves the combo on, a cancelled one does not. */
+/** Leaves the running attack. A Basic swing that connected its hit frame moves the combo on, a cancelled one and the Last Nail do not. */
 function leaveAttack(h: HeroSim): void {
-  if (h.state === HeroState.Attack && h.slot === Slot.Basic && h.fired > 0) {
+  if (h.state === HeroState.Attack && h.slot === Slot.Basic && h.fired > 0 && h.nail < 0) {
     h.combo = (h.combo + 1) % skillOf(h, Slot.Basic).steps.length;
     h.comboT = COMBAT.comboReset;
   }
@@ -423,13 +423,47 @@ function pursue(w: World, input: HeroInput): void {
   if (!isFree(h, Slot.Basic)) return;
   const i = h.targetEnemy;
   if (i >= 0 && !(input.stand && pressed)) {
-    const def = skillOf(h, Slot.Basic);
-    const reach = def.range * (def.shape === 'shot' ? HERO.engage.shot : HERO.engage.arc) + e.radius[i]!;
+    const reach = engageReach(h, e.radius[i]!);
     if (dist2(h.x, h.z, e.x[i]!, e.z[i]!) > reach * reach || !lineOfSight(w.nav, h.x, h.z, e.x[i]!, e.z[i]!)) return;
   }
   startAttack(w, Slot.Basic, input);
 }
 
+/** How close the hero goes to a body of this radius before he strikes it. */
+function engageReach(h: HeroSim, radius: number): number {
+  const def = skillOf(h, Slot.Basic);
+  return def.range * (def.shape === 'shot' ? HERO.engage.shot : HERO.engage.arc) + radius;
+}
+
+/** Whom the next basic attack would end: the clicked victim and nobody else, or without one the closest to the line of the aim. */
+function nailVictim(w: World, input: HeroInput): number {
+  const h = w.hero;
+  const e = w.enemies;
+  const inReach = (i: number): boolean => {
+    const reach = engageReach(h, e.radius[i]!) + NAIL_STEP_IN;
+    return dist2(h.x, h.z, e.x[i]!, e.z[i]!) <= reach * reach && lineOfSight(w.nav, h.x, h.z, e.x[i]!, e.z[i]!);
+  };
+  if (enemyAlive(w, h.targetEnemy)) return nailReady(w, h.targetEnemy) && inReach(h.targetEnemy) ? h.targetEnemy : -1;
+  const ax = input.aimX - h.x;
+  const az = input.aimZ - h.z;
+  const a = Math.hypot(ax, az);
+  const ux = a > 0.05 ? ax / a : Math.sin(h.yaw);
+  const uz = a > 0.05 ? az / a : Math.cos(h.yaw);
+  const n = queryEnemies(w, h.x, h.z, engageReach(h, 0) + NAIL_STEP_IN, near);
+  let best = -1;
+  let bestCos = Math.cos(NAIL.cone * DEG);
+  for (let k = 0; k < n; k++) {
+    const i = near[k]!;
+    if (!nailReady(w, i)) continue;
+    const dx = e.x[i]! - h.x;
+    const dz = e.z[i]! - h.z;
+    const cos = (dx * ux + dz * uz) / Math.max(0.05, Math.hypot(dx, dz));
+    if (cos < bestCos || !inReach(i)) continue;
+    bestCos = cos;
+    best = i;
+  }
+  return best;
+}
 /** The enemy under the cursor, else the one closest to the cursor within easy reach. */
 function nextVictim(w: World, input: HeroInput): number {
   if (enemyAlive(w, input.hoverEnemy)) return input.hoverEnemy;
@@ -456,6 +490,8 @@ function startAttack(w: World, slot: number, input: HeroInput): void {
   leaveAttack(h);
   h.state = HeroState.Attack;
   h.slot = slot;
+  if (slot === Slot.Basic) h.nail = nailVictim(w, input);
+  const nails = h.nail >= 0;
   const step = stepOf(h);
   h.stateDur = step.windup + step.active + step.recover;
   if (def.moveWhile === 0) h.pathLen = 0;
@@ -465,15 +501,17 @@ function startAttack(w: World, slot: number, input: HeroInput): void {
   const d = Math.hypot(h.dirX, h.dirZ);
   h.dirX = d > 0.05 ? h.dirX / d : Math.sin(h.yaw);
   h.dirZ = d > 0.05 ? h.dirZ / d : Math.cos(h.yaw);
-  w.events.push(Ev.SkillCast, slot, slot === Slot.Basic ? h.combo : 0, h.x, h.z, h.dirX, h.dirZ, step.windup / attackSpeed(w));
+  if (nails) h.iframes = Math.max(h.iframes, (step.windup + step.active) / attackSpeed(w) + NAIL.grace);
+  w.events.push(Ev.SkillCast, slot, nails ? NAIL.step : slot === Slot.Basic ? h.combo : 0, h.x, h.z, h.dirX, h.dirZ, step.windup / attackSpeed(w));
 }
 
-/** Aim point: the clicked victim for Basic, else the enemy under the cursor, else the cursor. */
+/** Aim point: the victim of the Last Nail, the clicked victim for Basic, else the enemy under the cursor, else the cursor. */
 function aim(w: World, input: HeroInput): void {
   const h = w.hero;
   const shape = skillOf(h, h.slot).shape;
   let i = -1;
-  if (h.slot === Slot.Basic && enemyAlive(w, h.targetEnemy)) i = h.targetEnemy;
+  if (h.nail >= 0) i = enemyAlive(w, h.nail) ? h.nail : -1;
+  else if (h.slot === Slot.Basic && enemyAlive(w, h.targetEnemy)) i = h.targetEnemy;
   else if ((shape === 'shot' || shape === 'arc') && enemyAlive(w, input.hoverEnemy)) i = input.hoverEnemy;
   h.aimX = i >= 0 ? w.enemies.x[i]! : input.aimX;
   h.aimZ = i >= 0 ? w.enemies.z[i]! : input.aimZ;
@@ -534,7 +572,8 @@ function release(w: World, input: HeroInput, def: SkillDef, step: SkillStep): vo
     h.dirX = Math.sin(h.yaw);
     h.dirZ = Math.cos(h.yaw);
   }
-  if (h.classId === ClassId.Penitent) {
+  if (h.nail >= 0) driveNail(w, def, step);
+  else if (h.classId === ClassId.Penitent) {
     if (slot === Slot.Basic) penance(w, def, step);
     else if (slot === Slot.Core) cinderCleave(w, def, step);
     else if (slot === Slot.Tactical) gallowsChains(w, def, step);
@@ -556,6 +595,34 @@ const impactEvent = (w: World, variant: number, x: number, z: number, r: number,
   const h = w.hero;
   w.events.push(Ev.SkillImpact, h.slot, variant, x, z, h.dirX, h.dirZ, r, hits);
 };
+
+/** The Last Nail lands: its victim ends, whoever stands beside him takes a plain heavy hit. A victim who died or fled on the way leaves only that. */
+function driveNail(w: World, def: SkillDef, step: SkillStep): void {
+  const h = w.hero;
+  const e = w.enemies;
+  const i = h.nail;
+  const reach = engageReach(h, e.radius[i]!) + NAIL.slack;
+  const met = enemyAlive(w, i) && dist2(h.x, h.z, e.x[i]!, e.z[i]!) <= reach * reach;
+  const x = met ? e.x[i]! : h.aimX;
+  const z = met ? e.z[i]! : h.aimZ;
+  const b = setBlow(Slot.Basic, step.coef, def.dtype, LEVEL_OF[step.weight], step.knock);
+  swingMask.fill(0);
+  let hits = 0;
+  if (met) {
+    swingMask[i >> 5] = 1 << (i & 31);
+    b.ends = true;
+    strikeEnemy(w, i, b, h.dirX, h.dirZ);
+    b.ends = false;
+    hits = 1;
+    giveLife(w, w.stats.maxHp * NAIL.heal);
+  }
+  hits += strikeCircle(w, x, z, NAIL.radius, b, swingMask);
+  impactEvent(w, NAIL.step, x, z, NAIL.radius, hits);
+  if (hits === 0) return;
+  gainResource(w, def.gain * NAIL.gain);
+  feedback(w, LEVEL_OF[step.weight], x, z, step.shake);
+  swingConnects(w, Slot.Basic, x, z);
+}
 
 // ---------------------------------------------------------------------------------------------------- Penitent skills
 

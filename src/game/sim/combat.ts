@@ -11,7 +11,7 @@ import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
-import { AFFIX, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, RANK, REACTION, SKILLS, STATUS, TIER_SCALE } from './tuning';
+import { AFFIX, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SKILLS, STATUS, TIER_SCALE } from './tuning';
 import { REACTION_COUNT, type World } from './world';
 
 /**
@@ -95,12 +95,14 @@ export interface Blow {
   versusWeak: number;
   /** Always overpowers a bleeding enemy. */
   tears: boolean;
+  /** Takes all that is left, at least. */
+  ends: boolean;
   /** Source of the damage, or -1 = the skill in `slot`. */
   source: number;
   /** World.tick at which whatever strikes here was cast, 0 = just now: the blows of one wave, orb or volley share it. */
   cast: number;
 }
-const blow: Blow = { slot: 0, coef: 0, dtype: 0, weight: 0, knock: 0, stagger: 1, status: 0, time: 0, power: 0, versusCold: 0, versusWeak: 0, tears: false, source: -1, cast: 0 };
+const blow: Blow = { slot: 0, coef: 0, dtype: 0, weight: 0, knock: 0, stagger: 1, status: 0, time: 0, power: 0, versusCold: 0, versusWeak: 0, tears: false, ends: false, source: -1, cast: 0 };
 
 export function setBlow(slot: number, coef: number, dtype: number, weight: number, knock: number): Blow {
   blow.slot = slot;
@@ -115,6 +117,7 @@ export function setBlow(slot: number, coef: number, dtype: number, weight: numbe
   blow.versusCold = 0;
   blow.versusWeak = 0;
   blow.tears = false;
+  blow.ends = false;
   blow.source = -1;
   blow.cast = 0;
   return blow;
@@ -136,6 +139,7 @@ export function strikeEnemy(w: World, i: number, b: Blow, dx: number, dz: number
   }
   if (b.versusCold > 0 && (frozen || e.chill[i]! > 0)) amount *= 1 + b.versusCold;
   if (b.versusWeak > 0 && e.hp[i]! < e.maxHp[i]! * MODS.finalVerse.below) amount *= 1 + b.versusWeak;
+  if (b.ends) amount = Math.max(amount, e.hp[i]! + e.shield[i]!);
   const stagger = SKILLS[w.hero.classId]![b.slot]?.stagger ?? 0;
   if (addStagger(w, i, stagger * b.stagger * s.staggerPower)) flags |= HitFlag.Stagger;
 
@@ -419,6 +423,13 @@ function helpless(w: World, i: number): void {
   }
   e.state[i] = EnemyState.Stun;
   e.stateDur[i] = e.stateT[i]! + seconds;
+}
+
+/** True when the Last Nail would end enemy i now. */
+export function nailReady(w: World, i: number): boolean {
+  const e = w.enemies;
+  if (e.life[i] !== Life.Alive || e.tier[i] !== Tier.Elite || e.state[i] === EnemyState.Spawn) return false;
+  return e.hp[i]! < e.maxHp[i]! * (e.status[i]! & Status.Staggered ? NAIL.belowOpen : NAIL.below);
 }
 
 /** Fills the stagger bar of elites and bosses. True when this filled it: the enemy is open now. */

@@ -205,6 +205,8 @@ export interface HeroSim {
   state: number; stateT: number; stateDur: number;
   /** Skill being executed or -1, combo step (0..2) and whether its hit frame already happened. */
   slot: number; combo: number; comboT: number; fired: number;
+  /** Enemy the running Last Nail is meant for, or -1. */
+  nail: number;
   anim: number; animT: number;
   /** Locked attack direction and target point. */
   aimX: number; aimZ: number;
@@ -400,7 +402,7 @@ export function createHeroSim(): HeroSim {
     classId: 0,
     x: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, y: 0, py: 0, vx: 0, vz: 0, kx: 0, kz: 0,
     radius: 0.42, hp: 1, barrier: 0, resource: 0,
-    state: 0, stateT: 0, stateDur: 0, slot: -1, combo: 0, comboT: 0, fired: 0, anim: 0, animT: 0, aimX: 0, aimZ: 1,
+    state: 0, stateT: 0, stateDur: 0, slot: -1, combo: 0, comboT: 0, fired: 0, nail: -1, anim: 0, animT: 0, aimX: 0, aimZ: 1,
     cooldown: f32(SLOT_COUNT), cooldownMax: f32(SLOT_COUNT), charges: u8(SLOT_COUNT), chargesMax: u8(SLOT_COUNT),
     iframes: 0, flash: 0, buffs: f32(16), buffsMax: f32(16), bufferSlot: 0, bufferT: 0,
     path: f32(256), pathLen: 0, pathAt: 0, moveX: 0, moveZ: 0, moving: 0,
