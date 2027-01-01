@@ -69,6 +69,8 @@ export default defineConfig({
   plugins: [react(), assetNames()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5188 },
+  // Without this Vite also reads the pages of working copies under artifacts, and packs their React beside ours: two of them, and no hook works.
+  optimizeDeps: { entries: ['index.html', 'dev/*.html'] },
   // Several checks may run at the same time on one desktop. The limit is there to end a test that hangs, not to judge a busy machine.
   // Working copies under artifacts carry tests of their own.
   // The machines of GitHub are three times slower than a desk, and not always equally slow.

@@ -21,6 +21,8 @@ pnpm build && pnpm preview
 | Talk, open, pick up | G or click | D-pad down |
 | Character, skills, Litany, map | C, K, P, M | D-pad right, left, -, Back |
 
+Every key can be changed on the page Controls in the game (H). The mouse buttons and the gamepad stay as they are.
+
 ## Where things are
 
 | Folder | |

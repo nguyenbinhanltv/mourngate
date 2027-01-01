@@ -99,6 +99,7 @@ export class Game implements GameApi {
       world: () => this.world,
       blocked: () => this.blocked,
       wasd: () => this.profile.settings.wasd,
+      keys: () => this.profile.settings.keys,
       named: () => hud.cursor,
       hotkey: (k) => this.hotkey(k),
     }, canvas);

@@ -3,6 +3,7 @@ import { BELL_HANG } from '@/contracts/kit';
 import type { LevelDef } from '@/contracts/level';
 import { BellState, ContractKind, ContractState, Life, Slot } from '@/game/core/ids';
 import { InputLayer, type InputHost, type Named } from '@/game/core/input';
+import { actionOf, ACTIONS, bind, isFree, keyFor, keyName, keyOfEvent, keysFor, learn, readKeys, type KeyMap } from '@/game/core/keys';
 import { IsoCamera } from '@/game/render/camera';
 import { createWorld } from '@/game/sim/create';
 import { createInput, type World } from '@/game/sim/world';
@@ -22,6 +23,8 @@ let world: World;
 let input: InputLayer;
 let cam: InputHost['cam'];
 let named: Named;
+let keys: KeyMap;
+let wasd: boolean;
 const intent = createInput();
 
 const poll = (): void => {
@@ -44,6 +47,8 @@ beforeEach(() => {
   pad = null;
   hotkeys = [];
   blocked = false;
+  wasd = true;
+  keys = {};
   named = { hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false };
   vi.stubGlobal('addEventListener', win.addEventListener.bind(win));
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, activeElement: null, body: null }));
@@ -56,7 +61,7 @@ beforeEach(() => {
     worldToScreen: (x: number, _y: number, z: number, out: { x: number; y: number; visible: boolean }) => Object.assign(out, { x: x * 100, y: z * 100, visible: true }),
     zoomBy: () => {},
   } as unknown as InputHost['cam'];
-  input = new InputLayer({ cam, world: () => world, blocked: () => blocked, wasd: () => true, named: () => named, hotkey: (k) => hotkeys.push(k) }, canvas as unknown as HTMLElement);
+  input = new InputLayer({ cam, world: () => world, blocked: () => blocked, wasd: () => wasd, keys: () => keys, named: () => named, hotkey: (k) => hotkeys.push(k) }, canvas as unknown as HTMLElement);
 });
 afterEach(() => {
   input.dispose();
@@ -243,4 +248,110 @@ it('does not take a gamepad button that was pressed in a panel', () => {
   button(12, true);
   poll();
   expect(intent.pressed).toBe(bit(Slot.Potion));
+});
+
+describe('keys of one\'s own', () => {
+  const key = (type: string, code: string, extra: object = {}): Event => {
+    const { defaultPrevented, ...rest } = { defaultPrevented: false, ...extra };
+    const e = Object.assign(new Event(type, { cancelable: true }), { code, repeat: false, metaKey: false, ctrlKey: false, ...rest });
+    if (defaultPrevented) e.preventDefault();
+    win.dispatchEvent(e);
+    return e;
+  };
+
+  it('walks, strikes and opens panels with the keys of the game', () => {
+    key('keydown', 'KeyW');
+    key('keydown', 'KeyD');
+    key('keydown', 'KeyQ');
+    poll();
+    expect(intent.moveX).toBeCloseTo(Math.SQRT1_2);
+    expect(intent.moveZ).toBeCloseTo(-Math.SQRT1_2);
+    expect([intent.pressed, intent.held]).toEqual([bit(Slot.Tactical), bit(Slot.Tactical)]);
+    key('keyup', 'KeyW');
+    key('keyup', 'KeyD');
+    key('keyup', 'KeyQ');
+    poll();
+    expect([intent.moveX, intent.moveZ, intent.held]).toEqual([0, 0, 0]);
+    for (const code of ['KeyC', 'KeyI', 'Tab', 'KeyM', 'KeyG', 'AltRight', 'Escape']) key('keydown', code);
+    key('keyup', 'AltRight');
+    expect(hotkeys).toEqual(['character', 'character', 'map', 'map', 'interact', 'labels-on', 'escape', 'labels-off']);
+  });
+
+  it('does on another key what it did on the old one, and nothing there any more', () => {
+    keys = bind(bind({}, 'guard', 'Digit1'), 'up', 'ArrowUp');
+    key('keydown', 'Digit1');
+    key('keydown', 'ArrowUp');
+    poll();
+    expect([intent.pressed, intent.moveZ]).toEqual([bit(Slot.Guard), -1]);
+    key('keyup', 'Digit1');
+    key('keyup', 'ArrowUp');
+    key('keydown', 'KeyE');
+    key('keydown', 'KeyW');
+    poll();
+    expect([intent.pressed, intent.held, intent.moveZ]).toEqual([0, 0, 0]);
+  });
+
+  it('strikes with a key beside the mouse, and never walks with it', () => {
+    wasd = false;
+    keys = bind({}, 'basic', 'KeyV');
+    key('keydown', 'KeyV');
+    poll();
+    expect([intent.pressed, intent.held, intent.stand]).toEqual([bit(Slot.Basic), bit(Slot.Basic), true]);
+  });
+
+  it('leaves to a panel what the panel needs, whatever the key does in the fight', () => {
+    keys = bind(bind({}, 'character', 'Space'), 'map', 'ArrowLeft');
+    blocked = true;
+    for (const code of ['Space', 'ArrowLeft', 'Tab', 'Enter']) expect(key('keydown', code).defaultPrevented, code).toBe(false);
+    expect(hotkeys).toEqual([]);
+    key('keydown', 'KeyK');
+    expect(hotkeys).toEqual(['skills']);
+  });
+
+  it('does not act on a key that a control has used', () => {
+    key('keydown', 'KeyC', { defaultPrevented: true });
+    expect(hotkeys).toEqual([]);
+  });
+
+  it('never leaves two actions on one key: the other one takes the old key', () => {
+    const swapped = bind({}, 'evade', 'KeyQ');
+    expect(swapped).toEqual({ evade: 'KeyQ', tactical: 'Space' });
+    expect(bind(swapped, 'evade', 'Space')).toEqual({});
+    // The second skill of the mouse has no key to give.
+    expect(bind({}, 'core', 'KeyF')).toEqual({ core: 'KeyF', potion: '' });
+    let map: KeyMap = {};
+    const codes = ['KeyQ', 'Space', 'Shift', 'Tab', 'KeyI', 'Digit4', 'KeyG', 'Alt'];
+    for (let i = 0; i < 200; i++) {
+      map = bind(map, ACTIONS[(i * 7) % ACTIONS.length]!, codes[(i * 5) % codes.length]!);
+      const used = ACTIONS.map((a) => keyFor(map, a)).filter(Boolean);
+      expect(new Set(used).size).toBe(used.length);
+      expect(readKeys(JSON.parse(JSON.stringify(map)))).toEqual(map);
+    }
+  });
+
+  it('keeps the second key of a panel until somebody else wants it', () => {
+    expect(keysFor({}, 'map')).toEqual(['KeyM', 'Tab']);
+    expect(keysFor(bind({}, 'map', 'Tab'), 'map')).toEqual(['Tab']);
+    const map = bind({}, 'evade', 'Tab');
+    expect(keysFor(map, 'map')).toEqual(['KeyM']);
+    expect(actionOf(map, 'Tab')).toBe('evade');
+  });
+
+  it('takes no key that the browser, Esc or a panel needs', () => {
+    for (const code of ['Escape', 'F5', 'F3', 'ControlLeft', 'MetaLeft', 'Delete', 'Backspace', 'CapsLock', '', 'toString']) expect(isFree(keyOfEvent(code)), code).toBe(false);
+    for (const code of ['KeyZ', 'Digit0', 'Numpad7', 'ShiftRight', 'AltLeft', 'Semicolon', 'Enter']) expect(isFree(keyOfEvent(code)), code).toBe(true);
+  });
+
+  it('reads only what makes sense out of a save', () => {
+    expect(readKeys(undefined)).toEqual({});
+    expect(readKeys({ evade: 'F5', guard: 3, potion: 'KeyV', nothing: 'KeyB', core: '' })).toEqual({ potion: 'KeyV' });
+    expect(readKeys({ evade: 'KeyQ' })).toEqual({});
+  });
+
+  it('names a key by what is printed on it', () => {
+    expect(['KeyQ', 'Digit3', 'Numpad3', 'Space', 'Semicolon'].map(keyName)).toEqual(['Q', '3', 'Num 3', 'Space', ';']);
+    learn([['KeyQ', 'a'], ['Semicolon', 'ö'], ['KeyB', 'и'], ['F1', 'x'], ['Numpad3', '3']]);
+    expect(['KeyQ', 'Semicolon', 'KeyB', 'Numpad3'].map(keyName)).toEqual(['A', 'Ö', 'B', 'Num 3']);
+    learn([['KeyQ', 'q'], ['Semicolon', ';']]);
+  });
 });

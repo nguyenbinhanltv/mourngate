@@ -293,6 +293,65 @@ const CHECKS = {
     }
     note('panels', 9);
   },
+  async keys(page, note) {
+    await enter(page);
+    const choose = async (name, key) => { await page.click(`.pick button[aria-label^="${name}:"]`); await page.keyboard.press(key); };
+    const said = () => page.textContent('.controls-foot p');
+    const own = () => page.evaluate(() => ({ ...__game.profile.settings.keys }));
+    await page.keyboard.press('KeyH');
+    await page.waitForTimeout(450);
+    await shot(page, '19a-keys');
+    await page.click('.pick button[aria-label^="Evade:"]');
+    await shot(page, '19b-keys-waiting');
+    await page.keyboard.press('Escape');
+    ensure((await page.evaluate('__game.panel')) === 'help' && Object.keys(await own()).length === 0, 'Esc does not only leave the choice');
+    await choose('Evade', 'F5');
+    ensure(/taken/.test(await said()), 'F5 was not refused');
+    await page.keyboard.press('KeyQ');
+    const first = await said();
+    await choose('Defensive skill', 'Digit1');
+    await choose('Core skill', 'ShiftLeft');
+    await choose('Walk up', 'ArrowUp');
+    await choose('Map', 'Numpad5');
+    await choose('Talk, open, take', 'KeyT');
+    const map = await own();
+    ensure(map.evade === 'KeyQ' && map.tactical === 'Space' && map.guard === 'Digit1' && map.core === 'Shift' && map.stand === '' && map.up === 'ArrowUp', `chosen: ${JSON.stringify(map)}`);
+    await shot(page, '19c-keys-chosen');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    // The old key does nothing, the new one does it. Slots: 2 tactical, 3 guard, 5 evade are read off their cooldowns.
+    const cooling = () => page.evaluate(() => { const h = __game.world.hero; return [...h.cooldown].map((c, i) => (c > 0 || h.charges[i] < h.chargesMax[i] ? i : -1)).filter((i) => i >= 0); });
+    const before = await cooling();
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(250);
+    const old = await cooling();
+    await page.keyboard.press('Digit1');
+    await page.waitForTimeout(500);
+    const guard = await cooling();
+    await page.keyboard.press('KeyQ');
+    await page.waitForTimeout(600);
+    const evade = await cooling();
+    ensure(before.length === 0 && old.length === 0 && guard.length === 1 && evade.length === 2, `cooling down: ${JSON.stringify({ before, old, guard, evade })}`);
+    const z = await page.evaluate('__game.world.hero.z');
+    await page.keyboard.down('ArrowUp');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('ArrowUp');
+    const walked = z - (await page.evaluate('__game.world.hero.z'));
+    ensure(walked > 1, `the new key walks ${walked} m`);
+    await shot(page, '19d-keys-hud');
+    await page.evaluate(() => __game.save());
+    await page.reload();
+    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    const flat = (o) => JSON.stringify(Object.entries(o).sort());
+    const kept = await own();
+    ensure(flat(kept) === flat(map), `after a reload: ${JSON.stringify(kept)}`);
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(400);
+    await page.click('.controls-foot .btn');
+    ensure(Object.keys(await own()).length === 0, 'the keys do not go back');
+    note('said', first);
+    note('walked', +walked.toFixed(2));
+  },
   async death(page, note) {
     await enter(page);
     await page.evaluate(() => { const w = __game.world; for (let i = 0; i < 3; i++) __cmd.spawnPack(); w.hero.hp = 1; });

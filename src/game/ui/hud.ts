@@ -4,6 +4,7 @@ import type { GameApi } from '../api';
 import { CAP, FIXED_DT, TAU } from '../core/constants';
 import { Ev } from '../core/events';
 import { BellRule, BuffId, EnemyState, Life, Slot, Tier } from '../core/ids';
+import type { Action } from '../core/keys';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { canPay } from '../sim/combat';
@@ -48,20 +49,22 @@ const BUFF = { x: -17.4, y: 83.2, size: 3.6, pitch: 4.03 } as const;
 const ROUND = 4.3;
 /** Key caps under the squares. */
 const KEY = { w: 1.95, h: 2.1, cy: 97.9 } as const;
+/** A word needs a wider cap than a letter, up to that of SPACE beside the evade. */
+const capWidth = (text: string): number => (text.length < 2 ? KEY.w : Math.min(4.4, 0.4 + 1.05 * text.length));
 /** How far light reaches past a square, half the way to the next one, and past what has more room around it. */
 const HALO = { square: 0.32, free: 0.68 } as const;
 
-/** The six squares from left to right with their keys. */
+/** The six squares from left to right with what their keys do; the last two belong to the mouse. */
 const ORDER = [Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Swap, Slot.Basic, Slot.Core] as const;
-const KEYS = ['Q', 'E', 'R', 'X', 'left', 'right'] as const;
+const KEYS = ['tactical', 'guard', 'ultimate', 'swap', 'left', 'right'] as const;
 
-interface RoundDef { x: number; y: number; icon: string; key: string; keyX: number; keyW: number; slot: number }
-const EVADE: RoundDef = { x: 26.7, y: 84.6, icon: 'evade', key: 'SPACE', keyX: 20.9, keyW: 4.4, slot: Slot.Evade };
+interface RoundDef { x: number; y: number; icon: string; key: Action; keyX: number; keyW: number; slot: number }
+const EVADE: RoundDef = { x: 26.7, y: 84.6, icon: 'evade', key: 'evade', keyX: 20.9, keyW: 4.4, slot: Slot.Evade };
 const ROUNDS: readonly RoundDef[] = [
-  { x: -26.9, y: 84.6, icon: 'potion', key: 'F', keyX: -21.9, keyW: 1.95, slot: Slot.Potion },
+  { x: -26.9, y: 84.6, icon: 'potion', key: 'potion', keyX: -21.9, keyW: 1.95, slot: Slot.Potion },
   EVADE,
-  { x: -25.8, y: 96.4, icon: 'satchel', key: 'C', keyX: -21.75, keyW: 1.95, slot: -1 },
-  { x: 25.4, y: 96.4, icon: 'map', key: 'M', keyX: 21.5, keyW: 1.95, slot: -1 },
+  { x: -25.8, y: 96.4, icon: 'satchel', key: 'character', keyX: -21.75, keyW: 1.95, slot: -1 },
+  { x: 25.4, y: 96.4, icon: 'map', key: 'map', keyX: 21.5, keyW: 1.95, slot: -1 },
 ];
 
 /** `light`: a rule of a standing bell. Its tile has the colour of its sign on the ground and beats with it. */
@@ -128,7 +131,7 @@ class HudView implements Hud {
   private readonly look = new Look();
   private readonly overlay: Overlay;
   private readonly plates: Nameplates;
-  private readonly labels = new LootLabels();
+  private readonly labels = new LootLabels(this.look);
   private readonly text = new CombatText();
   private readonly bar: ActionBar;
   private readonly top: TopBar;
@@ -140,6 +143,7 @@ class HudView implements Hud {
   private world: World | null = null;
   private frame: Frame | null = null;
   private staleSince = -1;
+  private caps = 0;
   private visible = true;
   private lastTick = 0;
   private lag = 0;
@@ -308,8 +312,15 @@ class HudView implements Hud {
   /** The player changed how danger, light or numbers look. */
   private relook(): void {
     this.el.style.setProperty('--flash', String(this.look.flashes));
+    const moved = this.caps !== this.look.caps;
+    this.caps = this.look.caps;
+    if (moved) this.side.relabel();
     if (!this.frame) return;
     this.text.resize(this.frame.d, this.look.numberScale);
+    if (moved) {
+      this.bar.resize(this.frame);
+      this.labels.relabel();
+    }
     this.top.recolor();
     this.side.map.recolor();
   }
@@ -439,10 +450,11 @@ class ActionBar {
     });
     this.disc = paintDisc(f.d);
     const step = BELL_RGB[BellRule.Step]!;
-    const around = (rule: number): { square: HTMLCanvasElement; key: HTMLCanvasElement } =>
-      ({ square: paintHalo(SLOT.w, SLOT.h, 0.1, HALO.square, BELL_RGB[rule]!, f.d), key: paintHalo(KEY.w, KEY.h, 0.3, HALO.free, BELL_RGB[rule]!, f.d) });
+    const swap = capWidth(this.look.cap('swap'));
+    const around = (rule: number, w: number = KEY.w): { square: HTMLCanvasElement; key: HTMLCanvasElement } =>
+      ({ square: paintHalo(SLOT.w, SLOT.h, 0.1, HALO.square, BELL_RGB[rule]!, f.d), key: paintHalo(w, KEY.h, 0.3, HALO.free, BELL_RGB[rule]!, f.d) });
     this.halos = {
-      slots: { [Slot.Core]: around(BellRule.Dead), [Slot.Swap]: around(BellRule.Vow) },
+      slots: { [Slot.Core]: around(BellRule.Dead), [Slot.Swap]: around(BellRule.Vow, swap) },
       round: paintHalo(ROUND, ROUND, ROUND / 2, HALO.free, step, f.d), space: paintHalo(EVADE.keyW, KEY.h, 0.3, HALO.free, step, f.d),
     };
     this.paintBase();
@@ -756,9 +768,14 @@ class ActionBar {
       const cx = x((i - 2.5) * SLOT.pitch);
       const k = KEYS[i]!;
       if (k === 'left' || k === 'right') paintMouse(c, cx, y(KEY.cy), k, d);
-      else drawKeycap(c, k, cx, y(KEY.cy), KEY.w * d, KEY.h * d, d);
+      else drawKeycap(c, this.look.cap(k).toUpperCase(), cx, y(KEY.cy), capWidth(this.look.cap(k)) * d, KEY.h * d, d);
     }
-    for (const r of ROUNDS) drawKeycap(c, r.key, x(r.keyX), y(r.y), r.keyW * d, (r.keyW > 2 ? 2.2 : 2.1) * d, d);
+    for (const r of ROUNDS) {
+      const text = this.look.cap(r.key);
+      const w = Math.max(r.keyW, capWidth(text));
+      // A wider cap grows away from its button.
+      drawKeycap(c, text.toUpperCase(), x(r.keyX - (Math.sign(r.x) * (w - r.keyW)) / 2), y(r.y), w * d, (w > 2 ? 2.2 : 2.1) * d, d);
+    }
   }
 }
 

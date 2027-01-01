@@ -573,13 +573,14 @@ export class SidePanel {
   private level: LevelDef | null = null;
   private d = 7.2;
 
-  constructor(parent: HTMLElement, private readonly api: GameApi, look: Look) {
+  private readonly cap = span('hud-cap');
+
+  constructor(parent: HTMLElement, private readonly api: GameApi, private readonly look: Look) {
     this.column.className = 'hud-side';
     const head = document.createElement('div');
     head.className = 'hud-zoneline';
-    const cap = span('hud-cap');
-    cap.textContent = 'M';
-    head.append(this.zone, cap, this.clock);
+    this.relabel();
+    head.append(this.zone, this.cap, this.clock);
     this.column.append(head);
     this.map = new Minimap(this.column, look);
     // The large map belongs to the whole screen, not to the column.
@@ -591,6 +592,13 @@ export class SidePanel {
     this.tracker.append(this.title, ...this.rows.map((r) => r.el), this.timer.el, this.contract.el);
     this.column.append(tier, this.tracker);
     parent.append(this.column);
+  }
+
+  /** The large map may be on another key. */
+  relabel(): void {
+    const key = this.look.cap('map');
+    this.cap.textContent = key;
+    this.cap.hidden = !key;
   }
 
   resize(f: Frame): void {

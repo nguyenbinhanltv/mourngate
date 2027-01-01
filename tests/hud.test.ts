@@ -77,7 +77,7 @@ describe('names on the ground', () => {
       l.z[i] = z;
     });
     l.used = spots.length;
-    const labels = new LootLabels();
+    const labels = new LootLabels(new Look());
     labels.resize(U);
     const cursor = { x: 0, y: 0, inside: true, hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false } as Cursor;
     let plates: Box[] = [];
@@ -807,11 +807,12 @@ describe('how the interface looks', () => {
     expect(look.read(settings)).toBe(false);
     settings.master = 0.1;
     expect(look.read(settings)).toBe(false);
-    for (const patch of [{ warnings: 'clear' }, { flashes: 0.4 }, { numberScale: 1.4 }] as const) {
+    for (const patch of [{ warnings: 'clear' }, { flashes: 0.4 }, { numberScale: 1.4 }, { keys: { guard: 'Digit1' } }] as const) {
       expect(look.read(Object.assign(settings, patch))).toBe(true);
       expect(look.read(settings)).toBe(false);
     }
     expect(look).toMatchObject({ danger: DANGER.clear, flashes: 0.4, numberScale: 1.4 });
+    expect([look.cap('guard'), look.cap('evade'), look.cap('core')]).toEqual(['1', 'Space', '']);
   });
 
   it('keeps a warning on while it takes the beat out of it', () => {

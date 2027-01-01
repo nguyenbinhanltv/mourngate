@@ -12,6 +12,7 @@ import { CONTRACT_WORDS, NAIL_WORDS } from './contract-words';
 import type { Cursor } from './cursor';
 import { FONT, getIcon, makeCanvas, type Ctx } from './icons';
 import { loadItemFile } from './item-files';
+import type { Look } from './look';
 import type { Overlay } from './nameplates';
 
 /** Label colours per Rarity, the same as --rarity-* in theme.css. */
@@ -19,8 +20,6 @@ export const RARITY_COLORS = ['#e9e1de', '#88aebe', '#dfda80', '#d08a4a', '#7fcc
 export const STATION_NAMES: Readonly<Record<StationKind, string>> = {
   smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Crossroads', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest',
 };
-/** Key cap shown beside a station within reach. */
-const USE_KEY = 'G';
 
 const ROWS = 48;
 /** Units of 1 % of the screen height. ref: hud.md loot-labels. */
@@ -72,6 +71,11 @@ export class LootLabels {
   private rowH = 1;
   private stations = 0;
   private bellCount = 0;
+
+  constructor(private readonly look: Look) {}
+
+  /** The key beside a station may be another one: everything is written again. */
+  relabel(): void { this.owner.fill(-1); }
 
   resize(u: number): void {
     this.rowH = Math.ceil(PLATE * u);
@@ -193,8 +197,9 @@ export class LootLabels {
       const lid = place - this.stations - this.bellCount;
       text = station ? STATION_NAMES[station.kind] : lid < 0 ? STANDING_BELL : lid === 0 ? CONTRACT_WORDS[ContractKind.Lid]!.title : NAIL_WORDS[key]!;
       color = lid > 0 ? '#e2c48c' : '#f0ebdc';
-      if (key > 0 && lid <= 0) {
-        drawKeycap(c, USE_KEY, pen + 0.95 * u, top + h / 2, 1.9 * u, 1.95 * u, u);
+      const cap = this.look.cap('interact');
+      if (key > 0 && lid <= 0 && cap) {
+        drawKeycap(c, cap, pen + 0.95 * u, top + h / 2, 1.9 * u, 1.95 * u, u);
         pen += 2.5 * u;
       }
     } else {

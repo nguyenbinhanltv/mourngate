@@ -79,6 +79,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | Hands that hold | voted, measured | Both heroes close their fingers round whatever they carry, with the wrist in line with the forearm; the second hand slides up the handle when the arm does not reach. No change to the game's code: models and clips only |
 | Ice that flies | voted, tested | The bolt of the Rimebinder is a splinter of ice and his Hollow Star a star of twelve blades. Two geometries made in code, nothing to download, one draw each and only while something of theirs is in the air |
 | Nobody strikes unseen | tested, played by the bot | One attack in eight began outside the picture, mostly from below, where the camera shows 5 m. An enemy now has to stand in the picture to begin a blow: casters walk in first and keep to it when they back off. No marker at the edge of the picture is needed, because there is nothing left to mark. Great enemies are not bound by it. |
+| Keys of one's own | tested, played in the browser | Every action of the keyboard can be put on another key, on the page Controls. Two actions never share a key: the other one takes the old key, and the page says so. Basic and core skill may have a key beside the mouse, for whoever has no second button. The action bar, the map, the names of places, the panels and the hints show the chosen key; on Chromium also what the player's own layout prints on it. `core/keys.ts` |
 
 ## Queue
 

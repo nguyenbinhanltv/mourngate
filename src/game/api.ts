@@ -1,3 +1,4 @@
+import type { KeyMap } from './core/keys';
 import type { World } from './sim/world';
 import type { CraftCost } from './systems/crafting';
 import type { EquipSlotT, Item, Profile } from './systems/items';
@@ -95,6 +96,8 @@ export interface GameSettings {
   warnings: 'ember' | 'clear';
   /** Strength of white flashes, bursts of bloom and lightning, 0.15 to 1. */
   flashes: number;
+  /** Actions on other keys than the game's own. */
+  keys: KeyMap;
 }
 
 /**

@@ -73,7 +73,7 @@ export function CharacterDock({ onClose }: { onClose: () => void }): ReactNode {
   const power = wornCount ? Math.round(gear.reduce((sum, it) => sum + (it ? itemPower(it) : 0), 0) / wornCount) : 0;
   return (
     <section className="mg-panel dock dock-right character" aria-labelledby="character-title">
-      <HeadBar title="Character" hotkey="C" active="character" badges={{ skills: freeSkillPoints(p) > 0, paragon: freeParagonPoints(p) > 0 }} />
+      <HeadBar title="Character" action="character" active="character" badges={{ skills: freeSkillPoints(p) > 0, paragon: freeParagonPoints(p) > 0 }} />
       <CloseBtn onClose={onClose} />
       <div className="body">
         <div className="lvl" title={`Level ${p.level}`}><b>{p.level}</b><span className="sr">Level</span></div>

@@ -3,6 +3,7 @@ import type { IsoCam } from '../render/types';
 import { canOpenLid } from '../sim/contracts';
 import type { HeroInput, World } from '../sim/world';
 import { BellState, Life, Slot } from './ids';
+import { actionOf, keyOfEvent, type Action, type KeyMap } from './keys';
 import { clamp01 } from './math';
 
 /** The thing whose name is under the cursor: an index, or -1; the lid is there or not. */
@@ -15,6 +16,8 @@ export interface InputHost {
   /** True while a panel, menu or cutscene owns the controls. */
   blocked(): boolean;
   wasd(): boolean;
+  /** What the player put on other keys. */
+  keys(): KeyMap;
   /** What the names on the screen say is under the cursor (set by the HUD). */
   named(): Named;
   hotkey(key: Hotkey): void;
@@ -22,12 +25,16 @@ export interface InputHost {
 export type Hotkey = 'character' | 'skills' | 'paragon' | 'map' | 'escape' | 'interact' | 'debug' | 'labels-on' | 'labels-off' | 'help';
 
 const bit = (slot: number): number => 1 << slot;
-const KEY_SLOT: Readonly<Record<string, number>> = {
-  KeyQ: Slot.Tactical, KeyE: Slot.Guard, KeyR: Slot.Ultimate, KeyX: Slot.Swap, Space: Slot.Evade, KeyF: Slot.Potion,
+const SLOT_OF: Readonly<Partial<Record<Action, number>>> = {
+  tactical: Slot.Tactical, guard: Slot.Guard, ultimate: Slot.Ultimate, swap: Slot.Swap, evade: Slot.Evade, potion: Slot.Potion, basic: Slot.Basic, core: Slot.Core,
 };
-const KEY_HOT: Readonly<Record<string, Hotkey>> = {
-  KeyC: 'character', KeyI: 'character', KeyK: 'skills', KeyP: 'paragon', Tab: 'map', KeyM: 'map', Escape: 'escape', KeyG: 'interact', F3: 'debug', KeyH: 'help',
+const HOT_OF: Readonly<Partial<Record<Action, Hotkey>>> = {
+  character: 'character', skills: 'skills', paragon: 'paragon', map: 'map', interact: 'interact', help: 'help', labels: 'labels-on',
 };
+/** These two are not for the player to move. */
+const FIXED: Readonly<Record<string, Hotkey>> = { Escape: 'escape', F3: 'debug' };
+/** With a panel open they belong to the focused control, whatever they do in the fight. */
+const PANEL_KEY = /^(?:Tab|Space|Enter|Arrow\w+)$/;
 /** Standard gamepad buttons: A basic, X core, B guard, Y ultimate, RB evade, LB tactical, LT swap, D-pad up potion. */
 const PAD_SLOT: readonly (readonly [number, number])[] = [
   [0, Slot.Basic], [2, Slot.Core], [1, Slot.Guard], [3, Slot.Ultimate], [5, Slot.Evade], [4, Slot.Tactical], [6, Slot.Swap], [12, Slot.Potion],
@@ -106,7 +113,6 @@ export function lidAt(w: World, cam: IsoCam, px: number, py: number): boolean {
 export class InputLayer {
   private readonly keys = new Set<string>();
   private mouse = 0;
-  private held = 0;
   /** Presses since the last sim step; kept until a step consumed them so that quick taps between steps are not lost. */
   private pressed = 0;
   private interact = false;
@@ -137,7 +143,7 @@ export class InputLayer {
   /** The window lost the focus: no key or button that is down now will report its release. */
   private release(): void {
     this.keys.clear();
-    this.mouse = this.held = this.pressed = 0;
+    this.mouse = this.pressed = 0;
     this.interact = false;
     this.host.hotkey('labels-off');
   }
@@ -145,15 +151,13 @@ export class InputLayer {
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
-    if (e.metaKey || e.ctrlKey) return;
-    if (e.code === 'AltLeft' || e.code === 'AltRight') {
-      e.preventDefault();
-      if (!e.repeat) this.host.hotkey('labels-on');
-      return;
-    }
-    const hot = KEY_HOT[e.code];
-    // With a panel open, Tab, arrows and Space belong to the focused control.
-    if (hot && !(this.host.blocked() && (e.code === 'Tab'))) {
+    // A control of a panel has used the key already.
+    if (e.metaKey || e.ctrlKey || e.defaultPrevented) return;
+    const blocked = this.host.blocked();
+    if (blocked && PANEL_KEY.test(e.code)) return;
+    const action = this.actionOf(e.code);
+    const hot = FIXED[e.code] ?? (action && HOT_OF[action]);
+    if (hot) {
       e.preventDefault();
       if (!e.repeat) {
         if (hot === 'interact') this.interact = true;
@@ -161,22 +165,18 @@ export class InputLayer {
       }
       return;
     }
-    if (this.host.blocked()) return;
-    const slot = KEY_SLOT[e.code];
-    if (slot !== undefined) {
-      e.preventDefault();
-      if (!e.repeat) this.pressed |= bit(slot);
-      this.held |= bit(slot);
-    }
+    if (blocked || !action) return;
+    e.preventDefault();
+    const slot = SLOT_OF[action];
+    if (slot !== undefined && !e.repeat) this.pressed |= bit(slot);
     this.keys.add(e.code);
   };
 
   private readonly onKeyUp = (e: KeyboardEvent): void => {
-    if (e.code === 'AltLeft' || e.code === 'AltRight') this.host.hotkey('labels-off');
+    if (this.actionOf(e.code) === 'labels') this.host.hotkey('labels-off');
     this.keys.delete(e.code);
-    const slot = KEY_SLOT[e.code];
-    if (slot !== undefined) this.held &= ~bit(slot);
   };
+  private actionOf(code: string): Action | undefined { return actionOf(this.host.keys(), keyOfEvent(code)); }
 
   private readonly onDown = (e: PointerEvent): void => {
     if (this.host.blocked()) return;
@@ -227,23 +227,32 @@ export class InputLayer {
       out.aimX = _ground.x;
       out.aimZ = _ground.z;
     }
-    if (this.host.wasd()) {
-      if (this.keys.has('KeyW')) out.moveZ -= 1;
-      if (this.keys.has('KeyS')) out.moveZ += 1;
-      if (this.keys.has('KeyA')) out.moveX -= 1;
-      if (this.keys.has('KeyD')) out.moveX += 1;
-      const l = Math.hypot(out.moveX, out.moveZ);
-      if (l > 1) { out.moveX /= l; out.moveZ /= l; }
+    const wasd = this.host.wasd();
+    let keys = 0;
+    out.stand = false;
+    for (const code of this.keys) {
+      const action = this.actionOf(code);
+      if (!action) continue;
+      const slot = SLOT_OF[action];
+      if (slot !== undefined) keys |= bit(slot);
+      // Without W A S D the left button also walks; a key for the same skill only strikes.
+      if (action === 'stand' || (action === 'basic' && !wasd)) out.stand = true;
+      if (!wasd) continue;
+      if (action === 'up') out.moveZ -= 1;
+      else if (action === 'down') out.moveZ += 1;
+      else if (action === 'left') out.moveX -= 1;
+      else if (action === 'right') out.moveX += 1;
     }
-    out.stand = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    out.held = this.held | (this.mouse & 1 ? bit(Slot.Basic) : 0) | (this.mouse & 2 ? bit(Slot.Core) : 0);
+    const l = Math.hypot(out.moveX, out.moveZ);
+    if (l > 1) { out.moveX /= l; out.moveZ /= l; }
+    out.held = keys | (this.mouse & 1 ? bit(Slot.Basic) : 0) | (this.mouse & 2 ? bit(Slot.Core) : 0);
     out.pressed |= this.pressed;
     out.interact ||= this.interact;
     this.pressed = 0;
     this.interact = false;
     this.pollPad(out, w);
     // With WASD the left button never walks, as in twin-stick controls.
-    out.clickMove = this.mode === 'mouse' && !this.host.wasd();
+    out.clickMove = this.mode === 'mouse' && !wasd;
     out.hoverEnemy = w && this.mode === 'mouse' ? this.pickEnemy(w, mx, my) : out.hoverEnemy;
     out.hoverLoot = this.host.named().hoverLoot;
     out.hoverStation = w ? this.pickStation(w, out.aimX, out.aimZ) : -1;

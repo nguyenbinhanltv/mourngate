@@ -7,7 +7,7 @@ import { Glyph, Logo, Rail, Rule } from './art';
 import { Effigy } from './item-art';
 import { markNews } from './run-text';
 import { skillOf } from './skill-text';
-import { Btn, CLASSES, CUE, cx, Strip } from './ui';
+import { Btn, CLASSES, CUE, cx, Strip, useKeyName } from './ui';
 
 const HINTS = [
   'An evade passes through any blow, if it starts in time. Strike back before the ring at your feet runs out, and you strike with full force.',
@@ -28,12 +28,13 @@ export function LoadingScreen({ progress }: { progress: number }): ReactNode {
     const id = setInterval(() => setHint((h) => (h + 1) % HINTS.length), 6000);
     return () => clearInterval(id);
   }, []);
+  const labels = useKeyName()('labels');
   return (
     <div className="screen loading">
       <Backdrop />
       <Logo />
       <div className="load" role="progressbar" aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}><i style={{ transform: `scaleX(${progress})` }} /></div>
-      <p className="hint" aria-live="off">{HINTS[hint]}</p>
+      <p className="hint" aria-live="off">{HINTS[hint]!.replace('Alt', labels || 'Alt')}</p>
     </div>
   );
 }

@@ -223,6 +223,9 @@ async function walk(page) {
     }
     if ((await state()).panel) await shut(id);
     console.log(`${id}: arrows reach ${total - missed.length} of ${total} controls`);
+    // On the page of controls that went over the keys: the ones below press the game's own.
+    const moved = await page.evaluate(() => { const n = Object.keys(__game.profile.settings.keys).length; __game.setSettings({ keys: {} }); return n; });
+    if (moved) console.log(`${id}: ${moved} keys moved, and put back`);
     await page.evaluate(() => T.stock());
   }
 
