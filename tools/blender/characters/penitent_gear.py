@@ -619,6 +619,7 @@ OVER = ['cuirass', 'sleeve_L', 'sleeve_R']
 hangs = lambda p: smoothstep(1.30, 1.12, p[:, 2])
 high = lambda p: smoothstep(1.28, 1.44, p[:, 2])                        # where the mantle lies on his back
 breast = lambda p: smoothstep(1.06, 1.34, p[:, 2])                      # the bell bends by this little between chest and hips
+CAPE = [(f'cape{c}_{{}}', 4) for c in ('Ro', 'Lo')]    # with the inner two the halves are pushed through each other in every strike
 KIT = dict(
     hood_votive=dict(fn=hood_votive, slot='helm', cut='helm', glow=True),
     crown_nails=dict(fn=crown_nails, slot='helm', cut='helm'),
@@ -629,7 +630,7 @@ KIT = dict(
     # quality: mail fills its pictures with edges, at 80 they weigh 0.64 MB; at 72 it is 0.12 less, and nobody sees it
     hauberk=dict(fn=hauberk, slot='chest', cut='chest', spread=4, quality=72, even=.025,
                  borrow=dict(mail=[*BODY, 'sleeve_L', 'sleeve_R', *LEGS, (['cuisse_L', 'cuisse_R'], lap), (['plate_L', 'plate_R'], reach)], pad=BODY[1:], rag=['tabardB', ('belt', lambda p: 5 * smoothstep(1.0, 1.08, p[:, 2]))], cuff_L=['sleeve_L'], cuff_R=['sleeve_R'])),
-    mantle_frost=dict(fn=mantle_frost, slot='chest', cut='chest', spread=4,
+    mantle_frost=dict(fn=mantle_frost, slot='chest', cut='chest', spread=4, hang=dict(parts=['cloak', 'drips'], chains=CAPE, top=(1.30, 1.46)),
                       borrow=dict(tunic=[*BODY, 'sleeve_L', 'sleeve_R', *LEGS, (['cuisse_L', 'cuisse_R'], lap)], cloak=[('cuirass', high), (['cloakL', 'cloakR'], lambda p: 1 - high(p))], fur=['cowl'], ice=['cowl'], clasp=['cowl'], drips=['cloakL', 'cloakR'])),
     cuirass_bell=dict(fn=cuirass_bell, slot='chest', cut='chest', spread=4, glow=True,
                       borrow=dict(bell=[('cuirass', breast), ('belt', lambda p: 1 - breast(p))], embers=[('cuirass', breast), ('belt', lambda p: 1 - breast(p))], clapper=['belt'], skirt=[*BODY[1:], *LEGS, (['cuisse_L', 'cuisse_R'], lap)])),

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-01T20:55:39.143Z",
+  "generatedAt": "2027-01-01T21:10:13.537Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3355,7 +3355,7 @@
       "kind": "gear",
       "path": "gear/penitent/mantle_frost.glb",
       "bytes": 896424,
-      "sha256": "04a8a8ef995da66faed539b864b9f229dd0a884e0e9787cfed7ee4a32899026c",
+      "sha256": "0b5b1c52ad4b991c107fca1d5eede3824ce29df973351e917e8ba05c375c9c6d",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3597,8 +3597,8 @@
       "id": "heroes/gear/penitent-mantle_frost-coif",
       "kind": "icon",
       "path": "ui/heroes/gear/penitent-mantle_frost-coif.webp",
-      "bytes": 12714,
-      "sha256": "8f57f2bde1a3dae46bf3a8981422e3469ad4e85ff10d759bbbf21302db63ffb5",
+      "bytes": 12712,
+      "sha256": "e7f7a29aee41d31621f7aaf5573dda65c6b928822cb9b23769082ce3f57318d0",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3651,8 +3651,8 @@
       "id": "heroes/gear/penitent-mantle_frost",
       "kind": "icon",
       "path": "ui/heroes/gear/penitent-mantle_frost.webp",
-      "bytes": 74534,
-      "sha256": "8427f7fdb3c52c2155295980570406400dc3da5e8ae597c709c5e03e38a02983",
+      "bytes": 75464,
+      "sha256": "db660fc20c35cc296ffe009dad6cd8a8d187a947f70d5e62a12c817b228a8bf1",
       "source": "procedural",
       "licence": "project-made"
     },
