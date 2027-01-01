@@ -24,7 +24,7 @@ These are settled. A critic who argues against them is overruled.
 | The impact of a blow is near white for two or three frames, then cools through gold to dusty rose | `art-bible.md`, 5 |
 | Enemies are darker than the lit floor. Glow on a body means "about to act" or "elite" | `art-bible.md`, 3 |
 | Warnings are never dimmed, covered or made prettier at the cost of being read | `art-bible.md`, 5 |
-| Blue outlines show bodies behind things; a pale net of holes opens a pillar in front of the hero | `expansion-roadmap.md` |
+| Blue outlines show bodies behind things; a pale net of holes opens a pillar in front of the hero (open since round 14, which lowers the pillar instead: `rounds/queue.md`) | `expansion-roadmap.md` |
 
 ## How to fail
 
@@ -42,3 +42,5 @@ What won and what lost, with the votes, is in the record of each system in `roun
 * In a dark scene a strong edge on an enemy helps, even one that looks like noise in a bright scene.
 * Light that gathers round the fight helps in a wide dark hall and is not seen anywhere else.
 * A shaft of light that has an outline is a tube.
+* What flies needs a shape of its own before it needs light. Ice with a form beat a brighter cloud 30 to 0 (round 18).
+* The white arc behind the steel is the force of a swing. Cooler or shorter lost 0 to 24 (round 17).

@@ -6,7 +6,7 @@ import type { Stage, Vfx } from '../render/types';
 import { staysInWeb } from '../render/web';
 import { U } from '../render/uniforms';
 import { BossMode, SCRIPTS, Web } from '../sim/boss';
-import { BELL, BOSS, ENEMIES, LEAP, NAIL, SKILLS, WRIGHT_AI } from '../sim/tuning';
+import { ANSWER, BELL, BOSS, ENEMIES, LEAP, NAIL, SKILLS, WRIGHT_AI } from '../sim/tuning';
 import { CONTRACT_GROUP, type World } from '../sim/world';
 import { E, Particles, R } from './particles';
 import { PRESETS } from './presets';
@@ -629,6 +629,13 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         start('evade', p);
         return;
       }
+      case Ev.Answer: {
+        const p = fill(e.x, e.z, e.dx, e.dz, e.b ? 2.1 : 1.15);
+        p.variant = w.hero.classId;
+        p.power = e.b ? 1 : 0.5;
+        start('answer', p);
+        return;
+      }
       case Ev.HeroHit: {
         if (e.v <= 0 || e.flags & HitFlag.Dot) return;
         const p = fill(e.x, e.z, e.dx, e.dz, 1);
@@ -823,6 +830,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       aura.fx.x = covered;
       aura.fx.z = empowered * (1 - 0.4 * height);
       aura.fx.w = w.hero.classId;
+      aura.fx2.y = w.hero.dead ? 0 : Math.max(0, w.hero.answerT) / ANSWER.seconds;
       aura.object.visible = empowered > 0.02;
       bolts.sync(w, dt);
       afflictions.sync(w, dt);

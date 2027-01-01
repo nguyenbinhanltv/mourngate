@@ -5,7 +5,7 @@ A pose is a normal mg pose plus these channels:
         az 0 = ahead, + = to his left; el + = up, beyond 90 = over the head and behind; roll = where the cutting edge looks:
         0 to his left (right-to-left cut), -180 to his right, -90 down (overhead blow).
   grip  1 = left hand on the hilt, 0 = the left arm follows its own channels
-  open  0 = left fist, 1 = open hand
+  open  0 = left fist round a handle, 1 = open hand
 """
 import json
 import math
@@ -77,7 +77,8 @@ def blade(az, el, roll):
 class Arm:
     """One two-bone arm over a whole clip. Every frame offers a grid of elbow swivels and of rolls of the fist around the grip; the cheapest
     smooth path through all frames wins, so the wrist stays close to straight and the elbow never pops."""
-    SWIVEL, L_ROLL, R_ROLL = np.radians(np.arange(-90, 91, 10)), np.radians(np.arange(-150, 151, 15)), np.radians(np.arange(-45, 46, 15))
+    SWIVEL, L_ROLL, R_ROLL = np.radians(np.arange(-90, 91, 10)), np.radians(np.arange(-150, 151, 15)), np.radians(np.arange(-75, 76, 15))
+    LIMIT, GIVE = 34, .75                               # degrees a wrist bends before the weapon gives way, and how much of the rest it gives
 
     def __init__(self, R, s, rep):
         self.R, self.s, self.m, self.rep = R, s, 1 if s == '_L' else -1, rep
@@ -180,6 +181,50 @@ class Arm:
             self.rep.setdefault('twist' + self.s, []).append(abs(math.degrees(tw)))
 
 
+    def ease(self, fr, S, q, old, k=None, loop=False):
+        """Nobody breaks his wrist for the line of a blade: past LIMIT the weapon turns towards the line of the forearm. Places the arm in every frame."""
+        turns = []
+        for f, P in enumerate(fr):
+            at, T, aim = S[f].translation.copy(), S[f], None
+            for _ in range(6):
+                self.place(P, T, q[f, 0], q[f, 1], 1.0, old[f])
+                fo, ha = ((P[b].to_3x3() @ Vector((0, 1, 0))).normalized() for b in (self.fo, self.ha))
+                b = math.degrees(fo.angle(ha))
+                if aim is None:
+                    aim = b if b < self.LIMIT else self.LIMIT + (b - self.LIMIT) * (1 - self.GIVE * (k[f] if k else 1.0))
+                if b - aim < .5:
+                    break
+                T = Matrix.Translation(at) @ Quaternion(ha.cross(fo), math.radians(b - aim)).to_matrix().to_4x4() @ Matrix.Translation(-at) @ T
+            turns.append((T.to_3x3() @ S[f].to_3x3().inverted()).to_quaternion().to_exponential_map())
+        t = np.array(turns)
+        for _ in range(2):                                               # a hand gives gradually
+            e = np.concatenate([t[-2:-1], t, t[1:2]] if loop else [t[:1], t, t[-1:]])
+            t = (e[:-2] + 2 * e[1:-1] + e[2:]) / 4
+        for n in ('miss', 'wrist', 'twist'):
+            self.rep.pop(n + self.s, None)
+        for f, P in enumerate(fr):
+            at = Matrix.Translation(S[f].translation)
+            self.place(P, at @ Quaternion(Vector(t[f]).normalized() if t[f].any() else UP, float(np.linalg.norm(t[f]))).to_matrix().to_4x4() @ at.inverted() @ S[f], q[f, 0], q[f, 1], 1.0, old[f])
+
+    def slide(self, fr, real, low, high, G, loop):
+        """Where the second hand holds the handle in every frame, metres from the first: at `low`, and no further away than the arm reaches."""
+        out = []
+        for P, S, g in zip(fr, real, G):
+            c0 = {b: P[b].copy() for b in (self.cl,)}
+            for z in np.arange(low, high + .001, .01):
+                P[self.cl] = c0[self.cl].copy()
+                tgt = (S @ Matrix.Translation((0, 0, float(z))) @ self.back).translation
+                if g < .5 or (tgt - self.shoulder(P, tgt, 1.0)).length < (self.l1 + self.l2) * .985:
+                    break
+            P[self.cl] = c0[self.cl]
+            out.append(float(z))
+        out = np.array(out)
+        for _ in range(4):
+            e = np.concatenate([out[-2:-1], out, out[1:2]] if loop else [out[:1], out, out[-1:]])
+            out = np.maximum(out, (e[:-2] + 2 * e[1:-1] + e[2:]) / 4)        # it slides, it does not jump
+        return out
+
+
 def solve(R, clip, report=None):
     rep = {}
     keep, A._springs = A._springs, lambda *a: None
@@ -187,7 +232,7 @@ def solve(R, clip, report=None):
         fr = A.solve(R, clip)
     finally:
         A._springs = keep
-    tk = {k: A._Track(clip.special, k, d) for k, d in (('sw', (-.33, .15, -.45, -38, -36, -58)), ('grip', 0.0), ('open', 0.0))}
+    tk = {k: A._Track(clip.special, k, d) for k, d in (('sw', STANCE['sw']), ('grip', 0.0), ('open', 0.0))}
     N = len(fr) - 1
     old = [{b: M.copy() for b, M in P.items()} for P in fr]
     at = lambda k, f: tk[k](f / N)
@@ -202,14 +247,14 @@ def solve(R, clip, report=None):
         S[-1].translation = o + LEFT * v[0] + FWD * v[1] + UP * v[2]
         C.append(right.costs(P, S[-1], right.shoulder(P, (S[-1] @ right.back).translation, 1.0)))
     q = right.path(C, clip.loop)
-    for f, P in enumerate(fr):
-        right.place(P, S[f], q[f, 0], q[f, 1], 1.0, old[f])
+    right.ease(fr, S, q, old, loop=clip.loop)
     # left hand: on the hilt, wherever the right one really is
     real = [P['hand_R'] @ R.rest['hand_R'].inverted() @ right.sock for P in fr]
     if max(G) > .001:
         C, H = [], []
+        at_ = left.slide(fr, real, GRIP, -.115, G, clip.loop)
         for f, P in enumerate(fr):
-            H.append(real[f] @ Matrix.Translation((0, 0, GRIP)))
+            H.append(real[f] @ Matrix.Translation((0, 0, at_[f])))
             C.append(left.costs(P, H[-1], left.shoulder(P, (H[-1] @ left.back).translation, G[f])) * max(G[f], .02))
         q = left.path(C, clip.loop)
         for f, P in enumerate(fr):
@@ -247,13 +292,13 @@ def fing(R, P, s, op):
     P[b] = M @ (r.inverted() @ q @ r).to_4x4()
 
 
-def pauldron(R, P, s, lim):
-    """Half of the swing of the upper arm, up to `lim` degrees: a rigid shell that never folds."""
+def pauldron(R, P, s, lim, share=.42):
+    """That share of the swing of the upper arm, up to `lim` degrees: a rigid shell that never folds."""
     cl, up, b = 'clavicle' + s, 'upperarm' + s, 'pauldron' + s
     C = P[cl].to_3x3() @ R.rest[cl].to_3x3().inverted()
     d0, d1 = C @ R.dir[up], (P[up].to_3x3() @ Vector((0, 1, 0))).normalized()
     ax, an = d0.rotation_difference(d1).to_axis_angle()
-    q = Quaternion(ax, min(an * .42, math.radians(lim)))
+    q = Quaternion(ax, min(an * share, math.radians(lim)))
     T = R.carry(P, b).translation
     P[b] = Matrix.Translation(T) @ (q.to_matrix() @ C @ R.rest[b].to_3x3()).to_4x4()
 
@@ -374,7 +419,7 @@ def springs(cape=None, tab=None, spread=.0, **kw):
 # --- poses -----------------------------------------------------------------------------------------------------------
 # ready: the sword hangs low in front of the right foot, the heavy shoulder leads, the pale chest stays open
 STANCE = dict(hips=(3, -15, 0), hips_pos=(-.015, -.01, -.065), spine=(4, -3, 0), chest=(6, -8, -1), neck=(2, 8, 0), head=(-1, 20, 0), foot_L=(.035, .18, 0, 0, 12), foot_R=(-.065, -.16, 0, 0, 38),
-              sw=(-.33, .15, -.45, -38, -36, -58), grip=0.0, open=.22, upperarm_L=(6, 0, -25), forearm_L=(36, 0, 0))
+              sw=(-.3, .125, -.51, -54, -22, -58), grip=0.0, open=0.0, upperarm_L=(6, 0, -25), forearm_L=(36, 25, 0), hand_L=(0, 50, 0))      # the empty hand shows its back: from the front one looks into the hollow of the fist
 FIGHT = {**STANCE, 'sw': (-.12, .40, -.36, -30, -33, -60), 'grip': 1.0, 'open': 0.0}      # both hands on the hilt
 SPR = springs()
 FAST = springs(cape=dict(stiffness=80, damping=8, gravity=.42, inertia=.95))
@@ -394,29 +439,29 @@ def step(t):
 
 
 def moves():
-    c = [Act('idle', 3.2, [(0, {}), (.28, dict(hips_pos=(-.028, -.012, -.075), hips=(3, -14, 1.5), chest=(7, -9, -2), head=(1, 28, -2), sw=(-.335, .155, -.46, -41, -37, -58))),
-                           (.55, dict(hips_pos=(-.03, -.01, -.082), hips=(4, -13, 2), spine=(5, -4, -1), chest=(8, -10, -2), head=(2, 24, -2), sw=(-.34, .15, -.465, -44, -37.5, -58), upperarm_L=(8, 0, -23), forearm_L=(40, 0, 0))),
-                           (.8, dict(hips_pos=(-.018, -.01, -.07), head=(-3, 4, 1), chest=(5, -6, 0), sw=(-.33, .15, -.45, -39, -35, -58)))], base=STANCE, loop=True, breathe=(1.8, 2), noise=.35, overlap=.10,
+    c = [Act('idle', 3.2, [(0, {}), (.28, dict(hips_pos=(-.028, -.012, -.075), hips=(3, -14, 1.5), chest=(7, -9, -2), head=(1, 28, -2), sw=(-.305, .13, -.52, -57, -23, -58))),
+                           (.55, dict(hips_pos=(-.03, -.01, -.082), hips=(4, -13, 2), spine=(5, -4, -1), chest=(8, -10, -2), head=(2, 24, -2), sw=(-.31, .125, -.525, -60, -24, -58), upperarm_L=(8, 0, -23), forearm_L=(40, 0, 0))),
+                           (.8, dict(hips_pos=(-.018, -.01, -.07), head=(-3, 4, 1), chest=(5, -6, 0), sw=(-.3, .125, -.51, -55, -21, -58)))], base=STANCE, loop=True, breathe=(1.8, 2), noise=.35, overlap=.10,
              springs=springs(cape=dict(flutter=.05), tab=dict(flutter=.03)))]
     # walk: heavy and level, shoulders against hips, the sword swings a little behind the step
     w = dict(foot_L=(0, 0, 0, 0, 7), foot_R=(0, 0, 0, 0, 11), hips=(6, 0, 0), spine=(5, 0, 0), chest=(6, 0, 0), neck=(0, 0, 0), head=(-8, 0, 0))
-    c.append(Act('walk', 32 / 30, [(0, dict(hips=(6, -9, -2), spine=(5, 3, 0), chest=(6, 10, 2), head=(-8, -3, 0), hips_pos=(-.010, 0, -.068), sw=(-.335, .20, -.44, -36, -30, -58), upperarm_L=(-20, 0, -27), forearm_L=(26, 0, 0))),
-                                   (.1, dict(hips=(7, -6, 1), spine=(5, 2, 0), chest=(7, 8, 0), hips_pos=(.012, 0, -.088), sw=(-.335, .20, -.45, -37, -32, -58), upperarm_L=(-18, 0, -27), forearm_L=(26, 0, 0))),
-                                   (.33, dict(hips=(5, 2, 3), chest=(5, -1, -2), hips_pos=(.026, 0, -.034), sw=(-.34, .15, -.45, -44, -31, -58), upperarm_L=(4, 0, -26), forearm_L=(32, 0, 0))),
-                                   (.5, dict(hips=(6, 9, 2), spine=(5, -3, 0), chest=(6, -13, -2), head=(-8, 5, 0), hips_pos=(.010, 0, -.068), sw=(-.355, .10, -.46, -50, -34, -58), upperarm_L=(24, 0, -27), forearm_L=(42, 0, 0))),
-                                   (.6, dict(hips=(7, 6, -1), spine=(5, -2, 0), chest=(7, -11, 0), hips_pos=(-.012, 0, -.088), sw=(-.355, .10, -.47, -50, -35, -58), upperarm_L=(23, 0, -27), forearm_L=(43, 0, 0))),
-                                   (.83, dict(hips=(5, -2, -3), chest=(5, 1, 2), hips_pos=(-.026, 0, -.034), sw=(-.345, .16, -.45, -43, -31, -58), upperarm_L=(2, 0, -26), forearm_L=(32, 0, 0)))],
+    c.append(Act('walk', 32 / 30, [(0, dict(hips=(6, -9, -2), spine=(5, 3, 0), chest=(6, 10, 2), head=(-8, -3, 0), hips_pos=(-.010, 0, -.068), sw=(-.305, .18, -.44, -39, -19, -58), upperarm_L=(-20, 0, -27), forearm_L=(26, 0, 0))),
+                                   (.1, dict(hips=(7, -6, 1), spine=(5, 2, 0), chest=(7, 8, 0), hips_pos=(.012, 0, -.088), sw=(-.305, .18, -.45, -40, -21, -58), upperarm_L=(-18, 0, -27), forearm_L=(26, 0, 0))),
+                                   (.33, dict(hips=(5, 2, 3), chest=(5, -1, -2), hips_pos=(.026, 0, -.034), sw=(-.31, .13, -.45, -47, -20, -58), upperarm_L=(4, 0, -26), forearm_L=(32, 0, 0))),
+                                   (.5, dict(hips=(6, 9, 2), spine=(5, -3, 0), chest=(6, -13, -2), head=(-8, 5, 0), hips_pos=(.010, 0, -.068), sw=(-.325, .08, -.46, -53, -23, -58), upperarm_L=(24, 0, -27), forearm_L=(42, 0, 0))),
+                                   (.6, dict(hips=(7, 6, -1), spine=(5, -2, 0), chest=(7, -11, 0), hips_pos=(-.012, 0, -.088), sw=(-.325, .08, -.47, -53, -24, -58), upperarm_L=(23, 0, -27), forearm_L=(43, 0, 0))),
+                                   (.83, dict(hips=(5, -2, -3), chest=(5, 1, 2), hips_pos=(-.026, 0, -.034), sw=(-.315, .14, -.45, -46, -20, -58), upperarm_L=(2, 0, -26), forearm_L=(32, 0, 0)))],
                  base={**STANCE, **w}, loop=True, gait=dict(stride=1.6, lift=.10, duty=.60, width=1.15, heel=38, toe=18), overlap=.05,
                  springs=springs(cape=dict(gravity=.55, flutter=.05), tab=dict(wind=(0, .22, 0), gravity=.4), spread=.05)))
     # run: leaning into it, blade trailing low behind the right hip, free arm driving; lowest in mid-stance, highest between the steps
-    rb = dict(hips=(20, 0, 0), spine=(10, 0, 0), chest=(10, 0, 0), neck=(-7, 0, 0), head=(-22, 0, 0), foot_L=(0, 0, 0, 0, 2), foot_R=(0, 0, 0, 0, 4), grip=0.0, forearm_L=(80, 0, 0), upperarm_L=(5, 0, -26), open=0.0)
+    rb = dict(hips=(20, 0, 0), spine=(10, 0, 0), chest=(10, 0, 0), neck=(-7, 0, 0), head=(-22, 0, 0), foot_L=(0, 0, 0, 0, 2), foot_R=(0, 0, 0, 0, 4), grip=0.0, forearm_L=(80, 0, 0), upperarm_L=(5, 0, -26), open=.2)
     lA, lB = dict(hips=(19, -14, -2), spine=(10, 5, 0), chest=(10, 18, 3), upperarm_L=(-48, 0, -18), forearm_L=(66, 0, 0)), dict(hips=(19, 14, 2), spine=(10, -5, 0), chest=(10, -20, -3), upperarm_L=(50, 0, -22), forearm_L=(92, 0, 0))
-    c.append(Act('run', 16 / 30, [(0, {**lA, 'hips_pos': (-.008, .03, -.085), 'sw': (-.34, .07, -.45, -146, -6, -35)}),
-                                  (.13, dict(hips=(23, -8, 3), spine=(11, 3, 0), chest=(11, 10, 0), hips_pos=(.014, .035, -.135), upperarm_L=(-34, 0, -20), forearm_L=(74, 0, 0), sw=(-.35, .04, -.48, -150, -9, -35))),
-                                  (.38, dict(hips=(17, 8, 1), spine=(9, -3, 0), chest=(9, -12, -2), hips_pos=(.006, .05, -.035), upperarm_L=(34, 0, -23), forearm_L=(90, 0, 0), sw=(-.37, -.05, -.42, -160, 1, -35))),
-                                  (.5, {**lB, 'hips_pos': (.008, .03, -.085), 'sw': (-.375, -.09, -.45, -163, -6, -35)}),
-                                  (.63, dict(hips=(23, 8, -3), spine=(11, -3, 0), chest=(11, -12, 0), hips_pos=(-.014, .035, -.135), upperarm_L=(38, 0, -21), forearm_L=(88, 0, 0), sw=(-.37, -.07, -.48, -160, -10, -35))),
-                                  (.88, dict(hips=(17, -8, -1), spine=(9, 3, 0), chest=(9, 10, 2), hips_pos=(-.006, .05, -.035), upperarm_L=(-32, 0, -20), forearm_L=(70, 0, 0), sw=(-.35, .03, -.42, -150, 1, -35)))],
+    c.append(Act('run', 16 / 30, [(0, {**lA, 'hips_pos': (-.008, .03, -.085), 'sw': (-.395, -.11, -.52, -166, -10, -56)}),
+                                  (.13, dict(hips=(23, -8, 3), spine=(11, 3, 0), chest=(11, 10, 0), hips_pos=(.014, .035, -.135), upperarm_L=(-34, 0, -20), forearm_L=(74, 0, 0), sw=(-.405, -.14, -.55, -170, -13, -56))),
+                                  (.38, dict(hips=(17, 8, 1), spine=(9, -3, 0), chest=(9, -12, -2), hips_pos=(.006, .05, -.035), upperarm_L=(34, 0, -23), forearm_L=(90, 0, 0), sw=(-.42, -.23, -.49, -179, -3, -56))),
+                                  (.5, {**lB, 'hips_pos': (.008, .03, -.085), 'sw': (-.425, -.27, -.52, -182, -10, -56)}),
+                                  (.63, dict(hips=(23, 8, -3), spine=(11, -3, 0), chest=(11, -12, 0), hips_pos=(-.014, .035, -.135), upperarm_L=(38, 0, -21), forearm_L=(88, 0, 0), sw=(-.42, -.25, -.55, -179, -14, -56))),
+                                  (.88, dict(hips=(17, -8, -1), spine=(9, 3, 0), chest=(9, 10, 2), hips_pos=(-.006, .05, -.035), upperarm_L=(-32, 0, -20), forearm_L=(70, 0, 0), sw=(-.405, -.15, -.49, -170, -3, -56)))],
                  base={**STANCE, **rb}, loop=True, gait=dict(stride=3.5, lift=.26, duty=.30, width=.72, heel=62, toe=10), overlap=.03,
                  springs=springs(cape=dict(stiffness=78, damping=9, gravity=.24, inertia=.35, flutter=.20, collide=.12, floor=.12), spread=.42,
                                  tab=dict(stiffness=90, damping=10, gravity=.12, inertia=.2, floor=.12, wind=(0, .85, 0)))))
@@ -473,10 +518,10 @@ def skills():
     c.append(Act('tactical', .7, [(0, {**mix(STANCE, coil, .5), 'reach_L': (.36, .05, 1.0), 'reach_w_L': .5}), (.13, coil, 'out'), (.19, {**coil, 'chest': (1, 34, 7)}, 'linear'), (.286, throw, 'in'), (.35, {**throw, 'hips_pos': (0, .19, -.215), 'reach_L': (.02, 1.16, 1.27)}, 'out'),
                                   (.42, {**throw, 'open': .3, 'hand_L': (-10, 0, 0), 'reach_L': (.03, 1.10, 1.24)}, 'inout'), (.54, haul, 'in'), (.68, {**haul, 'hips_pos': (0, -.08, -.17), 'reach_L': (.21, .46, 1.88)}, 'out'), (1, {**STANCE, 'reach_L': (.38, .16, .98)}, 'inout')],
                  base=STANCE, overlap=.012, springs=FAST, events=strike('tactical', [cue(.05, 'skill.gallowschains.cast', 'Socket_LeftHand'), cue(.29, 'skill.gallowschains.impact', SG), step(.28), vfx(.286, 'gallowschains')])))
-    lift = dict(hips=(-2, -8, 0), hips_pos=(0, -.02, -.02), spine=(-4, -2, 0), chest=(-8, -8, -4), head=(-4, 14, 0), foot_L=(.05, .14, 0, 0, 14), foot_R=(-.07, -.12, 0, 0, 34), sw=(-.34, .24, .02, -12, -58, 0), reach_L=(.22, .40, 1.40), reach_w_L=1.0, open=0.0)
-    plant = dict(hips=(5, -12, 0), hips_pos=(0, .02, -.15), spine=(0, -4, 0), chest=(-4, -12, -4), neck=(0, 8, 0), head=(4, 18, 0), foot_L=(.10, .20, 0, 0, 20), foot_R=(-.13, -.17, 0, 0, 40), sw=(-.38, .22, -.30, -12, -47, 0), reach_L=(.03, .27, 1.26), reach_w_L=1.0, open=0.0)
-    c.append(Act('guard', .38, [(0, {**mix(STANCE, lift, .55), 'sw': (-.36, .28, -.12, -28, -62, -20), 'reach_L': (.30, .32, 1.2), 'reach_w_L': .7}), (.17, lift, 'out'), (.316, plant, 'in'), (.42, {**plant, 'hips_pos': (0, .02, -.175), 'sw': (-.38, .22, -.275, -12, -47, 0)}, 'out'),
-                                (.74, plant, 'inout'), (1, {**mix(plant, STANCE, .7), 'sw': (-.35, .20, -.32, -32, -50, -40), 'reach_L': (.22, .26, 1.12), 'reach_w_L': .4}, 'inout')],
+    lift = dict(hips=(-2, -8, 0), hips_pos=(0, -.02, -.02), spine=(-4, -2, 0), chest=(-8, -8, -4), head=(-4, 14, 0), foot_L=(.05, .14, 0, 0, 14), foot_R=(-.07, -.12, 0, 0, 34), sw=(-.305, .25, .02, -30, -58, 0), reach_L=(.22, .40, 1.40), reach_w_L=1.0, open=0.0)
+    plant = dict(hips=(5, -12, 0), hips_pos=(0, .02, -.15), spine=(0, -4, 0), chest=(-4, -12, -4), neck=(0, 8, 0), head=(4, 18, 0), foot_L=(.10, .20, 0, 0, 20), foot_R=(-.13, -.17, 0, 0, 40), sw=(-.345, .23, -.3, -30, -47, 0), reach_L=(.03, .27, 1.26), reach_w_L=1.0, open=0.0)
+    c.append(Act('guard', .38, [(0, {**mix(STANCE, lift, .55), 'sw': (-.325, .29, -.12, -46, -62, -20), 'reach_L': (.30, .32, 1.2), 'reach_w_L': .7}), (.17, lift, 'out'), (.316, plant, 'in'), (.42, {**plant, 'hips_pos': (0, .02, -.175), 'sw': (-.345, .23, -.275, -30, -47, 0)}, 'out'),
+                                (.74, plant, 'inout'), (1, {**mix(plant, STANCE, .7), 'sw': (-.315, .21, -.32, -50, -50, -40), 'reach_L': (.22, .26, 1.12), 'reach_w_L': .4}, 'inout')],
                  base=STANCE, overlap=.01, springs=SPR, events=strike('guard', [cue(.0, 'skill.reliquaryward.cast', 'Socket_Chest'), cue(.316, 'skill.reliquaryward.impact', SG), vfx(.316, 'reliquaryward')])))
     # requiem: the body of the leap only. The game lifts him by 1.6 m between .117 and .61 and carries him to the aim (docs/blender-export-spec.md)
     sink = dict(hips=(24, -12, 0), hips_pos=(0, -.06, -.36), spine=(15, -4, 0), chest=(13, -12, 0), neck=(-6, 6, 0), head=(-26, 12, 0), foot_L=(.04, .17, 0, 0, 10), foot_R=(-.06, -.17, 0, -8, 30), sw=(-.20, .30, -.36, -34, -18, -50), grip=.8)

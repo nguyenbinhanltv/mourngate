@@ -1,4 +1,5 @@
 import { vec3 } from 'three/tsl';
+import { LOOKS } from '../../core/looks';
 import { E, R } from '../particles';
 import { AMBER, DANGER, decal, emitRing, preset, punch, ramp, rgb, ring, span, sq, ss, type Ctx, type F, type V3 } from '../shared';
 import { ball, flame } from './looks';
@@ -43,6 +44,6 @@ export default preset({
       emitRing(E.stone, i.x, 0.1, i.z, 0.4, 8, 1, 1, 0.9);
       decal('scorch', i.x, i.z, i.yaw, i.radius * 1.1);
     });
-    b.cue(HIT + 0.03, (i) => emitRing(E.soot, i.x, 0.6, i.z, i.radius * 0.35, 9, 0.8, 0.9, 1.3));
+    b.cue(HIT + 0.03, (i) => emitRing(E.soot, i.x, 0.6, i.z, i.radius * 0.35, LOOKS.charred ? 4 : 9, 0.8, 0.9, LOOKS.charred ? 0.85 : 1.3));
   },
 });

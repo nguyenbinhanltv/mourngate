@@ -1,4 +1,5 @@
 import type { VfxPreset } from '@/contracts/vfx-preset';
+import answer from './answer';
 import bellcall from './bellcall';
 import belltoll from './belltoll';
 import bloodburst from './bloodburst';
@@ -58,5 +59,5 @@ export const PRESETS: readonly VfxPreset[] = [
   impactring, hitspark, critburst, frostnova, umbralburst, shatter, thermal, hemorrhage, detonate,
   bloodburst, emberdeath, boneburst, waxsplash,
   slamcrack, chainline, cindermeteor, bosstoll, naildrive, cordpull, coffinlid, frostbomb, volatileorb, lightningmark, poisonpool, gravering, gravespawn,
-  levelup, potion, evade, lootflare, breakage, portal, herodeath, belltoll, bellcall,
+  levelup, potion, evade, answer, lootflare, breakage, portal, herodeath, belltoll, bellcall,
 ];

@@ -263,6 +263,17 @@ export const NAIL = {
   gain: 2,
 } as const;
 
+/**
+ * The Answer: a blow that goes through an evade may be answered. The next basic attack or core skill strikes everybody
+ * with full force, and fills the stagger bar faster.
+ */
+export const ANSWER = {
+  /** Seconds after the blow went through. An evade takes 0.4 of them, and the core skill 0.3 until it strikes. */
+  seconds: 1.5,
+  /** Times the stagger of the skill. */
+  stagger: 2,
+} as const;
+
 /** The step of the skill that runs: a swing of the combo, or the Last Nail. */
 export function runningStep(h: { classId: number; slot: number; combo: number; nail: number }): SkillStep | undefined {
   const def = SKILLS[h.classId]?.[h.slot];
@@ -375,7 +386,7 @@ export const ENEMIES: Readonly<Record<number, EnemyDef>> = {
     ],
   },
   [EnemyType.Wright]: {
-    id: 'wright', name: 'Wystan, the Blind Coffinwright', hp: 9000, speed: 3.5, accel: 10, turnRate: 3, radius: 1.35, height: 5, mass: 1000, keepMin: 0, keepMax: 3.4, xp: 900, flinch: 0, elite: { hp: 1, scale: 1 },
+    id: 'wright', name: 'Wystan, the Blind Coffinwright', hp: 9400, speed: 3.5, accel: 10, turnRate: 3, radius: 1.35, height: 5, mass: 1000, keepMin: 0, keepMax: 3.4, xp: 900, flinch: 0, elite: { hp: 1, scale: 1 },
     attacks: [
       atk({ id: 'nail', name: 'Taking the Measure', anim: Anim.Attack2, windup: 0.35, active: 0.05, recover: 1.1, range: 30, damage: 30, hazard: HazardKind.CoffinNail, radius: 1.7 }),
       atk({ id: 'cord', name: 'Drawing the Cord', anim: Anim.Special1, windup: 2, active: 0.1, recover: 1, range: 30, damage: 44, hazard: HazardKind.Cord, radius: 0.8, weight: 'heavy' }),
@@ -657,6 +668,25 @@ export const NAV = {
   hashCell: 2,
 } as const;
 
+/**
+ * What the player sees of the ground, in metres from the hero: the picture of the game at 16 to 9, 0.5 m inside its edge and above the
+ * bar of the skills, for a chest 1 m over the floor (`render/camera.ts`; `tests/sim-sight.test.ts` holds the two together). The camera
+ * looks down at a slant, so there is less room below the hero than above him, and less to the sides the farther down. Nobody begins
+ * a blow from outside. Great enemies themselves are not bound by it.
+ */
+export const SIGHT = {
+  up: 6.8,
+  down: 4.9,
+  /** Half the width at the height of the hero, and how much of it is lost per metre down. */
+  side: 8.1,
+  lean: 0.377,
+  /** The picture is wider while an elite or a great enemy is near (`CAMERA.framing`). An elite counts on it for himself, in a great fight everybody does. */
+  elite: 1.2,
+  great: 1.5,
+  /** Casters leave themselves this much room between the edge and the place they back off to. */
+  room: 1.5,
+};
+
 /** Behaviour of every enemy but the boss (sim/enemies.ts). */
 export const AI = {
   /** Climbing out of the ground, and how deep it starts. */
@@ -672,7 +702,7 @@ export const AI = {
   strikes: 4,
   casts: 3,
   strikeWindow: 0.5,
-  /** Casters farther away than this are off screen and hold fire. */
+  /** Casters farther away than this hold fire, also in the corners of the picture. What the player sees is SIGHT. */
   castRange: 9,
   /** Attack chances that add up to less than 1 are taken with this share per decision: a leap is an event, not a habit. */
   rareShare: 0.4,

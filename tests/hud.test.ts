@@ -190,6 +190,58 @@ describe('damage numbers', () => {
     t.clear();
     expect(t.count).toBe(0);
   });
+
+  /** One frame on a picture of 1280 x 720 with every head at one point: the boxes of the settled digits, in the order of drawing. */
+  const frame = (t: CombatText, x: number, y: number, bars: number[] = []): { left: number; right: number; top: number; bottom: number }[] => {
+    const boxes: ReturnType<typeof frame> = [];
+    const cam: Pick<IsoCam, 'worldToScreen'> = { worldToScreen: (_x, _y, _z, out) => void Object.assign(out, { x, y, visible: true }) };
+    const ctx = { drawImage() {} } as unknown as Overlay['ctx'];
+    // The box that is touched has a cell to spare on both sides, and a digit fills the middle 56 % of its height.
+    t.draw({ ctx, dpr: 1, u: 7.2, width: 1280, bars, touch: (bx, by, w, h) => void boxes.push({ left: bx + h, right: bx + w - h, top: by + h * 0.22, bottom: by + h * 0.78 }) }, cam, 0);
+    return boxes;
+  };
+  const meet = (a: ReturnType<typeof frame>[number], b: ReturnType<typeof frame>[number]): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const settled = (t: CombatText): void => { (t as unknown as { t: Float32Array }).t.fill(0.3); };
+
+  it('find a place of their own by one head, and keep off the life bar', () => {
+    const t = new CombatText();
+    t.resize(7.2);
+    for (let i = 0; i < 9; i++) t.add(i, 0, 1, 0, 90 + i, i % 3 ? 0 : HitFlag.Crit);
+    settled(t);
+    const bar = [620, 388, 40, 6];
+    const boxes = frame(t, 640, 400, bar);
+    expect(boxes).toHaveLength(9);
+    boxes.forEach((a, i) => boxes.forEach((b, j) => { if (i < j) expect(meet(a, b), `${i} and ${j}`).toBe(false); }));
+    for (const a of boxes) {
+      expect(meet(a, { left: 620, right: 660, top: 388, bottom: 394 })).toBe(false);
+      // Near enough to belong to that head.
+      expect(Math.abs((a.left + a.right) / 2 - 640)).toBeLessThan(10 * 7.2);
+    }
+  });
+
+  it('stay under the bar of the great enemy and inside the picture', () => {
+    for (const [x, edge] of [[640, 9.4 * 7.2], [200, 0]] as const) {
+      const t = new CombatText();
+      t.resize(7.2);
+      for (let i = 0; i < 4; i++) t.add(i, 0, 1, 0, 90, HitFlag.Crit);
+      settled(t);
+      for (const a of frame(t, x, 4)) expect(a.top, `at ${x}`).toBeGreaterThanOrEqual(edge);
+    }
+  });
+
+  it('drop small ones where nobody could read them, and never a critical one', () => {
+    const t = new CombatText();
+    t.resize(7.2);
+    for (let i = 0; i < 40; i++) t.add(i, 0, 1, 0, 9000, 0);
+    settled(t);
+    frame(t, 640, 400);
+    expect(t.count).toBeLessThan(40);
+    expect(t.count).toBeGreaterThan(8);
+    const before = t.count;
+    for (let i = 0; i < 5; i++) t.add(50 + i, 0, 1, 0, 9000, HitFlag.Crit);
+    frame(t, 640, 400);
+    expect(t.count).toBe(before + 5);
+  });
 });
 
 describe('message log', () => {

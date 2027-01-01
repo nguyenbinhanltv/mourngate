@@ -10,7 +10,7 @@ import { LOOKS } from '../core/looks';
 import { angleDelta, clamp, clamp01, damp, dist2, lerp, lerpAngle } from '../core/math';
 import { ENEMIES, runningStep, SKILLS } from '../sim/tuning';
 import type { FallenSim, HeroSim, World } from '../sim/world';
-import { covered, forward, pullOf } from './ahead';
+import { covered, coveredByLimbs, forward, LIMBS, pullOf } from './ahead';
 import { DEFAULT_WEAPON, disposeTree, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
 import { applyRows, bakeEnd, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
 import { applyGear, gearUniforms, TAKES_DYE, type GearUniforms } from './gear';
@@ -554,6 +554,8 @@ const TRAIL_FROST = trail(0xe6f8ff, 0x6fbcf0, 0x26323c);
 const TRAIL_SHADOW = trail(0xe8dcff, 0x9470e0, 0x241d30);
 const TRAIL_LOOK: Readonly<Record<number, TrailLook>> = { [DamageType.Fire]: TRAIL_FIRE, [DamageType.Frost]: TRAIL_FROST, [DamageType.Shadow]: TRAIL_SHADOW };
 const TRAIL_STRENGTH = { light: 0.72, medium: 0.9, heavy: 1.1 } as const;
+/** Glow of the blade while he may give the Answer; 1 = the heaviest skill. He strikes from it, so it has to be seen from above. */
+const ANSWER_HEAT = 2.2;
 /** Clip share by which the trail starts before the first and ends after the last damage frame. */
 const TRAIL_LEAD = 0.07;
 const TRAIL_TAIL = 0.05;
@@ -768,10 +770,13 @@ export class HeroView {
       if (e.life[i] === Life.Free) continue;
       const near = e.z[i]! - z;
       const radius = e.radius[i]!;
-      const share = covered(e.x[i]! - x, near, radius, ENEMIES[e.type[i]!]!.height * (e.scale[i] || 1));
+      const side = e.x[i]! - x;
+      const height = ENEMIES[e.type[i]!]!.height * (e.scale[i] || 1);
+      const limbs = LOOKS.found * (LIMBS[e.type[i]!] ?? 0);
+      const share = Math.max(covered(side, near, radius, height), limbs && coveredByLimbs(side, near, limbs, height));
       if (share <= 0) continue;
       most = Math.max(most, share);
-      pull = Math.max(pull, pullOf(near, radius));
+      pull = Math.max(pull, pullOf(near, Math.max(radius, limbs)));
     }
     this.ahead = damp(this.ahead, forward(most), AHEAD_SPEED, dt);
     // The distance is kept while he goes back, or he would sink into the body.
@@ -839,6 +844,11 @@ export class HeroView {
       if (on) this.trail.setLook(l);
       if (weight !== 'light' && phase < clip.hitEnd) want = weight === 'heavy' ? 1 : 0.45;
       if (want > 0) this.bladeHeat.value.copy(l.edge);
+    }
+    // A blow went through his evade: the steel glows until he has answered it, or until it is too late.
+    if (h.answerT > 0 && !h.dead) {
+      want = ANSWER_HEAT;
+      this.bladeHeat.value.copy((h.classId === ClassId.Rimebinder ? TRAIL_FROST : TRAIL_WARM).edge);
     }
     this.heat = damp(this.heat, want, want > this.heat ? 16 : 7, dt);
     const c = this.bladeHeat.value;

@@ -16,6 +16,8 @@ import { clearAdds, dodge, fight, hall, holdLife, slay } from './sim-hall';
  *
  * Written anew when bodies began to keep farther apart and drops to land only where the hero fits. Alone he did the same
  * to the last digit; with his escort round him he stands elsewhere, and strikes as often (docs/rounds/queue.md, round 9).
+ * And when casters began to strike only from inside the picture (round 19): the same again, alone to the last digit, and other
+ * places with the votaries of his last phase.
  */
 const FILE = fileURLToPath(new URL('./fixtures/cantor-trace.json', import.meta.url));
 const RECORD = process.env.TRACE === 'record';
@@ -54,8 +56,8 @@ function trace(w: World, steps: number, each: (step: number) => void): Row[] {
   for (let step = 1; step <= steps; step++) {
     each(step);
     dodge(w, inp);
-    // Notices are words, not the fight.
-    for (const v of run(w, inp, 1)) if (v.type !== Ev.Toast) hash.add(v.type, v.a, v.b, v.x, v.z, v.dx, v.dz, v.v, v.w, v.flags);
+    // Notices are words, not the fight, and that a blow went through an evade is about the hero.
+    for (const v of run(w, inp, 1)) if (v.type !== Ev.Toast && v.type !== Ev.Answer) hash.add(v.type, v.a, v.b, v.x, v.z, v.dx, v.dz, v.v, v.w, v.flags);
     const b = w.boss;
     if (b >= 0) hash.add(e.y[b]!, e.anim[b]!, e.animT[b]!, e.stagger[b]!, e.stun[b]!, e.vx[b]!, e.vz[b]!);
     for (let k = 0; k < h.cap; k++) if (h.active[k]) hash.add(k, h.x[k]!, h.z[k]!, h.yaw[k]!, h.r[k]!, h.r2[k]!, h.t[k]!, h.damage[k]!);

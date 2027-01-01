@@ -1,7 +1,8 @@
 import { mix, vec2, vec3 } from 'three/tsl';
 import { E, R } from '../particles';
 import { DANGER, decal, emitRing, line, noise, noiseV, preset, punch, ramp, rgb, ribbon, ring, rnd, span, ss, type Ctx, type F, type V2, type V3 } from '../shared';
-import { cracks } from './looks';
+import { look as on } from '../../render/uniforms';
+import { charred, cracks } from './looks';
 
 const HIT = 0.62;
 const BOLTS = 3;
@@ -46,8 +47,10 @@ export default preset({
         const k = ss(HIT - 0.003, HIT, g.p);
         const cool = span(g.p, HIT + 0.02, 0.98).oneMinus() as F;
         const area = ss(1, 0.6, g.r.add(rag.mul(0.5)) as F).mul(k) as F;
-        const heat = cracks(m.mul(1.6) as V2, g.seed, cool).mul(area).mul(cool.pow(1.5)).mul(0.8).add(punch(g.p, HIT + 0.005, 0.005, HIT + 0.12, 2).mul(ss(1, 0, g.r)));
-        return { glow: ramp(heat.clamp(0, 1) as F, DANGER), paint: rgb(0x0a0706), alpha: area.mul(ss(1, 0.85, g.p)).mul(0.75) as F };
+        const net = cracks(m.mul(1.6) as V2, g.seed, cool).mul(area) as F;
+        const char = charred(m, g.r, g.a, g.seed, net);
+        const heat = net.mul(cool.pow(1.5)).mul(0.8).add(punch(g.p, HIT + 0.005, 0.005, HIT + 0.12, 2).mul(ss(1, 0, g.r)));
+        return { glow: ramp(heat.clamp(0, 1) as F, DANGER), paint: mix(rgb(0x0a0706), char.paint, on('charred')) as V3, alpha: mix(area.mul(0.75), char.cover.mul(k), on('charred')).mul(ss(1, 0.85, g.p)) as F };
       },
     });
     b.stream(0, HIT, 22, (i) => emitRing(E.dangerSpark, i.x, 0.1, i.z, i.radius * 0.6, 1, -0.4, 1, 0.45));

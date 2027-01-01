@@ -88,6 +88,8 @@ export const Ev = {
   ContractBeat: 40,
   /** The hero reached his own body. a = ClassId it fell with, b = wave of an earlier run or 0 for one that fell in this run, x/z = where, v = ash it held. */
   Fallen: 41,
+  /** A blow went through his evade, or he answers it. a = SkillSlot of the answer or -1, b = 0 it may be given now / 1 it is given, x/z = hero, dx/dz = where he goes or strikes, v = seconds to give it. */
+  Answer: 42,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

@@ -1,3 +1,4 @@
+import { EnemyType } from '../core/ids';
 import { CAMERA } from './camera';
 
 /**
@@ -13,6 +14,11 @@ const HERO = { half: 0.35, tall: 1.85 } as const;
 const SOLID = 0.7;
 /** What a body holds in front of itself, metres: a club, a censer, a lid. */
 const REACH = 1;
+/**
+ * How far the great enemies reach from their middle, metres: the arms with their bells, the pipes on a bent back, the maul.
+ * All of it hides the hero as well as the trunk does, also when the trunk stands beside or behind him.
+ */
+export const LIMBS: Readonly<Record<number, number>> = { [EnemyType.Boss]: 4.2, [EnemyType.Wright]: 3 };
 /** Shares of the hero that are covered: below the first he stays where he is, from the second on he is in front. */
 const FROM = 0.5;
 const TO = 0.75;
@@ -33,6 +39,13 @@ export function covered(side: number, near: number, radius: number, height: numb
   const up = clamp01((height - Math.max(0, near - r) * RISE) / HERO.tall);
   const across = clamp01((r + HERO.half - Math.abs(side)) / (2 * HERO.half));
   return up * across;
+}
+
+/** The same for limbs that reach `limbs` metres to every side: nobody knows here where they are at the moment, so he counts as covered wherever they can be. */
+export function coveredByLimbs(side: number, near: number, limbs: number, height: number): number {
+  const width = 2 * HERO.half;
+  const up = clamp01((height - Math.max(0, near - limbs) * RISE) / HERO.tall);
+  return up * clamp01((limbs - Math.abs(side)) / width) * clamp01((near + limbs) / width);
 }
 
 /** How far that share brings him forward, 0 to 1. */

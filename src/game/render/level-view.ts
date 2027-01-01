@@ -7,6 +7,7 @@ import { BELL_HANG, KIT, type KitPiece, type KitPieceId } from '@/contracts/kit'
 import { CellType, type LevelDef, type LightDef, type StationKind } from '@/contracts/level';
 import { CAP, CELL } from '../core/constants';
 import { BreakableKind, ContractKind, ContractState } from '../core/ids';
+import { LOOKS } from '../core/looks';
 import { clamp01, damp } from '../core/math';
 import { Rng } from '../core/rng';
 import { inGrave } from '../sim/contracts';
@@ -18,7 +19,7 @@ import { createFooting, deep, type FloorPlan } from './footing';
 import { createFixtures, GlyphKind, type Fixtures, type FlameSize, type FlameSpec, type GlyphSpec, type MistSpec, type ShaftSpec } from './fixtures';
 import { GroundBaker, setGround } from './ground-field';
 import { dealLooks, type Kit, type KitAsset } from './kit-loader';
-import { bakeGlow, bakeMask, cellAt, distanceField, fbm, OCCLUDER_KEEP, SHAFT_RADIUS, type EnvRole, type LevelFields } from './materials-env';
+import { bakeGlow, bakeMask, cellAt, distanceField, fbm, OCCLUDER_KEEP, SHAFT_RADIUS, topAndSnow, type EnvRole, type LevelFields } from './materials-env';
 import { createTerrain } from './terrain';
 import type { LevelView, Stage } from './types';
 import { HERO_SHADOW_LAYER, U } from './uniforms';
@@ -42,6 +43,8 @@ const CULL_SLACK = CULL_STEP + 0.15;
 const NO_CLIP = 1e4;
 /** Seconds for an occluder to vanish or come back. */
 const FADE_TIME = 0.18;
+/** Seconds that it stays away after it has hidden him for the last time. In a fight he crosses the same line of sight again and again. */
+const STAY_AWAY = 0.9;
 
 const UP = new Vector3(0, 1, 0);
 const _q = new Quaternion();
@@ -109,7 +112,7 @@ class PieceBatch {
     }
   }
 
-  /** `extra`: clip height for the role clip, else how much of the snow stays on it. */
+  /** `extra`: clip height for the role clip, `topAndSnow` for occluders, else how much of the snow stays on it. */
   add(x: number, y: number, z: number, yaw: number, scale: number, tint: number, seed: number, extra = 1): number {
     const i = this.count++;
     this.c.set([tint, seed, 0, extra], i * 4);
@@ -134,6 +137,14 @@ class PieceBatch {
     const s = this.slot[i]!;
     if (s < 0) return;
     this.gpuC.array[s * 4 + 2] = v;
+    this.upload(this.gpuC, 2);
+  }
+  /** Height above which an instance of the role clip is not drawn. */
+  clip(i: number, height: number): void {
+    this.c[i * 4 + 3] = height;
+    const s = this.slot[i]!;
+    if (s < 0) return;
+    this.gpuC.array[s * 4 + 3] = height;
     this.upload(this.gpuC, 2);
   }
   /** Takes effect with the next refresh. */
@@ -407,8 +418,11 @@ const STAYS = /^bell_standing/;
 
 class Occluders {
   private readonly list: { batch: PieceBatch; i: number; x: number; z: number; sin: number; cos: number; x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; probes: number; leader: number; flame0: number; flame1: number }[] = [];
+  private readonly hung: { batch: PieceBatch; i: number; frame: number; top: number }[] = [];
   private level = new Float32Array(0);
   private want = new Uint8Array(0);
+  /** Seconds that each one still stays away. */
+  private away = new Float32Array(0);
 
   /** `flame0..flame1` are the flames that burn on this piece. */
   add(batch: PieceBatch, i: number, x: number, y: number, z: number, yaw: number, scale: number, flame0: number, flame1: number): void {
@@ -419,10 +433,16 @@ class Occluders {
       y0: Math.max(OCCLUDER_KEEP, y), y1: y + max.y * scale, probes: STAYS.test(id) ? ON_HIM : PROBES.length, leader: -1, flame0, flame1,
     });
   }
+  /** The grille of a gate is cut with the frame it hangs in: raised, it stayed in the air over a frame that was gone. */
+  hang(batch: PieceBatch, i: number, x: number, z: number, top: number): void {
+    const frame = this.list.findIndex((o) => Math.hypot(o.x - x, o.z - z) < 0.5);
+    if (frame >= 0) this.hung.push({ batch, i, frame, top });
+  }
   /** Torches and banners follow the wall they hang on. */
   link(): void {
     this.level = new Float32Array(this.list.length);
     this.want = new Uint8Array(this.list.length);
+    this.away = new Float32Array(this.list.length);
     for (const o of this.list) {
       if (KIT[o.batch.asset.id].solid !== 0) continue;
       let best = 1.1;
@@ -438,11 +458,14 @@ class Occluders {
   }
 
   update(hx: number, hz: number, cx: number, cy: number, cz: number, dt: number, fixtures: Fixtures): void {
-    const { list, level, want } = this;
+    const { list, level, want, away } = this;
     for (let k = 0; k < list.length; k++) {
       const o = list[k]!;
       const dx = o.x - hx, dz = o.z - hz;
-      want[k] = dx * dx + dz * dz < 121 && hides(o, hx, hz, cx, cy, cz) ? 1 : 0;
+      const near = dx * dx + dz * dz < 121;
+      const now = near && hides(o, hx, hz, cx, cy, cz);
+      away[k] = !near ? 0 : now ? STAY_AWAY : Math.max(0, away[k]! - dt);
+      want[k] = now || (LOOKS.lowered && away[k]! > 0) ? 1 : 0;
     }
     const step = dt / FADE_TIME;
     for (let k = 0; k < list.length; k++) {
@@ -454,6 +477,7 @@ class Occluders {
       level[k] = next;
       o.batch.fade(o.i, next);
       if (o.flame1 > o.flame0) fixtures.setFlames(o.flame0, o.flame1, 1 - next);
+      if (LOOKS.lowered) for (const h of this.hung) if (h.frame === k) h.batch.clip(h.i, h.top + (OCCLUDER_KEEP - h.top) * next);
     }
   }
 }
@@ -619,7 +643,8 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const place = (id: KitPieceId, x: number, y: number, z: number, yaw: number, scale: number, occluder?: boolean): number => {
     const role = roleOf(id, y, scale, occluder);
     const batch = batches.get(id, role);
-    const i = batch.add(x, y, z, yaw, scale, rng.range(0.88, 1.12), rng.next(), FRESH.test(id) ? 0.3 : SWEPT.test(id) ? 0.12 : 1);
+    const snow = FRESH.test(id) ? 0.3 : SWEPT.test(id) ? 0.12 : 1;
+    const i = batch.add(x, y, z, yaw, scale, rng.range(0.88, 1.12), rng.next(), role === 'occluder' ? topAndSnow(y + kit.get(id).max.y * scale, snow) : snow);
     const { flames: anchors, parts } = kit.get(id);
     if (CARRIES.test(id)) for (const { geometry } of parts) field.mesh(geometry, x, y, z, yaw, scale, STEPS.test(id));
     if (role === 'occluder') occluders.add(batch, i, x, y, z, yaw, scale, flames.length, flames.length + anchors.length / 3);
@@ -701,7 +726,9 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const grilles = level.gates.length > 0 ? batches.get('gate_grille', 'clip') : null;
   const gates = level.gates.map((g) => {
     const open = g.needs.length === 0;
-    return { i: grilles!.add(g.x, open ? GATE_RISE : 0, g.z, g.rotY, 1, 1, 0.5, GATE_CLIP), x: g.x, z: g.z, yaw: g.rotY, y: open ? GATE_RISE : 0, v: 0, t: 0, fresh: true };
+    const i = grilles!.add(g.x, open ? GATE_RISE : 0, g.z, g.rotY, 1, 1, 0.5, GATE_CLIP);
+    occluders.hang(grilles!, i, g.x, g.z, GATE_CLIP);
+    return { i, x: g.x, z: g.z, yaw: g.rotY, y: open ? GATE_RISE : 0, v: 0, t: 0, fresh: true };
   });
 
   for (const l of level.lights) {

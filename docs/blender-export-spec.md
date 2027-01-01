@@ -102,6 +102,8 @@ Empties (nodes without a mesh), each exactly once. Axes are given in the rest po
 
 A weapon is attached to `Socket_RightHand` with no further offset, so the socket alone decides how it lies in the hand.
 
+For the heroes the socket comes out of the same `Handle` that the fist is closed round (`tools/blender/characters/grip.py`): a place in the hand, a radius, and a tilt, which is how far the handle lies off straight across the palm. 34° for the Penitent, whose blade goes on in the line of the arm; 5° for the staff of the Rimebinder. Move the handle and never the socket alone, or it runs through the fingers again. The fingers belong fully to `fingers_*`, the thumb to `hand_*`. A wrist may bend by 34°; past that the weapon gives way by three quarters of the rest (`Arm.LIMIT`, `Arm.GIVE`).
+
 ### 4.4 Clips
 
 One glTF animation per clip, named as below.
@@ -389,7 +391,7 @@ Two GLBs. Every id below is one node at the top of the scene with that exact nam
 * Sizes are outer sizes. Up to 5 cm or 12 % off is fine (whichever is more), but ends that meet a neighbour must be exact: tiles and walls sit on a 2 m grid.
 * Rock, drifts, trees and mounds should go 0.1 to 0.5 m below the ground, because the floor is not flat. That part does not count as height.
 * **Collision** comes from the table, not from the mesh. What sticks out of the solid footprint can be walked through. A body comes as close as 0.42 m to it, so keep what lies about below 1 m within that.
-* **Fades**: such a piece dissolves above 1.2 m when it hides the hero. Close the mesh on all sides: the cut shows its inside, which the game paints dark. A wide stub is hollow at the cut and looks like fur, so `pillar_broken_a` has a lid inside at 1.26 m, just below it.
+* **Fades**: such a piece is cut down to 1.2 m, from the top, when it hides the hero. Close the mesh on all sides: the cut shows its inside, at every height on its way down, and the game paints that as dark rubble. A wide stub is hollow at the cut and looks like fur, so `pillar_broken_a` has a lid inside at 1.26 m, just below it.
 * **Fire.** An empty named `flame_1`, `flame_2`, ... below the node marks the root of each flame. Do not model the flame itself: the game adds fire, glow and light.
 * `chest_lid` turns around its pivot; `gate_grille` slides up; `bell_standing_bell` hangs below its pivot, the axis it swings around. All three are nodes of their own.
 * **Looks that take turns.** A second look of a piece is a node of its own with the same size and solid. The level deals out `bones_pile`, `rubble_s` and `rug_runner` (`LOOKS` in `levels/builder.ts`), which also turns every second round about. `pillar_broken_b` and `pillar_broken_c` are dealt out by the picture alone (`dealLooks` in `kit-loader.ts`): the level knows only the first, and keeps its place and turn.
@@ -572,7 +574,7 @@ Written by the script. "Stand-in" means that the code still draws it.
 | File | Width x depth x height | Triangles | Joints | Clips, cuts |
 | --- | --- | --- | --- | --- |
 | `penitent` | 1.46 x 0.73 x 2.07 | 38,517 | 53 | attack1 0.5 s strike 0.26, attack2 0.5 s strike 0.26, attack3 0.7 s strike 0.33, core 0.67 s strike 0.34, death 0.9 s, evade 0.33 s, guard 0.37 s strike 0.32, hit 0.3 s, idle 3.2 s, run 0.53 s, spawn 0.9 s, stun 1.4 s, tactical 0.7 s strike 0.29, ultimate 1 s strike 0.61, walk 1.07 s |
-| `rimebinder` | 1.32 x 0.7 x 2.06 | 31,837 | 52 | attack1 0.4 s strike 0.35, attack2 0.4 s strike 0.33, attack3 0.53 s strike 0.36, core 0.6 s strike 0.4, death 0.73 s, evade 0.33 s, guard 0.37 s strike 0.32, hit 0.3 s, idle 3.2 s, run 0.6 s, spawn 0.9 s, stun 1.4 s, tactical 0.57 s strike 0.43, ultimate 1.07 s strike 0.48, walk 0.97 s |
+| `rimebinder` | 1.31 x 0.7 x 2.06 | 31,837 | 52 | attack1 0.4 s strike 0.35, attack2 0.4 s strike 0.33, attack3 0.53 s strike 0.36, core 0.6 s strike 0.4, death 0.73 s, evade 0.33 s, guard 0.37 s strike 0.32, hit 0.3 s, idle 3.2 s, run 0.6 s, spawn 0.9 s, stun 1.4 s, tactical 0.57 s strike 0.43, ultimate 1.07 s strike 0.48, walk 0.97 s |
 | `husk` | 1.83 x 1.15 x 1.57 | 6,489 | 38 | attack1 0.9 s strike 0.39, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.47 s, spawn 0.9 s, special1 1.43 s strike 0.35, stun 1.4 s, walk 0.8 s |
 | `votary` | 1.34 x 1.09 x 2.3 | 8,928 | 40 | attack1 1.37 s strike 0.43, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.47 s, spawn 0.9 s, special1 1.83 s strike 0.63, stun 1.4 s, walk 0.73 s |
 | `hauler` | 2.92 x 2.65 x 2.73 | 12,995 | 37 | attack1 1.93 s strike 0.46, attack2 1.47 s strike 0.47, death 0.9 s, death2 0.9 s, hit 0.33 s, idle 3.2 s, run 0.8 s, spawn 0.9 s, special1 2.6 s strike 0.35, stun 1.4 s, walk 1.07 s |

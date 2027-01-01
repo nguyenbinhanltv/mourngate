@@ -3,7 +3,7 @@ import { Color, Group, Mesh, Vector3 } from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUES } from '@/game/audio/cues';
 import { Ev } from '@/game/core/events';
-import { BellEnd, BellRule, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, Slot, Tier } from '@/game/core/ids';
+import { BellEnd, BellRule, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, ProjectileKind, Slot, Tier } from '@/game/core/ids';
 import { BELL_LIGHT } from '@/game/render/bell-look';
 import { CONTRACT_LIGHT } from '@/game/render/contract-glyph';
 import { GroundBaker, setGround } from '@/game/render/ground-field';
@@ -13,7 +13,8 @@ import { BossMode, Web } from '@/game/sim/boss';
 import { cordCount } from '@/game/sim/bosses/wright';
 import { hazardSpec, spawnBurst, spawnHazard } from '@/game/sim/hazards';
 import { Source } from '@/game/sim/ledger';
-import { BELL, BOSS_AI, CONTRACT, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
+import { projectileSpec, spawnProjectile } from '@/game/sim/projectiles';
+import { ANSWER, BELL, BOSS_AI, CONTRACT, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
 import { CONTRACT_GROUP, createInput, type World } from '@/game/sim/world';
 import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
@@ -23,7 +24,7 @@ import { contactOf, E, Particles, R, RingStyle, TOLLS } from '@/game/vfx/particl
 import { PRESETS } from '@/game/vfx/presets';
 import { BELL_MOUTH } from '@/game/vfx/presets/bosstoll';
 import { RING_SIZE } from '@/game/vfx/presets/footring';
-import { FROST, GOLD, liveResources, type Stop } from '@/game/vfx/shared';
+import { cloneGeometry, FROST, GOLD, liveResources, type Stop } from '@/game/vfx/shared';
 import { createVfx, HEAVY_BUDGET, type VfxSystem } from '@/game/vfx/system';
 import { arena, input, press, run } from './sim-arena';
 import { circle, clearAdds, fight, holdLife, slay } from './sim-hall';
@@ -115,6 +116,21 @@ describe('effect system', () => {
     const ring = fx.children.find((o) => o.name === 'footring')!;
     expect((ring.userData.fx as { x: number }).x).toBe(0);
     expect((ring.children[0]!.userData.fx2 as { x: number }).x).toBe(RING_SIZE);
+  });
+
+  it('runs a clock round the hero while he may give the Answer', () => {
+    const { vfx, fx } = bench();
+    const w = arena();
+    const left = (): number => (fx.children.find((o) => o.name === 'footring')!.children[0]!.userData.fx2 as { y: number }).y;
+    for (const [seconds, share] of [[0, 0], [ANSWER.seconds, 1], [ANSWER.seconds / 2, 0.5], [-0.01, 0]] as const) {
+      w.hero.answerT = seconds;
+      vfx.update(w, DT);
+      expect(left()).toBeCloseTo(share);
+    }
+    w.hero.answerT = 1;
+    w.hero.dead = 1;
+    vfx.update(w, DT);
+    expect(left()).toBe(0);
   });
 
   it('shows the foot ring through bodies only while they stand between hero and camera', () => {
@@ -503,6 +519,55 @@ describe('the boss', () => {
     vfx.clear();
     moment(Ev.EnemyDeath, EnemyType.Boss);
     expect(shown('bosstoll')).toBe(1);
+  });
+});
+
+describe('missiles in flight', () => {
+  const KINDS = [ProjectileKind.FrostShard, ProjectileKind.BoneSpear, ProjectileKind.FrostOrb, ProjectileKind.WaxOrb];
+  const shown = (kinds: readonly number[]): { at(layer: string): number[] } => {
+    const w = arena();
+    const { vfx, fx } = bench();
+    // The star flies with the radius that the skill has in the rules: its look once asked for a larger one and was never seen.
+    const { radius } = SKILLS[ClassId.Rimebinder]![Slot.Core]!;
+    kinds.forEach((kind, i) => spawnProjectile(w, projectileSpec(kind, 0, i * 3, 0, 0, 1, 7, kind === ProjectileKind.FrostOrb ? radius : 0.35, 1)));
+    vfx.update(w, DT);
+    return {
+      at(layer) {
+        const mesh = fx.getObjectByName(layer) as Mesh & { count: number };
+        const own = mesh.geometry.getAttribute('aBody').array;
+        const body = { 'shot bodies': 0, 'shot splinters': 1, 'shot stars': 2 }[layer];
+        return mesh.visible ? [...Array(mesh.count).keys()].filter((k) => own[k * 4]! > 0 && own[k * 4 + 2] === body) : [];
+      },
+    };
+  };
+
+  it('gives the bolt, the spear and the star a body each, and the orb of wax none', () => {
+    const all = shown(KINDS);
+    expect(all.at('shot splinters')).toEqual([0]);
+    expect(all.at('shot bodies')).toEqual([1]);
+    expect(all.at('shot stars')).toEqual([2]);
+    const wax = shown([ProjectileKind.WaxOrb]);
+    for (const layer of ['shot splinters', 'shot bodies', 'shot stars']) expect(wax.at(layer)).toEqual([]);
+  });
+
+  it.each(['splinter', 'star'] as const)('has a %s that is closed and shows its outside', (kind) => {
+    const g = cloneGeometry(kind);
+    const p = g.getAttribute('position').array;
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    let volume = 0;
+    const sides = new Map<string, number>();
+    const name = (v: Vector3): string => v.toArray().map((x) => (Math.round(x * 1e4) / 1e4 || 0).toFixed(4)).join();
+    for (let i = 0; i < p.length; i += 9) {
+      a.fromArray(p, i); b.fromArray(p, i + 3); c.fromArray(p, i + 6);
+      for (const [from, to] of [[a, b], [b, c], [c, a]] as const) {
+        sides.set(`${name(from)}>${name(to)}`, (sides.get(`${name(from)}>${name(to)}`) ?? 0) + 1);
+        sides.set(`${name(to)}>${name(from)}`, (sides.get(`${name(to)}>${name(from)}`) ?? 0) - 1);
+      }
+      volume += a.dot(b.cross(c)) / 6;
+    }
+    expect([...sides.values()].filter((n) => n !== 0), 'every edge has a face on both sides').toEqual([]);
+    expect(volume).toBeGreaterThan(0);
+    g.dispose();
   });
 });
 

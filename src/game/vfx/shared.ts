@@ -383,6 +383,14 @@ function gridGeometry(nu: number, nv: number): BufferGeometry {
   g.setIndex(idx);
   return g;
 }
+/** Corners three by three, a normal for every face. */
+const faceted = (pos: number[], edges: number[]): BufferGeometry => {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(edges), 2));
+  g.computeVertexNormals();
+  return g;
+};
 /** Irregular crystal: five sides, tip off centre, height 1, foot radius 1, flat faces. uv = how far to the left and to the right edge of a face, 0..1. */
 function spikeGeometry(): BufferGeometry {
   const n = 5;
@@ -404,11 +412,52 @@ function spikeGeometry(): BufferGeometry {
     tri(b, c, d, 1, 0, 0, 1, 1, 0);
     tri(c, tip, d, 0, 1, 0, 0, 1, 0);
   }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('uv', new BufferAttribute(new Float32Array(edges), 2));
-  g.computeVertexNormals();
-  return g;
+  return faceted(pos, edges);
+}
+/** One crystal from ring to ring, flat faces, a point at both ends. `rings` are height and radius, `to` turns and moves a corner to its place. */
+function crystal(pos: number[], edges: number[], n: number, from: number, rings: readonly (readonly [number, number])[], tip: number, to: (x: number, y: number, z: number) => number[]): void {
+  const at = (k: number, i: number): number[] => {
+    const [y, r] = rings[k]!;
+    const a = ((i % n) / n) * TAU + k * 0.3;
+    const own = r * (1 + 0.24 * Math.sin((i % n) * 2.4 + 1));
+    return to(Math.cos(a) * own, y, Math.sin(a) * own);
+  };
+  const tri = (a: number[], b: number[], c: number[], ...uv: number[]): void => void (pos.push(...a, ...b, ...c), edges.push(...uv));
+  const last = rings.length - 1;
+  for (let i = 0; i < n; i++) {
+    tri(to(0, from, 0), at(0, i), at(0, i + 1), 0, 0, 0, 1, 1, 0);
+    for (let k = 0; k < last; k++) {
+      tri(at(k, i), at(k + 1, i), at(k, i + 1), 0, 1, 0, 1, 1, 0);
+      tri(at(k, i + 1), at(k + 1, i), at(k + 1, i + 1), 1, 0, 0, 1, 1, 0);
+    }
+    tri(at(last, i), to(0, tip, 0), at(last, i + 1), 0, 1, 0, 0, 1, 0);
+  }
+}
+/** A splinter of ice in flight, along Y from -0.5 to its tip at 0.5, with two smaller ones in its wake. Radius 1: the layer makes it thin. */
+function splinterGeometry(): BufferGeometry {
+  const pos: number[] = [];
+  const edges: number[] = [];
+  crystal(pos, edges, 5, -0.5, [[-0.16, 0.72], [0.14, 1]], 0.5, (x, y, z) => [x, y, z]);
+  for (const [x0, y0, z0, k] of [[1.5, -0.3, 0.5, 0.42], [-1.35, -0.42, -0.7, 0.34]] as const) crystal(pos, edges, 4, -0.5, [[0.05, 0.8]], 0.5, (x, y, z) => [x * k * 1.3 + x0, y * k + y0, z * k * 1.3 + z0]);
+  return faceted(pos, edges);
+}
+/** A star of ice, radius 1: twelve blades of three lengths out of one heart. The distance from the middle is how far up a blade one is. */
+function starGeometry(): BufferGeometry {
+  const pos: number[] = [];
+  const edges: number[] = [];
+  const g = (1 + Math.sqrt(5)) / 2;
+  const axes: [number, number, number][] = [];
+  for (const a of [-1, 1]) for (const b of [-g, g]) axes.push([0, a, b], [a, b, 0], [b, 0, a]);
+  axes.forEach(([x0, y0, z0], i) => {
+    const l = Math.hypot(x0, y0, z0);
+    const d = [x0 / l, y0 / l, z0 / l] as const;
+    const s = Math.hypot(d[2], d[0]) > 0.1 ? [d[2] / Math.hypot(d[2], d[0]), 0, -d[0] / Math.hypot(d[2], d[0])] as const : [1, 0, 0] as const;
+    const u = [s[1] * d[2] - s[2] * d[1], s[2] * d[0] - s[0] * d[2], s[0] * d[1] - s[1] * d[0]] as const;
+    const long = [1, 0.66, 0.84][i % 3]!;
+    const wide = 0.115 + 0.03 * (i % 2);
+    crystal(pos, edges, 4, 0.02, [[0.3, wide]], long, (x, y, z) => [0, 1, 2].map((k) => s[k]! * x + d[k]! * y + u[k]! * z));
+  });
+  return faceted(pos, edges);
 }
 function mergeFlat(parts: BufferGeometry[]): BufferGeometry {
   const pos: number[] = [];
@@ -441,6 +490,8 @@ const GEOMETRY = {
   strip: () => gridGeometry(72, 6),
   card: () => gridGeometry(1, 8),
   spike: spikeGeometry,
+  splinter: splinterGeometry,
+  star: starGeometry,
   /** Oval chain link along Y, 1 high, 0.62 wide. */
   link: () => new TorusGeometry(0.22, 0.075, 6, 14).scale(1.05, 1.7, 1.05),
   /** Forged nail, point down, 1 high. */

@@ -736,6 +736,8 @@ describe('An Open Grave', () => {
       placeHero(world, 0, 18, Math.PI);
       world.enemies.x[i] = 0;
       world.enemies.z[i] = -12;
+      // Not in the middle of a charge that he began before.
+      world.enemies.state[i] = EnemyState.Chase;
       run(world, input(), seconds(2));
       const z = world.enemies.z[i]!;
       run(world, input(), seconds(1));

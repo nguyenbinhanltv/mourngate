@@ -204,7 +204,157 @@ Nine stills, three judges, one pair twice the same; a repair.
 
 Named by all three on both sides: the hero cannot be found before Osmund, worst under his hammer (`cantor.2`, `cantor.5`, `cantor.8`).
 
-### Dark halls, the beam of the ultimate, litter (beside the rounds)
+## Round 11: the hero before the great enemies
+
+`found` counts the limbs of Osmund (4.2 m from his middle) and of Wystan (3 m) as a body that hides the hero. Round 6 had counted only the trunk, so he stayed
+a dim shape under a bell, beside the trunk and behind the pipes of a bent back. Written down as a repair in the queue of round 10, before any picture of it.
+Fourteen stills in two folders, three judges, one pair twice the same; each moment was played twice, because the switch changes a value that takes time. The
+dust in the air does not fall the same way the second time, so single bright points differ in every pair; where nothing covers the hero nothing else does.
+
+| Folder | Moments | Votes | Defect seen |
+|---|---|---|---|
+| `v1` | Osmund and Wystan, seeds 1, 2, 4, 8 | 14 to 0, 10 the same | 9 times before, 0 after |
+| `v2` | both, seeds 3, 5, 6 | 0 to 0, 18 the same | none |
+
+**Kept.** Osmund alone in `v1`: 12 to 0. In `v2` he is free, or the trunk covers him and the old rule was enough.
+
+Named on both sides: the damage number over Osmund is cut by the upper edge of the picture (`cantor.2`), and the thin edge of a red cone is faint.
+
+## Round 12: fire on the ground
+
+`charred` replaces the flat black disc under a falling stone, a heavy blow and a stroke of lightning by streaks that run out from the middle, with the floor
+between them and a dark bed under every glowing crack; the stone and the orb throw four small puffs of soot instead of nine large ones. Written down as a
+repair in the queue of round 10. Thirteen stills, each moment played twice, three judges, one pair twice the same.
+
+| Scene | Votes |
+|---|---|
+| `blast` 1 to 6 and 8, the new scene: fire has just struck in a pack | 4 to 1, 16 the same |
+| `hall-fight` 1, 3, 4, 8 | 3 to 0, 9 the same |
+| `cantor` 2, 8 | 3 to 0, 3 the same |
+
+**Kept**: 10 to 1, 28 the same; defect seen 7 times before, 0 after. The vote against, on lightning (`blast.3`): "spiky rays look smeared".
+A first version with fewer, softer rays and a larger core was not shown to anybody: it still looked like smoke.
+
+Named on both sides: in the crypt a pack beside a fresh burn is hard to pick out (`blast.4`).
+
+## Round 13: damage numbers
+
+`apart` gives a new number the first free place on a spiral by its head: off the other numbers, off the life bars, under the bar of the great enemy and inside
+the picture. A small one without a free place is not shown. Numbers of bodies taller than 3.8 m start on the chest.
+
+The bot fought for up to 90 seconds on each of eight seeds, and every frame with two or more numbers was counted. A number counts as covered when another one
+lies on more than 15 % of it, also in the 0.13 s in which it slams in at nearly twice its size.
+
+| Fight | Hero | Covered before | after | Cut by the upper edge before | after |
+|---|---|---|---|---|---|
+| dungeon | Penitent | 32.3 % | 3.7 % | 1.1 % | 0.5 % |
+| dungeon | Rimebinder | 32.7 % | 7.3 % | 3.1 % | 0.8 % |
+| vigil | Penitent | 30.2 % | 3.6 % | 2.3 % | 0.7 % |
+| vigil | Rimebinder | 26.7 % | 4.5 % | 6.0 % | 1.0 % |
+| great enemies | Penitent | 49.5 % | 17.0 % | 4.6 % | 1.0 % |
+| great enemies | Rimebinder | 63.2 % | 9.7 % | 5.9 % | 2.1 % |
+
+Against the great enemies two or more numbers were on the screen in 2895 frames before and 9465 after (Penitent), 2429 and 4996 (Rimebinder): most of them had
+not been drawn.
+
+Twelve stills, each moment played twice, three judges, one pair twice the same: **kept**, 25 to 1 with 10 the same, by the rule of taste as well. Cantor,
+ultimate, core and hall 21 to 0, pack 3 to 0, snow 1 to 1. Defect seen 24 times before, 4 after: a number keeps its place, and a life bar can walk under it.
+
+## Round 14: walls that give way
+
+`lowered` cuts a wall, pillar or tree that hides the hero from the top down to the stub, in the same 0.18 s in which it went through a net of dots. It stays
+down for 0.9 s after it has hidden him for the last time.
+
+Counted over one minute of the bot on each seed, with every piece near the view:
+
+| Fight | Hero | Changes a minute before | after | Taken back within a second before | after | Frames with a piece in between before | after |
+|---|---|---|---|---|---|---|---|
+| dungeon, 3 seeds | Penitent | 269 | 131 | 70 % | 8 % | 27.5 % | 22.3 % |
+| dungeon, 3 seeds | Rimebinder | 254 | 138 | 63 % | 8 % | 25.0 % | 21.1 % |
+| vigil, 2 seeds | Penitent | 17 | 17 | 41 % | 3 % | 3.6 % | 3.7 % |
+| great enemies, 2 seeds | Penitent | 0 | 0 | | | 0 % | 0 % |
+
+Most stills do not show it, so the twelve pairs are not a fair sample of the game: of 32 moments (two walks and two fights, seeds 1 to
+8) the twelve in which the first version differed most from the old picture were taken again with the final one. Three judges, one pair twice the same: **kept as
+a repair**, which the queue said before the vote, 21 to 0 with 15 the same. By the rule of taste it misses two thirds. Crypt 9 to 0, hall 12 to 0. Defect seen 15
+times before, 0 after; two judges also saw the net on both sides of one pair, which was the pair with the old picture twice.
+
+## Round 16: how the heroes hold their weapons
+
+Asked for by the owner. What people who use swords say, and people who animate them: the handle lies in the closed fingers and not in the palm's flesh, the wrist stays
+in line with the forearm, a long blade lies aslant across the palm and a staff straight, and the second hand is placed on the handle by its palm and not by its wrist.
+
+Measured over every frame of all fifteen clips, old models against new:
+
+| | Penitent before | after | Rimebinder before | after |
+|---|---|---|---|---|
+| Right wrist, mean bend | 46° | 28° | 46° | 27° |
+| Right wrist, largest bend | 76° | 47° | 136° | 91° |
+| Frames with more than 45° | 67 % | 0.5 % | 55 % | 2 % |
+
+The 91° are single frames of the second basic attack and of the evade. The second hand missed the handle by up to 17 cm before and by 1 cm at most now. In the ultimate of
+the Rimebinder the left hand turns by up to 49° in one frame, before by 36°; in all other moves of both heroes no hand turns noticeably faster than before.
+
+29 pairs: 15 of the new scene `hands`, which stands nearer than the game ever does, 12 at the distance of the game and two films. Three judges, one pair twice the same:
+**kept as a repair**, which the queue said before the vote, 29 to 5 with 53 the same. Near 27 to 5; at the distance of the game 2 to 0 with 40 the same, so there it is hardly
+seen. Defect seen 25 times before, 9 after. Two of the five against it are one fault of the new models: in the run of the Rimebinder a dark sleeve came through the plate of
+the right shoulder.
+
+Changed after the vote, and checked on pictures and in numbers but not voted on again: that plate follows the arm by 65 % instead of 42 %, within the same 30°; and his left
+hand has its old way through the basic attacks back (70° in one frame at most in the first), where the voted version turned it over (142°).
+
+## Round 17: the ribbon that should have cooled
+
+`hit-flash` of `screen.mjs` wanted at most 7 frames near white after a contact and found 8. Hiding one part of the effects at a time showed where they come from: the spark
+and the flash on the body are over after 4 or 5 frames, as they should be, and the rest is the ribbon behind the blade, whose edge stays white for most of its 0.16 s.
+
+| Version | Frames near white | Vote |
+|---|---|---|
+| as it was | 8 | |
+| mild: the edge turns gold from the second to the fourth frame behind the steel | 6 | 0 to 12, 18 the same |
+| strong: from the first to the third | 5 | 0 to 12, 18 the same |
+| late: only the fading end, from the fourth to the sixth | 8 | not voted on: it dims the arc and gains nothing |
+
+Ten films of every strength, three judges, one pair twice the same. Every judge was against both, in `pack` 9 to 0. The reasons are one reason: the whiter arc is easier to follow and
+gives the blow its force. **Dropped**, and the switch `cools` is out of the code.
+
+What the votes say about the target: the arc and the spark are two things, and the reference measures them as two (`weapon-sweep`, 0.1 to 0.2 s, and `hit-flash`). The check now
+hides the ribbon when it counts the spark, and keeps the sum as a detail with a limit of 9.
+Tried against faults made on purpose: effects 2.5 times slower give 12 frames for the spark, a ribbon twice as slow gives 13 for the two together, and both fail.
+
+Named by all three judges on both sides: the star of the Rimebinder (`hands.8`), white without a shape and with a flat card in it, and his bolt (`hands.6`), a tube. That is round 18.
+
+## Round 18: what the Rimebinder throws
+
+Eight stills of the new scene `flight`, in snow and crypt, and two films of nine frames near the hero; three judges, one pair twice the same. Repairs of what all judges of round 17 had named
+on both sides.
+
+| Switch | What | New to old | |
+|---|---|---|---|
+| `bolt` | a faceted crystal with a point at both ends and two splinters in its wake, in the ice of round 8. It was a blue rod, sawn off at the back | 15 to 0 | **kept** |
+| `star` | twelve blades of three lengths round a dark heart, turning, in soft cold air. It was a white cloud with a flat grey card in it | 15 to 0 | **kept** |
+
+The defect was seen in every old picture and in no new one. Tried first for the star: the shell of bright lines that its light was meant to have. Round the blades it looked like lightning, so the
+air is soft and has no line. One judge calls the star "a bit rigid and decal-like", without counting it as a defect. Pictures of the first hero are the same to the pixel.
+
+## Round 20: the whole build against the one before round 11
+
+Twenty stills of ten kinds of scene, at places and in fights that no round had looked at (seeds 11 and 12), three judges, one pair twice the same; the older side is
+`535588e`. No switch hangs on this vote.
+
+| | Votes | Defect seen |
+|---|---|---|
+| ten rounds against none | 15 to 0, 45 the same | 11 times before, 2 after |
+
+Each judge has 5 to 0. The votes come from the cold fight in the crypt (6 to 0), Osmund (5 to 0), the fight in the crypt (3 to 0) and one in the snow: the net of dots over walls
+and pillars, and numbers at the edge of the picture, are what they name on the old side. On foot, in the halls, in a pack and before Wystan they see no difference.
+
+Named on the new side, and corrected in this round: a rail with spikes in the air (`frost-fight.11`). Round 14 lowers the frame of a gate, and the raised grille stayed where it was. It is cut
+with its frame now.
+
+Named on both sides, and so the work of the next rounds: one slab of the floor that is white (`crypt-walk.12`), and Osmund, who hides most of the hero (`cantor.11`).
+
+## Dark halls, the beam of the ultimate, litter (beside the rounds)
 
 Sixteen stills, three judges, one pair twice the same (nobody was fooled); the older side is `ae2832e`. Each change has a switch of its own.
 

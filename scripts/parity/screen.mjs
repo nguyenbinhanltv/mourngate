@@ -343,7 +343,9 @@ async function loading() {
     act();
     shot();
     const now = count();
-    if (before) for (const k in now) if (now[k] > before[k]) late.push(`${name}: ${now[k] - before[k]} ${k}`);
+    // The pictures of a weapon that nobody carries come later on purpose, one per frame (render/late.ts). A pipeline or a model never does.
+    const meant = (k) => k === 'textures' && name.startsWith('the weapon ');
+    if (before) for (const k in now) if (now[k] > before[k] && !meant(k)) late.push(`${name}: ${now[k] - before[k]} ${k}`);
     before = now;
   };
   step('the start', () => still(2));
@@ -693,7 +695,7 @@ async function fixtures() {
 
 /** One blow and its number. */
 async function blows() {
-  const { game, w, e, ids, events, tuning, enemies, combat, heroRoots, fights, visit, still, play, foe, cover, extent, shot, keep, project, pick, luma, sat, median, quantile, worst, listed, measure, within } = P;
+  const { game, w, e, ids, events, tuning, enemies, combat, layers, heroRoots, fights, visit, still, play, foe, hiding, cover, extent, shot, keep, project, pick, luma, sat, median, quantile, worst, listed, measure, within } = P;
   const { Slot, EnemyType, DamageType } = ids;
   const { HitFlag, Ev } = events;
 
@@ -752,7 +754,13 @@ async function blows() {
       const pressed = swing ? 1 << Slot.Basic : 0;
       Object.assign(out, { moveX: 0, moveZ: 0, aimX: e.x[i], aimZ: e.z[i], held: pressed, pressed, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
     };
+    // The spark and the flash on the body are this target. The ribbon of the swing sweeps through the same box, lives by a target of
+    // its own (weapon-sweep) and is white on purpose: counted apart, and together as a detail, so that neither grows unseen.
+    const ribbon = layers.fx.getObjectByName('weapon trail');
+    if (!ribbon) throw new Error('there is no ribbon to hide');
+    const lasts = (list) => { const peak = Math.max(...list); return list.findLastIndex((v) => v > peak * 0.1) + 1; };
     const frames = [];
+    const sums = [];
     const whites = [];
     try {
       for (let k = 0; k < 5; k++) {
@@ -763,16 +771,18 @@ async function blows() {
         if (!contact) throw new Error('the basic attack does not hit');
         swing = false;
         const list = [];
+        const sum = [];
         let white = 0;
         for (let n = 0; n < 14; n++) {
           const image = shot();
           if (k === 0 && n < 3) keep(`hit-${n}`, image);
-          list.push(Math.max(0, area(image) - before));
+          sum.push(Math.max(0, area(image) - before));
+          list.push(Math.max(0, hiding([ribbon], () => area(shot())) - before));
           if (n < 3) { const mask = cover(['actors'], heroRoots); const on = pick(image, target, nearWhite, (x, y, q) => mask[q]); white = Math.max(white, on.reduce((a, v) => a + v, 0) / on.length); }
           play(1);
         }
-        const peak = Math.max(...list);
-        frames.push(list.findLastIndex((v) => v > peak * 0.1) + 1);
+        frames.push(lasts(list));
+        sums.push(lasts(sum));
         whites.push(white);
         play(40);
       }
@@ -780,7 +790,7 @@ async function blows() {
       game.autopilot = null;
       delete w.events.push;
     }
-    return [median(frames), [within('white share of the body', median(whites), 0, 0.5)], `frames of ${frames.length} basic attacks, contact = 1: ${frames.join(' ')}; near-white = luma from 200, S up to 0.4; the manifest wants a local spark and a dark body: white share ${P.short(whites, 2)}`];
+    return [median(frames), [within('white share of the body', median(whites), 0, 0.5), within('with the ribbon of the swing', median(sums), 2, 9)], `frames of ${frames.length} basic attacks, contact = 1: ${frames.join(' ')}, with the ribbon ${sums.join(' ')}; near-white = luma from 200, S up to 0.4; the manifest wants a local spark and a dark body: white share ${P.short(whites, 2)}`];
   });
 }
 

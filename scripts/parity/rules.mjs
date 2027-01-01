@@ -453,13 +453,14 @@ function standstill() {
   p.w.debug.god = true;
   let boss = 0;
   let stop = 0;
-  let before = [0, 0];
+  let before = [];
   p.until(() => {
     const { w } = p;
     if (w.boss < 0) return false;
-    // During the fight the boss and the hero are never both at rest: both clocks standing still is a frozen world.
-    const now = [w.enemies.stateT[w.boss], w.hero.stateT];
-    stop = now[0] === before[0] && now[1] === before[1] ? stop + MS : 0;
+    // During the fight the boss and the hero are never both at rest: both standing still is a frozen world. The place of the
+    // hero counts as well, because his clock rests while he walks, and a boss who is struck hard stops for two steps of his own.
+    const now = [w.enemies.stateT[w.boss], w.hero.stateT, w.hero.x, w.hero.z];
+    stop = now.every((v, k) => v === before[k]) ? stop + MS : 0;
     before = now;
     boss = Math.max(boss, stop);
     return false;
@@ -2249,6 +2250,11 @@ const SABOTAGE = [
   ['resource-economy', 'cheap core skill', () => set(m.SKILLS[0][1], 'cost', 8)],
   ['tactical-skill', 'chains every second', () => set(m.SKILLS[0][2], 'cooldown', 1)],
   ['ultimate-cooldown', 'ultimate every 10 s', () => set(m.SKILLS[0][4], 'cooldown', 10)],
+  ['hitstop-global', 'all stands still for 50 ms every two seconds', () => {
+    const { step } = m.Play.prototype;
+    let n = 0;
+    return set(m.Play.prototype, 'step', function (watch) { if (n++ % 120 > 2) step.call(this, watch); });
+  }],
   ['hitstop-target', 'long freeze', () => set(m.COMBAT.hitstop, 'heavy', 0.2)],
   ['corpse-life world-corpses', 'bodies vanish', () => set(m.COMBAT, 'corpseTime', 0.5)],
   ['run-speed', 'fast hero', () => set(m.HERO, 'moveSpeed', 9)],

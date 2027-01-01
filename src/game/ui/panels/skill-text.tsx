@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { DamageType, Slot } from '../../core/ids';
-import { NAIL, RANK, SKILLS, type SkillDef } from '../../sim/tuning';
+import { ANSWER, NAIL, RANK, SKILLS, type SkillDef } from '../../sim/tuning';
 import type { HeroStats } from '../../systems/stats';
 import { int, pct } from './ui';
 
@@ -36,7 +36,7 @@ const TEXT: Readonly<Record<string, (k: SkillDef, dmg: Dmg, barrier: (v: number)
   starlesswinter: (k, d) => `Call a storm *${one(k.radius)} m* wide that follows the cursor for *${k.p.duration}* seconds and deals ${d(k.steps[0]!.coef)} every *${k.p.tick}* seconds.`,
   umbralveil: (k, d) => `Step through the veil: ${d(k.steps[0]!.coef)} fire damage around you, which bursts on chilled enemies, and *${k.p.empower}* seconds of empowered spells.`,
 };
-const EVADE_TEXT = 'Dash through danger. You cannot be hit for most of the movement.';
+const EVADE_TEXT = `Dash through danger. You cannot be hit for most of the movement. The Answer: when a blow goes through you, your next basic attack or core skill within *${ANSWER.seconds}* seconds lands with full force and staggers *${ANSWER.stagger}* times as much.`;
 
 const damageRank = (rank: number): number => 1 + RANK.damage * (rank - 1);
 

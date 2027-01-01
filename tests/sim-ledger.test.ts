@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Ev } from '@/game/core/events';
-import { Affix, BuffId, ClassId, ContractKind, ContractState, DamageType, EnemyType, Reaction, Slot, Status, Tier } from '@/game/core/ids';
+import { Affix, BuffId, ClassId, ContractBeat, ContractKind, ContractState, DamageType, EnemyType, Reaction, Slot, Status, Tier } from '@/game/core/ids';
 import { killerOf, runDetail } from '@/game/run-detail';
 import { applyStatus, damageEnemy, damageHero, grantBuff, setBlow, strikeEnemy } from '@/game/sim/combat';
 import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
 import { attackCause, blame, blameAlso, Cause, culpritOf, powerSource, skillSource, Source, SOURCE_COUNT } from '@/game/sim/ledger';
-import { ENEMIES } from '@/game/sim/tuning';
-import type { World } from '@/game/sim/world';
+import { CONTRACT, ENEMIES } from '@/game/sim/tuning';
+import { CONTRACT_GROUP, type World } from '@/game/sim/world';
 import { LegendaryPower, POWERS } from '@/game/systems/items-powers';
 import { SkillMod } from '@/game/systems/skill-tree';
 import { eliteName } from '@/game/ui/nameplates';
@@ -29,9 +29,13 @@ class Watch {
   readonly look = (): void => {
     const { enemies: e, events } = this.w;
     let boss = false;
+    // Who fell on the rope of a contract, or not at his grave, climbs out again with a part of his life, and nobody took the rest.
+    let rise = 1;
+    const part = this.w.level.contract?.kind === ContractKind.Grave ? CONTRACT.grave.rise : CONTRACT.rope.rise;
+    for (let k = 0; k < events.count; k++) if (events.items[k]!.type === Ev.ContractBeat && events.items[k]!.a === ContractBeat.Rise) rise = part;
     for (let k = 0; k < events.count; k++) {
       const ev = events.items[k]!;
-      if (ev.type === Ev.EnemySpawn) this.hp[ev.a] = e.maxHp[ev.a]!;
+      if (ev.type === Ev.EnemySpawn) this.hp[ev.a] = e.maxHp[ev.a]! * (e.group[ev.a] === CONTRACT_GROUP ? rise : 1);
       else if (ev.type === Ev.EnemyDeath && ev.w === Tier.Boss) boss = true;
     }
     for (let i = 0; i < e.cap; i++) {

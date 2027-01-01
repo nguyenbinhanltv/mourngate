@@ -36,6 +36,18 @@ export const LOOKS = {
   ice: 1,
   /** On a chilled enemy who is about to strike the cold edge gives way to the red one. Both together were lilac, which warns of nothing. */
   omen: 1,
+  /** The arms, bells and pipes of a great enemy count as somebody large too, and the hero is drawn in front of them. Only the trunk counted. */
+  found: 1,
+  /** A blow of fire chars the ground in streaks with the floor between them, and throws little soot. It was a flat black disc under a black cloud. */
+  charred: 1,
+  /** A damage number looks for a free place by the head it belongs to, and stays inside the picture. One in three lay on another. */
+  apart: 1,
+  /** What hides the hero is lowered to a stub and stays down while he is near. It went through a net of dots, and came and went four times a second. */
+  lowered: 1,
+  /** The bolt of the second hero is a splinter of ice with a point at both ends. It was a blue rod, sawn off at the back. */
+  bolt: 1,
+  /** His star is a star: blades of ice round a dark heart. It was a white cloud with a flat card in it, since its light asked for a size it never has. */
+  star: 1,
   /** The first pillar of the ultimate is a thin shaft with the fight to be seen behind it. It was a broad white beam. */
   beam: 1,
 } satisfies Record<string, number>;
