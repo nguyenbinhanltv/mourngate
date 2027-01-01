@@ -178,6 +178,8 @@ export class Game implements GameApi {
     const w = this.world!;
     w.timeScale = this.timeScale();
     w.debug.freezeAi = this.frozen;
+    w.view.narrow = this.views.stage.cam.narrow;
+    w.view.near = this.views.stage.cam.near;
     this.input.poll(this.intent);
     this.simMs = 0;
     this.loop.advance(dt);

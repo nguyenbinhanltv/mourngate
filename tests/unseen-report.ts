@@ -1,7 +1,7 @@
 // How much of what strikes the hero comes from outside the picture (docs/rounds/queue.md, round 19).
 // pnpm exec tsx tests/unseen-report.ts [--runs 24] [--from 1] [--old]
 // --old lets everybody strike from anywhere, as before SIGHT.
-// The picture is the one of the game: 16 to 9, zoom 1, the hero in the middle. Somebody is seen when his chest is in it.
+// The picture is the one of the game: the hero in the middle, 16 to 9 and zoom 1 unless told otherwise. Somebody is seen when his chest is in it.
 import { Vector3 } from 'three/webgpu';
 import { Ev } from '@/game/core/events';
 import { EnemyState, Life, Tier } from '@/game/core/ids';
@@ -13,13 +13,18 @@ import { typicalHero } from './systems-balance-model';
 
 const opt = (k: string, d: number): number => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : Number(process.argv[i + 1]); };
 const rig = new IsoCamera();
+// --aspect 1.333  the shape of the screen, width by height; --zoom 0.75  as far in as the wheel goes
+const shape = opt('aspect', CAMERA.shape);
+rig.setSize(shape * 720, 720);
+for (let i = 0; i < 10; i++) rig.zoomBy(Math.sign(opt('zoom', 1) - 1) * Math.min(1, Math.max(0, Math.abs(opt('zoom', 1) - 1) / 0.075 - i)));
 /** As in views.ts. */
 const ELITE_REACH = 13;
 const at = new Vector3();
 /** Outside the picture, or behind the bar of the skills and the two globes. */
 const hidden = (x: number, y: number, z: number): boolean => {
   at.set(x, y, z).project(rig.camera);
-  return Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || (at.y < -0.68 && Math.abs(at.x) < 0.45);
+  // The HUD keeps its size in a screen of 4 to 3, and is as wide as the same share of it from there on.
+  return Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || (at.y < -1 + 0.32 * Math.min(1, shape / CAMERA.narrowest) && Math.abs(at.x) < (0.45 * CAMERA.shape) / Math.max(shape, CAMERA.narrowest));
 };
 if (process.argv.includes('--old')) Object.assign(SIGHT, { up: 1e3, down: 1e3, side: 1e3, lean: 0 });
 
@@ -46,6 +51,7 @@ for (let k = 0; k < runs; k++) {
     else for (let i = 0; i < e.cap; i++) if (e.life[i] === Life.Alive && e.tier[i]! >= Tier.Elite && Math.hypot(e.x[i]! - h.x, e.z[i]! - h.z) < ELITE_REACH) want = CAMERA.framing.elite;
     rig.setFraming(want);
     rig.update(h.x, h.z, 0, 0, 1 / 60);
+    Object.assign(w.view, { narrow: rig.narrow, near: rig.near });
     for (let i = 0; i < e.cap; i++) {
       if (e.life[i] !== Life.Alive || !ENEMIES[e.type[i]!]!.keepMin || !MOVES.includes(e.state[i]!) || Math.hypot(e.x[i]! - h.x, e.z[i]! - h.z) > 14) { was.delete(i); continue; }
       pace.seconds += 1 / 60;

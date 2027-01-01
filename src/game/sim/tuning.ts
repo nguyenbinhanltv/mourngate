@@ -672,7 +672,8 @@ export const NAV = {
  * What the player sees of the ground, in metres from the hero: the picture of the game at 16 to 9, 0.5 m inside its edge and above the
  * bar of the skills, for a chest 1 m over the floor (`render/camera.ts`; `tests/sim-sight.test.ts` holds the two together). The camera
  * looks down at a slant, so there is less room below the hero than above him, and less to the sides the farther down. Nobody begins
- * a blow from outside. Great enemies themselves are not bound by it.
+ * a blow from outside. Great enemies themselves are not bound by it. Screens down to 4 to 3 show all of this; what a narrower one, or
+ * a player who has zoomed in, sees of it is World.view.
  */
 export const SIGHT = {
   up: 6.8,
@@ -680,6 +681,8 @@ export const SIGHT = {
   /** Half the width at the height of the hero, and how much of it is lost per metre down. */
   side: 8.1,
   lean: 0.377,
+  /** Metres of ground that a chest 1 m over the floor hides at the upper edge. */
+  behind: 1.7,
   /** The picture is wider while an elite or a great enemy is near (`CAMERA.framing`). An elite counts on it for himself, in a great fight everybody does. */
   elite: 1.2,
   great: 1.5,

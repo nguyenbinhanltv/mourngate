@@ -383,6 +383,8 @@ export interface World {
   time: number; tick: number;
   /** A stop of the whole world, seconds: always 0, because hits hold only the enemy they strike (EnemyPool.pause). timeScale for slow motion. */
   hitstop: number; timeScale: number;
+  /** What the screen of the player shows of SIGHT: `narrow` is the share of its width, `near` of all of it, for who has zoomed in. Set by the game, 1 = everything. */
+  view: { narrow: number; near: number };
   hero: HeroSim;
   /** Recomputed by systems/stats.ts whenever gear, level, skills or paragon change. */
   stats: HeroStats;

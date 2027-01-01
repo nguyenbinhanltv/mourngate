@@ -597,6 +597,54 @@ const CHECKS = {
       ensure(start.flashes < 0.5 && start.shake === 0, 'prefers-reduced-motion does not make a new profile calm');
     } finally { await calm.close(); }
   },
+  /** The window in other shapes in the middle of a fight, and the wheel all the way in: whoever begins a blow stands in the picture. */
+  async shapes(page, note) {
+    await enter(page);
+    await page.evaluate(() => { __game.world.debug.god = true; __cmd.spawnPack(); __cmd.spawnPack(); });
+    const fight = (seconds) => page.evaluate(async (seconds) => {
+      const { world: w, views } = __game;
+      const { cam } = views.stage;
+      const e = w.enemies;
+      const o = {};
+      const seen = { begun: 0, unseen: 0 };
+      const winds = (i) => e.life[i] === 1 && e.state[i] === 3; // Life.Alive, EnemyState.Windup
+      // A blow that was on its way when the window changed began in another picture.
+      const was = Array.from({ length: e.cap }, (_, i) => winds(i));
+      const end = performance.now() + seconds * 1000;
+      while (performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        if (e.alive < 12) __cmd.spawnPack();
+        for (let i = 0; i < e.cap; i++) {
+          if (winds(i) && !was[i] && e.tier[i] < 2) {
+            cam.worldToScreen(e.x[i], 1, e.z[i], o);
+            seen.begun++;
+            if (o.x < 0 || o.x > innerWidth || o.y < 0 || o.y > innerHeight) seen.unseen++;
+          }
+          was[i] = winds(i);
+        }
+      }
+      return { ...seen, view: [w.view.narrow, w.view.near].map((v) => +v.toFixed(3)) };
+    }, seconds);
+    for (const [name, w, h, want] of [['16 to 10', 1280, 800, 1], ['4 to 3', 960, 720, 1], ['square', 800, 800, 0.75], ['tall', 540, 960, 0.422]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(300);
+      const r = await fight(3);
+      note(name, r);
+      await shot(page, `20-${name.replaceAll(' ', '-')}`);
+      ensure(Math.abs(r.view[0] - want) < 0.002 && r.view[1] === 1, `${name}: the rules take the picture for ${r.view[0]} of its width, not ${want}`);
+      ensure(r.begun > 0, `${name}: nobody strikes`);
+      ensure(r.unseen === 0, `${name}: ${r.unseen} of ${r.begun} blows began outside the picture`);
+    }
+    await page.setViewportSize({ width, height });
+    await page.mouse.move(width / 2, height / 2);
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(900);
+    const close = await fight(3);
+    note('zoomed in', close);
+    await shot(page, '20-zoomed-in');
+    ensure(Math.abs(close.view[1] - 0.75) < 0.01, `the rules do not know that the player has zoomed in: ${close.view[1]}`);
+    ensure(close.begun > 0 && close.unseen === 0, `zoomed in: ${close.unseen} of ${close.begun} blows began outside the picture`);
+  },
   /** 40 enemies, 20 missiles, 12 effects, 60 decals: the budget of the brief. */
   async perf(page, note) {
     await enter(page);
