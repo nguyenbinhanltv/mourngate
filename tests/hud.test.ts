@@ -9,7 +9,7 @@ import { Source } from '@/game/sim/ledger';
 import { BELL_CUT, BELL_WORDS, bellLine, STANDING_BELL } from '@/game/ui/bell-words';
 import { BOSS_WORDS } from '@/game/ui/boss-words';
 import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-text';
-import { beatLine, CONTRACT_MARK, CONTRACT_PAID, CONTRACT_ROWS, CONTRACT_WORDS, contractRows, lostLine, NAIL_WORDS, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from '@/game/ui/contract-words';
+import { beatLine, CONTRACT_MARK, CONTRACT_PAID, CONTRACT_ROWS, CONTRACT_WORDS, contractRows, HAULER_WAITS, lostLine, NAIL_WORDS, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from '@/game/ui/contract-words';
 import type { IsoCam } from '@/game/render/types';
 import type { Cursor } from '@/game/ui/cursor';
 import { calledFaintly, calledSlot, isSafeCamp, Meter } from '@/game/ui/hud';
@@ -440,11 +440,17 @@ describe('what a standing bell asks for', () => {
     expect(named(generateDungeon(1, 0, -1))).toEqual([...without.slice(0, 3), STANDING_BELL, ...without.slice(3)]);
     expect(named(generateDungeon(1, 0))).toEqual([...without.slice(0, 3), STANDING_BELL, CONTRACT_MARK, ...without.slice(3)]);
   });
+
+  it('names his headstone in the legend only while his body lies there', () => {
+    const named = (fallen: boolean): string[] => legendOf(buildMourngate(), fallen).flat().map(([, name]) => name);
+    expect(named(false)).not.toContain('Your Headstone');
+    expect(named(true)).toEqual([...named(false).slice(0, 3), 'Your Headstone', ...named(false).slice(3)]);
+  });
 });
 
 describe('the words of a contract', () => {
   const { Open, Running, Kept, Lost } = ContractState;
-  const def = (kind: number): NonNullable<World['level']['contract']> => ({ kind, x: 0, z: 0, rotY: 0, seed: 0.4, gifts: [0, 0, 0], every: 2, bell: 0 });
+  const def = (kind: number): NonNullable<World['level']['contract']> => ({ kind, x: 0, z: 0, rotY: 0, seed: 0.4, gifts: [0, 0, 0], every: 2, bell: 0, from: { x: 9, z: 0 } });
   const KINDS = Object.values(ContractKind);
   const setup = (kind: number): { t: Toasts; cards: () => string[]; tell: (type: number, a?: number, b?: number, v?: number) => void; wait: (seconds: number) => void } => {
     onScreen.clear();
@@ -510,7 +516,7 @@ describe('the words of a contract', () => {
     expect(beatLine(ContractBeat.Silent, 13)).toContain('13');
     message.mockClear();
     for (const why of Object.values(ContractEnd)) tell(Ev.Contract, ContractKind.Lid, Lost, why);
-    expect(message.mock.calls.flat(), 'the great enemy has his own card').toEqual([ContractEnd.NoBell, ContractEnd.HeroFell].map(lostLine));
+    expect(message.mock.calls.flat(), 'the great enemy has his own card').toEqual([ContractEnd.NoBell, ContractEnd.HeroFell, ContractEnd.Astray].map(lostLine));
     for (const why of Object.values(ContractEnd)) expect(lostLine(why).length).toBeLessThanOrEqual(56);
     message.mockClear();
     for (const state of [Open, Running]) tell(Ev.Contract, ContractKind.Lid, state);
@@ -519,7 +525,13 @@ describe('the words of a contract', () => {
     expect(message).not.toHaveBeenCalled();
     tell(Ev.Contract, ContractKind.Rope, Open);
     expect(message.mock.calls).toEqual([[ROPE_SINKS]]);
-    expect(ROPE_SINKS.length).toBeLessThanOrEqual(56);
+    for (const line of [ROPE_SINKS, HAULER_WAITS]) expect(line.length).toBeLessThanOrEqual(56);
+    const grave = setup(ContractKind.Grave);
+    const said = vi.spyOn(grave.t, 'message');
+    grave.tell(Ev.ContractBeat, ContractBeat.Fall, 0, 3.5);
+    grave.tell(Ev.ContractBeat, ContractBeat.Rise, 1, 1);
+    grave.tell(Ev.Contract, ContractKind.Grave, Open);
+    expect(said.mock.calls.map(([text]) => text)).toEqual([...[ContractBeat.Fall, ContractBeat.Rise].map((beat) => beatLine(beat, 1, ContractKind.Grave)), HAULER_WAITS]);
     expect(CONTRACT_PAID.where).toContain('great enemy');
     const kept = setup(ContractKind.Lid);
     kept.tell(Ev.Contract, ContractKind.Lid, Kept, Purse.Full);
@@ -589,6 +601,21 @@ describe('the words of a contract', () => {
       for (const line of told) expect(line.length, line).toBeLessThanOrEqual(30);
       expect(told.some((line) => line.includes('great enemy')), `kind ${kind}, state ${state}`).toBe(wakes && (state === Open || state === Running));
     }
+  });
+});
+
+describe('the tracker of An Open Grave', () => {
+  it('says what to do with him from his sleep to his last fall', () => {
+    const w = arena({ contract: { kind: ContractKind.Grave, x: 0, z: 0, rotY: 0, seed: 0.4, gifts: [0, 0, 0], every: 0, bell: -1, from: { x: 9, z: 0 } } });
+    const c = w.contract;
+    const told = (more: Partial<typeof c>): string => contractRows(Object.assign(w, { contract: Object.assign(c, more) })).map((r) => r.join(' ').trim()).join(' / ');
+    expect(told({})).toBe('Wake the Hauler / Falls he gets up from 2 / His purse full');
+    c.x[0] = 9;
+    expect(told({ awake: 1, bodies: 1, state: ContractState.Running })).toBe('Lead him to his grave 5 m / Falls he gets up from 2 / His purse full');
+    expect(told({ clock: 2 })).toBe('He gets up again / Falls he gets up from 2 / His purse full');
+    c.x[0] = 2;
+    expect(told({ clock: 0, count: 1 })).toBe('Lay him to rest here / Falls he gets up from 1 / His purse thin');
+    expect(told({ state: ContractState.Lost, count: 2 })).toContain('He lies beside his grave');
   });
 });
 

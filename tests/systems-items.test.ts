@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ClassId, Rarity, type RarityT } from '@/game/core/ids';
+import { ClassId, EnemyType, Rarity, type RarityT } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import { LEGENDARY } from '@/game/sim/tuning';
-import { AFFIXES, ANY_CLASS, BASES, POWERS, UNIQUES, affixOf, affixValueAt, baseOf, generateItem, plainItem, rollRarity, statText, uniqueOf } from '@/game/systems/item-gen';
+import { AFFIXES, ANY_CLASS, BASES, POWERS, UNIQUES, affixOf, affixValueAt, baseOf, generateItem, bearing, plainItem, rollRarity, shownName, statText, uniqueOf } from '@/game/systems/item-gen';
 import { LegendaryPower } from '@/game/systems/items-powers';
 import { EQUIP_SLOT_COUNT, type EquipSlotT, type Item } from '@/game/systems/items';
 import { createProfile } from '@/game/systems/profile';
@@ -155,14 +155,14 @@ describe('uniques', () => {
 
 describe('legendary powers', () => {
   it('keeps the bit order the sim and save games rely on', () => {
-    const order = ['cinderWake', 'tollingBlow', 'bloodCandle', 'shackledSaint', 'hollowCrown', 'graveEcho', 'lastRites', 'brokenVow', 'winterHeart', 'pilgrimStride'];
+    const order = ['cinderWake', 'tollingBlow', 'bloodCandle', 'shackledSaint', 'hollowCrown', 'graveEcho', 'lastRites', 'brokenVow', 'winterHeart', 'pilgrimStride', 'lastMeasure'];
     expect(POWERS.map((p) => p.id)).toEqual(order);
     order.forEach((id, i) => expect(LegendaryPower[id as keyof typeof LegendaryPower]).toBe(1 << i));
     expect(Object.keys(LEGENDARY)).toEqual(order);
   });
 
   it('can roll every power a class can use, and only those, and sets its bit when worn', () => {
-    const all = (1 << POWERS.length) - 1;
+    const all = ((1 << POWERS.length) - 1) & ~LegendaryPower.lastMeasure;
     for (const [classId, useful] of [[ClassId.Penitent, all & ~LegendaryPower.winterHeart], [ClassId.Rimebinder, all]] as const) {
       const rng = new Rng(11);
       const p = createProfile();
@@ -184,6 +184,20 @@ describe('legendary powers', () => {
     const maces = Array.from({ length: 400 }, (_, i) => generateItem(rng, 20, Rarity.Legendary as RarityT, 0, i)).filter((it) => baseOf(it.base)!.classId === ClassId.Penitent);
     expect(maces.length).toBeGreaterThan(50);
     expect(maces.some((it) => POWERS[it.power]!.id === 'winterHeart')).toBe(false);
+  });
+
+  it('a power of one great enemy is never in a common drop, and what he leaves bears it in a slot that fits', () => {
+    const power = POWERS.findIndex((p) => p.from === EnemyType.Wright);
+    expect(POWERS[power]!.id).toBe('lastMeasure');
+    const rng = new Rng(8);
+    for (let i = 0; i < 60; i++) {
+      const classId = i % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      const it = bearing(rng, 20, power, classId);
+      expect(it).toMatchObject({ rarity: Rarity.Legendary, power });
+      expect(POWERS[power]!.slots).toContain(it.slot);
+      expect(it.name).toBe(shownName(it));
+      expect([ANY_CLASS, classId]).toContain(baseOf(it.base)!.classId);
+    }
   });
 });
 

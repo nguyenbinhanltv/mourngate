@@ -517,6 +517,8 @@ export const LOOT = {
   materialMax: 3,
   /** Chance that boss materials are sigils (rarity Legendary) instead of ash. */
   sigil: 0.6,
+  /** A great enemy leaves the power that only he carries. */
+  heirloom: 0.35,
   globeHeal: 0.15,
   potionRefill: 1,
   breakable: { gold: 0.32, goldMin: 2, goldMax: 7, globe: 0.07, reach: 0.35 },
@@ -551,6 +553,8 @@ export const LEGENDARY = {
   winterHeart: { life: 0.25, radius: 2.6, cap: 6 },
   /** Bonus builds while moving, reaches `max` after `ramp` seconds and drains `decay` times as fast when standing. */
   pilgrimStride: { max: 0.2, ramp: 4, decay: 2 },
+  /** `half` = half width of what the cord cuts, `reach` = its greatest length, `delay` = from the blow of the core skill to the pull. */
+  lastMeasure: { seconds: 4, coef: 1.6, half: 0.8, reach: 14, hold: 0.6, delay: 0.1, knock: 2 },
 } as const;
 
 /** What a whole set does (systems/item-sets.ts builds its text from these numbers). */
@@ -1014,6 +1018,12 @@ export const CONTRACT = {
    * the triangle they stand in. They are put there when the hero is closer than `place` and wake at `trigger`.
    */
   rope: { clock: [4, 4, 4, 5, 5, 6], life: [1, 1, 1, 0.7, 0.7, 0.7], blow: [1, 1, 1, 0.7, 0.7, 0.7], rise: 0.5, side: 2.1, place: 24, trigger: 6 },
+  /**
+   * `reach`: metres from the middle of the grave within which he has to fall. Anywhere else he gets up again after `clock`
+   * seconds with `rise` of his life, `rises` times; the next fall beside it is the end. `life` and `blow`: share of what a
+   * champion has and deals, `pace` of his speed. He is put there when the hero is closer than `place` and wakes at `trigger`.
+   */
+  grave: { reach: 4, rises: 2, clock: 3, life: [0.8, 0.8, 0.8, 0.7, 0.7, 0.6], blow: [0.8, 0.8, 0.8, 0.6, 0.6, 0.5], pace: 0.85, rise: 0.6, place: 24, trigger: 6 },
   /** Ash and sigils by Purse, out of the last chest; `perTier` more ash for each tier, `rich` sigils from tier `richFrom` on. */
   purse: { ash: [4, 8, 12], perTier: [1, 2, 2], sigils: [0, 1, 1], rich: [0, 1, 2], richFrom: 3 },
 } as const;
@@ -1142,7 +1152,7 @@ export const BOT = {
    * less it does not live to hear the end. Leaves a roped one below the share `spare` of his life while another has over
    * `strike`.
    */
-  contract: { life: 0.7, run: 0.75, nails: [3, 3, 3, 1, 1, 1], alone: 40, spare: 0.4, strike: 0.5 },
+  contract: { life: 0.7, run: 0.75, nails: [3, 3, 3, 1, 1, 1], alone: 40, spare: 0.4, strike: 0.5, inside: 0.5, beyond: 1.9, leads: 25 },
   /** Weight of toughness against attack when it compares items. */
   toughness: 0.7,
 } as const;

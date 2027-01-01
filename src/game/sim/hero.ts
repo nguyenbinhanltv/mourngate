@@ -9,7 +9,7 @@ import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, deaf
 import { breakAlong, breakInWedge } from './breakables';
 import {
   applyStatus, areaScale, attackSpeed, canPay, damageHero, endBuff, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
-  lifePrice, nailReady, pushTaken, refill, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedWeapon, wears,
+  lifePrice, nailReady, pushTaken, refill, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedRoll, typedWeapon, wears,
 } from './combat';
 import { canOpenLid, openLid } from './contracts';
 import { riseFrom } from './fallen';
@@ -115,6 +115,7 @@ export function resetHero(w: World): void {
   h.answerT = 0;
   h.cooldown.fill(0);
   h.cooldownMax.fill(0);
+  h.cordT = 0;
   for (let slot = 0; slot < SLOT_COUNT; slot++) h.charges[slot] = h.chargesMax[slot] = maxCharges(w, slot);
 }
 
@@ -277,6 +278,7 @@ export function stepHeroTimers(w: World, dt: number): void {
   if (h.lastRitesCd > 0) h.lastRitesCd -= dt;
   if (h.freeCoreT > 0) h.freeCoreT -= dt;
   if (h.answerT > 0) h.answerT -= dt;
+  if (h.cordT > 0) h.cordT = Math.max(0, h.cordT - dt);
   if (h.killStreakT > 0) {
     h.killStreakT -= dt;
     if (h.killStreakT <= 0) h.killStreak = 0;
@@ -578,7 +580,10 @@ function release(w: World, input: HeroInput, def: SkillDef, step: SkillStep): vo
     h.hp -= Math.max(0, lifePrice(w, slot));
     h.resource = Math.max(0, h.resource - skillCost(w, slot));
   }
-  if (slot === Slot.Core) bellHearsCore(w);
+  if (slot === Slot.Core) {
+    bellHearsCore(w);
+    drawCord(w);
+  }
   useCharge(w, slot);
   if (def.steer) {
     h.dirX = Math.sin(h.yaw);
@@ -607,6 +612,30 @@ function release(w: World, input: HeroInput, def: SkillDef, step: SkillStep): vo
     h.lmb = LmbMode.None;
     h.targetEnemy = -1;
   }
+}
+
+/** The Last Measure: whoever stands between the hero and the nail of his evade is on the cord. */
+function drawCord(w: World): void {
+  const h = w.hero;
+  if (h.cordT <= 0) return;
+  h.cordT = 0;
+  const cord = LEGENDARY.lastMeasure;
+  const dx = h.x - h.nailX;
+  const dz = h.z - h.nailZ;
+  const long = Math.hypot(dx, dz);
+  // Too far away or behind a wall the cord has come off: nothing may be cut through stone.
+  if (long < cord.half || long > cord.reach || !lineOfSight(w.nav, h.nailX, h.nailZ, h.x, h.z)) return;
+  const s = hazardSpec(HazardKind.Cord, HazardShape.Rect, 0, h.nailX, h.nailZ, long);
+  s.yaw = yawOf(dx, dz);
+  s.r2 = cord.half;
+  s.windup = cord.delay;
+  s.damage = typedRoll(w, DamageType.Physical) * cord.coef;
+  s.dtype = DamageType.Physical;
+  s.knock = cord.knock;
+  s.status = Status.Stun;
+  s.statusTime = cord.hold;
+  s.by = powerSource(LegendaryPower.lastMeasure);
+  spawnHazard(w, s);
 }
 
 const impactEvent = (w: World, variant: number, x: number, z: number, r: number, hits: number): void => {
@@ -1191,6 +1220,13 @@ function startEvade(w: World, input: HeroInput): void {
   h.slipped = 0;
   useCharge(w, Slot.Evade);
   w.events.push(Ev.Evade, 0, 0, h.x, h.z, dx, dz, HERO.evadeTime);
+  if (hasPower(w, LegendaryPower.lastMeasure)) {
+    h.nailX = h.x;
+    h.nailZ = h.z;
+    h.cordT = LEGENDARY.lastMeasure.seconds;
+    // Without harm: the nail is only driven in. Its event is what is heard and seen.
+    spawnHazard(w, hazardSpec(HazardKind.CoffinNail, HazardShape.Circle, 0, h.x, h.z, LEGENDARY.lastMeasure.half));
+  }
   if (h.classId !== ClassId.Rimebinder) return;
   if (hasMod(w, Slot.Evade, SkillMod.frostStep)) {
     const step = MODS.frostStep;
@@ -1543,6 +1579,7 @@ export function placeHero(w: World, x: number, z: number, yaw: number): void {
   h.vx = h.vz = h.kx = h.kz = 0;
   h.pathLen = h.walkDue = 0;
   h.moving = 0;
+  h.cordT = 0;
   h.aimX = x + Math.sin(yaw);
   h.aimZ = z + Math.cos(yaw);
   h.dirX = Math.sin(yaw);

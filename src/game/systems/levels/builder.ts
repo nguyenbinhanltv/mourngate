@@ -190,6 +190,7 @@ export class LevelBuilder {
   private readonly spawns: SpawnGroup[] = [];
   private readonly gates: GateDef[] = [];
   private readonly stations: StationDef[] = [];
+  private readonly pools: [number, number, number, number][] = [];
   private hero = { x: 0, z: 0, yaw: 0 };
   private bossDef: LevelDef['boss'] = null;
 
@@ -409,6 +410,11 @@ export class LevelBuilder {
   /** The gate itself, DOOR_CLEAR wide; its frame is a 'gate' door of the wall. The view draws the moving grille. */
   gate(def: Omit<GateDef, 'width'>): void {
     this.gates.push({ ...def, width: DOOR_CLEAR });
+  }
+
+  /** Still water under the floor of a rectangle. */
+  pool(x0: number, z0: number, x1: number, z1: number): void {
+    this.pools.push([x0, z0, x1, z1]);
   }
 
   /** Rock faces below an open edge, front outwards, and a pit beyond them. */
@@ -747,6 +753,7 @@ export class LevelBuilder {
       cells: this.cells, zone: this.zone,
       props: this.props, lights: this.lights, breakables: this.breakables, spawns: this.spawns, gates: this.gates, stations: this.stations,
       heroSpawn: this.hero, boss: this.bossDef,
+      ...(this.pools.length > 0 && { pools: this.pools }),
     };
   }
 

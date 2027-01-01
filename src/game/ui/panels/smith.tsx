@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ItemRef } from '../../api';
 import { Rarity, RARITY_NAMES, type RarityT } from '../../core/ids';
+import { ENEMIES } from '../../sim/tuning';
 import { CRAFT, canEnshrine, canPay, canReroll, hasRelic, relicsFor, salvageYield, type CraftCost } from '../../systems/crafting';
 import { AFFIXES, ANY_CLASS, baseOf, shownName } from '../../systems/item-gen';
 import { EQUIP_SLOT_NAMES, type Item, type StatId } from '../../systems/items';
@@ -104,7 +105,7 @@ function Relics(): ReactNode {
       <h4>{kept} of {POWERS.length} relics kept</h4>
       <ul>{POWERS.map((p, i) => {
         const have = hasRelic(profile, i);
-        const only = p.notFor === undefined ? '' : `${CLASSES.filter((c) => c.id !== p.notFor).map((c) => c.name).join(', ')}: `;
+        const only = p.from !== undefined ? `From ${ENEMIES[p.from]!.name.split(',')[0]}: ` : p.notFor === undefined ? '' : `${CLASSES.filter((c) => c.id !== p.notFor).map((c) => c.name).join(', ')}: `;
         return <li key={p.id} className={cx(!have && 'off')}><span><Glyph name="star" />{p.name}{!have && <span className="sr"> (not kept yet)</span>}</span><small>{only}{p.slots.map((s) => EQUIP_SLOT_NAMES[s]).join(', ')}</small></li>;
       })}</ul>
     </div>

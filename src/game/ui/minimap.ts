@@ -35,13 +35,13 @@ const MARK = { size: 1.25, over: 0.6 } as const;
 const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest' };
 type LegendRow = readonly (readonly [icon: string, name: string])[];
 const LEGEND: readonly LegendRow[] = [
-  [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate'], ['bell', STANDING_BELL], ['contract', CONTRACT_MARK]],
+  [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate'], ['bell', STANDING_BELL], ['contract', CONTRACT_MARK], ['fallen', 'Your Headstone']],
   (['smith', 'stash', 'waypoint', 'shrine', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
 ];
 
-/** Two lines under the large map: who may be there, and the places. A bell and a contract only where there is one. */
-export const legendOf = (l: LevelDef): readonly LegendRow[] =>
-  LEGEND.map((row) => row.filter(([icon]) => (icon !== 'bell' || l.bells?.length) && (icon !== 'contract' || l.contract)));
+/** Two lines under the large map: who may be there, and the places. A bell, a contract and his own stone (`fallen`) only where there is one. */
+export const legendOf = (l: LevelDef, fallen = false): readonly LegendRow[] =>
+  LEGEND.map((row) => row.filter(([icon]) => (icon !== 'bell' || l.bells?.length) && (icon !== 'contract' || l.contract) && (icon !== 'fallen' || fallen)));
 
 /** Map in the corner and its large copy. North (-z) is up. Ground appears where the hero has been. */
 export class Minimap {
@@ -54,6 +54,8 @@ export class Minimap {
   private paper: HTMLCanvasElement | null = null;
   private paperBig: HTMLCanvasElement | null = null;
   private words: HTMLCanvasElement | null = null;
+  /** The legend names his headstone. */
+  private named = false;
   /** Enemies worth a mark. */
   private marks: Readonly<Record<string, HTMLCanvasElement>> = {};
   /** A standing bell in the light of its rule, by BellRule. */
@@ -159,6 +161,9 @@ export class Minimap {
     const l = w.level;
     const fit = Math.min((this.large.canvas.width - 6 * this.u) / (l.w * CELL), ((BIG.h - BIG.head - BIG.foot) * this.u) / (l.h * CELL));
     this.render(this.large, this.workBig, this.paperBig, w, hx, hz, h.yaw, l.originX + (l.w * CELL) / 2, l.originZ + (l.h * CELL) / 2, fit, ICON_SIZE * 1.15, ((BIG.head - BIG.foot) / 2) * this.u);
+    const lies = w.fallen.state === FallenState.Lies;
+    if (lies !== this.named) this.words = null;
+    this.named = lies;
     this.words ??= this.legend(l);
     this.large.drawImage(this.words, 0, 0);
   }
@@ -297,7 +302,7 @@ export class Minimap {
     c.font = `${1.8 * u}px ${FONT.body}`;
     c.textAlign = 'left';
     c.fillStyle = '#b3ab98';
-    legendOf(l).forEach((row, i) => {
+    legendOf(l, this.named).forEach((row, i) => {
       const y = c.canvas.height - (5.6 - i * 2.8) * u;
       const widths = row.map(([, name]) => 2.5 * u + c.measureText(name).width);
       let x = (W - widths.reduce((a, b) => a + b, (row.length - 1) * 2.4 * u)) / 2;

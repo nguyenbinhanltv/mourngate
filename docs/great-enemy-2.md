@@ -105,7 +105,7 @@ order: [{ type: EnemyType.Boss, affix: 0 }, { type: EnemyType.Wright, affix: 0 }
         { type: EnemyType.Wright, affix: Affix.Stormcaller }, { type: EnemyType.Boss, affix: Affix.Plagued }],
 ```
 
-The line in `waypoint.tsx` becomes true and stays as it is. **Campaign:** unchanged, Osmund. **Rewards:** the same boss loot, chest and tier unlock; an own relic is later work. An undervault gets about two minutes longer in half of the seeds. Daily times before and after cannot be compared: switch at a day boundary and say so in the release note.
+The line in `waypoint.tsx` becomes true and stays as it is. **Campaign:** unchanged, Osmund. **Rewards:** the same boss loot, chest and tier unlock; his own legendary power is The Last Measure (`systems/items-powers.ts`). An undervault gets about two minutes longer in half of the seeds. Daily times before and after cannot be compared: switch at a day boundary and say so in the release note.
 
 ## 5. Body
 

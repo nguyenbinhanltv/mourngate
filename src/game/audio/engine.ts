@@ -11,7 +11,7 @@ import type { World } from '../sim/world';
 import { isToll, tollRule, tollStrength } from '../render/bell-look';
 import { staysInWeb } from '../render/web';
 import {
-  ALL_THERE, ATTACK, BREAK, CAST, CONTRACT_GAIN, CONTRACT_SOUNDS, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, LAST_GAIN, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SUMMONS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
+  ALL_THERE, ATTACK, BREAK, CAST, CONTRACT_GAIN, CONTRACT_SOUNDS, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, LAST_GAIN, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, OWN_NAIL, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SUMMONS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
   TOLL_RATE, VOICE, VOICES, WINDUP,
 } from './cues';
 import { closeLoop, type LoopSource, Music } from './music';
@@ -741,7 +741,10 @@ class Engine implements AudioEngine {
       }
       case Ev.HazardFire:
         if (isToll(e)) this.toll(e);
-        else this.emit(this.blast(w, e), x, z);
+        else if (w.hazards.team[e.a] === 0 && (e.b === HazardKind.CoffinNail || e.b === HazardKind.Cord)) {
+          const [gain, rate] = e.b === HazardKind.Cord ? OWN_NAIL.pull : OWN_NAIL.drive;
+          this.emit(Q.ownNail, x, z, gain, rate);
+        } else this.emit(this.blast(w, e), x, z);
         break;
       case Ev.BellRung:
         this.emit(Q.bellWake, x, z);
@@ -892,8 +895,10 @@ class Engine implements AudioEngine {
     // Over a hero who fell only the lid is heard: he has his own last sound.
     const lid = kind === ContractKind.Lid && (state === ContractState.Running || (state === ContractState.Lost && v === ContractEnd.HeroFell));
     if (lid) this.emit(Q.lid, x, z, CONTRACT_GAIN);
-    else if (state === ContractState.Kept) this.emit(Q.objective, x, z);
-    else if (state === ContractState.Lost) this.emit(Q.bellEnd, x, z);
+    else if (state === ContractState.Kept) {
+      this.emit(Q.objective, x, z);
+      if (kind === ContractKind.Grave) this.emit(Q.lid, x, z, CONTRACT_GAIN);
+    } else if (state === ContractState.Lost) this.emit(Q.bellEnd, x, z);
   }
 
   /** The call of the ringers, and the last three seconds before the rope pulls. */

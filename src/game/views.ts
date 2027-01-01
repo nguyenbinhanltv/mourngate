@@ -64,6 +64,11 @@ export class Views {
     return new Views(stage, kit, assets, createActors(stage, assets), decals, createTelegraphs(stage), vfx, createWeather(stage), createHud(hudRoot, api), createAudio());
   }
 
+  /** Before `enter`: brings what this place has and the title had not. */
+  furnish(def: LevelDef): Promise<void> {
+    return this.kit.need(def.props);
+  }
+
   /** Replaces the place. The next frame draws the new one. */
   enter(def: LevelDef, w: World): void {
     this.vfx.clear();
@@ -127,7 +132,7 @@ export class Views {
       this.fresh = false;
       // scripts/verify.mjs weighs what a new visitor loads before this.
       performance.mark('first frame');
-      void actors.prefetch();
+      void actors.prefetch().then(() => this.kit.prefetch());
     }
   }
 

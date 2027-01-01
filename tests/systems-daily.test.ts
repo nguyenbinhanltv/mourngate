@@ -18,15 +18,16 @@ function print(seed: number, tier: number): string {
 }
 
 describe('the daily descent', () => {
-  // These rows are history: a change here takes a day away from everyone who has played it. It happened once, before the first
-  // of these days, when Wystan's yard became the end of every undervault.
+  // These rows are history: a change here takes a day away from everyone who has played it. It happened twice, both
+  // times before the first of these days: when Wystan's yard became the end of every undervault, and when the second set of
+  // rooms came. Halls, doors and packs of a seed stayed even then (tests/levels.test.ts), only what stands along the walls changed.
   it.each([
-    ['2027-01-14', 0, 1746565248, ['ironRanks'], '192x176 70536e5'],
-    ['2027-01-14', 3, 1721398820, ['coldFloors', 'volatileDead', 'longShadow'], '288x136 ccaadb89'],
-    ['2027-01-14', 5, 1771731677, ['coldFloors', 'huntingStorm', 'bloodPrice', 'swollenRanks'], '216x240 31e5afdf'],
-    ['2027-02-28', 0, 2134788306, ['swiftDead'], '188x232 3d48ccab'],
-    ['2027-02-28', 3, 2109621878, ['huntingStorm', 'bloodPrice', 'longShadow'], '256x176 5fd4605f'],
-    ['2027-02-28', 5, 2092844259, ['coldFloors', 'huntingStorm', 'thinVeil', 'whettedBlades'], '280x184 34c7fb57'],
+    ['2027-01-14', 0, 1746565248, ['ironRanks'], '192x176 f6192a35'],
+    ['2027-01-14', 3, 1721398820, ['coldFloors', 'volatileDead', 'longShadow'], '288x136 a0197e61'],
+    ['2027-01-14', 5, 1771731677, ['coldFloors', 'huntingStorm', 'bloodPrice', 'swollenRanks'], '216x240 a941f1ef'],
+    ['2027-02-28', 0, 2134788306, ['swiftDead'], '188x232 75b7ef93'],
+    ['2027-02-28', 3, 2109621878, ['huntingStorm', 'bloodPrice', 'longShadow'], '256x176 69bf3d37'],
+    ['2027-02-28', 5, 2092844259, ['coldFloors', 'huntingStorm', 'thinVeil', 'whettedBlades'], '280x184 b911ea6f'],
   ])('is the same for everyone and for ever: %s on tier %i', (day, tier, seed, afflictions, layout) => {
     expect(dailySeed(day, tier)).toBe(seed);
     expect(dungeonAffixesOf(afflictionsOf(seed, tier)).map((a) => a.id)).toEqual(afflictions);

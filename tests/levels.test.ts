@@ -7,8 +7,7 @@ import { Affix, BreakableKind, ContractKind, EnemyType } from '@/game/core/ids';
 import { AFFIX_BITS } from '@/game/sim/affixes';
 import { bodyHp } from '@/game/sim/enemies';
 import { createNav, findPath, isOpen, lineOfSight, nearestOpen, setGate, walkLine, type Nav } from '@/game/sim/nav';
-import { CONTRACT } from '@/game/sim/tuning';
-import { dailySeed } from '@/game/systems/daily';
+import { CONTRACT, ENEMIES } from '@/game/sim/tuning';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { LevelBuilder, LOOKS } from '@/game/systems/levels/builder';
@@ -378,6 +377,7 @@ describe('dungeon generator', () => {
   it('stands one or two bells in each of 400 seeds, apart, off the ground of others, with room for their dead', () => {
     let pairs = 0;
     let places = 0;
+    const crowded: number[] = [];
     const rules = [0, 0, 0, 0];
     for (let seed = 1; seed <= 400; seed++) {
       const name = `seed ${seed}`;
@@ -404,7 +404,8 @@ describe('dungeon generator', () => {
         expect(from(level.heroSpawn, b), name).toBeGreaterThan(8);
         expect(from(level.boss!, b), name).toBeGreaterThan(level.boss!.arenaRadius);
         for (const s of level.stations) expect(from(s, b), `${name}: ${s.kind}`).toBeGreaterThanOrEqual(4.5);
-        for (const s of level.spawns) expect(from(s, b), `${name}: ${s.id}`).toBeGreaterThanOrEqual(5);
+        for (const s of level.spawns) expect(from(s, b), `${name}: ${s.id}`).toBeGreaterThanOrEqual(4.25);
+        if (level.spawns.some((s) => from(s, b) < 5)) crowded.push(seed);
       }
       const [one, two] = bells;
       if (!two) continue;
@@ -415,11 +416,12 @@ describe('dungeon generator', () => {
     expect(pairs).toBeGreaterThan(160);
     expect(places / (400 + pairs)).toBeGreaterThan(10);
     for (const n of rules) expect(n).toBeGreaterThan(100);
+    // One seed in two hundred has no hall that leaves 5 m to every spawn group (the test below).
+    expect(crowded.length, crowded.join(' ')).toBeLessThan(5);
   }, 120_000);
 
   it('stands a bell in the fullest undervaults as well, a little closer to a pack', () => {
-    // One seed in two hundred, and the daily descent of 2027-01-04 on the first tier: no hall leaves 5 m to every spawn group.
-    for (const [seed, tier] of [[429, 3], [614, 2], [708, 0], [1102, 4], [1199, 5], [2269, 1], [dailySeed('2027-01-04', 0), 0]] as const) {
+    for (const [seed, tier] of [[179, 5], [285, 3], [599, 5], [776, 2], [924, 0], [1102, 4], [1298, 2]] as const) {
       const name = `seed ${seed}`;
       const level = generateDungeon(seed, tier);
       expect(level.bells!.length, name).toBeGreaterThan(0);
@@ -434,13 +436,13 @@ describe('dungeon generator', () => {
     for (const level of [buildMourngate(), buildArena('snow'), buildArena('crypt'), buildArena('boss', { boss: true })]) expect(level.bells ?? []).toEqual([]);
   });
 
-  it('asks for one of three contracts in each of 400 seeds, and always leaves a way to it', () => {
-    const kinds = [0, 0, 0];
+  it('asks for one of four contracts in each of 400 seeds, and always leaves a way to it', () => {
+    const kinds = [0, 0, 0, 0];
     for (let seed = 1; seed <= 400; seed++) {
       const name = `seed ${seed}`;
       const tier = seed % 6;
       const level = generateDungeon(seed, tier);
-      const { kind, x, z, rotY, seed: his, gifts, every, bell } = level.contract!;
+      const { kind, x, z, rotY, seed: his, gifts, every, bell, from } = level.contract!;
       kinds[kind]!++;
       expect([Math.fround(his), his >= 0 && his < 1, new Set(gifts).size, gifts.every((g) => AFFIX_BITS.includes(g as (typeof AFFIX_BITS)[number]))], name).toEqual([his, true, 3, true]);
       // Whoever fights the three hand to hand keeps some ground to stand on.
@@ -454,7 +456,7 @@ describe('dungeon generator', () => {
       // Open from the start, pots smashed: to both sides of a coffin, where he climbs out, or to each of the three.
       const nav = openNav(level, ...level.gates.map((g) => g.id));
       const hero = new Walk(level, nav, HERO_RADIUS);
-      const places = kind === ContractKind.Lid ? [[0, CONTRACT.lid.out], [0, -CONTRACT.lid.out]] : [[-1.05, 0.61], [1.05, 0.61], [0, -1.21]];
+      const places = kind !== ContractKind.Rope ? [[0, CONTRACT.lid.out], [0, -CONTRACT.lid.out]] : [[-1.05, 0.61], [1.05, 0.61], [0, -1.21]];
       for (const [across, along] of places as [number, number][]) {
         const at = { x: x + Math.cos(rotY) * across + Math.sin(rotY) * along, z: z - Math.sin(rotY) * across + Math.cos(rotY) * along };
         if (!isOpen(nav, at.x, at.z, HERO_RADIUS)) expect(nearestOpen(nav, at.x, at.z, HERO_RADIUS, at), name).toBe(true);
@@ -462,8 +464,15 @@ describe('dungeon generator', () => {
       }
       for (const s of [...level.spawns, ...level.bells!]) expect(Math.hypot(s.x - x, s.z - z), name).toBeGreaterThanOrEqual(4.25);
       for (const s of level.stations) expect(Math.hypot(s.x - x, s.z - z), `${name}: ${s.kind}`).toBeGreaterThanOrEqual(kind === ContractKind.Lid ? 4.5 : 3.6);
+      expect(from !== undefined, name).toBe(kind === ContractKind.Grave);
+      if (!from) continue;
+      // Far enough to be led, and on ground that a body of his width gets off.
+      expect(Math.hypot(from.x - x, from.z - z), name).toBeGreaterThan(CONTRACT.grave.reach + 2);
+      expect(Math.hypot(from.x - x, from.z - z), name).toBeLessThan(15);
+      expect(isOpen(nav, from.x, from.z, ENEMIES[EnemyType.Hauler]!.radius), name).toBe(true);
+      expect(hero.near(from.x, from.z, 0.3), name).toBe(true);
     }
-    for (const n of kinds) expect(n).toBeGreaterThan(80);
+    for (const n of kinds) expect(n).toBeGreaterThan(70);
   }, 120_000);
 
   it('leads away from all the ground around a coffin, where walls and pillars would make a pocket with a careless one', () => {

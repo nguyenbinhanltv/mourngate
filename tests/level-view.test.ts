@@ -368,6 +368,37 @@ describe('level view', () => {
     v.dispose();
   });
 
+  it('shuts the grave only over the one it was dug for, and burns its ring while he stands there', () => {
+    const dungeon = generateDungeon(5, 5, ContractKind.Grave);
+    const { x, z } = dungeon.contract!;
+    const f = fakeStage();
+    const v = createLevelView(f.stage, dungeon, kit);
+    const w = { ...fakeWorld(dungeon), time: 0, hero: { vx: 0, vz: 0, dead: 0 }, enemies: {}, bells: createBells(dungeon), contract: createContract(dungeon) } as unknown as World;
+    f.at(x, z);
+    const there = (): number[] => ['sarcophagus:prop', 'sarcophagus_open:prop'].map((name) => {
+      const g = meshes(f.layers.props).find((m) => m.name === name)!, a = g.geometry.getAttribute('iA');
+      return g.visible ? Array.from({ length: (g.geometry as InstancedBufferGeometry).instanceCount }, (_, k) => k).filter((k) => Math.hypot(a.getX(k) - x, a.getZ(k) - z) < 0.01).length : 0;
+    });
+    const kinds = Object.values(f.layers).flatMap(meshes).find((o) => o.name === 'station-glyphs')!.geometry.getAttribute('gB').array;
+    const ring = Array.from({ length: kinds.length / 4 }, (_, k) => k).find((k) => kinds[k * 4] === GlyphKind.Grave)!;
+    const turn = (state: number, off: number): number[] => {
+      Object.assign(w.contract, { state, bodies: 1 });
+      w.contract.x[0] = x + off;
+      w.contract.z[0] = z;
+      run(v, w, 2);
+      return [...there(), kinds[ring * 4 + 3]!, +kinds[ring * 4 + 1]!.toFixed(2)];
+    };
+    const { Open, Running, Kept, Lost } = ContractState;
+    expect(turn(Open, 9)).toEqual([0, 1, 0, 1]);
+    expect(turn(Running, 9)).toEqual([0, 1, 0, 1]);
+    expect(turn(Running, 2)).toEqual([0, 1, 1, 1]);
+    expect(turn(Lost, 9).slice(0, 2)).toEqual([0, 1]);
+    expect(turn(Lost, 9)[3]).toBe(0);
+    turn(Running, 2);
+    expect(turn(Kept, 2).slice(0, 2)).toEqual([1, 0]);
+    v.dispose();
+  });
+
   it('leaves nothing behind', () => {
     view.dispose();
     for (const l of [layers.ground, layers.props, layers.fx]) expect(l.children.length).toBe(0);

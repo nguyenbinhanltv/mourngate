@@ -158,7 +158,7 @@ export function createNav(level: LevelDef): Nav {
   }
   if (level.bells) for (const b of level.bells) draftPiece(drafts, 'bell_standing', b.x, b.z, b.rotY, 1);
   const { contract } = level;
-  if (contract?.kind === ContractKind.Lid) draftPiece(drafts, 'sarcophagus', contract.x, contract.z, contract.rotY, 1);
+  if (contract?.kind === ContractKind.Lid || contract?.kind === ContractKind.Grave) draftPiece(drafts, contract.kind === ContractKind.Lid ? 'sarcophagus' : 'sarcophagus_open', contract.x, contract.z, contract.rotY, 1);
   const gateFrom = drafts.length;
   for (const g of level.gates) drafts.push({ x: g.x, z: g.z, hx: g.width / 2, hz: NAV.gateThickness / 2, yaw: g.rotY, sight: true });
   const breakFrom = drafts.length;

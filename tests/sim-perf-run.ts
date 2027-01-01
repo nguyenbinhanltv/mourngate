@@ -44,13 +44,18 @@ const STEPS = 20000;
 const WINDOW = 500;
 /** stepContract is over too soon to be timed alone. A step without time moves nothing. */
 const AT_ONCE = 50;
+/**
+ * Any change to how enemies walk makes another fight of this, and in about a third of all fights no Toll is kept. With this seed
+ * each of the three contracts is kept twice or more. When it no longer is, compare some seeds before and after: 11 to 18 gave 8 and 9.
+ */
+const SEED = 16;
 
 const level = buildMourngate();
 const { x, z } = level.spawns[0]!;
 /** One bell of each rule, all on one spot: they are rung in turn, so that a rule holds nearly all the time. */
 const bells = Object.values(BellRule).map((rule) => ({ x, z, rotY: 0, rule, places: [x + 3, z, x - 3, z, x, z + 3, x, z - 3] }));
 const contract = { kind: ContractKind.Rope as number, x, z, rotY: 0, seed: 0.5, gifts: [Affix.Hasted, Affix.Vampiric, Affix.Plagued], every: 0, bell: 0 };
-const w = createWorld({ ...level, spawns: [], boss: null, bells, contract }, Object.assign(createStats(), { maxHp: 1e6, damageMin: 12, damageMax: 18, critChance: 0.2 }), 11);
+const w = createWorld({ ...level, spawns: [], boss: null, bells, contract }, Object.assign(createStats(), { maxHp: 1e6, damageMin: 12, damageMax: 18, critChance: 0.2 }), SEED);
 resetHero(w);
 w.debug.god = true;
 const bot = createBot();

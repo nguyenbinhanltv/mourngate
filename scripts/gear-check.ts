@@ -74,10 +74,10 @@ const HIDDEN: Readonly<Record<GearHero, { under: readonly string[]; over: readon
   penitent: { under: ['thigh_L', 'thigh_R', 'cuisse_L', 'cuisse_R'], over: ['belt', 'bells', 'swag'] },
   rimebinder: { under: [...LAYERS.rimebinder.flat(), 'icicles'], over: [] },
 };
-/** The shapes of the first milestone (section 1 of the plan), beside today's: `all` wants to see every one of them. */
+/** All shapes of section 1 of the plan beside today's: `all` wants to see every one of them. */
 const SHAPES: Readonly<Record<GearHero, readonly string[]>> = {
-  penitent: ['coif', 'hood_votive', 'crown_nails', 'hauberk', 'robe_mourner'],
-  rimebinder: ['coif', 'greathelm', 'crown_nails', 'plate_penitent', 'mantle_frost'],
+  penitent: ['coif', 'hood_votive', 'crown_nails', 'sallet', 'mask_wax', 'hauberk', 'robe_mourner', 'mantle_frost', 'cuirass_bell'],
+  rimebinder: ['coif', 'greathelm', 'crown_nails', 'sallet', 'mask_wax', 'plate_penitent', 'mantle_frost', 'hauberk', 'cuirass_bell'],
 };
 const NEW_CHEST = 3;
 const DRAPED_HELM = 4;

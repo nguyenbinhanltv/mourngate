@@ -5,5 +5,9 @@
     "hood_votive": {"slot": "helm", "cut": "helm", "triangles": 3308},
     "crown_nails": {"slot": "helm", "cut": "helm", "triangles": 3350},
     "coif": {"slot": "helm", "cut": "helm", "triangles": 3410, "tail": {"triangles": 1250, "with": ["hauberk"]}},
-    "hauberk": {"slot": "chest", "cut": "chest", "triangles": 10694},
-    "robe_mourner": {"slot": "chest", "cut": "arms", "triangles": 10345} } }
+    "sallet": {"slot": "helm", "cut": "helm", "triangles": 3180},
+    "mask_wax": {"slot": "helm", "cut": "helm", "triangles": 3310},
+    "hauberk": {"slot": "chest", "cut": "chest", "triangles": 10696},
+    "robe_mourner": {"slot": "chest", "cut": "arms", "triangles": 10345},
+    "mantle_frost": {"slot": "chest", "cut": "chest", "triangles": 10581},
+    "cuirass_bell": {"slot": "chest", "cut": "chest", "triangles": 9829} } }

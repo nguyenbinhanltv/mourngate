@@ -48,5 +48,7 @@ export const LOOKS = {
   bolt: 1,
   /** His star is a star: blades of ice round a dark heart. It was a white cloud with a flat card in it, since its light asked for a size it never has. */
   star: 1,
+  /** The first pillar of the ultimate is a thin shaft with the fight to be seen behind it. It was a broad white beam. */
+  beam: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

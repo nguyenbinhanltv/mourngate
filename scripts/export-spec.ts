@@ -190,7 +190,7 @@ function state(): string {
       rows.push([`\`gear/${hero}/${base}\``, glb ? shape(glb) : piece && !piece.triangles ? 'only a cut' : 'his body as it is', glb ? int(countTriangles(glb.json)) : '', glb ? describeGlb(glb).joints : '', cut]);
     }
   }
-  for (const file of ['arch', 'props'] as const) {
+  for (const file of ['arch', 'props', 'vault'] as const) {
     const glb = load(`env/${file}.glb`);
     const ids = (Object.keys(KIT) as KitPieceId[]).filter((id) => KIT[id].file === file);
     const have = glb ? ids.filter((id) => glb.json.nodes?.some((n) => n.name === id)) : [];
@@ -200,8 +200,8 @@ function state(): string {
 }
 
 /** Section name -> table. `state` changes with every new file, so --check leaves it out. */
-export async function buildTables(): Promise<Record<'characters' | 'clips' | 'leap' | 'gear' | 'weapons' | 'kit-arch' | 'kit-props' | 'state', string>> {
-  return { characters: characters(), clips: CHARACTERS.map(clipsOf).join('\n\n'), leap: leap(), gear: gear(), weapons: await weapons(), 'kit-arch': kit('arch'), 'kit-props': kit('props'), state: state() };
+export async function buildTables(): Promise<Record<'characters' | 'clips' | 'leap' | 'gear' | 'weapons' | 'kit-arch' | 'kit-props' | 'kit-vault' | 'state', string>> {
+  return { characters: characters(), clips: CHARACTERS.map(clipsOf).join('\n\n'), leap: leap(), gear: gear(), weapons: await weapons(), 'kit-arch': kit('arch'), 'kit-props': kit('props'), 'kit-vault': kit('vault'), state: state() };
 }
 export function fillTables(text: string, tables: Readonly<Record<string, string>>): string {
   let out = text;

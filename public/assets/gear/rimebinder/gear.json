@@ -5,5 +5,9 @@
     "greathelm": {"slot": "helm", "cut": "head", "triangles": 3000},
     "crown_nails": {"slot": "helm", "cut": "crown", "triangles": 2500},
     "coif": {"slot": "helm", "cut": "crown", "triangles": 0},
+    "sallet": {"slot": "helm", "cut": "head", "triangles": 3400},
+    "mask_wax": {"slot": "helm", "cut": "crown", "triangles": 2620},
     "plate_penitent": {"slot": "chest", "cut": "collar", "triangles": 9420},
-    "mantle_frost": {"slot": "chest", "cut": "collar", "triangles": 8349} } }
+    "hauberk": {"slot": "chest", "cut": "sleeves", "triangles": 10874},
+    "mantle_frost": {"slot": "chest", "cut": "collar", "triangles": 8349},
+    "cuirass_bell": {"slot": "chest", "cut": "collar", "triangles": 9907} } }

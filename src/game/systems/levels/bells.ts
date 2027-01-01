@@ -177,13 +177,14 @@ export function bestSpot(level: LevelDef, room: Room, all: readonly Solid[], sou
 
 /** Spawn groups and stations keep their elbow room, and nothing that lies about sticks out from under the frame. */
 function discsToAvoid(level: LevelDef, room: Room, group: number, station: number): { x: number; z: number; r: number }[] {
-  const litter = level.props.filter((p) => within(room, p.x, p.z, 0) && PIECES[p.piece]!.solid === 0 && !FIXTURE.test(p.piece));
   return [
     ...level.spawns.filter((s) => within(room, s.x, s.z, 0)).map(({ x, z }) => ({ x, z, r: group })),
     ...level.stations.filter((s) => within(room, s.x, s.z, station)).map(({ x, z }) => ({ x, z, r: station })),
-    ...litter.map(({ piece, x, z, scale = 1 }) => ({ x, z, r: LITTER_CORE * Math.max(PIECES[piece]!.size[0], PIECES[piece]!.size[1]) * scale + SPOT.litter })),
+    ...looseIn(level, room).map(({ piece, x, z, scale = 1 }) => ({ x, z, r: LITTER_CORE * Math.max(PIECES[piece]!.size[0], PIECES[piece]!.size[1]) * scale + SPOT.litter })),
   ];
 }
+/** What lies about in a room. */
+export const looseIn = (level: LevelDef, room: Room): LevelDef['props'] => level.props.filter((p) => within(room, p.x, p.z, 0) && PIECES[p.piece]!.solid === 0 && !FIXTURE.test(p.piece));
 /** Half of a loose piece without its ragged ends, as a share of its size. */
 const LITTER_CORE = 0.4;
 

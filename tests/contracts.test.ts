@@ -11,7 +11,7 @@ import { KIT, type KitPieceId } from '@/contracts/kit';
 import { disposeTree, loadCharacter, WEAPON_BASES } from '@/game/render/character-loader';
 import { createKit } from '@/game/render/kit-loader';
 import {
-  ASSETS_DIR, buildManifest, CHARACTERS, checkAssets, checkCharacter, checkKitFile, checkWeapon, classify, glbProblems, imageSize, KIT_FLAMES, listFiles, LOCK_FILE, measureBounds, PRIVATE_HASHES, readGlb, readLock, sha256, worldMatrices, writeAtomic, printJson, type Glb,
+  ASSETS_DIR, buildManifest, CHARACTERS, checkAssets, checkCharacter, checkKitFile, checkWeapon, classify, GEAR_DOWNLOAD, glbProblems, imageSize, KIT_FLAMES, listFiles, LOCK_FILE, measureBounds, PRIVATE_HASHES, readGlb, readLock, sha256, worldMatrices, writeAtomic, printJson, type Glb,
 } from '../scripts/asset-manifest';
 import { buildTables, fillTables } from '../scripts/export-spec';
 import {
@@ -634,12 +634,13 @@ describe('asset manifest', () => {
     // One piece that did not come along, one that nobody asked for, one that is broken, and more than a player should wait for.
     rmSync(join(assets, 'gear/penitent/hauberk.glb'));
     expect(about(checkAssets(assets).warnings)).toContain('gear/penitent/hauberk.glb: missing, the game draws today\'s look');
-    cpSync(join(assets, 'gear/penitent/coif.glb'), join(assets, 'gear/penitent/sallet.glb'));
+    cpSync(join(assets, 'gear/penitent/coif.glb'), join(assets, 'gear/penitent/rags_saint.glb'));
     writeFileSync(join(assets, 'gear/rimebinder/mantle_frost.glb'), new Uint8Array(6_000_000));
     const text = about(checkAssets(assets).problems).join('\n');
-    expect(text).toContain('gear/penitent/sallet.glb: gear.json does not name it');
+    expect(text).toContain('gear/penitent/rags_saint.glb: gear.json does not name it');
     expect(text).toMatch(/gear\/rimebinder\/mantle_frost\.glb: ./);
-    expect(text).toMatch(/gear: \d\.\d\d MB of pieces and pictures of them, the limit is 6 MB/);
+    expect(text).toMatch(/gear: \d+\.\d\d MB of pieces and pictures of them/);
+    expect(text).toContain(`the limit is ${GEAR_DOWNLOAD / 1e6} MB`);
   });
 
   it('asks for every kit piece and looks at its size, pivot and fire', () => {

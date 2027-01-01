@@ -1,5 +1,5 @@
 // Measures the contracts of the ringers: how often each is kept, and what it does to whole runs (docs/contracts.md, section 7).
-// pnpm exec tsx tests/contracts-report.ts runs     [--cells 0,1,2,3] [--class 0,1] [--kinds 0,1,2] [--from 1] [--to 24] [--out rows.jsonl]
+// pnpm exec tsx tests/contracts-report.ts runs     [--cells 0,1,2,3] [--class 0,1] [--kinds 0,1,2,3] [--from 1] [--to 24] [--out rows.jsonl]
 // pnpm exec tsx tests/contracts-report.ts straight [the same]
 // pnpm exec tsx tests/contracts-report.ts seeds    [--tier 0] [--count 5]
 // pnpm exec tsx tests/contracts-report.ts table rows.jsonl [more.jsonl]
@@ -23,7 +23,7 @@ import { typicalHero } from './systems-balance-model';
 
 /** Level of the hero and tier of the dungeon. The last two only where the numbers of the contracts jump. */
 const CELLS = [[1, 0], [10, 1], [25, 4], [50, 5], [15, 2], [20, 3]] as const;
-const KINDS = ['One Toll', 'The Nailed Lid', 'Three on One Rope'] as const;
+const KINDS = ['One Toll', 'The Nailed Lid', 'Three on One Rope', 'An Open Grave'] as const;
 const CLASSES = ['Penitent', 'Rimebinder'] as const;
 const NONE = -1;
 const SECONDS = 900;
@@ -147,7 +147,7 @@ function printKind(kind: number, rows: readonly RunRow[]): void {
     const minute = (pick: (r: RunRow) => number): string => change(mean(takes.map((r) => pick(r) / r.seconds)) / mean(base.map((r) => pick(r) / r.seconds)) - 1);
     const woke = (l: readonly RunRow[]): RunRow[] => l.filter((r) => r.fate.began >= 0);
     const nailed = takes.filter((r) => r.fate.nails === CONTRACT.lid.nails && r.fate.began >= 0);
-    const extra = kind === ContractKind.Rope ? `, never pulled ${share(woke(takes).map(slack))} / ${share(woke(idle).map(slack))} of ${woke(takes).length} / ${woke(idle).length} awake`
+    const extra = kind === ContractKind.Rope || kind === ContractKind.Grave ? `, never pulled ${share(woke(takes).map(slack))} / ${share(woke(idle).map(slack))} of ${woke(takes).length} / ${woke(idle).length} awake`
       : kind === ContractKind.Lid ? `, behind 3 nails ${nailed.length} opened, ${share(nailed.map((r) => r.fate.v === ContractEnd.HeroFell && r.fate.state === ContractState.Lost))} fell`
         : '';
     console.log(`${name} n ${takes.length}: kept ${share(takes.map(kept))} / ${share(idle.map(kept))}${extra}; time ${change(mean(takes.map((r) => r.seconds)) / mean(base.map((r) => r.seconds)) - 1)} (${mean(base.map((r) => r.seconds)).toFixed(0)} s), `
@@ -160,7 +160,7 @@ function printKind(kind: number, rows: readonly RunRow[]): void {
 
 function printStraight(rows: readonly StraightRow[], runs: readonly RunRow[]): void {
   console.log('\nStraight to the contract and home, against whole runs that take one');
-  for (const kind of [0, 1, 2]) {
+  for (const kind of KINDS.keys()) {
     eachCell(rows.filter((r) => r.contract === kind), (name, cell) => {
       const whole = runs.filter((r) => r.contract === kind && r.takes && r.placed && r.won && (cell.every((s) => s.cell === r.cell && s.classId === r.classId) || name.startsWith('all')));
       const paid = cell.filter((r) => r.kept);
@@ -174,13 +174,13 @@ function printStraight(rows: readonly StraightRow[], runs: readonly RunRow[]): v
 function print(rows: readonly Row[]): void {
   const runs = rows.filter((r) => r.kind === 'run');
   const straight = rows.filter((r) => r.kind === 'straight');
-  for (const kind of [0, 1, 2]) if (runs.some((r) => r.contract === kind)) printKind(kind, runs);
+  for (const kind of KINDS.keys()) if (runs.some((r) => r.contract === kind)) printKind(kind, runs);
   if (straight.length) printStraight(straight, runs);
 }
 
 /** For pictures: the first undervaults of a tier that draw each kind by themselves. */
 function printSeeds(tier: number, count: number): void {
-  for (const kind of [0, 1, 2]) {
+  for (const kind of KINDS.keys()) {
     const found: string[] = [];
     for (let seed = 1; found.length < count; seed++) {
       const { contract: c, heroSpawn: at } = generateDungeon(seed, tier);
@@ -218,7 +218,7 @@ function main([what, ...args]: string[]): void {
   for (const cell of numbers('cells', '0,1,2,3')) for (const classId of numbers('class', '0,1')) {
     for (let seed = Number(opt('from', '1')); seed <= Number(opt('to', '24')); seed++) {
       const c = { cell, classId, seed };
-      const kinds = numbers('kinds', '-1,0,1,2');
+      const kinds = numbers('kinds', '-1,0,1,2,3');
       const fresh: Row[] = what === 'straight' ? kinds.filter((kind) => kind >= 0).flatMap((kind) => playStraight(c, kind) ?? [])
         : kinds.flatMap((kind) => (kind === NONE ? [true] : bots).map((takes) => playRun(c, kind, takes)));
       rows.push(...fresh);

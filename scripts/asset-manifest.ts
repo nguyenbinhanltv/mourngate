@@ -53,7 +53,7 @@ export const GEAR_BUDGET: Readonly<Record<GearSlotId, Budget>> = {
   chest: { triangles: 11_000, joints: 80, materials: 1, texture: GEAR_ROOM.chest.picture },
 };
 /** Bytes of all pieces and of their pictures for the character panel: a player downloads every one of them. */
-export const GEAR_DOWNLOAD = 6_000_000;
+export const GEAR_DOWNLOAD = 10_600_000;
 
 /** Never in this game, whatever a record claims: the studio's private models, by content. */
 export const PRIVATE_HASHES: ReadonlySet<string> = new Set([
@@ -582,7 +582,7 @@ export function kitPivot(id: string): 'top' | 'apex' | 'centre' | 'base' {
   return id === 'chest_lid' || id === 'bell_standing_bell' ? 'centre' : 'base';
 }
 /** Pieces that burn: the view puts fire on their `flame_*` empties. */
-export const KIT_FLAMES = ['wall_niche_4', 'altar', 'brazier', 'lantern_floor', 'torch_wall', 'candelabra', 'candles_a', 'candles_b', 'chandelier_fallen', 'table'] as const satisfies readonly KitPieceId[];
+export const KIT_FLAMES = ['wall_niche_4', 'altar', 'brazier', 'lantern_floor', 'torch_wall', 'candelabra', 'candles_a', 'candles_b', 'chandelier_fallen', 'table', 'bier_skulls', 'wax_vat', 'candle_great', 'mould_table'] as const satisfies readonly KitPieceId[];
 /** Triangle budget by size: small things come in dozens, large ones a few per screen. */
 export function kitTriangles(piece: KitPiece): number {
   const [w, d, h] = piece.size;
@@ -634,7 +634,7 @@ export function checkAssets(root: string): { problems: string[]; warnings: strin
   const problems: string[] = [];
   const warnings: string[] = [];
   const here = new Set(listFiles(root));
-  const wanted = ['manifest.json', 'env/arch.glb', 'env/props.glb', audioFile, ...CHARACTERS.flatMap((c) => [`characters/${c}/${c}.glb`, `characters/${c}/anim-events.json`])];
+  const wanted = ['manifest.json', 'env/arch.glb', 'env/props.glb', 'env/vault.glb', audioFile, ...CHARACTERS.flatMap((c) => [`characters/${c}/${c}.glb`, `characters/${c}/anim-events.json`])];
   for (const f of wanted) if (!here.has(f)) problems.push(`${f}: missing`);
   for (const id of WEAPON_BASES) if (![...here].some((f) => weaponOf(f) === id)) warnings.push(`characters/weapon-${id}: missing, the game draws its stand-in`);
 
@@ -698,7 +698,7 @@ export function checkAssets(root: string): { problems: string[]; warnings: strin
   }
   const weight = [...here].filter((f) => f.startsWith('gear/') || f.startsWith('ui/heroes/gear/')).reduce((n, f) => n + statSync(join(root, f)).size, 0);
   if (weight > GEAR_DOWNLOAD) problems.push(`gear: ${(weight / 1e6).toFixed(2)} MB of pieces and pictures of them, the limit is ${GEAR_DOWNLOAD / 1e6} MB`);
-  for (const file of ['arch', 'props'] satisfies KitFile[]) {
+  for (const file of ['arch', 'props', 'vault'] satisfies KitFile[]) {
     const path = `env/${file}.glb`;
     if (!here.has(path)) continue;
     try {

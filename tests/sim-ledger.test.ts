@@ -29,9 +29,10 @@ class Watch {
   readonly look = (): void => {
     const { enemies: e, events } = this.w;
     let boss = false;
-    // Who was laid on the rope of a contract climbs out again with a part of his life, and nobody took the rest.
+    // Who fell on the rope of a contract, or not at his grave, climbs out again with a part of his life, and nobody took the rest.
     let rise = 1;
-    for (let k = 0; k < events.count; k++) if (events.items[k]!.type === Ev.ContractBeat && events.items[k]!.a === ContractBeat.Rise) rise = CONTRACT.rope.rise;
+    const part = this.w.level.contract?.kind === ContractKind.Grave ? CONTRACT.grave.rise : CONTRACT.rope.rise;
+    for (let k = 0; k < events.count; k++) if (events.items[k]!.type === Ev.ContractBeat && events.items[k]!.a === ContractBeat.Rise) rise = part;
     for (let k = 0; k < events.count; k++) {
       const ev = events.items[k]!;
       if (ev.type === Ev.EnemySpawn) this.hp[ev.a] = e.maxHp[ev.a]! * (e.group[ev.a] === CONTRACT_GROUP ? rise : 1);

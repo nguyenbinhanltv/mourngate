@@ -1,9 +1,11 @@
 /**
- * Environment kit contract. Every id is one mesh node in public/assets/env/arch.glb or props.glb (Blender kit), pivot at
+ * Environment kit contract. Every id is one mesh node in public/assets/env/arch.glb, props.glb or vault.glb (Blender kit), pivot at
  * the base centre on the ground, +Z = front. Sizes are width (x), depth (z), height (y) in metres. Level code places
  * pieces by id; the level view instances them; the sim takes colliders from `solid`.
  */
-export type KitFile = 'arch' | 'props';
+export type KitFile = 'arch' | 'props' | 'vault';
+/** These come after the title: only the undervaults have pieces of them. */
+export const LATE_KIT: readonly KitFile[] = ['vault'];
 export type Solid = 0 | { r: number } | { hx: number; hz: number };
 export interface KitPiece {
   file: KitFile;
@@ -71,6 +73,15 @@ export const KIT = {
    * it at BELL_HANG and swings it around its own x.
    */
   bell_standing: P('props', 2.1, 1.1, 3.3, { r: 0.8 }), bell_standing_bell: P('props', 1, 1, 1.1),
+  // The second set of halls. Charnel house: bones laid up like masonry.
+  bone_wall: P('vault', 3, 0.7, 2.6, box(3, 0.7)), bone_pillar: P('vault', 1.3, 1.3, 4.2, { r: 0.6 }),
+  bier_skulls: P('vault', 2.3, 1.1, 1.5, box(2.3, 1.1)), skull_heap: P('vault', 1.4, 1, 0.45),
+  // Cistern: what held and moved the water.
+  cistern_pillar: P('vault', 1.4, 1.4, 4.6, { r: 0.65 }), bell_wheel: P('vault', 2.6, 1.2, 2.9, box(2.5, 1.1)),
+  sluice: P('vault', 1.8, 0.7, 2.2, box(1.8, 0.7)), water_basin: P('vault', 1.7, 1.7, 1, { r: 0.8 }),
+  // Chandlery: where the candles of the abbey were drawn.
+  wax_vat: P('vault', 1.7, 1.7, 1.5, { r: 0.8 }), candle_rack: P('vault', 2.2, 0.8, 2, box(2.2, 0.7)),
+  candle_great: P('vault', 1.3, 1.3, 2.5, { r: 0.55 }), mould_table: P('vault', 2, 0.95, 1.2, box(2, 0.9)), wax_spill: P('vault', 2.2, 1.8, 0.05),
 } as const satisfies Record<string, KitPiece>;
 export type KitPieceId = keyof typeof KIT;
 
