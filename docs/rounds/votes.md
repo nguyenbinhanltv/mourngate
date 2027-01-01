@@ -354,6 +354,17 @@ with its frame now.
 
 Named on both sides, and so the work of the next rounds: one slab of the floor that is white (`crypt-walk.12`), and Osmund, who hides most of the hero (`cantor.11`).
 
+## Round 21: the white slab in the floor
+
+No vote, but the one reviewer whom the rules ask for an obvious fault: a judge of round 20 had named it, and its cause was measured. Stills of old and new as in a vote, blind, with one pair twice the same; another judge for each version. `tally` calls the second void, as it should with a single judge. It had passed the first, because it also counted judges who never voted; that is repaired.
+
+| Switch | Pairs | New, old, the same | Defect seen | Result |
+|---|---|---|---|---|
+| `worn`, first version: least roughness 0.5, set after the damp | 7, none of the arena | 2, 0, 5 | 1 before, 0 after | changed: it put the empty arena one step over the range of the reference |
+| `worn`, in the game: least roughness 0.55 for dry stone, which gives back some of its colour | 8, six of them of the arena | 3, 0, 5 | 3 before, 0 after | **kept**, as a repair |
+
+Of the old side: "a flat pale square on the floor that looks broken" (`crypt-walk.12`, sure), "glaring flat tile below the hero pulls the eye" (`arena.6`, sure), "a bright flat tile near the bottom that distracts" (`arena.5`). Both identical pairs were called the same.
+
 ## Dark halls, the beam of the ultimate, litter (beside the rounds)
 
 Sixteen stills, three judges, one pair twice the same (nobody was fooled); the older side is `ae2832e`. Each change has a switch of its own.
