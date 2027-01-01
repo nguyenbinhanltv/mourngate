@@ -1,4 +1,5 @@
 import { mix, vec2 } from 'three/tsl';
+import { look } from '../../render/uniforms';
 import { E, R } from '../particles';
 import { arcPoint, decal, easeOut, emit, GOLD, line, noise, preset, punch, ramp, rgb, ring, rng, rnd, span, ss, type F, type V2, type V3 } from '../shared';
 import { cracks, flame, smear } from './looks';
@@ -30,14 +31,14 @@ export default preset({
         const cool = span(g.p, g.r.mul(RUN * 0.9).add(HIT) as F, 0.7).oneMinus() as F;
         const lit = cracks(m, g.seed, cool);
         const heat = lit.mul(cool.pow(2.4)).mul(0.85).add(punch(g.p, HIT + 0.02, 0.02, 0.5, 3).mul(edge).mul(0.12)).mul(area) as F;
-        return { glow: ramp(heat, GOLD).mul(0.45) as V3, paint: rgb(0x0b0908), alpha: area.mul(ss(1, 0.7, g.p)).mul(0.72) as F };
+        return { glow: ramp(heat, GOLD).mul(0.45) as V3, paint: rgb(0x0b0908), alpha: area.mul(ss(1, 0.7, g.p)).mul(mix(0.72, 0.36, look('scorch'))) as F };
       },
     });
     b.strip('blade', {
       place: (c, u, v) => arcPoint(u.sub(0.5).mul(2 * HALF * 1.25) as F, mix(c.radius.mul(FROM * 0.36), c.radius.mul(FROM * 1.05), v) as F, u.oneMinus().mul(1.5).add(0.45) as F, 0),
       look(c, u, v) {
         const on = ss(0.6, 0.4, c.variant);
-        return smear(u, v, easeOut(c.p, HIT - 0.07, HIT + 0.05, 2).mul(1.05) as F, 0.95, ss(HIT + 0.13, HIT + 0.03, c.p).mul(on) as F, c.seed, GOLD, 0x8a7a70);
+        return smear(u, v, easeOut(c.p, HIT - 0.07, HIT + 0.05, 2).mul(1.05) as F, 0.95, ss(HIT + 0.13, HIT + 0.03, c.p).mul(on).mul(look('ribbon').oneMinus()) as F, c.seed, GOLD, 0x8a7a70);
       },
     });
     b.strip('wave', {

@@ -3,7 +3,7 @@ import {
   RepeatWrapping, RGBAFormat, UnsignedByteType, Vector4, type Texture,
 } from 'three/webgpu';
 import {
-  attribute, bool, cameraViewMatrix, cross, float, Fn, frontFacing, interleavedGradientNoise, mix, mrt, normalLocal, normalMap, normalViewGeometry, normalWorldGeometry,
+  attribute, bool, cameraViewMatrix, cross, float, Fn, frontFacing, interleavedGradientNoise, mix, mrt, normalLocal, normalMap, normalViewGeometry, normalWorldGeometry, output,
   positionLocal, positionWorld, screenCoordinate, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
@@ -13,7 +13,8 @@ import { CELL } from '../core/constants';
 import { clamp01, smoothstep as ramp } from '../core/math';
 import { createNav, findPath } from '../sim/nav';
 import { LIGHT_DEFAULTS } from './lights';
-import { U } from './uniforms';
+import { limited } from './crowd';
+import { look, U } from './uniforms';
 
 type F = Node<'float'>;
 type V2 = Node<'vec2'>;
@@ -567,7 +568,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
 
     puddle = smoothstep(float(0.66), float(0.8), broad.r.mul(0.72).add(mid.r.mul(0.24)).add(U.wetness.mul(0.2)).add(mask.a.mul(0.05)).add(crack.mul(0.06)))
       .mul(snow.oneMinus()).mul(smoothstep(float(0.6), float(0.9), up)) as F;
-    rough = mix(rough, float(0.16), puddle) as F;
+    rough = mix(rough, mix(float(0.16), float(0.38), look('puddles')), puddle) as F;
     albedo = albedo.mul(puddle.mul(0.5).oneMinus()) as V3;
     // Water mirrors the haze and the fires around it.
     sheen = U.fogColor.mul(0.055).add(baked.mul(0.05)).mul(puddle.mul(0.85).add(damp.mul(0.15))).mul(mid.b.mul(0.5).add(0.75)) as V3;
@@ -600,6 +601,8 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   m.roughnessNode = rough.clamp(0.06, 1);
   m.metalnessNode = metal;
   m.aoNode = ao;
+  // Water gives back the lamps above it: soft streaks, and never brighter than what they light.
+  if (role === 'floor') m.outputNode = mix(output, limited(0.16, 0.2), look('puddles'));
   // The bake is made for the ground; it thins out with height and on faces that look away from the floor.
   m.lightMapNode = baked.mul(p.y.max(0).mul(-0.38).exp()).mul(up.mul(0.3).add(0.7)).mul(mask.r.mul(-0.5).add(1)).mul(flicker).add(skyBounce(mask.r as F));
   let light: V3 | null = glow;

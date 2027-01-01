@@ -1,0 +1,93 @@
+{
+ "snow-walk": {
+  "mean": 85.191,
+  "contrast": 95,
+  "detail": 7.899,
+  "edges": 5.97,
+  "black": 0.002
+ },
+ "snow-fight": {
+  "mean": 82.795,
+  "contrast": 102,
+  "detail": 10.227,
+  "edges": 6.533,
+  "black": 0.005
+ },
+ "crypt-walk": {
+  "mean": 36.223,
+  "contrast": 82.5,
+  "detail": 5.518,
+  "edges": 4.596,
+  "black": 0.243
+ },
+ "crypt-fight": {
+  "mean": 42.672,
+  "contrast": 109,
+  "detail": 8.8,
+  "edges": 5.974,
+  "black": 0.186
+ },
+ "hall-walk": {
+  "mean": 61.74,
+  "contrast": 116.5,
+  "detail": 7.174,
+  "edges": 5.315,
+  "black": 0.075
+ },
+ "hall-fight": {
+  "mean": 68.632,
+  "contrast": 110,
+  "detail": 9.234,
+  "edges": 6.153,
+  "black": 0.061
+ },
+ "frost-fight": {
+  "mean": 31.955,
+  "contrast": 83,
+  "detail": 5.56,
+  "edges": 4.541,
+  "black": 0.33
+ },
+ "arena": {
+  "mean": 53.192,
+  "contrast": 76,
+  "detail": 4.296,
+  "edges": 3.558,
+  "black": 0.044
+ },
+ "cantor": {
+  "mean": 50.257,
+  "contrast": 73.5,
+  "detail": 4.829,
+  "edges": 4.814,
+  "black": 0.059
+ },
+ "wright": {
+  "mean": 50.373,
+  "contrast": 69.5,
+  "detail": 4.315,
+  "edges": 3.975,
+  "black": 0.051
+ },
+ "pack": {
+  "mean": 61.742,
+  "contrast": 102.5,
+  "detail": 7.811,
+  "edges": 5.983,
+  "black": 0.1
+ },
+ "core": {
+  "mean": 77.049,
+  "contrast": 154.5,
+  "detail": 8.277,
+  "edges": 6.329,
+  "black": 0.079
+ },
+ "ultimate": {
+  "mean": 90.788,
+  "contrast": 211.5,
+  "detail": 12.094,
+  "edges": 6.449,
+  "black": 0.086
+ }
+}

@@ -2,7 +2,7 @@
 
 Goal: the game runs at **https://mourngate.alandev.io.vn**, served from the k3s cluster, namespace `indie-game-libraries`, kept in step by Argo CD.
 
-State: **live since 2026-12-25, 17:13.** Only step 7, the cache rule at Cloudflare, is open. The plan was read by three independent reviewers before anything was built, and the owner took the decisions of section 7.
+State: **live since 2026-12-25, 17:13.** The last step, the cache rule at Cloudflare, is done since 2026-12-26. The plan was read by three independent reviewers before anything was built, and the owner took the decisions of section 7.
 
 Measured on the live site that day, from one machine without the cache rule (one file arrives at about 1 MB/s, many at once at 4 to 5 MB/s):
 
@@ -22,6 +22,7 @@ Later releases. The owner decided that every finished piece of work goes to `mai
 |---|---|---|---|
 | 2: standing bells, a start without a hitch (2026-12-25, 23:16) | 7 minutes | 412 of 412 files, 50.1 MB as sent, 22 s | title, combat, loot, panels, runs: 5 of 5 |
 | 3: gear on the body, bells that ask, contracts, a trodden first zone (2026-12-26, 07:14) | 8 minutes | 453 of 453 files, 55.1 MB as sent, 23.5 s | title, combat, boss, loot, panels, runs: 6 of 6 |
+| 4: a start of 20 MB instead of 43 (2026-12-26, 11:55) | 9 minutes | 453 of 453 files, 37.5 MB as sent | not noted |
 
 The first try of release 3 stopped before the image: a test that needs 29 s on GitHub's machine had a limit of 30 s, passed on the pull request and failed on `main`. The page kept the old version meanwhile. A test that takes long there gets at least three times its measured time.
 
@@ -97,7 +98,7 @@ All of this is built (2026-12-25), apart from the last point; "today" means befo
 | | Push `main` | **you** | Actions is green, the branch `deploy` exists (**done; again for every release**) |
 | 5 | Make the package public on GHCR if it is not (cannot be undone) | **you** | the image can be pulled without a login (**it was public from the start**) |
 | 6 | `kubectl --context alandev apply -f deploy/argocd-application.yaml`, once | Claude | `Synced`, `Healthy`, certificate ready (**done**) |
-| 7 | Cache rule and Smart Tiered Cache. In the rule, browser time "respect origin": `manifest.json` lies below `/assets/` too, and Cloudflare must not write a time of its own over its `no-cache` | **you** | a second request for a model says `cf-cache-status: HIT` |
+| 7 | Cache rule and Smart Tiered Cache. In the rule, browser time "respect origin": `manifest.json` lies below `/assets/` too, and Cloudflare must not write a time of its own over its `no-cache` | **you** | a second request for a model says `cf-cache-status: HIT` (**done on 2026-12-26**) |
 | 8 | Check the live site | Claude | `check-http.sh` and `verify.mjs --url` pass; the time of a first visit is written down (**done, see the top**) |
 
 The improvement loop goes on committing locally. Pushing `main` is blocked for Claude by the settings; pushing `deploy` or starting the workflow by hand is not, so Claude does neither without a yes.

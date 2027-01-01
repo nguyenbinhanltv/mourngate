@@ -3,6 +3,7 @@ import { atan, attribute, float, Fn, mix, normalize, normalLocal, positionGeomet
 import { CAP } from '../core/constants';
 import { Ev } from '../core/events';
 import { ContractKind, ContractState, HazardKind, HazardShape, Slot } from '../core/ids';
+import { LOOKS } from '../core/looks';
 import { clamp01 } from '../core/math';
 import type { GameSettings } from '../api';
 import type { World } from '../sim/world';
@@ -102,11 +103,15 @@ const size = attribute('aSize', 'vec4') as unknown as V4;
 const state = attribute('aState', 'vec4') as unknown as V4;
 const box = attribute('aBox', 'vec4') as unknown as V4;
 
+/** Lifts a warning over the rings and the light that the skills of the hero lay on the ground (Order.ground to 24), and not over smoke. */
+const OVER_HERO = 14;
+
 class Batch {
   readonly mesh: Mesh;
   private readonly geometry: BufferGeometry;
   private readonly rows: InstancedBufferAttribute[];
   n = 0;
+  private readonly order: number;
   constructor(name: string, private readonly cap: number, order: number, private readonly material: MeshBasicNodeMaterial) {
     this.geometry = cloneGeometry('ground');
     this.rows = NAMES.map((k) => {
@@ -118,6 +123,7 @@ class Batch {
     material.forceSinglePass = true;
     this.mesh = new Mesh(this.geometry, material);
     this.mesh.name = name;
+    this.order = order;
     this.mesh.renderOrder = order;
     this.mesh.frustumCulled = false;
     this.show(0);
@@ -141,6 +147,7 @@ class Batch {
   private show(n: number): void {
     this.mesh.count = n;
     this.mesh.visible = n > 0;
+    this.mesh.renderOrder = this.order + (LOOKS.warnings ? OVER_HERO : 0);
   }
   flush(): void {
     if (this.n > 0) for (const a of this.rows) a.needsUpdate = true;
