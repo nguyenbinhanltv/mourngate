@@ -6,14 +6,14 @@ const NAIL_HEAD = 1.45;
 
 /**
  * A coffin nail as long as a man meets the floor; the nail itself belongs to the telegraphs. `variant` 0 = driven in, 1 = it bursts
- * beside another one, at the target point, and only drives that one deeper, 2 = torn out again, which harms nobody.
+ * beside another one, at the target point, and only drives that one deeper, 2 = torn out again, 3 = one of the hero's own: these two harm nobody.
  */
 export default preset({
   id: 'naildrive', duration: 0.5, impactAt: 0, pool: 8,
   build(b) {
     b.cue(0, (i) => {
       const { x, z, radius } = i;
-      if (i.variant === 2) {
+      if (i.variant >= 2) {
         emit(E.stone, x, 0.1, z, 10, 0, 1, 0, 0.8);
         emit(E.dust, x, 0.2, z, 5, 0, 1, 0, 0.8);
         return;
@@ -28,7 +28,7 @@ export default preset({
       if (i.variant === 0) decal('crack', x, z, i.yaw, radius * 0.8);
     });
     b.stream(0.02, 0.7, 16, (i) => {
-      if (i.variant !== 2) emitRing(E.dust, i.x, 0.1, i.z, i.radius * 0.35, 1, 0.7, 0.3, 0.7);
+      if (i.variant < 2) emitRing(E.dust, i.x, 0.1, i.z, i.radius * 0.35, 1, 0.7, 0.3, 0.7);
     });
   },
 });

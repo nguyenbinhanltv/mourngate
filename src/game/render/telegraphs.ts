@@ -52,6 +52,8 @@ const PEG = { size: 1.8, girth: 2.1, drop: 9, fall: 0.35, sink: 0.3 } as const;
 const CORD = { half: 0.065, bow: 0.34, laid: 0.35, tight: 0.12, light: 0.5 } as const;
 /** The nails that hold the lid of a contract: metres in front of the middle of the coffin and from one to the next, size like that of a peg, and how near the hero has to be to see them. */
 const HELD = { front: 0.86, apart: 0.62, size: 1.25, seen: 26 } as const;
+/** Seconds the nail of his own evade stays after he drew the cord, before it sinks. */
+const OWN_STAYS = 0.5;
 /** Ends of the rope between the three. */
 const ROPED = 3;
 /** Seconds the rope takes to come and to go. */
@@ -432,7 +434,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
     const { m, pos, lies } = plot();
     return {
       warnings: [HazardShape.Circle, HazardShape.Ring, HazardShape.Cone, HazardShape.Rect].map((shape) => new Batch(`warning ${shape}`, WARNINGS, Order.telegraph + 1, blended(warningLook(shape, m), pos, null, lies, true))),
-      soil: new Batch('burning ground', CAP.hazards + NAILS + ROPED, Order.telegraph, blended(soilLook(m, pos), pos, null, lies, true)),
+      soil: new Batch('burning ground', CAP.hazards + NAILS + ROPED + 1, Order.telegraph, blended(soilLook(m, pos), pos, null, lies, true)),
     };
   });
   const nails = new NailWalls();
@@ -488,6 +490,24 @@ export function createTelegraphs(stage: Stage): Telegraphs {
       const dz = f.nailZ[m]! - z;
       soil.add(x, z, Math.atan2(dx, dz), Soil.Cord, Math.hypot(dx, dz), CORD.bow, 0, seedOf(x, z), 1 - tight[n]!, laid[n]!, 1, 0, HazardShape.Rect);
     }
+  };
+
+  /** The nail of his own evade (The Last Measure), and how long it still stands after the cord was drawn. */
+  const own = { x: 0, z: 0, left: 0, age: 0 };
+  const drawOwn = (w: World, dt: number): void => {
+    const { nailX, nailZ, cordT } = w.hero;
+    if (cordT > 0) {
+      if (own.left <= 0 || own.x !== nailX || own.z !== nailZ) own.age = 0;
+      own.x = nailX;
+      own.z = nailZ;
+      own.left = Math.min(cordT, PEG.sink + OWN_STAYS);
+    } else own.left = Math.max(0, own.left - dt);
+    own.age += dt;
+    if (own.left <= 0) return;
+    nails.peg(own.x, own.z, own.age, own.left, HELD.size);
+    if (cordT <= 0) return;
+    const dx = U.hero.value.x - own.x, dz = U.hero.value.z - own.z;
+    soil.add(own.x, own.z, Math.atan2(dx, dz), Soil.Cord, Math.max(0.01, Math.hypot(dx, dz)), CORD.bow, 0, seedOf(own.x, own.z), 0.6, clamp01(own.age / CORD.laid), clamp01(cordT / 0.4), 0, HazardShape.Rect);
   };
 
   let place: World['level'] | null = null;
@@ -568,6 +588,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
       }
       drawWeb(w.director.boss, dt);
       drawContract(w, dt);
+      drawOwn(w, dt);
       for (const b of warnings) b.flush();
       soil.flush();
       nails.flush();

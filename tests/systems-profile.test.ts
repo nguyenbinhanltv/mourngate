@@ -247,7 +247,7 @@ describe('relics', () => {
       expect(salvageAll(p, Rarity.Unique)).toBe(1);
       expect(p.relics).toBe(want);
     }
-    expect(p.relics).toBe(ALL);
+    expect(p.relics, 'all but those of a great enemy').toBe(POWERS.reduce((bits, q, i) => bits | (q.from === undefined ? 1 << i : 0), 0));
   });
 
   it('keeps nothing of a locked item, which is not broken', () => {
@@ -273,12 +273,13 @@ describe('relics', () => {
     expect(out.powers).toBe(1 << power);
   });
 
-  it('gives only powers that the item could have dropped with', () => {
+  it('gives only powers that the item could have dropped with, here or from a great enemy', () => {
     for (let slot = 0; slot < 5; slot++) {
       for (const classId of [ClassId.Penitent, ClassId.Rimebinder]) {
         const p = Object.assign(rich(ALL), { classId });
         const dropped = new Set<number>();
         for (let seed = 1; seed < 250; seed++) dropped.add(make(seed, Rarity.Legendary, slot as EquipSlotT, classId).power);
+        POWERS.forEach((q, i) => { if (q.from !== undefined && q.slots.includes(slot as EquipSlotT)) dropped.add(i); });
         const it = make(5, Rarity.Rare, slot as EquipSlotT, classId);
         expect([...relicsFor(it, classId)].sort()).toEqual([...dropped].sort());
         for (let power = -1; power <= POWERS.length; power++) expect(canEnshrine(p, it, power), `slot ${slot}, power ${power}`).toBe(dropped.has(power));

@@ -456,6 +456,11 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         start('chainline', p);
         break;
       case HazardKind.CoffinNail:
+        if (h.team[e.a] === 0) {
+          p.variant = 3;
+          start('naildrive', p);
+          break;
+        }
         // Without harm of its own it is the mark of a seal: hot wax runs down the nail.
         if (h.damage[e.a] === 0) {
           p.y = 0.8;
@@ -476,6 +481,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         p.tx = e.x + e.dx * e.v;
         p.tz = e.z + e.dz * e.v;
         p.power = h.r2[e.a]!;
+        p.variant = h.team[e.a] === 0 ? -1 : 0;
         start('cordpull', p);
         break;
       case HazardKind.MortarRed:

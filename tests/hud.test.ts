@@ -388,6 +388,12 @@ describe('what a standing bell asks for', () => {
     expect(named(generateDungeon(1, 0, -1))).toEqual([...without.slice(0, 3), STANDING_BELL, ...without.slice(3)]);
     expect(named(generateDungeon(1, 0))).toEqual([...without.slice(0, 3), STANDING_BELL, CONTRACT_MARK, ...without.slice(3)]);
   });
+
+  it('names his headstone in the legend only while his body lies there', () => {
+    const named = (fallen: boolean): string[] => legendOf(buildMourngate(), fallen).flat().map(([, name]) => name);
+    expect(named(false)).not.toContain('Your Headstone');
+    expect(named(true)).toEqual([...named(false).slice(0, 3), 'Your Headstone', ...named(false).slice(3)]);
+  });
 });
 
 describe('the words of a contract', () => {

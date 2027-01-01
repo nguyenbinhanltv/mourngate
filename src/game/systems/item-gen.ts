@@ -1,7 +1,7 @@
 import { ClassId, Rarity, type RarityT } from '../core/ids';
 import type { Rng } from '../core/rng';
 import { EquipSlot, type EquipSlotT, type Item, type ItemAffix, type StatId } from './items';
-import { POWERS, powersFor } from './items-powers';
+import { commonPowers, POWERS } from './items-powers';
 
 export { POWERS };
 
@@ -322,8 +322,16 @@ export function generateItem(rng: Rng, ilvl: number, rarity: RarityT, slot: Equi
   const [lo, hi] = GEN.affixCount[rarity];
   const count = rng.int(lo, hi);
   for (let i = 0; i < count; i++) it.affixes.push(rollAffix(rng, it, affixClass));
-  if (rarity === Rarity.Legendary) it.power = rng.pick(powersFor(b.slot, affixClass));
+  if (rarity === Rarity.Legendary) it.power = rng.pick(commonPowers(b.slot, affixClass));
   it.name = itemName(rng, b, it);
+  return it;
+}
+
+/** A legendary item that bears this power: what a great enemy leaves of his own. */
+export function bearing(rng: Rng, ilvl: number, power: number, classId: number): Item {
+  const it = generateItem(rng, ilvl, Rarity.Legendary, rng.pick(POWERS[power]!.slots), 0, classId);
+  it.power = power;
+  it.name = legendaryName(it.base, power);
   return it;
 }
 

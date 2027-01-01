@@ -732,6 +732,14 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
   vulnerable: (c) => { shield(c, 1.16); cut(c, () => line(c, 'M56 8 44 34 58 50 42 68 52 92', 7)); },
   stun: (c) => { for (let i = 0; i < 3; i++) spin(c, 50 + Math.sin(i * 2.1) * 28, 50 - Math.cos(i * 2.1) * 26, i, () => fill(c, 'M0-20 5-6 20-5 8 4 13 19 0 10-13 19-8 4-20-5-5-6Z')); },
   pulled: (c) => { hoop(c, 50, 24, 13, 7); line(c, 'M50 38V66C50 88 18 88 18 64', 9); fill(c, 'M8 66 18 46 30 66Z'); },
+  /** A nail in the floor and the cord that runs from it. */
+  measured: (c) => {
+    line(c, 'M34 40C58 30 58 66 92 44', 8);
+    cut(c, () => nail(c, 32, 54, 0.16, 84, 9));
+    nail(c, 32, 54, 0.16, 84, 7);
+    hoop(c, 34, 40, 11, 6);
+    brush(c, 8, 96, 30, 88, 62, 94, 7, 0.6);
+  },
   // --- standing bells: the one in its frame, and what each of the four rules does
   bell: (c) => {
     line(c, 'M14 95 24 12M86 95 76 12', 8, 'butt');
@@ -841,7 +849,7 @@ const ALIAS: Readonly<Record<string, string>> = {
   chill: 'chilled', burn: 'burning', poison: 'poisoned', staggered: 'stun', bag: 'satchel', health: 'globe', material: 'ash', item: 'sigil', objective: 'quest', armour: 'armor',
   // Reactions and legendary powers borrow the glyph of what they do.
   shatter: 'frostbound', thermal: 'burning', hemorrhage: 'bleed', detonate: 'volatile',
-  cinderwake: 'burning', bloodcandle: 'bloodfed', hollowcrown: 'boss', lastrites: 'aegis', brokenvow: 'vulnerable', pilgrimstride: 'haste', thorns: 'armor', tollingblow: 'boss', shackledsaint: 'pulled', graveecho: 'volatile', winterheart: 'frostbound',
+  cinderwake: 'burning', bloodcandle: 'bloodfed', hollowcrown: 'boss', lastrites: 'aegis', brokenvow: 'vulnerable', pilgrimstride: 'haste', thorns: 'armor', tollingblow: 'boss', shackledsaint: 'pulled', graveecho: 'volatile', winterheart: 'frostbound', lastmeasure: 'measured',
 };
 /** Accepts 'cindercleave', 'skill.cindercleave', 'affix.Frostbound' ... */
 export function iconName(id: string): string {

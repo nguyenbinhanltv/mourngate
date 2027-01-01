@@ -11,7 +11,7 @@ import { contractHearsDeath, firstFall, xpShare } from './contracts';
 import { fallHere } from './fallen';
 import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
-import { dropLoot } from './loot';
+import { dropHeirloom, dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
 import { AFFIX, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE } from './tuning';
 import { REACTION_COUNT, type HeroSim, type World } from './world';
@@ -78,7 +78,7 @@ export function rollHit(w: World, coef: number, slot: number, dtype?: number, ov
 }
 
 /** One throw of the weapon dice with the hero's bonus to `dtype`, for explosions that are not hits of a skill. */
-const typedRoll = (w: World, dtype: number): number => w.rng.range(w.stats.damageMin, w.stats.damageMax) * (1 + w.stats.typeDamage[dtype]!) * damageBonus(w);
+export const typedRoll = (w: World, dtype: number): number => w.rng.range(w.stats.damageMin, w.stats.damageMax) * (1 + w.stats.typeDamage[dtype]!) * damageBonus(w);
 
 /** Everything a skill hit carries besides its direction. One shared record, filled by setBlow right before use. */
 export interface Blow {
@@ -327,6 +327,7 @@ function kill(w: World, i: number, dx: number, dz: number, overkill: number, fla
   if (firstFall(w, i)) {
     run.xp += ENEMIES[type]!.xp * TIER_SCALE[tier]!.xp * w.tier.xp * xpShare(w, i);
     dropLoot(w, x, z, tier, w.stats.magicFind);
+    if (tier === Tier.Boss) dropHeirloom(w, x, z, type);
   }
   rewardKill(w, i, x, z, wasFrozen);
   bellHearsDeath(w, i, source);

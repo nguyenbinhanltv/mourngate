@@ -1,4 +1,4 @@
-import { ClassId, type ClassIdT } from '../core/ids';
+import { ClassId, EnemyType, type ClassIdT } from '../core/ids';
 import { LEGENDARY } from '../sim/tuning';
 import { EquipSlot, type EquipSlotT } from './items';
 
@@ -14,6 +14,7 @@ export const LegendaryPower = {
   brokenVow: 1 << 7,
   winterHeart: 1 << 8,
   pilgrimStride: 1 << 9,
+  lastMeasure: 1 << 10,
 } as const;
 export type LegendaryPowerId = keyof typeof LegendaryPower;
 
@@ -27,6 +28,8 @@ export interface PowerDef {
   slots: readonly EquipSlotT[];
   /** Class that has no use for it: never generated for that class. */
   notFor?: ClassIdT;
+  /** Great enemy who alone leaves it (EnemyType). Nobody else drops it, but its relic fits like any other. */
+  from?: number;
 }
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
@@ -75,7 +78,13 @@ export const POWERS: readonly PowerDef[] = [
     id: 'pilgrimStride', name: "Pilgrim's Stride", title: 'Waywearied', slots: [Armor, Ring],
     text: `Moving builds up to +${pct(L.pilgrimStride.max)} damage over ${L.pilgrimStride.ramp} seconds; standing still lets it fade.`,
   },
+  {
+    id: 'lastMeasure', name: 'The Last Measure', title: 'Measured', slots: [Weapon, Armor, Amulet], from: EnemyType.Wright,
+    text: `Evade leaves a nail where you stood. Your next core skill within ${L.lastMeasure.seconds} seconds draws the cord between you: ${pct(L.lastMeasure.coef)} weapon damage to everyone on it, and they are held for ${L.lastMeasure.hold} seconds.`,
+  },
 ];
 
-/** Indices into POWERS that may appear on a slot for a class, or for any class (-1). */
+/** Indices into POWERS that fit a slot for a class, or for any class (-1). */
 export const powersFor = (slot: EquipSlotT, classId: number): number[] => POWERS.flatMap((p, i) => (p.slots.includes(slot) && p.notFor !== classId ? [i] : []));
+/** The same without those that only one great enemy leaves: what any legendary item may drop with. */
+export const commonPowers = (slot: EquipSlotT, classId: number): number[] => powersFor(slot, classId).filter((i) => POWERS[i]!.from === undefined);

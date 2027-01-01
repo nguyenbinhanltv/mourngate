@@ -506,6 +506,8 @@ export const LOOT = {
   materialMax: 3,
   /** Chance that boss materials are sigils (rarity Legendary) instead of ash. */
   sigil: 0.6,
+  /** A great enemy leaves the power that only he carries. */
+  heirloom: 0.35,
   globeHeal: 0.15,
   potionRefill: 1,
   breakable: { gold: 0.32, goldMin: 2, goldMax: 7, globe: 0.07, reach: 0.35 },
@@ -540,6 +542,8 @@ export const LEGENDARY = {
   winterHeart: { life: 0.25, radius: 2.6, cap: 6 },
   /** Bonus builds while moving, reaches `max` after `ramp` seconds and drains `decay` times as fast when standing. */
   pilgrimStride: { max: 0.2, ramp: 4, decay: 2 },
+  /** `half` = half width of what the cord cuts, `reach` = its greatest length, `delay` = from the blow of the core skill to the pull. */
+  lastMeasure: { seconds: 4, coef: 1.6, half: 0.8, reach: 14, hold: 0.6, delay: 0.1, knock: 2 },
 } as const;
 
 /** What a whole set does (systems/item-sets.ts builds its text from these numbers). */

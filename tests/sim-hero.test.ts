@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { BuffId, ClassId, HeroState, LootKind, Slot, Status } from '@/game/core/ids';
+import { BuffId, ClassId, HazardKind, HeroState, LootKind, Slot, Status } from '@/game/core/ids';
 import { damageEnemy, damageHero, debuffHero, giveBarrier } from '@/game/sim/combat';
-import { Denied, LmbMode, respawnHero } from '@/game/sim/hero';
+import { Denied, LmbMode, placeHero, respawnHero } from '@/game/sim/hero';
+import { powerSource } from '@/game/sim/ledger';
 import { isOpen } from '@/game/sim/nav';
-import { COMBAT, HERO, MODS, SKILLS } from '@/game/sim/tuning';
+import { COMBAT, HERO, LEGENDARY, MODS, SKILLS } from '@/game/sim/tuning';
 import type { HeroInput, World } from '@/game/sim/world';
 import { LegendaryPower } from '@/game/systems/items-powers';
 import { SkillMod } from '@/game/systems/skill-tree';
@@ -406,6 +407,46 @@ describe('evade', () => {
     const i = dummy(w, 0.3, 2);
     const log = [...run(w, press(Slot.Evade, { aimZ: 9 }), 30), ...run(w, press(Slot.Evade, { aimZ: -9 }), seconds(5))];
     expect(only(log, Ev.EnemyHit, i).reduce((sum, e) => sum + e.v, 0)).toBeCloseTo(20 * 2, 1);
+  });
+
+  describe('The Last Measure', () => {
+    const cord = LEGENDARY.lastMeasure;
+    /** Evades north from the origin, waits, then strikes with the core skill away from everybody. */
+    const draw = (wait: number, classId: number = ClassId.Penitent, powers: number = LegendaryPower.lastMeasure, walls: [number, number, number, number][] = []): { w: World; on: number; off: number; log: ReturnType<typeof run> } => {
+      const w = arena({ classId, stats: { powers }, walls });
+      const on = dummy(w, 0.3, 2);
+      const off = dummy(w, 2.6, 2);
+      run(w, press(Slot.Evade, { aimZ: 9 }), 30);
+      run(w, input({ aimZ: 30 }), seconds(wait));
+      return { w, on, off, log: run(w, press(Slot.Core, { aimZ: 30 }), seconds(1.5)) };
+    };
+    const own = (w: World): number => w.run.bySource[powerSource(LegendaryPower.lastMeasure)]!;
+
+    it.each([ClassId.Penitent, ClassId.Rimebinder])('cuts and holds whoever stands between the nail and the hero, class %i', (classId) => {
+      const { w, on, off, log } = draw(0.2, classId);
+      expect(own(w)).toBeCloseTo(20 * cord.coef, 1);
+      expect(only(log, Ev.EnemyHit, on).length).toBeGreaterThan(0);
+      expect(only(log, Ev.EnemyHit, off)).toHaveLength(0);
+      expect(only(log, Ev.HazardFire).filter((e) => e.b === HazardKind.Cord)).toHaveLength(1);
+      expect(w.hero.cordT).toBe(0);
+    });
+
+    it('works once for each evade, in time, for him who has it, and not through a wall', () => {
+      const { w } = draw(0.2);
+      const first = own(w);
+      run(w, press(Slot.Core, { aimZ: 30 }), seconds(1.5));
+      expect(own(w)).toBe(first);
+      expect(own(draw(cord.seconds).w)).toBe(0);
+      expect(own(draw(0.2, ClassId.Penitent, 0).w)).toBe(0);
+    });
+
+    it('does not last into another life or place', () => {
+      const w = arena({ stats: { powers: LegendaryPower.lastMeasure } });
+      run(w, press(Slot.Evade, { aimZ: 9 }), 30);
+      expect(w.hero.cordT).toBeGreaterThan(0);
+      placeHero(w, 3, 3, 0);
+      expect(w.hero.cordT).toBe(0);
+    });
   });
 
   it('Rime Decoy stands where the hero left', () => {
