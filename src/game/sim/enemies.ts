@@ -692,7 +692,8 @@ function closeIn(w: World, i: number, def: EnemyDef, thinks: boolean): void {
   const pace = paceOf(w, i, def);
   if (prey.d > AI.slotRange || !walkLine(w.nav, x, z, prey.x, prey.z, SMALL)) {
     e.ai1[i] = 0;
-    followFlow(w, i, pace);
+    // A large body may have no way to where the hero stands, behind a coffin for one. He comes as near as he can.
+    if (!followFlow(w, i, pace) && e.radius[i]! > NAV.radii[0]) headFor(w, i, prey.x, prey.z, pace);
     return;
   }
   // Where he does not fit between two things on the straight way, the flow field of his width knows another.

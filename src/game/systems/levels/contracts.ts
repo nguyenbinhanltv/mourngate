@@ -25,8 +25,8 @@ const NOOK = 1.3;
 const WAY = HERO.radius + 0.1;
 
 /**
- * So often an undervault with a hall for it asks for An Open Grave. Drawn after everything else, and with dice of its own: the
- * other three stay where they were in every seed it leaves alone.
+ * So often an undervault with a hall for it asks for An Open Grave. Drawn after everything else, and with dice of its own, so
+ * that it changes nothing in the seeds it leaves alone. (The rooms that came with it did: docs/contracts.md.)
  */
 const GRAVE_SHARE = 0.3;
 /** Where the Hauler sleeps: free radius, metres from the grave at least, from a station, and free ground on both sides of the line between. */

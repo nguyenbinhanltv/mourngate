@@ -11,6 +11,7 @@ import { damageEnemy, damageHero } from '@/game/sim/combat';
 import { canOpenLid, contractMark, inGrave, openLid, packsToNail, purseNow } from '@/game/sim/contracts';
 import { Encounter, GroupState, Notice } from '@/game/sim/director';
 import { blowDamage, bodyHp, bodyScale, spawnEnemy } from '@/game/sim/enemies';
+import { createWorld } from '@/game/sim/create';
 import { spawnBurst } from '@/game/sim/hazards';
 import { placeHero, respawnHero } from '@/game/sim/hero';
 import { Source } from '@/game/sim/ledger';
@@ -20,6 +21,8 @@ import { BELL, CONTRACT, DIRECTOR, ENEMIES, HERO, LOOT, TIER_SCALE } from '@/gam
 import type { World } from '@/game/sim/world';
 import { generateItem } from '@/game/systems/item-gen';
 import { EquipSlot } from '@/game/systems/items';
+import { generateDungeon } from '@/game/systems/dungeon-gen';
+import { createStats } from '@/game/systems/stats';
 import { arena, dummy, input, only, press, run, seconds, type ArenaOptions, type Logged } from './sim-arena';
 
 // Hundreds of short fights are simulated here: seconds each time, but several times that on a busy machine.
@@ -745,6 +748,25 @@ describe('An Open Grave', () => {
     // Everybody has a pace of his own; here they share it.
     his.enemies.seed[him(his)] = free.enemies.seed[other]!;
     expect(Math.abs(pace(his, him(his)) / pace(free, other) - grave.pace)).toBeLessThan(0.03);
+  });
+
+  it('comes to the grave also when the hero stands behind it, where he himself does not fit', () => {
+    for (const [seed, tier] of [[79, 1], [165, 3], [349, 1], [359, 5]] as const) {
+      const level = { ...generateDungeon(seed, tier), spawns: [] };
+      const g = level.contract!;
+      expect([seed, g.kind]).toEqual([seed, ContractKind.Grave]);
+      const way = Math.hypot(g.x - g.from!.x, g.z - g.from!.z);
+      const [ux, uz] = [(g.x - g.from!.x) / way, (g.z - g.from!.z) / way];
+      const w = createWorld(level, Object.assign(createStats(), { maxHp: 1e9 }), seed);
+      w.tier.index = tier;
+      placeHero(w, g.from!.x + ux * 5, g.from!.z + uz * 5, 0);
+      run(w, input(), seconds(0.5));
+      expect([seed, w.contract.state]).toEqual([seed, Running]);
+      placeHero(w, g.x + ux * 2, g.z + uz * 2, 0);
+      let came = false;
+      run(w, input(), seconds(15), () => { came ||= inGrave(w); });
+      expect([seed, came]).toEqual([seed, true]);
+    }
   });
 
   it('is kept when he falls within the ring, and only there', () => {
