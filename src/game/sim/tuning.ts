@@ -263,6 +263,17 @@ export const NAIL = {
   gain: 2,
 } as const;
 
+/**
+ * The Answer: a blow that goes through an evade may be answered. The next basic attack or core skill strikes everybody
+ * with full force, and fills the stagger bar faster.
+ */
+export const ANSWER = {
+  /** Seconds after the blow went through. An evade takes 0.4 of them, and the core skill 0.3 until it strikes. */
+  seconds: 1.5,
+  /** Times the stagger of the skill. */
+  stagger: 2,
+} as const;
+
 /** The step of the skill that runs: a swing of the combo, or the Last Nail. */
 export function runningStep(h: { classId: number; slot: number; combo: number; nail: number }): SkillStep | undefined {
   const def = SKILLS[h.classId]?.[h.slot];
@@ -375,7 +386,7 @@ export const ENEMIES: Readonly<Record<number, EnemyDef>> = {
     ],
   },
   [EnemyType.Wright]: {
-    id: 'wright', name: 'Wystan, the Blind Coffinwright', hp: 9000, speed: 3.5, accel: 10, turnRate: 3, radius: 1.35, height: 5, mass: 1000, keepMin: 0, keepMax: 3.4, xp: 900, flinch: 0, elite: { hp: 1, scale: 1 },
+    id: 'wright', name: 'Wystan, the Blind Coffinwright', hp: 9400, speed: 3.5, accel: 10, turnRate: 3, radius: 1.35, height: 5, mass: 1000, keepMin: 0, keepMax: 3.4, xp: 900, flinch: 0, elite: { hp: 1, scale: 1 },
     attacks: [
       atk({ id: 'nail', name: 'Taking the Measure', anim: Anim.Attack2, windup: 0.35, active: 0.05, recover: 1.1, range: 30, damage: 30, hazard: HazardKind.CoffinNail, radius: 1.7 }),
       atk({ id: 'cord', name: 'Drawing the Cord', anim: Anim.Special1, windup: 2, active: 0.1, recover: 1, range: 30, damage: 44, hazard: HazardKind.Cord, radius: 0.8, weight: 'heavy' }),

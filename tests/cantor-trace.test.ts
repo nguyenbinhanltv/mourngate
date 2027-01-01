@@ -54,8 +54,8 @@ function trace(w: World, steps: number, each: (step: number) => void): Row[] {
   for (let step = 1; step <= steps; step++) {
     each(step);
     dodge(w, inp);
-    // Notices are words, not the fight.
-    for (const v of run(w, inp, 1)) if (v.type !== Ev.Toast) hash.add(v.type, v.a, v.b, v.x, v.z, v.dx, v.dz, v.v, v.w, v.flags);
+    // Notices are words, not the fight, and that a blow went through an evade is about the hero.
+    for (const v of run(w, inp, 1)) if (v.type !== Ev.Toast && v.type !== Ev.Answer) hash.add(v.type, v.a, v.b, v.x, v.z, v.dx, v.dz, v.v, v.w, v.flags);
     const b = w.boss;
     if (b >= 0) hash.add(e.y[b]!, e.anim[b]!, e.animT[b]!, e.stagger[b]!, e.stun[b]!, e.vx[b]!, e.vz[b]!);
     for (let k = 0; k < h.cap; k++) if (h.active[k]) hash.add(k, h.x[k]!, h.z[k]!, h.yaw[k]!, h.r[k]!, h.r2[k]!, h.t[k]!, h.damage[k]!);

@@ -13,7 +13,7 @@ import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
-import { AFFIX, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE } from './tuning';
+import { AFFIX, ANSWER, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE } from './tuning';
 import { REACTION_COUNT, type HeroSim, type World } from './world';
 
 /**
@@ -127,12 +127,16 @@ export function setBlow(slot: number, coef: number, dtype: number, weight: numbe
   return blow;
 }
 
+/** True for everything that the attack strikes with which he answers: blade, wave, shards and star share one cast. */
+const answers = (w: World, b: Blow): boolean => (b.slot === Slot.Basic || b.slot === Slot.Core) && (b.cast || w.tick) === w.hero.answerCast;
+
 /** One skill hit on one enemy: roll, modifiers, stagger, damage, reactions, status. (dx, dz) is the unit push direction. */
 export function strikeEnemy(w: World, i: number, b: Blow, dx: number, dz: number): void {
   const e = w.enemies;
   if (e.life[i] !== Life.Alive) return;
   const s = w.stats;
-  const roll = rollHit(w, b.coef, b.slot, b.dtype, b.tears && e.bleed[i]! > 0);
+  const answer = answers(w, b);
+  const roll = rollHit(w, b.coef, b.slot, b.dtype, answer || (b.tears && e.bleed[i]! > 0));
   let amount = roll.amount;
   let flags = roll.flags | (b.weight >= HEAVY ? HitFlag.Heavy : 0);
   const crit = (flags & HitFlag.Crit) !== 0;
@@ -146,6 +150,7 @@ export function strikeEnemy(w: World, i: number, b: Blow, dx: number, dz: number
   if (b.ends) amount = Math.max(amount, e.hp[i]! + e.shield[i]!);
   let stagger = SKILLS[w.hero.classId]![b.slot]?.stagger ?? 0;
   if (b.slot === Slot.Basic && b.weight >= HEAVY && wears(w, SetId.toll)) stagger *= SETS.toll.stagger;
+  if (answer) stagger *= ANSWER.stagger;
   if (addStagger(w, i, stagger * b.stagger * s.staggerPower)) flags |= HitFlag.Stagger;
 
   const x = e.x[i]!;
@@ -719,11 +724,14 @@ export function damageHero(w: World, amount: number, attacker: number, flags: nu
   return taken;
 }
 
-/** The Drowned Choir: the first blow that goes through an evade gives its charge back and makes the core skill free for a while. */
+/** The first blow that goes through an evade may be answered. With The Drowned Choir it also gives the charge back and makes the core skill free for a while. */
 function slipThrough(w: World): void {
   const h = w.hero;
-  if (h.state !== HeroState.Evade || h.slipped || !wears(w, SetId.drowned)) return;
+  if (h.state !== HeroState.Evade || h.slipped) return;
   h.slipped = 1;
+  h.answerT = ANSWER.seconds;
+  w.events.push(Ev.Answer, -1, 0, h.x, h.z, h.dirX, h.dirZ, ANSWER.seconds);
+  if (!wears(w, SetId.drowned)) return;
   h.freeCoreT = Math.max(h.freeCoreT, SETS.drowned.free);
   refill(h, Slot.Evade, 1);
 }

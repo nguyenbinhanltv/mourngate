@@ -10,7 +10,7 @@ import { skillOf } from './skill-text';
 import { Btn, CLASSES, CUE, cx, Strip } from './ui';
 
 const HINTS = [
-  'An evade passes through any blow, if it starts in time.',
+  'An evade passes through any blow, if it starts in time. Strike back before the ring at your feet runs out, and you strike with full force.',
   'Exposed enemies take more from every wound. Chains and ice open them up.',
   'Now and then a blow lands with full force. A barrier makes it heavier.',
   'A stagger bar that breaks buys you seconds. Spend them.',

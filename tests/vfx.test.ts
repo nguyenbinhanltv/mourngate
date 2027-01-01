@@ -13,7 +13,7 @@ import { BossMode, Web } from '@/game/sim/boss';
 import { cordCount } from '@/game/sim/bosses/wright';
 import { hazardSpec, spawnBurst, spawnHazard } from '@/game/sim/hazards';
 import { Source } from '@/game/sim/ledger';
-import { BELL, BOSS_AI, CONTRACT, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
+import { ANSWER, BELL, BOSS_AI, CONTRACT, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
 import { CONTRACT_GROUP, createInput, type World } from '@/game/sim/world';
 import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
@@ -115,6 +115,21 @@ describe('effect system', () => {
     const ring = fx.children.find((o) => o.name === 'footring')!;
     expect((ring.userData.fx as { x: number }).x).toBe(0);
     expect((ring.children[0]!.userData.fx2 as { x: number }).x).toBe(RING_SIZE);
+  });
+
+  it('runs a clock round the hero while he may give the Answer', () => {
+    const { vfx, fx } = bench();
+    const w = arena();
+    const left = (): number => (fx.children.find((o) => o.name === 'footring')!.children[0]!.userData.fx2 as { y: number }).y;
+    for (const [seconds, share] of [[0, 0], [ANSWER.seconds, 1], [ANSWER.seconds / 2, 0.5], [-0.01, 0]] as const) {
+      w.hero.answerT = seconds;
+      vfx.update(w, DT);
+      expect(left()).toBeCloseTo(share);
+    }
+    w.hero.answerT = 1;
+    w.hero.dead = 1;
+    vfx.update(w, DT);
+    expect(left()).toBe(0);
   });
 
   it('shows the foot ring through bodies only while they stand between hero and camera', () => {

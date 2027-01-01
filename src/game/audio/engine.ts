@@ -719,6 +719,11 @@ class Engine implements AudioEngine {
       case Ev.Evade:
         this.emit(Q.evade, x, z);
         break;
+      case Ev.Answer:
+        // The same bell twice: small and high when the blow goes by, full when it is paid back.
+        if (e.b) this.emit(LAND[w.hero.classId * 8 + Slot.Evade] ?? -1, x, z, 1.1, 0.94);
+        else this.emit(LAND[w.hero.classId * 8 + Slot.Evade] ?? -1, x, z, 0.5, 1.5);
+        break;
       case Ev.Potion:
         this.emit(Q.potion, x, z);
         break;

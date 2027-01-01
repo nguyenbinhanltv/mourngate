@@ -15,6 +15,7 @@ export const SCENES = {
   core: 'the core skill at its blow, in a pack',
   ultimate: 'the ultimate at its blow, in a pack',
   nail: 'the Last Nail ends an elite in a pack; odd seeds the first hero, even ones the second',
+  answer: 'a blow goes through an evade in a pack, and the hero answers it (film it): 1 and 2 with the basic attack, 3 and 4 with the core skill; odd seeds the first hero, even ones the second',
   fallen: 'the hero walks up to his own dead; odd seeds the first hero in the crypt, even ones the second in the snow',
   chilled: 'nine bodies around the hero: a third as they are, a third chilled, a third frozen; odd seeds in the crypt, even ones in the snow; from 3 on the second hero',
   frost: 'the second hero in a pack: odd seeds the ice out of the floor, even ones the shell of shards round him',
@@ -27,6 +28,7 @@ export async function stageScenes() {
   const [ids, enemies, nav, rng, bot, { LOOKS }, { U }] = await Promise.all(['core/ids', 'sim/enemies', 'sim/nav', 'core/rng', 'sim/bot', 'core/looks', 'render/uniforms'].map(load));
   const { rng: chance } = await load('vfx/shared');
   const { hazardSpec, spawnHazard } = await load('sim/hazards');
+  const { damageHero } = await load('sim/combat');
   const { EnemyType, EnemyState, Life, Slot, Tier, ClassId } = ids;
   const game = window.__game;
   const { views } = game;
@@ -194,6 +196,22 @@ export async function stageScenes() {
       play(6);
       press(Slot.Basic);
       play(2);
+    }],
+    answer: [() => CAMPAIGN, (s) => {
+      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      ring(s);
+      for (let k = 0; k < 4; k++) foe(EnemyType.Husk, 3.4 + (k % 2) * 0.9, 4.2 + k * 0.5);
+      w.debug.god = false;
+      h.charges.fill(1);
+      let n = 0;
+      const give = 1 << (s < 3 ? Slot.Basic : Slot.Core);
+      game.autopilot = (_, out) => {
+        n++;
+        h.hp = w.stats.maxHp;
+        if (n === 7) { damageHero(w, 50, -1, 0); w.debug.god = true; }
+        const pressed = n === 3 ? 1 << Slot.Evade : n === 32 ? give : 0;
+        Object.assign(out, { moveX: n < 8 ? 0.6 : 0, moveZ: n < 8 ? 0.8 : 0, aimX: h.x + 1.2, aimZ: h.z + 1.6, held: pressed, pressed, clickMove: false, stand: n > 24, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      };
     }],
     frost: [() => CAMPAIGN, (s) => {
       h.classId = ClassId.Rimebinder;

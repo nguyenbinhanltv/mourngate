@@ -112,6 +112,7 @@ export function resetHero(w: World): void {
   h.hp = w.stats.maxHp;
   h.barrier = 0;
   h.resource = w.stats.maxResource * HERO.startResource;
+  h.answerT = 0;
   h.cooldown.fill(0);
   h.cooldownMax.fill(0);
   for (let slot = 0; slot < SLOT_COUNT; slot++) h.charges[slot] = h.chargesMax[slot] = maxCharges(w, slot);
@@ -275,6 +276,7 @@ export function stepHeroTimers(w: World, dt: number): void {
   if (h.poise > 0) h.poise -= dt;
   if (h.lastRitesCd > 0) h.lastRitesCd -= dt;
   if (h.freeCoreT > 0) h.freeCoreT -= dt;
+  if (h.answerT > 0) h.answerT -= dt;
   if (h.killStreakT > 0) {
     h.killStreakT -= dt;
     if (h.killStreakT <= 0) h.killStreak = 0;
@@ -581,6 +583,12 @@ function release(w: World, input: HeroInput, def: SkillDef, step: SkillStep): vo
   if (def.steer) {
     h.dirX = Math.sin(h.yaw);
     h.dirZ = Math.cos(h.yaw);
+  }
+  // The Last Nail needs no more force: the answer waits for the next blow.
+  if (h.answerT > 0 && h.nail < 0 && (slot === Slot.Basic || slot === Slot.Core)) {
+    h.answerT = 0;
+    h.answerCast = w.tick;
+    w.events.push(Ev.Answer, slot, 1, h.x, h.z, h.dirX, h.dirZ);
   }
   if (h.nail >= 0) driveNail(w, def, step);
   else if (h.classId === ClassId.Penitent) {
@@ -1516,6 +1524,7 @@ export function respawnHero(w: World): boolean {
   h.lmb = LmbMode.None;
   h.combo = 0;
   h.stride = 0;
+  h.answerT = 0;
   h.charges[Slot.Potion] = h.chargesMax[Slot.Potion]!;
   // Nothing that killed him may still be waiting where he stands up.
   for (let i = 0; i < w.hazards.cap; i++) if (w.hazards.active[i] && w.hazards.team[i] === 1) freeHazard(w, i);

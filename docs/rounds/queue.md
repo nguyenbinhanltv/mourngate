@@ -2,14 +2,14 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-11-20`. **Rounds on it:** 4 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
+**Branch:** `feat/rounds-11-20`. **Rounds on it:** 5 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 15 | A feature, chosen after playing | feature | features and looks take turns |
-| 16 | The flash of a hit is short: near white for 3 frames, as in the reference, and never 8 | feel, repair | `hit-flash` of `screen.mjs` allows 7 frames and fails in about half of the runs, since before round 1; in round 11 it had 8 |
+| 16 | The heroes hold their weapons like somebody who uses them | look, repair | asked for by the owner |
+| 17 | The flash of a hit is short: near white for 3 frames, as in the reference, and never 8 | feel, repair | `hit-flash` of `screen.mjs` allows 7 frames and fails in about half of the runs, since before round 1; in round 11 it had 8 |
 
 ## Done
 
@@ -29,6 +29,11 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 12 | Fire that strikes the ground chars it in streaks with the floor between them, and throws little soot | 10 to 1, 28 the same; defect seen 7 times before, 0 after (`votes.md`). Cause, found by hiding one layer at a time: a flat disc, 85 % black, and nine puffs of soot over whoever stood there. Falling stone, heavy blow and lightning share one charred ground now. New scene in `shoot.mjs`: `blast` |
 | 13 | A damage number looks for a free place by the head it belongs to, off other numbers and life bars and inside the picture; those of a great enemy stand on his chest | 25 to 1, 10 the same (`votes.md`). Counted over fights of the bot: 27 to 63 % of the numbers lay on another one, now 4 to 17 %, about half of them only while they slam in. Found on the way: under Osmund most numbers were not drawn at all, because his head is above the picture. Not done: fewer numbers in a big blow. With places of their own they can be read |
 | 14 | What hides the hero is lowered to a stub by a cut that sinks from the top, and stays down for 0.9 s after it has hidden him for the last time | 21 to 0, 15 the same; defect seen 15 times before, 0 after (`votes.md`). Worse than it had looked: while the bot played dungeons, something was half gone in one frame of four, and two of three changes were taken back within a second. Now one of twelve, and half as many changes; a piece is still on its way in one frame of five, but as a clean cut. Found on the way: a pillar on its way down looked like a black pipe, so the inside of the cut is paler while it moves |
+| 15 | The Answer: a blow that goes through an evade may be answered. Within 1.5 s the next basic attack or core skill strikes with full force and staggers twice as much; a gold ring at the feet runs down meanwhile | 15 tests of its own. Counted first: the bot evaded 8 to 22 times a minute, 5 to 20 % of them through a blow, and nobody but the wearer of one set had anything of it. Bot with and without, same seeds: against the great enemies +10 % damage (Penitent) and +3 % (Rimebinder), in dungeons +3 % and 0 %, no dungeon slower; the vigils (three runs each) are too few to say. Wystan died 5 % sooner, below the 90 s of his plan, so he has 9,400 life instead of 9,000: 104, 104 and 96 s at levels 10, 25 and 50, before 104, 108 and 95. One reviewer: the first ring was white, like the one that is always there, and nobody saw it run down; now it is gold and opens towards the camera |
+
+## Open for the owner
+
+Round 14 lowers what hides the hero. "Decided" in `taste.md` has a pale net of holes in front of him, which is what was there before. The switch `lowered` brings it back.
 
 ## Ideas, not ordered
 
