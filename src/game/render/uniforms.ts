@@ -1,5 +1,6 @@
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector3, Vector4 } from 'three/webgpu';
 import { renderGroup, uniform, uniformArray } from 'three/tsl';
+import { LOOKS, type LookName } from '../core/looks';
 import { Rng } from '../core/rng';
 
 /**
@@ -37,9 +38,20 @@ export const U = {
   ambient: uniform(new Color(0.3, 0.4, 0.42)),
   /** Linear light (colour x intensity) that reaches the hero alone, from the side of the camera. */
   heroFront: uniform(new Color(1.6, 1.4, 1.2)),
+  /** 0..1 while enemies are close to the hero in a dark place: the light gathers round him. */
+  gather: uniform(0),
   /** Setting: strength of everything that flashes, 0.15 to 1. Warnings never read it. */
   flashes: uniform(1),
 };
+
+const switches = new Map<LookName, ReturnType<typeof makeSwitch>>();
+const makeSwitch = (name: LookName) => uniform(LOOKS[name] as number).setGroup(renderGroup).onRenderUpdate(() => LOOKS[name]);
+/** The switch of a change (core/looks.ts) for shaders, 0 or 1: `mix(before, after, look('name'))`. One uniform per name. */
+export function look(name: LookName): ReturnType<typeof makeSwitch> {
+  let node = switches.get(name);
+  if (!node) switches.set(name, (node = makeSwitch(name)));
+  return node;
+}
 
 /** Real point lights: level fixtures near the hero, then short flashes. The hero light comes last in the shared arrays. */
 export const FIXTURES = 8;

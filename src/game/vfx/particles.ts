@@ -6,6 +6,7 @@ import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, mix, normalize, positionGeometry, select, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { DamageType } from '../core/ids';
+import { LOOKS } from '../core/looks';
 import { BELL_LIGHT } from '../render/bell-look';
 import { groundAt, groundUnder } from '../render/ground-field';
 import { acquire, blended, line, litAt, noise, Order, release, rng, rotY, sq, ss, TAU, type F, type V2, type V3, type V4 } from './shared';
@@ -79,6 +80,8 @@ export const E = {
   umbraSpark: glowing(Light.Spark, { c0: 0xf6f0ff, c1: 0x9c84dc, life: [0.14, 0.36], speed: [4, 10], spread: 0.55, size: [0.015, 0.027], grow: 0.3, drag: 3.4, gravity: 6, stretch: 0.85, glow: 6.5, alpha: 1.2 }),
   umbraStar: glowing(Light.Star, { c0: 0xfaf6ff, c1: 0xb4a0ec, life: [0.07, 0.12], speed: [0, 0], spread: 0, area: 0, size: [0.45, 0.6], grow: 1.25, glow: 7.5, alpha: 1 }),
   fire: glowing(Light.Flame, { c0: 0xffdf9a, c1: 0xb0683a, life: [0.22, 0.42], speed: [0.8, 2.6], spread: 0.6, area: 0.15, size: [0.2, 0.36], grow: 1.8, drag: 3, gravity: -2.4, spin: 0.2, glow: 1.5, alpha: 0.15 }),
+  /** Takes the place of `fire` with the switch `tongues`. */
+  tongue: glowing(Light.Flame, { c0: 0xffd28a, c1: 0xa85a30, life: [0.2, 0.38], speed: [1.6, 4], spread: 0.45, area: 0.15, size: [0.1, 0.19], grow: 1.3, drag: 3.4, gravity: -3, stretch: 0.55, glow: 1.5, alpha: 0.12 }),
   dangerFire: glowing(Light.Flame, { c0: 0xffa040, c1: 0xb01c08, life: [0.28, 0.55], speed: [0.8, 3], spread: 0.6, area: 0.2, size: [0.24, 0.44], grow: 2, drag: 2.6, gravity: -2.6, spin: 0.2, glow: 1.9, alpha: 0.2 }),
 
   dust: matter(Matter.Puff, { c0: 0x8e877a, c1: 0x6a665e, life: [0.5, 1.2], speed: [0.9, 3], spread: 0.35, area: 0.2, size: [0.26, 0.52], grow: 2.9, drag: 3.2, gravity: -0.12, spin: 0.1, alpha: 0.46 }),
@@ -242,6 +245,7 @@ export class Particles {
   }
 
   emit(s: EmitSpec, x: number, y: number, z: number, n: number, dx: number, dy: number, dz: number, scale: number): void {
+    if (s === E.fire && LOOKS.tongues) s = E.tongue;
     const b = s.batch === 'light' ? this.light : this.matter;
     const len = Math.hypot(dx, dy, dz) || 1;
     const now = this.clock.value;
@@ -400,7 +404,9 @@ function lightMaterial(clock: F): MeshBasicNodeMaterial {
   const wisp = tail.mul(tail).mul(-3.2).exp().mul(ss(0, 0.75, along)).mul(ss(1, 0.86, along)).mul(0.8) as F;
   const n = noise(q.mul(0.3).add(vec2(seed.mul(7.3), seed.mul(3.1).sub(life.mul(0.22))))).toVar();
   // Fire is mostly holes: hot sheets where the ridges of the noise are, nothing between them.
-  const flame = ss(0.1, 1.15, d.oneMinus().mul(0.9).add(n.r.sub(0.5).mul(1.5)).add(n.b.sub(0.4).mul(1.3)).sub(life.mul(0.8)).add(0.1)).mul(ss(1, 0.4, d)) as F;
+  // One that flies narrows to a point in front.
+  const pointed = vec2(q.x.div(mix(float(1), along.mul(-0.85).add(1), varying(at('pD').y).greaterThan(0).select(float(1), float(0)))), q.y).length() as F;
+  const flame = ss(0.1, 1.15, pointed.oneMinus().mul(0.9).add(n.r.sub(0.5).mul(1.5)).add(n.b.sub(0.4).mul(1.3)).sub(life.mul(0.8)).add(0.1)).mul(ss(1, 0.4, pointed)) as F;
   const shape = select(kind.lessThan(0.5), spark, select(kind.lessThan(1.5), mote, select(kind.lessThan(2.5), flare, select(kind.lessThan(3.5), wisp, flame)))) as F;
   const fade = ss(1, 0.55, life).mul(ss(-0.01, 0.04, life));
   // The brightest part of every particle goes to white, the tint stays at its edge.

@@ -4,18 +4,19 @@ import {
   type BufferGeometry, type MeshStandardMaterial, type Node, type Object3D, type SkinnedMesh, type Texture,
 } from 'three/webgpu';
 import {
-  Fn, If, attribute, cameraViewMatrix, diffuseColor, emissive, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalWorld, normalize, output, positionGeometry, positionLocal, positionViewDirection, positionWorld, smoothstep,
+  Fn, If, attribute, cameraViewMatrix, diffuseColor, emissive, float, instanceIndex, int, ivec2, mix, mrt, normalLocal, normalMap, normalView, normalViewGeometry, normalWorld, normalize, output, positionGeometry, positionLocal, positionViewDirection, positionWorld, smoothstep,
   texture, textureLoad, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { CAP } from '../core/constants';
 import { Affix, Anim, ANIM_COUNT, ENEMY_TYPE_COUNT, EnemyState, EnemyType, Life, Status, Tier } from '../core/ids';
+import { LOOKS as LOOK } from '../core/looks';
 import { clamp01, lerp, lerpAngle, smoothstep as smooth } from '../core/math';
 import { COMBAT, ENEMIES, WRIGHT_AI } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { disposeTree, type CharacterAsset, type ClipInfo } from './character-loader';
 import { groundHolds, groundUnder } from './ground-field';
 import { fits, inSlices, pourPictures, pourVertices, refill, type Pause } from './late';
-import { NOISE, U } from './uniforms';
+import { look as on, NOISE, U } from './uniforms';
 import { atmosphere } from './weather';
 
 type F = Node<'float'>;
@@ -179,6 +180,8 @@ export function keepPose(p: KeptPose): void {
 /** 0..1: brightest for two frames, gone after the third. */
 export const flashCurve = (flash: number): number => smooth(0.05, 0.6, flash);
 
+/** Seconds that a body needs to take a light blow. */
+const FLINCH = 0.13;
 const FROZEN_START = 0.04;
 const FROZEN_SECONDS = 0.5;
 /** Corpses lie until COMBAT.corpseTime; those killed while frozen fall apart at once. */
@@ -288,6 +291,9 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
   const grain = noise.b.mul(0.55).add(noise.r.mul(0.45)).sub(0.24).div(0.52).saturate() as F;
   const facing = fresnel(1).toVar() as F;
   const edge = facing.pow(3) as F;
+  /** The same from the shape of the mesh alone: the relief of the texture would break an outline into points. */
+  const round = (normalViewGeometry.dot(positionViewDirection) as F).saturate().oneMinus().toVar() as F;
+  const cold = on('cold');
 
   if (dissolving) m.maskNode = grain.greaterThan(dissolve.mul(1.04).sub(0.02));
 
@@ -297,7 +303,7 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     c.mulAssign(seed.mul(0.28).add(0.86));
     c.mulAssign(mix(vec3(1.07, 1, 0.92), vec3(0.94, 1, 1.05), seed.mul(7.31).fract()));
     const luma = c.dot(vec3(0.3, 0.5, 0.2));
-    c.assign(mix(c, vec3(0.42, 0.62, 0.86).mul(luma.mul(1.7).add(0.03)), chill.mul(0.62)));
+    c.assign(mix(c, vec3(0.42, 0.62, 0.86).mul(luma.mul(1.7).add(0.03)), chill.mul(mix(float(0.62), float(0.5), cold))));
     c.assign(mix(c, vec3(0.45, 0.63, 0.05).mul(luma.mul(1.5).add(0.02)), venom.mul(0.42)));
     c.assign(mix(c, vec3(0.012, 0.009, 0.008), burn.mul(smoothF(0.35, 0.75, noise.r as F)).mul(0.7)));
     const ice = mix(vec3(0.1, 0.24, 0.36), vec3(0.62, 0.8, 0.9), smoothF(0.42, 0.7, grain)).mul(luma.mul(1.4).add(0.55));
@@ -306,7 +312,8 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     return vec4(mix(c, vec3(1, 0.8, 0.52), flash.mul(0.22)), 1);
   })();
   m.colorNode = skin;
-  m.roughnessNode = mix(mix(surface.rough, 0.14, frozen.mul(0.8)), 0.4, chill.mul(0.4));
+  // A smooth skin of ice turns every fold of the relief into a spark of its own.
+  m.roughnessNode = mix(mix(surface.rough, mix(float(0.14), float(0.45), cold), frozen.mul(0.8)), mix(float(0.4), surface.rough, cold), chill.mul(0.4));
   m.metalnessNode = surface.metal.mul(frozen.oneMinus());
 
   m.emissiveNode = Fn(() => {
@@ -314,14 +321,19 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     const e = surface.glow.mul(windup.mul(4).add(more.x).mul(frozen.mul(0.85).oneMinus())).toVar() as V3;
     e.addAssign(vec3(1, 0.24, 0.06).mul(edge.mul(windup).mul(pulse).mul(0.34)));
     // Dark bodies on a dark floor keep an outline in the colour of the air.
-    e.addAssign(U.ambient.rgb.mul(edge).mul(0.14 * (look?.outline ?? 1)));
+    const above = normalWorld.y.mul(0.65).add(0.35).saturate();
+    e.addAssign(U.ambient.rgb.mul(mix(edge.mul(0.14), round.pow(2.5).mul(above).mul(0.8), on('rims'))).mul(look?.outline ?? 1));
     // Elite and champion rim from above and behind; polished trim picks the colour up too.
     const lit = normalWorld.y.mul(0.5).add(0.62).saturate();
     e.addAssign(rim.rgb.mul(edge.mul(lit).mul(0.8).add(surface.metal.mul(0.07))));
     const flow = texture(NOISE, vec2(positionGeometry.x.add(positionGeometry.z), positionGeometry.y.sub(U.time.mul(0.55))).mul(0.9)).g as unknown as F;
     const ember = smoothF(0.53, 0.8, flow.mul(0.6).add(grain.mul(0.4)) as F);
     e.addAssign(mix(vec3(0.8, 0.11, 0.015), vec3(1, 0.5, 0.14), ember).mul(ember.mul(burn).mul(1.25)));
-    e.addAssign(vec3(0.3, 0.68, 1).mul(facing.pow(2).mul(frozen).mul(0.75).add(edge.mul(chill).mul(0.28))));
+    e.addAssign(vec3(0.3, 0.68, 1).mul(mix(
+      facing.pow(2).mul(frozen).mul(0.75).add(edge.mul(chill).mul(0.28)),
+      round.pow(2).mul(frozen).mul(0.4).add(round.pow(3).mul(chill).mul(0.1)),
+      cold,
+    )));
     e.addAssign(vec3(0.42, 0.75, 0.08).mul(edge.mul(venom).mul(0.4)));
     e.addAssign(vec3(1, 0.9, 0.74).mul(edge.mul(more.y).mul(0.6)));
     if (dissolving) {
@@ -515,6 +527,10 @@ function createMemory(n: number) {
     row: f(), oldRow: f(), olderRow: f(), olderShare: f(), fade: f(), fadeRate: f(),
     phase: f(), animT: f(), step: f(), age: f(),
     chill: f(), frozen: f(), burn: f(), venom: f(), glow: f(),
+    /** Seconds since the last blow, its flash as it was in the last frame, and which way it turned him. */
+    hit: f(), lit: f(), turned: f(),
+    /** What the blow adds to the drawn place and direction. Kept apart: his steps are counted from where he really is. */
+    pushX: f(), pushZ: f(), twist: f(),
   };
 }
 
@@ -650,6 +666,8 @@ export class Crowd {
       m.phase[i] = seed;
       m.chill[i] = m.frozen[i] = m.burn[i] = m.venom[i] = m.glow[i] = 0;
       m.frozenDeath[i] = 0;
+      m.hit[i] = 1;
+      m.lit[i] = 0;
     } else if (anim !== m.anim[i] || (!clip.loop && simT < m.animT[i]! - 0.2)) {
       const { kept } = this;
       kept.row = m.row[i]!;
@@ -684,6 +702,7 @@ export class Crowd {
     m.yaw[i] = yaw;
     m.scale[i] = scale;
 
+    this.flinch(w, i, dt);
     if (e.life[i] === Life.Dying && m.life[i] !== Life.Dying) m.frozenDeath[i] = m.frozen[i]! > 0.4 ? 1 : 0;
     m.life[i] = e.life[i]!;
     m.age[i] = e.deathT[i]!;
@@ -700,6 +719,30 @@ export class Crowd {
     ease(m.venom, i, e.affix[i]! & Affix.Plagued && !dying ? 0.8 : 0, up, down);
     const winding = e.state[i] === EnemyState.Windup && !dying;
     ease(m.glow, i, winding ? 0.3 + 0.7 * clamp01(e.stateT[i]! / Math.max(0.05, e.stateDur[i]!)) : 0, up, down);
+  }
+
+  /** A blow turns the body and pushes it away from the hero, whole in the first frame and gone in FLINCH seconds. The world does not know of it. */
+  private flinch(w: World, i: number, dt: number): void {
+    const e = w.enemies;
+    const m = this.m;
+    m.hit[i] = Math.min(1, m.hit[i]! + dt);
+    // The flash of a new blow is brighter than what is left of the last one.
+    if (e.flash[i]! > m.lit[i]!) {
+      m.hit[i] = 0;
+      m.turned[i] = m.turned[i]! > 0 ? -1 : 1;
+    }
+    m.lit[i] = e.flash[i]!;
+    m.pushX[i] = m.pushZ[i] = m.twist[i] = 0;
+    if (!LOOK.flinch || m.hit[i]! >= FLINCH || e.life[i] !== Life.Alive || e.status[i]! & Status.Frozen) return;
+    const left = 1 - m.hit[i]! / FLINCH;
+    // Heavy ones hardly move, and who winds up a blow keeps the pose that announces it.
+    const k = left * left * clamp01(0.55 / Math.max(0.3, e.radius[i]!)) * (e.tier[i] === Tier.Boss ? 0.15 : e.state[i] === EnemyState.Windup ? 0.5 : 1);
+    const dx = m.x[i]! - w.hero.x;
+    const dz = m.z[i]! - w.hero.z;
+    const far = Math.hypot(dx, dz) || 1;
+    m.twist[i] = 0.5 * k * m.turned[i]!;
+    m.pushX[i] = (dx / far) * 0.14 * k;
+    m.pushZ[i] = (dz / far) * 0.14 * k;
   }
 
   private draw(w: World, i: number): void {
@@ -736,10 +779,10 @@ export class Crowd {
     for (const mesh of (gone > 0 ? this.dissolving : this.solid)[s.type[i]!]!) {
       const d = mesh.data;
       const o = mesh.count++ * STRIDE;
-      d[o] = s.x[i]!;
+      d[o] = s.x[i]! + s.pushX[i]!;
       d[o + 1] = s.y[i]! - gone * 0.12;
-      d[o + 2] = s.z[i]!;
-      d[o + 3] = s.yaw[i]!;
+      d[o + 2] = s.z[i]! + s.pushZ[i]!;
+      d[o + 3] = s.yaw[i]! + s.twist[i]!;
       d[o + 4] = s.scale[i]!;
       d[o + 5] = s.row[i]!;
       d[o + 6] = s.oldRow[i]!;

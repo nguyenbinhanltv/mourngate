@@ -1,8 +1,8 @@
 import { DynamicDrawUsage, Group, InstancedBufferAttribute, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
-import { attribute, cameraPosition, cross, Fn, instanceIndex, mix, normalize, normalLocal, positionGeometry, uv, varying, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, cross, float, Fn, instanceIndex, mix, normalize, normalLocal, positionGeometry, uv, varying, vec2, vec3 } from 'three/tsl';
 import { CAP } from '../../core/constants';
 import { Life, Status } from '../../core/ids';
-import { U } from '../../render/uniforms';
+import { look, U } from '../../render/uniforms';
 import { ENEMIES } from '../../sim/tuning';
 import { E } from '../particles';
 import { alignY, blended, cloneGeometry, emit, FROST, GOLD, line, noise, Order, ramp, rgb, rnd, ss, TAU, UMBRA, type F, type V2, type V3, type V4 } from '../shared';
@@ -51,14 +51,21 @@ export function createAfflictions(): LiveView {
     const isStun = ss(0.4, 0.6, kind).mul(ss(1.6, 1.4, kind)) as F;
     const isWard = ss(1.4, 1.6, kind) as F;
     const isBurn = ss(0.6, 0.4, kind) as F;
-    const flame = ss(0.1, 0.75, n.b.mul(0.6).add(m.r.mul(0.55)).sub(y.mul(0.85)).sub(x.abs().mul(0.55)).add(0.12) as F).mul(ss(0, 0.12, y)).mul(0.62) as F;
+    const torn = look('burning');
+    // Nothing of it reaches the sides or the foot of the card, which would cut it off straight.
+    const inside = ss(0.9, 0.35, x.abs() as F).mul(ss(0.06, 0.42, y)) as F;
+    const flame = mix(
+      ss(0.1, 0.75, n.b.mul(0.6).add(m.r.mul(0.55)).sub(y.mul(0.85)).sub(x.abs().mul(0.55)).add(0.12) as F).mul(ss(0, 0.12, y)).mul(0.62),
+      ss(0.2, 0.8, n.b.mul(0.55).add(m.r.mul(0.7)).sub(y.mul(0.7)).sub(x.abs().mul(0.75)).add(0.1) as F).mul(inside).mul(0.46),
+      torn,
+    ) as F;
     const top = vec2(x, y.sub(0.88).mul(5)).length() as F;
     const spin = x.atan(y.sub(0.88).mul(5)).div(TAU).add(t.mul(0.6)).mul(3).fract();
     const halo = line(top, 0.6, 0.06).mul(ss(0.15, 0.5, spin)).mul(0.62) as F;
     const oval = vec2(x, y.sub(0.5).mul(2)).length() as F;
     const skin = line(oval, 0.9, 0.028).mul(m.b.mul(1.1).sub(0.1).max(0)).add(ss(0.72, 0.95, n.b).mul(ss(0.6, 0.92, oval)).mul(ss(0.98, 0.92, oval)).mul(0.4)).mul(0.5) as F;
     const glow = ramp(flame.mul(isBurn).add(halo.mul(isStun)).mul(strength) as F, GOLD).add(ramp(skin.mul(isWard).mul(strength) as F, UMBRA)) as V3;
-    return blended({ glow, body: rgb(0x2c2420), alpha: ss(0.25, 0.6, n.r.sub(y.mul(0.35)).sub(x.abs().mul(0.3)) as F).mul(ss(1, 0.6, y)).mul(ss(0, 0.2, y)).mul(isBurn).mul(strength).mul(0.3) as F }, p);
+    return blended({ glow, body: rgb(0x2c2420), alpha: ss(0.25, 0.6, n.r.sub(y.mul(0.35)).sub(x.abs().mul(0.3)) as F).mul(ss(1, 0.6, y)).mul(ss(0, 0.2, y)).mul(mix(float(1), inside, torn)).mul(isBurn).mul(strength).mul(0.3) as F }, p);
   })();
   const sprites = new Mesh(cards, spriteMaterial);
   sprites.renderOrder = Order.light;

@@ -16,7 +16,8 @@ These are settled. A critic who argues against them is overruled.
 
 | Decision | Where it is written |
 |---|---|
-| Camera at 47.7 degrees, hero 110 px tall at 720 lines, no camera kick in ordinary fights | `reference-manifest.json` |
+| Camera at 47.7 degrees, hero 110 px tall at 720 lines | `reference-manifest.json` |
+| The camera hardly shakes: not at all for a basic hit, one pulse of 0.14 % of the screen height for the last blow of a combo or the core skill, 0.7 % at most, for the ultimate and for the phases and the death of a great enemy | `reference-manifest.json`, "shake-l1" to "shake-l4" |
 | The measured looks of snow, crypt and choir: brightness, share of near-black, saturation, fine detail. `pnpm parity` passes before and after every round | `reference-manifest.json`, "grading" |
 | Crypt and choir are dark places. At most 30 % of a frame may be near black | `art-bible.md`, 1.2 |
 | Snow is mid-grey, never white and never glowing | `art-bible.md`, 1.1 |

@@ -2,7 +2,8 @@ import type { LevelDef } from '@/contracts/level';
 import type { GameApi, GameSettings } from './api';
 import { createAudio, type AudioEngine } from './audio/engine';
 import { Ev } from './core/events';
-import { EnemyType, Life, Tier } from './core/ids';
+import { EnemyState, EnemyType, Life, Tier } from './core/ids';
+import { LOOKS } from './core/looks';
 import { clamp01, damp, lerp } from './core/math';
 import { createActors, type ActorsView } from './render/actors';
 import { CAMERA } from './render/camera';
@@ -25,6 +26,8 @@ import { createVfx, type VfxSystem } from './vfx/system';
 const LOW_LIFE = 0.35;
 /** The camera moves closer near a smith or stash, and steps back for a fight with an elite. */
 const CAMP_REACH = 9;
+/** Enemies this close make a fight, metres. */
+const FIGHT = 8;
 const ELITE_REACH = 13;
 
 /**
@@ -36,6 +39,8 @@ export class Views {
   private hurt = 0;
   private death = 0;
   private phase = 0;
+  /** 0..1, follows the enemies around the hero. */
+  private fight = 0;
   private lookT = 0;
   private bossShot = false;
   /** Nothing of this level has been drawn since the loading screen. */
@@ -77,7 +82,7 @@ export class Views {
     U.hero.value.set(h.x, 0, h.z);
     stage.cam.setFraming(CAMERA.framing.normal);
     stage.cam.snap(h.x, h.z);
-    this.hurt = this.death = this.phase = U.foe.value.w = 0;
+    this.hurt = this.death = this.phase = this.fight = U.foe.value.w = 0;
   }
 
   /** The great enemy who stands in the world has no model yet: `warm` has to come before the next frame. */
@@ -109,6 +114,7 @@ export class Views {
     actors.sync(w, alpha, dt);
     U.hero.value.set(hero.x, 0, hero.z);
     this.showFoe(w, alpha, dt);
+    this.gatherLight(w, dt);
     this.frameShot(w, dt, menu);
     stage.cam.update(hero.x, hero.z, w.hero.vx, w.hero.vz, dt);
     this.level?.update(w, dt);
@@ -137,6 +143,18 @@ export class Views {
     const at = U.foe.value;
     if (i >= 0) at.set(lerp(e.px[i]!, e.x[i]!, alpha), e.y[i]! + ENEMIES[e.type[i]!]!.height * 0.5, lerp(e.pz[i]!, e.z[i]!, alpha), at.w);
     at.w = damp(at.w, i >= 0 ? 1 : 0, 3, dt);
+  }
+
+  /** A fight begins with the first enemy who has seen the hero and is near, and is whole with three of them or a great one. */
+  private gatherLight(w: World, dt: number): void {
+    const { enemies: e, hero: h } = w;
+    let near = 0;
+    for (let i = 0; i < e.cap; i++) {
+      if (e.life[i] !== Life.Alive || e.state[i] === EnemyState.Idle || e.state[i] === EnemyState.Spawn) continue;
+      if ((e.x[i]! - h.x) ** 2 + (e.z[i]! - h.z) ** 2 < FIGHT * FIGHT) near += e.tier[i] === Tier.Boss ? 3 : 1;
+    }
+    this.fight = damp(this.fight, Math.min(1, near / 3), 4, dt);
+    U.gather.value = this.fight * (1 - U.snow.value) * LOOKS.gather;
   }
 
   private readEvents(w: World): void {

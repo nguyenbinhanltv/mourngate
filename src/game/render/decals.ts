@@ -12,7 +12,7 @@ import { Rng } from '../core/rng';
 import { groundHolds, groundUnder } from './ground-field';
 import { pooledFloorLight } from './lights';
 import type { Stage } from './types';
-import { NOISE, U } from './uniforms';
+import { look as on, NOISE, U } from './uniforms';
 
 /** Marks on the floor. `streak` runs along the yaw it is given; `blood` leans that way. */
 export type DecalKind = 'blood' | 'streak' | 'scorch' | 'frost' | 'crack' | 'ash' | 'slime' | 'wax';
@@ -413,7 +413,9 @@ export class DecalRing {
     const mask = t.r.add(grain.b.sub(0.5).mul(look.y.mul(0.5).add(0.05))).sub(spread).sub(left.oneMinus().mul(0.25)).toVar();
     const w = max(look.y, fwidth(mask).mul(0.75));
     const cover = smoothstep(w.negate(), w, mask.sub(0.5)).mul(smoothstep(float(0.02), float(0.12), t.r)).toVar();
-    const opacity = cover.mul(look.x).mul(show).mul(left).mul(groundHolds(positionWorld.xz)).toVar();
+    // Only burn marks have embers, so `z` tells them from the rest: dark while it burns, then a stain on the stones.
+    const thin = mix(float(1), mix(float(0.72), float(0.48), smoothstep(float(0.2), float(1.2), age)), look.z.mul(on('scorch')));
+    const opacity = cover.mul(look.x).mul(thin).mul(show).mul(left).mul(groundHolds(positionWorld.xz)).toVar();
     material.opacityNode = opacity;
     // Half of a fan lies outside of its mark: leave before the shadows and the lighting.
     material.maskNode = opacity.greaterThan(0.004);

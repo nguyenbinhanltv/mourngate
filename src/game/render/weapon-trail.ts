@@ -3,7 +3,7 @@ import {
   type Node, type Object3D, type Vector3,
 } from 'three/webgpu';
 import { attribute, float, mrt, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
-import { NOISE } from './uniforms';
+import { look, NOISE } from './uniforms';
 
 type F = Node<'float'>;
 
@@ -77,7 +77,7 @@ export class WeaponTrail {
     const eaten = smoothstep(age.mul(0.8).sub(0.15), age.mul(0.8).add(0.12), streak.add(across.mul(0.3)));
     const edge = smoothstep(float(0.8), float(0.93), across).mul(smoothstep(float(1), float(0.955), across));
     const body = outer.mul(outer).mul(lines.mul(0.75).add(0.25)).mul(eaten).mul(life).mul(strength);
-    const light = this.uEdge.rgb.mul(body).mul(0.5).add(this.uCore.rgb.mul(edge).mul(life.pow(2.4)).mul(eaten).mul(strength).mul(1.7)).toVar();
+    const light = this.uEdge.rgb.mul(body).mul(0.5).add(this.uCore.rgb.mul(edge).mul(life.pow(2.4)).mul(eaten).mul(strength).mul(1.7)).mul(look('ribbon').mul(1.1).add(1)).toVar();
     const veil = outer.mul(eaten).mul(smoothstep(float(0), float(0.4), age)).mul(life).mul(strength).mul(lines.mul(0.5).add(0.2));
     m.colorNode = vec4(light.add(this.uSmoke.rgb.mul(veil)), veil);
     m.mrtNode = mrt({ normal: vec4(0), emissive: vec4(light.mul(0.65), veil) });

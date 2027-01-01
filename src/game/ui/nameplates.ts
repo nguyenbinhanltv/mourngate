@@ -1,5 +1,6 @@
 import { TAU } from '../core/constants';
 import { AFFIX_NAMES, BellRule, EnemyState, Life, Tier } from '../core/ids';
+import { LOOKS } from '../core/looks';
 import { clamp01, lerp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { crossesOver } from '../sim/bells';
@@ -91,11 +92,42 @@ const COMMON = { w: 5.8, h: 0.8 } as const;
 const CHAMPION = { w: 6.4, h: 1 } as const;
 const ELITE = { w: 18.8, h: 1.8, plate: 26, above: 5.2, below: 5.4 } as const;
 const ENGAGE = 13;
+/** What a bar keeps clear of, in units: half the width of the hero with his arms, the gap between two bars, and the way from the feet to a bar below them. */
+const CLEAR = { half: 2.6, gap: 0.45, foot: 0.7 } as const;
+/** Share of the way per second that a bar slides to its new place: nearly all of it in 0.15 s. */
+const SLIDE = 18;
+/** The hero with the crest of his helm, metres. */
+const HERO_TOP = 2.05;
 /** Bell Across the Water: the light over those on whom a blow would toll, and the arrow that points at them, half as wide as it is high. */
 const ACROSS = css(BELL_RGB[BellRule.Far]!);
 const ARROW = { half: 0.95, high: 1.5, above: 0.55 } as const;
 
 const _p = { x: 0, y: 0, visible: false };
+
+/**
+ * Top of a common bar around `cx` whose usual place is `cy`: at the feet of its owner if it would lie on the hero, then off the
+ * `count` bars in `placed` (centre and top of each). All in device pixels, `u` of them per unit. `low`: it is at the feet now, and
+ * stays there until there is clearly room at the head again, or it would jump to and fro.
+ */
+export function freePlace(cx: number, cy: number, foot: number, u: number, hero: Readonly<{ x: number; top: number; foot: number }>, placed: Float32Array, count: number, low: boolean): number {
+  const high = CHAMPION.h * u;
+  const more = low ? u : 0;
+  const under = Math.abs(cx - hero.x) < (COMMON.w / 2 + CLEAR.half) * u + more && cy + high > hero.top - more;
+  const onHim = under && cy < hero.foot + more;
+  // Away from him: up from his head, down from his feet.
+  const way = under ? 1 : -1;
+  const wide = (COMMON.w + CLEAR.gap) * u;
+  const step = high + CLEAR.gap * u;
+  let to = onHim ? Math.max(foot, cy) : cy;
+  for (let k = 0; k < count; k++) {
+    // `placed` holds single precision: without the tolerance a bar exactly one step away counts as too close, for ever.
+    if (Math.abs(placed[k * 2]! - cx) >= wide || Math.abs(placed[k * 2 + 1]! - to) >= step - 0.01) continue;
+    to = placed[k * 2 + 1]! + way * step;
+    // The new place may be taken as well. Every round moves it on in the same direction, so this ends.
+    k = -1;
+  }
+  return to;
+}
 
 /** Bars above enemies: plain ones once hurt, framed ones with name and affixes for elites. */
 export class Nameplates {
@@ -108,10 +140,21 @@ export class Nameplates {
   private readonly plates: Ctx[] = [];
   private frame: HTMLCanvasElement | null = null;
   private frameNo = 0;
+  /** Device pixels from the usual place of a bar to where it is now, and the frame that drew it last. */
+  private readonly shift: Float32Array;
+  private readonly seen: Float64Array;
+  /** Centre and top of the common bars of this frame. */
+  private readonly placed: Float32Array;
+  private count = 0;
+  /** The hero on the screen, device pixels. */
+  private readonly hero = { x: 0, top: 0, foot: 0 };
 
   constructor(capacity: number, private readonly look: Look) {
     this.tail = new Float32Array(capacity).fill(1);
     this.plateOf = new Int16Array(capacity).fill(-1);
+    this.shift = new Float32Array(capacity);
+    this.seen = new Float64Array(capacity).fill(-1);
+    this.placed = new Float32Array(capacity * 2);
     for (let i = 0; i < PLATES; i++) this.plates.push(makeCanvas(1, 1));
   }
 
@@ -142,6 +185,14 @@ export class Nameplates {
     const h = w.hero;
     const u = o.u;
     this.frameNo++;
+    this.count = 0;
+    const hx = lerp(h.px, h.x, alpha);
+    const hz = lerp(h.pz, h.z, alpha);
+    cam.worldToScreen(hx, 0, hz, _p);
+    this.hero.x = _p.x * o.dpr;
+    this.hero.foot = _p.y * o.dpr;
+    cam.worldToScreen(hx, HERO_TOP, hz, _p);
+    this.hero.top = _p.y * o.dpr;
     for (let i = 0; i < e.cap; i++) {
       if (e.life[i] !== Life.Alive) {
         this.tail[i] = 1;
@@ -161,11 +212,27 @@ export class Nameplates {
       cam.worldToScreen(x, Nameplates.headOf(w, i), z, _p);
       if (!_p.visible) continue;
       const cx = Math.round(_p.x * o.dpr);
-      const cy = Math.round(_p.y * o.dpr - (elite ? 3.6 : 1.3) * u);
+      let cy = Math.round(_p.y * o.dpr - (elite ? 3.6 : 1.3) * u);
+      if (!elite && LOOKS.bars) {
+        cam.worldToScreen(x, e.y[i]!, z, _p);
+        cy = this.clear(i, cx, cy, _p.y * o.dpr + CLEAR.foot * u, u, dt);
+      }
       if (elite) this.drawElite(o, w, i, cx, cy, share);
       else this.drawCommon(o, cx, cy, share, this.tail[i]!, e.shield[i]! / Math.max(1, e.maxHp[i]!), tier === Tier.Champion, calls);
       if (calls) drawArrow(o, cx, cy - (elite ? ELITE.above : ARROW.above) * u);
     }
+  }
+
+  /** Slides the bar of enemy `i` from its usual place at `cy` to one that is free, and remembers it. */
+  private clear(i: number, cx: number, cy: number, foot: number, u: number, dt: number): number {
+    const fresh = this.seen[i] !== this.frameNo - 1;
+    this.seen[i] = this.frameNo;
+    const to = freePlace(cx, cy, foot, u, this.hero, this.placed, this.count, !fresh && this.shift[i]! > CHAMPION.h * u);
+    this.placed[this.count * 2] = cx;
+    this.placed[this.count * 2 + 1] = to;
+    this.count++;
+    this.shift[i] = fresh ? to - cy : this.shift[i]! + (to - cy - this.shift[i]!) * Math.min(1, dt * SLIDE);
+    return Math.round(cy + this.shift[i]!);
   }
 
   /** `called`: a blow on this one makes the Bell Across the Water toll, so his bar lies in its light. */

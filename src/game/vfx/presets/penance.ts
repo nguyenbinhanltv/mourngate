@@ -1,4 +1,5 @@
 import { mix } from 'three/tsl';
+import { look } from '../../render/uniforms';
 import { E, R } from '../particles';
 import { arcPoint, easeOut, emit, GOLD, light, preset, ring, ss, type F } from '../shared';
 import { smear } from './looks';
@@ -21,7 +22,7 @@ export default preset({
       },
       look(c, u, v) {
         const head = easeOut(c.p, HIT - 0.12, HIT + 0.14, 2).mul(1.04) as F;
-        return smear(u, v, head, 0.85, ss(HIT + 0.5, HIT + 0.1, c.p), c.seed, GOLD, 0x8494a2);
+        return smear(u, v, head, 0.85, ss(HIT + 0.5, HIT + 0.1, c.p).mul(look('ribbon').oneMinus()) as F, c.seed, GOLD, 0x8494a2);
       },
     });
     b.cue(HIT, (i) => {
