@@ -22,7 +22,7 @@ def job(*a):
 
 def registered():
     out = []
-    for f in ('props_stone', 'props_craft', 'props_organic'):
+    for f in ('props_stone', 'props_craft', 'props_organic', 'props_vault'):
         out += re.findall(r"^@piece\('(\w+)'", (HERE / f'{f}.py').read_text(), re.M)
     return out
 
@@ -48,5 +48,6 @@ if __name__ == '__main__':
                 bad += left
     if '--no-assemble' not in sys.argv:
         job('assemble')
+        job('assemble-vault')
     print('failed:', bad)
     sys.exit(1 if bad else 0)

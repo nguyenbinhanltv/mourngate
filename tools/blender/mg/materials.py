@@ -224,3 +224,20 @@ for _p in PRESETS:
 def ember(name='ember', color='#ffb46a', strength=4.0, **over):
     """Glowing nail tips, candle cores, bell cracks (baked to the emissive map)."""
     return smart(name, None, **{**dict(base='#3a1c10', dark='#1c0f0a', light=color, rough=0.6, dirt_amount=0.2, edge_amount=0, emit=color, emit_strength=strength), **over})
+
+
+def coals(name='coals', strength=1.0, **over):
+    """Coals whose light follows the vertex attribute `heat` (0..1): black crust, dark red, orange, and a yellow that only the hottest spots reach.
+    One colour for all of them, as strong as a flame, is a flat patch of pink on the character panel and of orange in the game. The steps are a part of
+    2.6, the emissive strength in the files of the bodies and the gear; give strength=2.6 where the material itself is rendered."""
+    m = smart(name, None, **{**dict(base='#21130e', dark='#0e0807', light='#3a1e14', edge='#5b2c1a', edge_amount=.3, rough=.85, dirt_amount=.5, detail=2, emit='#ffffff', emit_strength=strength), **over})
+    nodes, link = m.node_tree.nodes, m.node_tree.links.new
+    heat, ramp = nodes.new('ShaderNodeAttribute'), nodes.new('ShaderNodeValToRGB')
+    heat.attribute_name = 'heat'
+    e = ramp.color_ramp.elements
+    for i, (at, c) in enumerate(((0, (.004, .0003, .0001)), (.25, (.045, .0025, .0006)), (.52, (.19, .024, .002)), (.80, (.40, .115, .006)), (1, (.60, .33, .025)))):
+        k = e[i] if i < 2 else e.new(at)
+        k.position, k.color = at, (*c, 1)
+    link(heat.outputs[2], ramp.inputs[0])
+    link(ramp.outputs[0], next(n for n in nodes if n.type == 'BSDF_PRINCIPLED').inputs['Emission Color'])
+    return m

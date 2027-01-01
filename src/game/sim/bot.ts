@@ -11,8 +11,8 @@ import { canPay, lifePrice } from './combat';
 import { ChestState, Encounter, GroupState, groupAwake } from './director';
 import { pointInHazard } from './hazards';
 import { LmbMode } from './hero';
-import { findPath, lineOfSight, queryEnemies, walkLine } from './nav';
-import { BOT, HERO, SKILLS } from './tuning';
+import { findPath, isOpen, lineOfSight, nearestOpen, queryEnemies, walkLine } from './nav';
+import { BOT, CONTRACT, HERO, NAV, SKILLS } from './tuning';
 import { CONTRACT_GROUP, type HeroInput, type World } from './world';
 
 /** What the bot needs of the game to look after its gear. A Game fits. Without it, it plays with what it wears. */
@@ -37,6 +37,9 @@ const ARRIVES = 2.5;
 const FIRST_NODES = ['core', 'ultimate', 'basic'] as const;
 
 const near = new Int16Array(64);
+const stand = { x: 0, z: 0 };
+/** Places around the grave, radians from the one straight behind it; the last one where nothing else will do. */
+const BEHIND = [0, 0.5, -0.5, 1, -1, 1.4, -1.4, 1.8, -1.8, 2.3, -2.3, 2.8, -2.8, Math.PI] as const;
 const bit = (slot: number): number => 1 << slot;
 
 class Mind {
@@ -73,6 +76,8 @@ class Mind {
   private readonly farGroups = new Uint8Array(256);
   private readonly badBells = new Uint8Array(8);
   private badContract = false;
+  /** Sim seconds at which it stops waiting for the Hauler at his grave, 0 = he stands in it or sleeps. */
+  private leadsUntil = 0;
   private openGates = -1;
 
   private kiteUntil = 0;
@@ -123,6 +128,7 @@ class Mind {
     this.usedStations.fill(0);
     this.badBells.fill(0);
     this.badContract = false;
+    this.leadsUntil = 0;
     this.openGates = this.pot = -1;
     this.pathLen = 0;
   }
@@ -144,6 +150,7 @@ class Mind {
     if (h.hp < w.stats.maxHp * BOT.drinkAt && h.potionT <= 0 && h.charges[Slot.Potion]! > 0 && h.cooldown[Slot.Potion]! <= 0) out.pressed |= bit(Slot.Potion);
     const blow = blowAt(w, h.x, h.z);
     if (this.foe >= 0 && blow === Infinity && this.runsToBell(w)) this.toGoal(w, out);
+    else if (blow === Infinity && this.leads(w, out)) this.held = 0;
     else if (this.foe >= 0) this.fight(w, out, blow);
     else if (blow < Infinity || inEncounter(w)) this.dodge(w, out, blow);
     else this.explore(w, out);
@@ -306,6 +313,31 @@ class Mind {
     return this.goal === Goal.Bell && canRing(w, this.goalAt) && w.hero.hp > w.stats.maxHp * BOT.contract.run && this.tries-- > 0;
   }
 
+  /** An Open Grave: whoever strikes him down on the way only has to do it again. So he stands behind the grave, and lets him come. */
+  private leads(w: World, out: HeroInput): boolean {
+    const def = w.level.contract;
+    const c = w.contract;
+    if (!this.takes || def?.kind !== ContractKind.Grave || c.state !== ContractState.Running || this.foe < 0 || this.foe !== c.who[0] || c.down[0]) return false;
+    const off = Math.sqrt(dist2(c.x[0]!, c.z[0]!, def.x, def.z));
+    if (off < CONTRACT.grave.reach - BOT.contract.inside) {
+      this.leadsUntil = 0;
+      return false;
+    }
+    if (this.leadsUntil === 0) this.leadsUntil = w.time + BOT.contract.leads;
+    if (w.time > this.leadsUntil) return false;
+    const from = yawOf(def.x - c.x[0]!, def.z - c.z[0]!);
+    // Where he walks to in a straight line: round the coffin there is seldom room for a body of his width.
+    for (const turn of BEHIND) {
+      stand.x = def.x + Math.sin(from + turn) * BOT.contract.beyond;
+      stand.z = def.z + Math.cos(from + turn) * BOT.contract.beyond;
+      if (isOpen(w.nav, stand.x, stand.z, NAV.radii[1]) && walkLine(w.nav, c.x[0]!, c.z[0]!, stand.x, stand.z, w.enemies.radius[this.foe]!)) break;
+    }
+    nearestOpen(w.nav, stand.x, stand.z, w.hero.radius, stand);
+    if (dist2(w.hero.x, w.hero.z, stand.x, stand.z) < 0.5 * 0.5) this.moveX = this.moveZ = 0;
+    else this.walkTo(w, stand.x, stand.z, out);
+    return true;
+  }
+
   /** True while the count of One Toll has not begun. */
   private tolls(w: World): boolean {
     return this.takes && w.level.contract?.kind === ContractKind.Toll && w.contract.state === ContractState.Open;
@@ -459,7 +491,9 @@ class Mind {
     const toll = this.tolls(w);
     for (let i = 0; i < bells.length; i++) {
       const { x, z } = bells[i]!;
-      if (this.badBells[i] || !canRing(w, i) || dist2(h.x, h.z, x, z) > within * within || (!toll && packNear(w, x, z, BOT.bell.clear))) continue;
+      // The way to a bell may lead away from it first: whoever has set out for it goes on.
+      const near = (this.goal === Goal.Bell && this.goalAt === i) || dist2(h.x, h.z, x, z) <= within * within;
+      if (this.badBells[i] || !canRing(w, i) || !near || (!toll && packNear(w, x, z, BOT.bell.clear))) continue;
       if ((this.goal === Goal.Bell && this.goalAt === i) || this.reaches(w, x, z)) {
         this.aimFor(w, Goal.Bell, i, x, z);
         return true;
@@ -474,13 +508,14 @@ class Mind {
     if (!def || !this.takes || this.badContract || w.contract.state !== ContractState.Open || def.kind === ContractKind.Toll) return false;
     if (w.hero.hp < w.stats.maxHp * BOT.contract.life) return false;
     const { nails, alone } = BOT.contract;
-    const due = def.kind === ContractKind.Lid ? w.contract.count >= nails[w.tier.index]! : !packNear(w, def.x, def.z, alone);
+    const { x, z } = def.from ?? def;
+    const due = def.kind === ContractKind.Lid ? w.contract.count >= nails[w.tier.index]! : !packNear(w, x, z, alone);
     if (!due && !last) return false;
-    if (this.goal !== Goal.Contract && !this.reaches(w, def.x, def.z)) {
+    if (this.goal !== Goal.Contract && !this.reaches(w, x, z)) {
       this.badContract = true;
       return false;
     }
-    this.aimFor(w, Goal.Contract, 0, def.x, def.z);
+    this.aimFor(w, Goal.Contract, 0, x, z);
     return true;
   }
 

@@ -8,9 +8,10 @@ import {
 import { Rng } from '@/game/core/rng';
 import { BELL_GROUP, ringBell } from '@/game/sim/bells';
 import { damageEnemy, damageHero } from '@/game/sim/combat';
-import { canOpenLid, contractMark, openLid, packsToNail, purseNow } from '@/game/sim/contracts';
+import { canOpenLid, contractMark, inGrave, openLid, packsToNail, purseNow } from '@/game/sim/contracts';
 import { Encounter, GroupState, Notice } from '@/game/sim/director';
 import { blowDamage, bodyHp, bodyScale, spawnEnemy } from '@/game/sim/enemies';
+import { createWorld } from '@/game/sim/create';
 import { spawnBurst } from '@/game/sim/hazards';
 import { placeHero, respawnHero } from '@/game/sim/hero';
 import { Source } from '@/game/sim/ledger';
@@ -20,6 +21,8 @@ import { BELL, CONTRACT, DIRECTOR, ENEMIES, HERO, LOOT, TIER_SCALE } from '@/gam
 import type { World } from '@/game/sim/world';
 import { generateItem } from '@/game/systems/item-gen';
 import { EquipSlot } from '@/game/systems/items';
+import { generateDungeon } from '@/game/systems/dungeon-gen';
+import { createStats } from '@/game/systems/stats';
 import { arena, dummy, input, only, press, run, seconds, type ArenaOptions, type Logged } from './sim-arena';
 
 // Hundreds of short fights are simulated here: seconds each time, but several times that on a busy machine.
@@ -686,15 +689,153 @@ describe('Three on One Rope', () => {
   });
 });
 
+describe('An Open Grave', () => {
+  const { grave, purse } = CONTRACT;
+  const FROM = { x: 0, z: -9 };
+  /** The grave in the middle, he asleep 9 m behind it, the hero too far away to wake him. */
+  const dug = (o: ArenaOptions = {}): World => {
+    const w = arena({ contract: contract(ContractKind.Grave, { from: FROM }), stats: { maxHp: 1e6 }, ...o });
+    placeHero(w, 0, 3, Math.PI);
+    return w;
+  };
+  const awake = (o: ArenaOptions = {}, tier = 0): World => {
+    const w = dug(o);
+    w.tier.index = tier;
+    run(w, input(), 1);
+    placeHero(w, 0, FROM.z + 5.5, Math.PI);
+    expect(turns(run(w, input(), 10))).toEqual([[Running, 0]]);
+    return w;
+  };
+  const him = (w: World): number => w.contract.who[0]!;
+  /** He falls `off` metres from the middle of the grave. */
+  const fallsAt = (w: World, off: number): Logged[] => {
+    w.enemies.x[him(w)] = 0;
+    w.enemies.z[him(w)] = -off;
+    // The contract has seen him there before the blow.
+    const log = run(w, input(), 1);
+    slay(w, him(w));
+    return [...log, ...run(w, input(), 1)];
+  };
+
+  it.each([[0, 0.8, 0.8], [3, 0.7, 0.6], [5, 0.6, 0.5]])('on tier %i the Hauler is a champion without gifts, with %f of his life and %f of his weight', (tier, life, blow) => {
+    const w = awake({}, tier);
+    const e = w.enemies;
+    const i = him(w);
+    const other = spawnEnemy(w, EnemyType.Hauler, 8, 8, Tier.Champion, 0, -1, false);
+    expect([e.type[i], e.tier[i], e.affix[i], w.contract.bodies]).toEqual([EnemyType.Hauler, Tier.Champion, 0, 1]);
+    expect(e.maxHp[i]! / e.maxHp[other]!).toBeCloseTo(life, 4);
+    expect(blowDamage(w, i, 100) / blowDamage(w, other, 100)).toBeCloseTo(blow, 4);
+  });
+
+  it('sleeps away from the grave, walks slower than others of his kind, and wakes when the hero is near', () => {
+    const w = dug();
+    expect(turns(run(w, input(), seconds(1)))).toEqual([]);
+    expect([w.enemies.x[him(w)], w.enemies.z[him(w)], w.enemies.state[him(w)]]).toEqual([FROM.x, FROM.z, EnemyState.Idle]);
+    /** Metres a second at which he walks towards a hero far away, once he is on his way. */
+    const pace = (world: World, i: number): number => {
+      placeHero(world, 0, 18, Math.PI);
+      world.enemies.x[i] = 0;
+      world.enemies.z[i] = -12;
+      run(world, input(), seconds(2));
+      const z = world.enemies.z[i]!;
+      run(world, input(), seconds(1));
+      return world.enemies.z[i]! - z;
+    };
+    const his = awake({ ai: true });
+    const free = arena({ ai: true, stats: { maxHp: 1e6 } });
+    const other = spawnEnemy(free, EnemyType.Hauler, 0, -12, Tier.Champion, 0, -1, true);
+    run(free, input(), seconds(3));
+    // Everybody has a pace of his own; here they share it.
+    his.enemies.seed[him(his)] = free.enemies.seed[other]!;
+    expect(Math.abs(pace(his, him(his)) / pace(free, other) - grave.pace)).toBeLessThan(0.03);
+  });
+
+  it('comes to the grave also when the hero stands behind it, where he himself does not fit', () => {
+    for (const [seed, tier] of [[79, 1], [165, 3], [349, 1], [359, 5]] as const) {
+      const level = { ...generateDungeon(seed, tier), spawns: [] };
+      const g = level.contract!;
+      expect([seed, g.kind]).toEqual([seed, ContractKind.Grave]);
+      const way = Math.hypot(g.x - g.from!.x, g.z - g.from!.z);
+      const [ux, uz] = [(g.x - g.from!.x) / way, (g.z - g.from!.z) / way];
+      const w = createWorld(level, Object.assign(createStats(), { maxHp: 1e9 }), seed);
+      w.tier.index = tier;
+      placeHero(w, g.from!.x + ux * 5, g.from!.z + uz * 5, 0);
+      run(w, input(), seconds(0.5));
+      expect([seed, w.contract.state]).toEqual([seed, Running]);
+      placeHero(w, g.x + ux * 2, g.z + uz * 2, 0);
+      let came = false;
+      run(w, input(), seconds(15), () => { came ||= inGrave(w); });
+      expect([seed, came]).toEqual([seed, true]);
+    }
+  });
+
+  it('is kept when he falls within the ring, and only there', () => {
+    for (const off of [0, grave.reach - 0.1]) {
+      const w = awake();
+      expect(turns(fallsAt(w, off))).toEqual([[Kept, Purse.Full]]);
+      expect([w.contract.owedAsh, w.contract.owedSigils, w.enemies.alive]).toEqual([purse.ash[Purse.Full], 1, 0]);
+    }
+    const w = awake();
+    expect(inGrave(w)).toBe(false);
+    const log = fallsAt(w, grave.reach + 0.1);
+    expect([turns(log), beats(log)]).toEqual([[], [[ContractBeat.Fall, 0, expect.closeTo(grave.clock, 5)]]]);
+  });
+
+  it('gets up again where he fell with part of his life, twice; the purse grows thin, and the third fall is the last', () => {
+    const w = awake();
+    const e = w.enemies;
+    const full = e.maxHp[him(w)]!;
+    for (let n = 1; n <= grave.rises; n++) {
+      fallsAt(w, 6);
+      expect(beats(run(w, input(), seconds(grave.clock) - 1))).toEqual([]);
+      expect(beats(run(w, input(), 2))).toEqual([[ContractBeat.Rise, n, 1]]);
+      expect([e.hp[him(w)], e.maxHp[him(w)]]).toEqual([expect.closeTo(full * grave.rise, 2), expect.closeTo(full, 2)]);
+      expect([e.x[him(w)], e.z[him(w)], purseNow(w)]).toEqual([0, -6, Purse.Thin]);
+      run(w, input(), seconds(2));
+    }
+    expect(w.run.xp, 'paid once').toBeCloseTo(ENEMIES[EnemyType.Hauler]!.xp * TIER_SCALE[Tier.Champion]!.xp, 5);
+    const late = awake();
+    late.contract.count = grave.rises;
+    expect(turns(fallsAt(late, 2)), 'the last time he can still be buried').toEqual([[Kept, Purse.Thin]]);
+    expect(turns(fallsAt(w, 6))).toEqual([[Lost, ContractEnd.Astray]]);
+    expect([w.enemies.alive, w.contract.owedAsh]).toEqual([0, 0]);
+  });
+
+  it('sleeps whole at his place again when the hero falls, for a thin purse', () => {
+    const w = awake({ stats: { maxHp: 100 } });
+    w.enemies.hp[him(w)] = 5;
+    fall(w);
+    expect(turns(run(w, input(), 1))).toEqual([[Open, 0]]);
+    comeBack(w, 0, 3);
+    run(w, input(), 1);
+    const i = him(w);
+    expect([w.contract.awake, w.enemies.z[i], w.enemies.hp[i]! / w.enemies.maxHp[i]!, purseNow(w)]).toEqual([0, FROM.z, 1, Purse.Thin]);
+  });
+
+  it('is lost when the great enemy rises, and marks first him and then the grave', () => {
+    const w = dug();
+    const at = { x: 0, z: 0 };
+    run(w, input(), 1);
+    expect([contractMark(w, at), at]).toEqual([true, FROM]);
+    const hunts = awake();
+    expect([contractMark(hunts, at), at]).toEqual([true, { x: 0, z: 0 }]);
+    for (const world of [w, hunts]) {
+      greatEnemyRises(world);
+      expect(turns(run(world, input(), 2))).toEqual([[Lost, ContractEnd.GreatEnemy]]);
+      expect([world.enemies.alive, contractMark(world, at)]).toEqual([0, false]);
+    }
+  });
+});
+
 describe('a contract that is over', () => {
   /** Kept or lost before the great enemy rises, by kind. */
   const ended = (kind: number, how: number): World => {
-    const w = arena({ contract: contract(kind, { every: kind === ContractKind.Lid ? 1 : 0 }), stats: { maxHp: 1e6 } });
+    const w = arena({ contract: contract(kind, { every: kind === ContractKind.Lid ? 1 : 0, from: { x: 0, z: -4 } }), stats: { maxHp: 1e6 } });
     placeHero(w, 0, 3, Math.PI);
     w.contract.state = how;
     return w;
   };
-  it.each([[ContractKind.Toll, Kept], [ContractKind.Lid, Kept], [ContractKind.Rope, Kept], [ContractKind.Toll, Lost], [ContractKind.Lid, Lost], [ContractKind.Rope, Lost]])('of kind %i in state %i stays as it is: nobody comes, nothing is paid, and the great enemy rises', (kind, how) => {
+  it.each([[ContractKind.Toll, Kept], [ContractKind.Lid, Kept], [ContractKind.Rope, Kept], [ContractKind.Grave, Kept], [ContractKind.Toll, Lost], [ContractKind.Lid, Lost], [ContractKind.Rope, Lost], [ContractKind.Grave, Lost]])('of kind %i in state %i stays as it is: nobody comes, nothing is paid, and the great enemy rises', (kind, how) => {
     const w = ended(kind, how);
     openLid(w);
     const log = run(w, input(), seconds(1));

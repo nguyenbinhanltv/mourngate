@@ -88,7 +88,7 @@ export interface BellDef {
   places: readonly number[];
 }
 
-/** The one optional task of an undervault (docs/contracts.md). Place: Toll = the bell whose hall holds enough dead, Lid = the coffin, Rope = the middle of the three. */
+/** The one optional task of an undervault (docs/contracts.md). Place: Toll = the bell whose hall holds enough dead, Lid = the coffin, Rope = the middle of the three, Grave = the open grave. */
 export interface ContractDef {
   /** ContractKind. */
   kind: number;
@@ -103,6 +103,8 @@ export interface ContractDef {
   every: number;
   /** Toll: index in LevelDef.bells, else -1. */
   bell: number;
+  /** Grave: where the one who is to lie in it stands asleep. */
+  from?: { x: number; z: number };
 }
 
 export interface LevelDef {
@@ -127,6 +129,8 @@ export interface LevelDef {
   stations: StationDef[];
   /** Standing bells. Left out: none. */
   bells?: readonly BellDef[];
+  /** Still water below the floor of these rectangles (x0, z0, x1, z1); it shows where the floor is gone. The third mood has its own everywhere. Left out: none. */
+  pools?: readonly (readonly [number, number, number, number])[];
   /** What the ringers ask for here. Left out: nothing. */
   contract?: ContractDef;
   heroSpawn: { x: number; z: number; yaw: number };

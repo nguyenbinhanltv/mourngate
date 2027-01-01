@@ -203,3 +203,29 @@ Nine stills, three judges, one pair twice the same; a repair.
 | no water at all, the flat colour | 15 to 0, 12 | **kept** |
 
 Named by all three on both sides: the hero cannot be found before Osmund, worst under his hammer (`cantor.2`, `cantor.5`, `cantor.8`).
+
+### Dark halls, the beam of the ultimate, litter (beside the rounds)
+
+Sixteen stills, three judges, one pair twice the same (nobody was fooled); the older side is `ae2832e`. Each change has a switch of its own.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `rims`: head, shoulders and back of an enemy catch the colour of the air | 11 to 0, 1 the same | 0 before, 0 after | won, and dropped all the same: see below |
+| `beam`: the first pillar of the ultimate is a thin shaft, with the fight to be seen behind it | 9 to 0, 3 the same | 0, 0 | **kept** |
+| `gather`: the light of the hero rises in a fight and far lamps fall back | 5 to 0, 7 the same | 0, 0 | dropped: needs more than 8 of 12 |
+| `clearing`: no bones, corpses and rubble within 4.5 m of the middle of a pack | 0 to 0, 12 the same | 1, 1 | dropped |
+
+`gather` lost no vote and was not seen in seven: a second try would have to be stronger, and must keep enemies darker than the lit floor. `clearing` was first
+counted as a repair, for which a tie is enough; the queue calls it a look, so the rule of taste holds. It also took a screen of the way through the first zone
+below the thirty pieces that `tests/levels.test.ts` asks for. Litter on the floor is not what makes a fight hard to read.
+
+`rims` won as it was, and then `pnpm parity` missed `world-silhouette-enemy`: a hauler had 0.74 of the light of the lit floor, 0.65 is the most, 0.57 is what he
+has without it. Enemies darker than the lit floor is a settled decision, and no vote lifts it. Osmund's black coat had turned grey, too; no picture of him was in the
+vote. A second version left the great enemies alone and followed the baked light of the lamps, wide where none reaches and thin before a lit floor (0.64):
+
+| Second version | Votes | Result |
+|---|---|---|
+| `rims` by the light of the place, seven stills, three judges | 5 to 1, 15 the same | dropped: needs more than 14 of 21 |
+
+So an edge that is seen makes a pack too bright, and one that keeps to the rule is not seen. The vote against names fallen bodies that glow pale: whoever tries a
+third time must leave out the dead, and should look at the light of the floor instead of the edge of the body. A vote on a change to all enemies needs a still of each great enemy.

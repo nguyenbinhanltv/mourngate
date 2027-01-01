@@ -26,13 +26,16 @@ ROOT = mg.ROOT
 WORK = ROOT / 'artifacts/art/props'
 BAKE = WORK / 'bake'
 OUT = ROOT / 'public/assets/env/props.glb'
-ATLASES = ('stone', 'craft', 'organic')
-GLOW = dict(craft=1024, organic=1024)                                     # size of the emissive maps; the stone atlas has none: its only glow is under the flames of the altar
+FILES = dict(props=('stone', 'craft', 'organic'), vault=('vault',))      # the GLB files and the atlases in each
+ATLASES = sum(FILES.values(), ())
+GLOW = dict(craft=1024, organic=1024, vault=768)                          # size of the emissive maps; the stone atlas has none: its only glow is under the flames of the altar
 UNIT = 64                                                                # tile sizes are multiples of this many pixels
-SIZE = 2048
+SIZE = dict(stone=2048, craft=2048, organic=2048, vault=1536)
 
 _kit = (ROOT / 'src/contracts/kit.ts').read_text()
-KIT = {m[0]: tuple(float(x) for x in m[1:4]) for m in re.findall(r"(\w+): P\('props', ([\d.]+), ([\d.]+), ([\d.]+)", _kit)}
+_rows = re.findall(r"(\w+): P\('(\w+)', ([\d.]+), ([\d.]+), ([\d.]+)", _kit)
+KIT = {n: tuple(map(float, size)) for n, f, *size in _rows if f in FILES}
+FILE_OF = {n: f for n, f, *_ in _rows if f in FILES}
 # Variants that are modelled, baked and packed, but have no id in kit.ts yet. The day the id is added there, `assemble` puts the piece into the GLB.
 SPARE = {n: v for n, v in dict(bones_pile_b=(1.2, 1.0, .3), urn_b=(.45, .45, .5)).items() if n not in KIT}
 IN_FILE = tuple(KIT)
@@ -510,6 +513,7 @@ def build(names):
             parts.append(p)
         log(f"{n}: high {sum(tri_count(p['high']) for p in k.parts)} low {k.tris()}")
         if k.tris() > BUDGET.get(n, 8000):
+            log('  ' + ', '.join(f"{p['name']} {tri_count(p['low'])} for {p['tris']}" for p in k.parts))
             raise ValueError(f'{n}: over its budget of {BUDGET[n]} triangles')
     if not kits:
         raise SystemExit('nothing built')
@@ -756,8 +760,8 @@ def _pack_tight(sz, N, seeds=20000, limit=1000):
 def layout():
     """{piece: (atlas, x, y, n)} in units of 64 px. Raises when an atlas is over-full."""
     out = {}
-    N = SIZE // UNIT
     for at in ATLASES:
+        N = SIZE[at] // UNIT
         sz = {n: d['tile'] for n, d in PIECES.items() if d['atlas'] == at}
         out.update({n: (at, *v) for n, v in _pack_squares(sz, N).items()})
         log(f'atlas {at}: {sum(v * v for v in sz.values())} of {N * N} units used')
@@ -835,18 +839,22 @@ def dress(o, info):
     return o
 
 
-def assemble(names=None, path=OUT, only=None):
-    """Compose the atlases from the tiles and write the GLB."""
+def assemble(names=None, path=None, file='props'):
+    """Compose the atlases of one file from the tiles and write the GLB."""
+    path = path or OUT.with_name(f'{file}.glb')
+    own = FILES[file]
+    wanted = [n for n in IN_FILE if FILE_OF[n] == file]
     lay = layout()
-    names = [n for n in IN_FILE if n in PIECES and (BAKE / f'{n}.blend').exists() and (names is None or n in names)]
+    names = [n for n in wanted if n in PIECES and (BAKE / f'{n}.blend').exists() and (names is None or n in names)]
     mg.reset()
     EMIT = 1.6
     canvas = {}
     objs, flames, nf, rep = [], [], 0, {}
-    for at in ATLASES:
-        canvas[at] = dict(color=np.zeros((SIZE, SIZE, 3), np.float32), orm=np.zeros((SIZE, SIZE, 3), np.float32), normal=np.full((SIZE, SIZE, 3), (.5, .5, 1), np.float32), emissive=np.zeros((SIZE, SIZE, 3), np.float32))
+    for at in own:
+        N = SIZE[at]
+        canvas[at] = dict(color=np.zeros((N, N, 3), np.float32), orm=np.zeros((N, N, 3), np.float32), normal=np.full((N, N, 3), (.5, .5, 1), np.float32), emissive=np.zeros((N, N, 3), np.float32))
         canvas[at]['orm'][...] = (1, .8, 0)
-    mats = {at: bpy.data.materials.new('props_' + at) for at in ATLASES}
+    mats = {at: bpy.data.materials.new('props_' + at) for at in own}
     for n in names:
         at, x, y, t = lay[n]
         o, info = load_low(n)
@@ -867,7 +875,7 @@ def assemble(names=None, path=OUT, only=None):
         me = o.data
         uv = np.empty(len(me.loops) * 2, np.float32)
         me.uv_layers[0].uv.foreach_get('vector', uv)
-        uv = uv.reshape(-1, 2) * (t * UNIT / SIZE) + (x * UNIT / SIZE, y * UNIT / SIZE)
+        uv = uv.reshape(-1, 2) * (t * UNIT / SIZE[at]) + (x * UNIT / SIZE[at], y * UNIT / SIZE[at])
         me.uv_layers[0].uv.foreach_set('vector', uv.astype(np.float32).ravel())
         me.materials.clear()
         me.materials.append(mats[at])
@@ -886,16 +894,17 @@ def assemble(names=None, path=OUT, only=None):
             e.empty_display_size = .05
             flames.append(e)
         rep[n] = info
-    for at in ATLASES:
+    for at in own:
         c = canvas[at]
+        N = SIZE[at]
         c['orm'][..., 2] = np.minimum(c['orm'][..., 2], METAL_MAX)
         imgs = {}
         for w, a in c.items():
             if w == 'emissive' and (at not in GLOW or a.max() < .02):
                 continue
-            px = GLOW[at] if w == 'emissive' else SIZE
-            if px < SIZE:
-                a = a.reshape(px, SIZE // px, px, SIZE // px, 3).mean((1, 3))
+            px = GLOW[at] if w == 'emissive' else N
+            if px < N:
+                a = a.reshape(px, N // px, px, N // px, 3).mean((1, 3))
             i = bpy.data.images.new(f'props_{at}_{w}', px, px, alpha=False)
             i.colorspace_settings.name = 'sRGB' if w in ('color', 'emissive') else 'Non-Color'
             i.pixels.foreach_set(np.concatenate([a, np.ones((px, px, 1), np.float32)], 2).astype(np.float32).ravel())
@@ -905,14 +914,14 @@ def assemble(names=None, path=OUT, only=None):
             imgs[w] = i
         B.gltf_material(mats[at], imgs, EMIT if 'emissive' in imgs else 0)
     path = pathlib.Path(path)
-    tmp = WORK / 'props_new.glb'
+    tmp = WORK / f'{file}_new.glb'
     X.static(objs + flames, tmp, 88)
     slim(tmp)
     check(tmp, rep)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(tmp.read_bytes())
     log(f'{path}: {path.stat().st_size / 1e6:.2f} MB, {len(objs)} pieces, {sum(r["tris"] for r in rep.values())} triangles, {nf} flames')
-    missing = [n for n in IN_FILE if n not in rep]
+    missing = [n for n in wanted if n not in rep]
     if missing:
         log('MISSING', missing)
     return rep

@@ -29,7 +29,7 @@ interface Inside {
 /** Lets runs be built: remembers the level that the views were given. */
 function allowBuilding(): { entered: LevelDef | null } {
   const seen: { entered: LevelDef | null } = { entered: null };
-  Object.assign(game.views, { enter: (level: LevelDef) => { seen.entered = level; }, warm: async () => {} });
+  Object.assign(game.views, { furnish: async () => {}, enter: (level: LevelDef) => { seen.entered = level; }, warm: async () => {} });
   vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
   return seen;
 }
@@ -238,7 +238,7 @@ describe('the descent of the day', () => {
 
 describe('once more', () => {
   // One Toll in the undervaults 5 and 10 of the first tier, Three on One Rope in 2, 4 and 6.
-  const [toll, otherToll, rope, second, third] = [5, 10, 2, 4, 6];
+  const [toll, otherToll, rope, second, third] = [2, 10, 6, 8, 13];
   /** What the next unnamed runs draw. The generator of a new Game draws from the same source, so this comes after it. */
   const draws = (...seeds: number[]): void => {
     let k = 0;

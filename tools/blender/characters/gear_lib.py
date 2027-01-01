@@ -21,7 +21,8 @@ Keys of a piece: fn, slot, cut (where the draw range of the base begins or ends)
 sock (True / False), tail (part, [chests it is drawn with]), glow (bake an emissive map), quality (of the pictures, instead of the one in SLOTS),
 even (0.025: lay the atlas out again when more of the cloth than that is a smear, see lay_out(); for patterns, on plain cloth nobody sees it),
 lift ({part: 0.8}: least light on cloth under a panel that swings away; its shadow would stay there as a black hole),
-spread (4 for a chest with sleeves: steepest change of borrowed weights per metre, see blur()).
+spread (4 for a chest with sleeves: steepest change of borrowed weights per metre, see blur()),
+hang (parts, chains, top: weights of a heavy sheet with two faces from the chains of a cape instead of borrowed ones, see hang()).
 """
 import collections
 import json
@@ -147,9 +148,10 @@ class Body:
         return ob
 
     def clear(self, p, parts, gap):
-        """Points (..., 3) of one sheet of cloth, moved outwards until they lie `gap` (number or one per point) outside of these parts.
+        """Points (..., 3) of one sheet of cloth, moved outwards until they lie `gap` (number or one per point) outside of these parts,
+        or of a BVHTree of something new.
         For the `lay` of penitent_lib.drape or before S.solidify: a double sheet would be pressed flat."""
-        tree, q = self.tree(parts), np.asarray(p, float).reshape(-1, 3).copy()
+        tree, q = parts if isinstance(parts, BVHTree) else self.tree(parts), np.asarray(p, float).reshape(-1, 3).copy()
         for i, g in enumerate(np.broadcast_to(np.asarray(gap, float).ravel() if np.ndim(gap) else gap, len(q))):
             a, n, _, d = tree.find_nearest(Vector(q[i]), .25)
             if a is None:
@@ -243,7 +245,33 @@ def blur(ob, W, on, rounds, most=0):
     return W
 
 
-def borrow(lo, body, parts, smooth=4, most=0):
+def hang(body, p, chains, top, root='chest'):
+    """Weights of a heavy sheet that hangs from chains of bones, asked of the place alone: the share of two neighbouring chains and of two neighbouring
+    links, so never more than 4 bones and no step anywhere.
+
+    Borrowed weights are no good here. The outer face and the lining each take them from other vertices, and where the halves of a cape meet those
+    differ: in a strike the outer face sank behind the lining, dark streaks along every fold, up to 1100 pixels of the Penitent's mantle. Smoothing them
+    mixes more than 4 bones, and the cut to the best 4 tears the faces apart again.
+
+    chains: [(name of the links with {} for their number, count), ...] from his right to his left. top: (below it nothing, above it all) goes with root."""
+    bones = list(body.t)
+    W, z = np.zeros((len(p), len(bones))), p[:, 2]
+    ends = [[np.array(body.J(c.format(k + 1), e)) for k in range(n) for e in (0, 1)] for c, n in chains]
+    x = np.array([np.interp(-z, [-q[2] for q in e], [q[0] for q in e]) for e in ends])       # where every chain is at the height of each point
+    fix = mg.util.smoothstep(*top, z)
+    for a in range(len(chains)):
+        left = np.clip((p[:, 0] - x[a - 1]) / (x[a] - x[a - 1]), 0, 1) if a else np.ones(len(p))
+        right = np.clip((x[a + 1] - p[:, 0]) / (x[a + 1] - x[a]), 0, 1) if a + 1 < len(chains) else np.ones(len(p))
+        name, n = chains[a]
+        mid = np.array([min(top[0], (ends[a][2 * k][2] + ends[a][2 * k + 1][2]) / 2) for k in range(n)])
+        at = np.interp(-z, -mid, np.arange(n))
+        for k in range(n):
+            W[:, bones.index(name.format(k + 1))] += (1 - fix) * np.minimum(left, right) * np.clip(1 - np.abs(at - k), 0, 1)
+    W[:, bones.index(root)] += fix
+    return W
+
+
+def borrow(lo, body, parts, smooth=4, most=0, hung=None):
     """Weights of new cloth (2.3): every vertex takes them from the 6 nearest vertices of named parts of the base, 1 / (d + 0.02); then they are
     smoothed over the cloth, or it jumps where one source ends and the next begins; the best 4 are kept.
 
@@ -282,6 +310,9 @@ def borrow(lo, body, parts, smooth=4, most=0):
     W = blur(lo, W, new, smooth)
     if most:
         W = blur(lo, W, new, 200, most)
+    if hung:
+        idx = np.nonzero(np.isin(of, [mine.index(n) for n in hung['parts']]))[0]
+        W[idx] = hang(body, p[idx], hung['chains'], hung['top'])
     put_weights(lo, W, np.nonzero(new)[0], bones)
     return W
 
@@ -298,7 +329,7 @@ def put_weights(lo, W, idx, bones, most=4):
             g.add([int(idx[k])], float(W[k, j]), 'REPLACE')
 
 
-def bind_piece(lo, body, parts, most=0):
+def bind_piece(lo, body, parts, most=0, hung=None):
     """Skin a baked piece: parts with a bone in Parts.add as mg.rig.bind does it, all others with borrowed weights."""
     meta = {m['name']: m['bone'] for m in json.loads(lo['mg_parts'])}
     free = [n for n, b in meta.items() if b is None]
@@ -306,7 +337,7 @@ def bind_piece(lo, body, parts, most=0):
         raise ValueError(f'borrow must name the parts without a bone: {sorted(free)}, not {sorted(parts)}')
     R.bind(lo, body.arm, rules={n: 'root' for n in free})
     if free:
-        borrow(lo, body, parts, most=most)
+        borrow(lo, body, parts, most=most, hung=hung)
     return lo
 
 
@@ -692,7 +723,7 @@ def build(who, base, kit, stages=(), draft=False):
             for w in ('color', 'orm', 'normal') + (('emissive',) if k.get('glow') else ()):
                 shrink(d / f'{name}_{w}.png', d / 'out' / f'{name}_{w}.png', GLOW if w == 'emissive' else SLOTS[k['slot']]['size'])
             lo = baked_mesh(name, d / 'out')
-            bind_piece(lo, b, k.get('borrow', {}), k.get('spread', 0))
+            bind_piece(lo, b, k.get('borrow', {}), k.get('spread', 0), k.get('hang'))
             _, entry = export_piece(who, base, k, lo, b, draft)
             (d / 'entry.json').write_text(json.dumps(entry) + '\n')
             now = None

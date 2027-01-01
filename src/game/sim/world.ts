@@ -249,6 +249,8 @@ export interface HeroSim {
   stuckT: number;
   /** Legendary power and modifier state: connected swings, 0..1 stride, free core seconds, last-rites cooldown, seconds cut from the ultimate, enemies nearby. */
   bellCount: number; stride: number; freeCoreT: number; lastRitesCd: number; verseCut: number; crowd: number;
+  /** The nail of an evade (The Last Measure), and seconds the next core skill may still draw the cord to it. */
+  nailX: number; nailZ: number; cordT: number;
   /** 1 once a blow has gone through the evade that runs (The Drowned Choir). */
   slipped: number;
   /** Enemies already struck by the current evade. */
@@ -346,11 +348,11 @@ export interface FallenSim {
 
 /** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
 export interface ContractSim {
-  /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope = rises. */
+  /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope and Grave = rises. */
   state: number; count: number;
-  /** Rope: seconds until it pulls and the length of the clock, 0 = it lies slack. */
+  /** Rope: seconds until it pulls and the length of the clock, 0 = it lies slack. Grave: until he gets up. */
   clock: number; clockMax: number;
-  /** 1 while its bodies hunt, and how many there are: 0, 1 (Lid) or 3 (Rope). */
+  /** 1 while its bodies hunt, and how many there are: 0, 1 (Lid, Grave) or 3 (Rope). */
   awake: number; bodies: number;
   /** Per body, 3 long: enemy index or -1 (also once somebody else has the row of his corpse); not 0 = lies; where it stands or fell. */
   readonly who: Int16Array; readonly down: Uint8Array; readonly x: Float32Array; readonly z: Float32Array;
@@ -425,7 +427,7 @@ export function createHeroSim(): HeroSim {
     path: f32(256), pathLen: 0, pathAt: 0, moveX: 0, moveZ: 0, moving: 0,
     targetEnemy: -1, targetLoot: -1, targetStation: -1, targetBell: -1, targetLid: 0, killStreak: 0, killStreakT: 0, dead: 0, stance: 0,
     dirX: 0, dirZ: 1, barrierT: 0, potionT: 0, poise: 0, burnDps: 0, poisonDps: 0, dotT: 0, burnBy: 0, poisonBy: 0, lmb: 0, repathT: 0, stuckT: 0,
-    bellCount: 0, stride: 0, freeCoreT: 0, lastRitesCd: 0, verseCut: 0, crowd: 0, slipped: 0,
+    bellCount: 0, stride: 0, freeCoreT: 0, lastRitesCd: 0, verseCut: 0, crowd: 0, nailX: 0, nailZ: 0, cordT: 0, slipped: 0,
     evadeHits: new Uint32Array(HIT_WORDS), decoyX: 0, decoyZ: 0, decoyT: 0, atStation: -1, footDist: 0, foot: 0,
     walkX: 0, walkZ: 0, walkDue: 0, trailLead: 0, leapX: 0, leapZ: 0, tolls: 0, tollT: 0, tollX: 0, tollZ: 0,
   };

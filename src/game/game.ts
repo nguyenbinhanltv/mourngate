@@ -266,6 +266,7 @@ export class Game implements GameApi {
     this.progress(Math.min(0.99, from));
     await nextFrame();
     const { seed, level } = this.draw(opts);
+    await this.views.furnish(level);
     const affixes = opts.kind === 'dungeon' ? afflictionsOf(seed, opts.tier) : 0;
     this.progress(from + (1 - from) * 0.25);
     await nextFrame();

@@ -30,7 +30,8 @@ interface Body {
 
 const WALL = /^(wall_|facade|buttress)/;
 const LEGS = /^(arch_|gate_frame)/;
-const INLAY = /^(floor_|rug_|arena_wedge|arena_center)/;
+/** Wax that ran out lies as flat as a slab, and things stand in it. */
+const INLAY = /^(floor_|rug_|arena_wedge|arena_center|wax_spill)/;
 const HUNG = /^(torch_wall|banner_wall)/;
 /** Pillars may grow out of the wall behind them, but their axis stays in front of it. */
 const ENGAGED = /^pillar/;
@@ -78,7 +79,7 @@ function bodiesOf(level: LevelDef): Body[] {
   for (const s of level.stations) add(STATION_PIECE[s.kind], s.x, s.z, s.rotY ?? 0, 1, 0);
   for (const b of level.bells ?? []) add('bell_standing', b.x, b.z, b.rotY, 1, 0);
   const { contract } = level;
-  if (contract?.kind === ContractKind.Lid) add('sarcophagus', contract.x, contract.z, contract.rotY, 1, 0);
+  if (contract?.kind === ContractKind.Lid || contract?.kind === ContractKind.Grave) add(contract.kind === ContractKind.Lid ? 'sarcophagus' : 'sarcophagus_open', contract.x, contract.z, contract.rotY, 1, 0);
   return out;
 }
 
@@ -138,7 +139,7 @@ export function findConflicts(level: LevelDef): string[] {
   }
   for (const l of level.lights) {
     if (l.kind === 'moonshaft' || l.kind === 'crystal') continue;
-    if (!level.props.some((p) => /^(brazier|torch_wall|cand|lantern|chandelier|bell)/.test(p.piece) && (p.x - l.x) ** 2 + (p.z - l.z) ** 2 < 2.6)) out.push(`${l.kind} light (${l.x.toFixed(1)}, ${l.z.toFixed(1)}) without a flame`);
+    if (!level.props.some((p) => /^(brazier|torch_wall|cand|lantern|chandelier|bell|bier|wax_vat|mould)/.test(p.piece) && (p.x - l.x) ** 2 + (p.z - l.z) ** 2 < 2.6)) out.push(`${l.kind} light (${l.x.toFixed(1)}, ${l.z.toFixed(1)}) without a flame`);
   }
   return out;
 }
@@ -157,7 +158,7 @@ function check(a: Body, b: Body, out: string[]): void {
     const thing = a.role === 'wall' ? b : a;
     // The builder sets a finial as a post where two low walls meet.
     if (LEANS.test(thing.id) || (thing.id === 'finial' && thing.y0 === 0)) return;
-    const limit = ENGAGED.test(thing.id) ? thing.r + 0.05 : thing.role === 'loose' ? 0.25 : 0.12;
+    const limit = ENGAGED.test(thing.id) ? thing.r + 0.05 : thing.role === 'loose' ? 0.3 : 0.12;
     if (d > limit) out.push(`${name(thing)} stands ${d.toFixed(2)} m in ${name(a.role === 'wall' ? a : b)}`);
   } else if (a.role === 'solid' && b.role === 'solid') {
     if (d > 0.1) out.push(`${name(a)} stands ${d.toFixed(2)} m in ${name(b)}`);

@@ -29,12 +29,12 @@ export const DEFAULT_SHAPE: Readonly<Record<GearHero, Readonly<Record<GearSlotId
  */
 export const GEAR_SHAPES: Readonly<Record<GearHero, Readonly<Record<string, string>>>> = {
   penitent: {
-    greathelm: 'greathelm', hood_votive: 'hood_votive', crown_nails: 'crown_nails', coif: 'coif', sallet: 'greathelm', mask_wax: 'greathelm',
-    plate_penitent: 'plate_penitent', hauberk: 'hauberk', robe_mourner: 'robe_mourner', mantle_frost: 'plate_penitent', cuirass_bell: 'plate_penitent', rags_saint: 'robe_mourner',
+    greathelm: 'greathelm', hood_votive: 'hood_votive', crown_nails: 'crown_nails', coif: 'coif', sallet: 'sallet', mask_wax: 'mask_wax',
+    plate_penitent: 'plate_penitent', hauberk: 'hauberk', robe_mourner: 'robe_mourner', mantle_frost: 'mantle_frost', cuirass_bell: 'cuirass_bell', rags_saint: 'robe_mourner',
   },
   rimebinder: {
-    greathelm: 'greathelm', hood_votive: 'hood_votive', crown_nails: 'crown_nails', coif: 'coif', sallet: 'greathelm', mask_wax: 'hood_votive',
-    plate_penitent: 'plate_penitent', hauberk: 'plate_penitent', robe_mourner: 'robe_mourner', mantle_frost: 'mantle_frost', cuirass_bell: 'plate_penitent', rags_saint: 'robe_mourner',
+    greathelm: 'greathelm', hood_votive: 'hood_votive', crown_nails: 'crown_nails', coif: 'coif', sallet: 'sallet', mask_wax: 'mask_wax',
+    plate_penitent: 'plate_penitent', hauberk: 'hauberk', robe_mourner: 'robe_mourner', mantle_frost: 'mantle_frost', cuirass_bell: 'cuirass_bell', rags_saint: 'robe_mourner',
   },
 };
 /** An empty slot, and a base nobody knows, look like the body. */

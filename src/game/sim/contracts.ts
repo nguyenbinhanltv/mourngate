@@ -42,7 +42,8 @@ export function stepContract(w: World, dt: number): void {
   else if (bossUp(w.director)) lose(w, def, ContractEnd.GreatEnemy);
   else if (def.kind === ContractKind.Toll) stepToll(w, def);
   else if (def.kind === ContractKind.Lid) stepLid(w, def);
-  else stepRope(w, def, dt);
+  else if (def.kind === ContractKind.Rope) stepRope(w, def, dt);
+  else stepGrave(w, def, dt);
 }
 
 const over = (w: World): boolean => w.contract.state >= ContractState.Kept;
@@ -50,6 +51,7 @@ const over = (w: World): boolean => w.contract.state >= ContractState.Kept;
 function isKept(w: World, def: ContractDef): boolean {
   const c = w.contract;
   if (def.kind === ContractKind.Toll) return c.count >= CONTRACT.toll.goal;
+  if (def.kind === ContractKind.Grave && !lies(c, def)) return false;
   for (let k = 0; k < c.bodies; k++) if (!c.down[k]) return false;
   return c.bodies > 0;
 }
@@ -71,7 +73,7 @@ function keep(w: World, def: ContractDef): void {
   w.events.push(Ev.Contract, def.kind, c.state, x, z, 0, 0, purse);
 }
 
-/** The named one shuts his lid for good. The three only sink, and sleep at their place again: that is one more rise. */
+/** The named one shuts his lid for good. The others only sink, and sleep at their place again: that is one more rise. */
 function heroFell(w: World, def: ContractDef): void {
   if (def.kind === ContractKind.Lid) {
     lose(w, def, ContractEnd.HeroFell);
@@ -313,20 +315,71 @@ function raise(w: World, k: number): void {
   const e = w.enemies;
   if (isCorpse(w, k)) freeEnemy(w, c.who[k]!);
   c.who[k] = -1;
-  if (placeRoped(w, k, c.x[k]!, c.z[k]!, true)) e.hp[c.who[k]!] = e.maxHp[c.who[k]!]! * CONTRACT.rope.rise;
+  const grave = w.level.contract!.kind === ContractKind.Grave;
+  if (!(grave ? placeHauler(w, c.x[k]!, c.z[k]!, true) : placeRoped(w, k, c.x[k]!, c.z[k]!, true))) return;
+  e.hp[c.who[k]!] = e.maxHp[c.who[k]!]! * (grave ? CONTRACT.grave : CONTRACT.rope).rise;
 }
+
+// ----------------------------------------------------------------------------------------------------- An Open Grave
+
+/** True while he is where he can be laid to rest, on his feet or not. */
+export function inGrave(w: World): boolean {
+  const def = w.level.contract;
+  return def?.kind === ContractKind.Grave && w.contract.bodies > 0 && lies(w.contract, def);
+}
+const lies = (c: ContractSim, def: ContractDef): boolean => dist2(c.x[0]!, c.z[0]!, def.x, def.z) <= CONTRACT.grave.reach * CONTRACT.grave.reach;
+
+/** He comes and goes with the hero like the three on the rope, and awake he is never forgotten either. */
+function stepGrave(w: World, def: ContractDef, dt: number): void {
+  const c = w.contract;
+  const from = def.from!;
+  const { place: near, trigger, rises, clock } = CONTRACT.grave;
+  const far = Math.sqrt(dist2(w.hero.x, w.hero.z, from.x, from.z));
+  if (c.bodies === 0) {
+    if (!w.hero.dead && far < near && w.enemies.alive < DIRECTOR.maxAlive && placeHauler(w, from.x, from.z, false)) c.bodies = 1;
+    return;
+  }
+  follow(w);
+  if (!c.awake) {
+    if (far > DIRECTOR.forgetAt) sink(w);
+    if (!noticed(w, from.x, from.z, trigger, far)) return;
+    c.awake = 1;
+  }
+  if (c.state === ContractState.Open) turnTo(w, def, ContractState.Running, from.x, from.z);
+  if (c.clock > 0) {
+    c.clock -= dt;
+    if (c.clock <= EPS) pull(w);
+  } else if (c.down[0] === FALLEN) {
+    if (c.count >= rises) {
+      lose(w, def, ContractEnd.Astray);
+      return;
+    }
+    c.clock = c.clockMax = clock;
+    w.events.push(Ev.ContractBeat, ContractBeat.Fall, c.count, c.x[0]!, c.z[0]!, 0, 0, clock);
+  }
+  if (c.down[0] === PULLED) raise(w, 0);
+}
+
+const placeHauler = (w: World, x: number, z: number, ambush: boolean): boolean =>
+  place(w, 0, EnemyType.Hauler, Tier.Champion, 0, x, z, CONTRACT.grave.life[w.tier.index]!, ambush);
 
 // ------------------------------------------------------------------------------------------------- asked by the sim
 
 /** Share of its usual damage a blow of enemy i does. */
-export const blowShare = (w: World, i: number): number =>
-  w.enemies.group[i] === CONTRACT_GROUP && w.level.contract?.kind === ContractKind.Rope ? CONTRACT.rope.blow[w.tier.index]! : 1;
+export function blowShare(w: World, i: number): number {
+  const kind = w.enemies.group[i] === CONTRACT_GROUP ? w.level.contract?.kind : undefined;
+  return kind === ContractKind.Rope ? CONTRACT.rope.blow[w.tier.index]! : kind === ContractKind.Grave ? CONTRACT.grave.blow[w.tier.index]! : 1;
+}
+
+/** Share of his usual speed enemy i walks with. */
+export const paceShare = (w: World, i: number): number =>
+  w.enemies.group[i] === CONTRACT_GROUP && w.level.contract?.kind === ContractKind.Grave ? CONTRACT.grave.pace : 1;
 
 /** Share of its usual experience enemy i gives. */
 export const xpShare = (w: World, i: number): number =>
   w.enemies.group[i] === CONTRACT_GROUP && w.level.contract?.kind === ContractKind.Lid ? 1 + CONTRACT.lid.xp * w.contract.count : 1;
 
-/** False for a body on the rope that has fallen before: no experience and no loot for it a second time. */
+/** False for a body that has fallen before and got up: no experience and no loot for it a second time. */
 export function firstFall(w: World, i: number): boolean {
   const k = bodyOf(w, i);
   return k < 0 || (w.contract.paid & (1 << k)) === 0;
@@ -356,7 +409,7 @@ export function contractHearsDeath(w: World, i: number): void {
 export function purseNow(w: World): number {
   const { count } = w.contract;
   const kind = w.level.contract?.kind;
-  if (kind === ContractKind.Rope) return count === 0 ? Purse.Full : Purse.Thin;
+  if (kind === ContractKind.Rope || kind === ContractKind.Grave) return count === 0 ? Purse.Full : Purse.Thin;
   if (kind !== ContractKind.Lid) return Purse.Full;
   return count === 0 ? Purse.Thin : count < CONTRACT.lid.nails ? Purse.Full : Purse.Heavy;
 }
@@ -373,6 +426,13 @@ export function contractMark(w: World, out: { x: number; z: number }): boolean {
   const c = w.contract;
   const def = w.level.contract;
   if (!def || over(w)) return false;
+  if (def.kind === ContractKind.Grave) {
+    // First where he stands, then where he has to go.
+    const { x, z } = c.awake ? def : def.from!;
+    out.x = x;
+    out.z = z;
+    return true;
+  }
   if (def.kind !== ContractKind.Toll) {
     // Whoever hunts carries it himself: the first who stands.
     let k = c.awake ? 0 : c.bodies;

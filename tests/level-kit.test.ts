@@ -1,6 +1,6 @@
 import { Vector3 } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
-import { KIT, type KitPieceId } from '@/contracts/kit';
+import { describe, expect, it, vi } from 'vitest';
+import { KIT, LATE_KIT, type KitPieceId } from '@/contracts/kit';
 import { createKit, dealLooks } from '@/game/render/kit-loader';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 
@@ -70,5 +70,38 @@ describe('looks dealt out by the picture', () => {
     expect(low.length).toBeGreaterThan(4);
     expect(low).toEqual(low.map((_, i) => (i % 2 ? 'pillar_broken_c' : 'pillar_broken_b')));
     expect(props.some((p) => p.piece === 'pillar_broken_c')).toBe(false);
+  });
+});
+
+describe('late pieces', () => {
+  const late = (Object.keys(KIT) as KitPieceId[]).filter((id) => LATE_KIT.includes(KIT[id].file));
+  const some = [{ piece: late[0]! }, { piece: late[1]! }];
+
+  it('are fetched once, when a level needs them or the title has time, and never for a level without them', async () => {
+    const fetchLate = vi.fn(async () => null);
+    const k = createKit(new Map(), {}, fetchLate);
+    expect(k.missing).not.toContain(late[0]);
+    await k.need([{ piece: 'urn' }]);
+    expect(fetchLate).not.toHaveBeenCalled();
+    await k.prefetch();
+    expect(fetchLate).toHaveBeenCalledTimes(LATE_KIT.length);
+    await Promise.all([k.need(some), k.need(some)]);
+    await k.need(some);
+    await k.prefetch();
+    expect(fetchLate).toHaveBeenCalledTimes(LATE_KIT.length);
+    for (const id of late) expect(k.get(id).parts.length, id).toBeGreaterThan(0);
+    expect(k.missing.filter((id) => id === late[0])).toHaveLength(1);
+    k.dispose();
+  });
+
+  it('are asked for again when they did not arrive, and the level hears of it', async () => {
+    let calls = 0;
+    const k = createKit(new Map(), {}, async () => { if (++calls < 3) throw new Error('lost'); return null; });
+    await k.prefetch();
+    await expect(k.need(some)).rejects.toThrow('lost');
+    await k.need(some);
+    expect(calls).toBe(3);
+    expect(k.get(late[0]!).standIn).toBe(true);
+    k.dispose();
   });
 });

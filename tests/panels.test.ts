@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SHAPE, GEAR_BASES, GEAR_HEROES } from '../src/contracts/gear';
+import { DEFAULT_SHAPE, GEAR_BASES, GEAR_HEROES, GEAR_SHAPES } from '../src/contracts/gear';
 import { ClassId, Rarity, Slot, type RarityT } from '../src/game/core/ids';
 import { Rng } from '../src/game/core/rng';
 import { CRAFT, canPay, enshrine, enshrineCost, relicsFor, rerollAffix, rerollCost, upgradeCost, upgradeItem } from '../src/game/systems/crafting';
@@ -171,9 +171,12 @@ describe('the figure of the character panel', () => {
     }
     const dressed = (name: string): string[] => ['', '-coif'].map((helm) => `/assets/ui/heroes/gear/${name}${helm}.webp`);
     expect(wornOutfit(ClassId.Penitent, 'coif', null)).toEqual(dressed('penitent-plate_penitent'));
-    // Bases without a shape of their own stand there in the shape that they borrow in the game.
-    expect(wornOutfit(ClassId.Penitent, 'sallet', 'cuirass_bell')).toBeNull();
-    expect(wornOutfit(ClassId.Rimebinder, 'coif', 'hauberk')).toEqual(dressed('rimebinder-plate_penitent'));
+    expect(wornOutfit(ClassId.Rimebinder, 'coif', 'hauberk')).toEqual(dressed('rimebinder-hauberk'));
+    // A base that borrows a shape stands there in its own dye, also where the shape is the body he starts with.
+    for (const hero of GEAR_HEROES) expect(GEAR_SHAPES[hero].rags_saint).toBe('robe_mourner');
+    expect(wornOutfit(ClassId.Penitent, 'coif', 'rags_saint')).toEqual(dressed('penitent-rags_saint'));
+    expect(wornOutfit(ClassId.Rimebinder, null, 'rags_saint')).toEqual(['', '-hood_votive'].map((helm) => `/assets/ui/heroes/gear/rimebinder-rags_saint${helm}.webp`));
+    expect(wornOutfit(ClassId.Penitent, null, 'something else')).toBeNull();
   });
 
   it('shows no open neck when a build lacks the helm', async () => {

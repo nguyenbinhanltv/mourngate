@@ -2,7 +2,7 @@ import { Ev } from '../core/events';
 import { LootKind, Rarity, Slot, Tier, type RarityT } from '../core/ids';
 import { TAU } from '../core/constants';
 import { dist2 } from '../core/math';
-import { generateItem, rollRarity } from '../systems/item-gen';
+import { bearing, generateItem, POWERS, rollRarity } from '../systems/item-gen';
 import type { Item } from '../systems/items';
 import { monsterLevel } from '../systems/tiers';
 import { deafen } from './bells';
@@ -51,6 +51,12 @@ export function dropLoot(w: World, x: number, z: number, tier: number, luck: num
   }
   if (rng.chance(table.globe)) dropGlobe(w, x, z, order++);
   if (rng.chance(table.potion)) dropPotion(w, x, z, order);
+}
+
+/** What a great enemy leaves of his own: the power that nobody else carries. */
+export function dropHeirloom(w: World, x: number, z: number, type: number): void {
+  const power = POWERS.findIndex((p) => p.from === type);
+  if (power >= 0 && w.rng.chance(LOOT.heirloom)) dropItem(w, x, z, bearing(w.rng, monsterLevel(w.stats.level, w.tier.index), power, w.hero.classId));
 }
 
 /** `base` is the amount at level 1 without gold find. `order` delays the launch within one source. */

@@ -3,7 +3,7 @@ import {
   type MeshStandardMaterial, type MeshStandardNodeMaterial, type Object3D, type Texture,
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { KIT, type KitFile, type KitPieceId } from '@/contracts/kit';
+import { KIT, LATE_KIT, type KitFile, type KitPieceId } from '@/contracts/kit';
 import { json, picture, readAsset } from '../core/asset-file';
 import { readModel } from '../core/model-file';
 import { Rng } from '../core/rng';
@@ -28,7 +28,12 @@ export interface KitAsset {
   standIn: boolean;
 }
 export interface Kit {
+  /** The pieces of a late file (LATE_KIT) are there after `need`. */
   get(id: KitPieceId): KitAsset;
+  /** Before a level is built: brings the late files that one of its props comes from. Calls that find all there do nothing. */
+  need(props: readonly { readonly piece: string }[]): Promise<void>;
+  /** Fetches the late files, so that `need` only has to read them. What does not arrive is asked for again then. */
+  prefetch(): Promise<void>;
   /** Shared by all levels, compiled once. */
   material(source: number, role: EnvRole): MeshStandardNodeMaterial;
   readonly fields: LevelFields;
@@ -44,7 +49,7 @@ export const GROUND_LAYERS = ['snow', 'earth', 'cobble'] as const;
 export interface GroundLayer { color: Texture; normal: Texture | null; metres: number }
 export type GroundSet = Readonly<Partial<Record<(typeof GROUND_LAYERS)[number], GroundLayer>>>;
 
-const FILES: readonly KitFile[] = ['arch', 'props'];
+const FILES: readonly KitFile[] = ['arch', 'props', 'vault'];
 const IDS = Object.keys(KIT) as KitPieceId[];
 
 /**
@@ -66,15 +71,17 @@ export function dealLooks<P extends { readonly piece: KitPieceId }>(props: reado
 }
 
 export async function loadKit(dir = 'env/'): Promise<Kit> {
-  const loader = new GLTFLoader();
-  const roots = await Promise.all(FILES.map(async (f) => {
-    const glb = await readModel(`${dir}${f}.glb`);
-    if (!glb) return null;
-    const { scene } = await loader.parseAsync(glb, '');
-    await shrinkGlow(scene);
-    return scene;
-  }));
-  return createKit(new Map(FILES.map((f, i) => [f, roots[i] ?? null])), await loadGround(`${dir}ground/`));
+  const bytes = (f: KitFile): Promise<ArrayBuffer | null> => readModel(`${dir}${f}.glb`);
+  const early = FILES.filter((f) => !LATE_KIT.includes(f));
+  const roots = await Promise.all(early.map(async (f) => readPieces(await bytes(f))));
+  return createKit(new Map(early.map((f, i) => [f, roots[i]!])), await loadGround(`${dir}ground/`), bytes);
+}
+
+async function readPieces(glb: ArrayBuffer | null): Promise<Object3D | null> {
+  if (!glb) return null;
+  const { scene } = await new GLTFLoader().parseAsync(glb, '');
+  await shrinkGlow(scene);
+  return scene;
 }
 
 /** Glow maps are black but for a few embers: at half size they look the same and take 16 MB less per 2048 px atlas. */
@@ -122,7 +129,8 @@ async function loadGround(dir: string): Promise<GroundSet> {
   return out;
 }
 
-export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: GroundSet = {}): Kit {
+/** Without `fetchLate` every file that is not in `files` is a file that does not exist: its pieces are stand-ins. */
+export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: GroundSet = {}, fetchLate?: (file: KitFile) => Promise<ArrayBuffer | null>): Kit {
   const fields = createLevelFields();
   const sources: EnvSource[] = [];
   const bySource = new Map<Material, number>();
@@ -144,36 +152,57 @@ export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: 
   };
 
   let standInSource = -1;
-  for (const id of IDS) {
-    const node = files.get(KIT[id].file)?.getObjectByName(id);
-    const parts = node ? readParts(node, sourceOf) : [];
-    if (node && parts.length > 0) {
-      const asset = finish(id, parts, readFlames(node), false);
-      const { size } = KIT[id];
-      // A floor is as thick as it reaches down; what stands on the ground is measured from there, whatever its footing.
-      const thick = asset.max.y - asset.min.y;
-      const tall = Math.abs(asset.max.y - size[2]) < Math.abs(thick - size[2]) ? asset.max.y : thick;
-      const real = [asset.max.x - asset.min.x, asset.max.z - asset.min.z, tall] as const;
-      if (real.some((v, k) => Math.abs(v - size[k]!) > Math.max(0.25, size[k]! * 0.3))) problems.push(`${id} is ${real.map((v) => v.toFixed(2)).join(' x ')}, expected ${size.join(' x ')}`);
-      assets.set(id, asset);
-      continue;
+  const take = (file: KitFile, root: Object3D | null): void => {
+    const wrong: string[] = [];
+    for (const id of IDS) {
+      if (KIT[id].file !== file) continue;
+      const node = root?.getObjectByName(id);
+      const parts = node ? readParts(node, sourceOf) : [];
+      if (node && parts.length > 0) {
+        const asset = finish(id, parts, readFlames(node), false);
+        const { size } = KIT[id];
+        // A floor is as thick as it reaches down; what stands on the ground is measured from there, whatever its footing.
+        const thick = asset.max.y - asset.min.y;
+        const tall = Math.abs(asset.max.y - size[2]) < Math.abs(thick - size[2]) ? asset.max.y : thick;
+        const real = [asset.max.x - asset.min.x, asset.max.z - asset.min.z, tall] as const;
+        if (real.some((v, k) => Math.abs(v - size[k]!) > Math.max(0.25, size[k]! * 0.3))) wrong.push(`${id} is ${real.map((v) => v.toFixed(2)).join(' x ')}, expected ${size.join(' x ')}`);
+        assets.set(id, asset);
+        continue;
+      }
+      if (standInSource < 0) {
+        standInSource = sources.push({
+          name: 'stand-in', color: new Color(1, 1, 1), roughness: 1, metalness: 0, emissive: new Color(0, 0, 0),
+          map: null, normalMap: null, roughnessMap: null, metalnessMap: null, aoMap: null, emissiveMap: null, procedural: true,
+        }) - 1;
+      }
+      missing.push(id);
+      if (root) wrong.push(`${file}.glb: ${id} is missing`);
+      const { geometry, flames } = buildStandIn(id);
+      assets.set(id, finish(id, [{ geometry, source: standInSource }], new Float32Array(flames), true));
     }
-    if (standInSource < 0) {
-      standInSource = sources.push({
-        name: 'stand-in', color: new Color(1, 1, 1), roughness: 1, metalness: 0, emissive: new Color(0, 0, 0),
-        map: null, normalMap: null, roughnessMap: null, metalnessMap: null, aoMap: null, emissiveMap: null, procedural: true,
-      }) - 1;
-    }
-    missing.push(id);
-    const { geometry, flames } = buildStandIn(id);
-    assets.set(id, finish(id, [{ geometry, source: standInSource }], new Float32Array(flames), true));
-  }
+    for (const node of root?.children ?? []) if (!(node.name in KIT)) wrong.push(`${file}.glb: unknown piece "${node.name}"`);
+    if (wrong.length > 0) console.warn(`kit: ${wrong.length} problems\n${wrong.join('\n')}`);
+    problems.push(...wrong);
+  };
+  for (const f of FILES) if (files.has(f) || !fetchLate || !LATE_KIT.includes(f)) take(f, files.get(f) ?? null);
 
-  for (const [file, root] of files) {
-    for (const node of root?.children ?? []) if (!(node.name in KIT)) problems.push(`${file}.glb: unknown piece "${node.name}"`);
-    if (root) for (const id of missing) if (KIT[id].file === file) problems.push(`${file}.glb: ${id} is missing`);
-  }
-  if (problems.length > 0) console.warn(`kit: ${problems.length} problems\n${problems.join('\n')}`);
+  /** The bytes of late files that are on their way or wait to be read, and those that are being read. */
+  const sent = new Map<KitFile, Promise<ArrayBuffer | null>>();
+  const reading = new Map<KitFile, Promise<void>>();
+  let gone = false;
+  const ask = (f: KitFile): Promise<ArrayBuffer | null> => {
+    let b = sent.get(f);
+    if (!b) {
+      sent.set(f, (b = fetchLate!(f)));
+      b.catch(() => sent.delete(f));
+    }
+    return b;
+  };
+  const read = async (f: KitFile): Promise<void> => {
+    const root = await readPieces(await ask(f));
+    sent.delete(f);
+    if (!gone) take(f, root);
+  };
 
   return {
     fields,
@@ -181,6 +210,19 @@ export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: 
     missing,
     problems,
     get: (id) => assets.get(id)!,
+    async need(props) {
+      const late = new Set<KitFile>();
+      for (const p of props) if (!assets.has(p.piece as KitPieceId)) late.add(KIT[p.piece as KitPieceId].file);
+      await Promise.all([...late].map((f) => {
+        let r = reading.get(f);
+        if (!r) reading.set(f, (r = read(f).finally(() => reading.delete(f))));
+        return r;
+      }));
+    },
+    async prefetch() {
+      if (!fetchLate) return;
+      for (const f of LATE_KIT) if (!IDS.some((id) => KIT[id].file === f && assets.has(id))) await ask(f).catch(() => {});
+    },
     material(source, role) {
       const key = `${source}/${role}`;
       let m = materials.get(key);
@@ -191,6 +233,7 @@ export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: 
       return m;
     },
     dispose() {
+      gone = true;
       for (const a of assets.values()) for (const p of a.parts) p.geometry.dispose();
       for (const m of materials.values()) m.dispose();
       for (const t of textures) t.dispose();
@@ -928,6 +971,38 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   },
   well: (m) => { for (let r = 0; r < 3; r++) for (let i = 0; i < 10; i++) { const a = ((i + (r % 2) * 0.5) / 10) * 6.283; m.pose(Math.cos(a) * 0.76, r * 0.28, Math.sin(a) * 0.76, -a); m.block(0, 0, 0, 0.3, 0.27, 0.46, ROCK, 0.03, 0.03); } m.pose(); m.lathe(0, 0, [0.62, 0.55, 0, 0.55], { ...ROCK, hex: 0x0a0e10, rough: 0.2 }, 12, 0); for (const x of [-0.8, 0.8]) m.block(x, 0.8, 0, 0.13, 1.7, 0.13, WOOD, 0.01, 0.015); m.bar(-0.95, 2.35, 0, 0.95, 2.35, 0, 0.06, WOOD, 7); m.pose(0, 2.5, 0.32, 0, 0.7); m.block(0, 0, 0, 1.9, 0.05, 0.8, WOOD, 0.02, 0.01); m.pose(0, 2.5, -0.32, 0, -0.7); m.block(0, 0, 0, 1.9, 0.05, 0.8, WOOD, 0.02, 0.01); m.pose(); m.bar(0, 2.3, 0, 0, 1.2, 0, 0.012, WOOD, 4); },
   organ_pipes: (m) => { m.block(0, 0, 0, 3, 1.1, 0.85, WOOD, 0.02, 0.03); for (let i = 0; i < 13; i++) { const x = -1.35 + i * 0.225, h = 2 + Math.abs(i - 6) * 0.22; m.lathe(x, 0, [0.03, 1.1, 0.095, 1.35, 0.095, 1.1 + h, 0.08, 1.1 + h], BRONZE, 10, 0.01); } m.block(0, 1.9, 0.12, 2.9, 0.12, 0.08, WOOD, 0.01, 0.015); },
+  bone_wall: (m) => {
+    m.masonry(-1.5, 1.5, 0.45, 0.6, STONE);
+    for (let r = 0; r < 7; r++) for (let i = 0; i < 12; i++) m.lump(-1.34 + i * 0.244 + (r % 2) * 0.06, 0.6 + r * 0.25, 0.1, 0.11, 0.12, 0.13, BONE, 0.05, 8);
+    m.block(0, 0.45, -0.1, 2.9, 1.85, 0.3, BONE);
+    m.block(0, 2.35, 0, 3, 0.25, 0.7, STONE, 0.03, 0.04);
+  },
+  bone_pillar: (m) => {
+    m.block(0, 0, 0, 1.3, 0.4, 1.3, STONE, 0.02, 0.05);
+    m.lathe(0, 0, [0.42, 0.4, 0.42, 3.8], BONE, 14, 0.05);
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 9; i++) { const a = (i + (r % 2) * 0.5) * 0.698; m.lump(Math.cos(a) * 0.45, 0.75 + r * 0.85, Math.sin(a) * 0.45, 0.12, 0.13, 0.12, BONE, 0.05, 8); }
+    m.block(0, 3.8, 0, 1.3, 0.4, 1.3, STONE, 0.02, 0.05);
+  },
+  bier_skulls: (m) => {
+    m.block(0, 0, 0, 2.3, 0.2, 1.1, DARK_STONE, 0.02, 0.03); m.block(0, 0.2, 0, 2.1, 0.55, 0.9, STONE, 0.02, 0.03); m.block(0, 0.75, 0, 2.3, 0.14, 1.1, STONE, 0.02, 0.03);
+    for (let i = 0; i < 6; i++) m.lump(-0.75 + (i % 3) * 0.3, 0.98 + (i > 2 ? 0.2 : 0), i > 2 ? 0 : 0.12, 0.12, 0.13, 0.13, BONE, 0.05, 8);
+    for (const [x, z, h] of [[0.5, 0.2, 0.45], [0.72, -0.1, 0.55], [0.9, 0.25, 0.3]] as const) m.candle(x, 0.89, z, h, 0.035);
+  },
+  skull_heap: (m) => { for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.13 * Math.sqrt(i); m.lump(Math.cos(a) * r * 1.2, 0.1 + Math.max(0, 0.22 - r * 0.4), Math.sin(a) * r * 0.8, 0.1, 0.11, 0.12, BONE, 0.06, 8); } },
+  cistern_pillar: (m) => { m.block(0, 0, 0, 1.4, 0.5, 1.4, DROWNED, 0.03, 0.06); m.lathe(0, 0, [0.55, 0.5, 0.48, 0.8, 0.46, 3.7, 0.6, 4.1], DROWNED, 12, 0.03); m.block(0, 4.1, 0, 1.4, 0.5, 1.4, DROWNED, 0.03, 0.06); },
+  bell_wheel: (m) => {
+    for (const x of [-1.1, 1.1]) for (const s of [-1, 1]) m.bar(x, 0, s * 0.55, x, 1.7, 0, 0.08, WOOD, 5);
+    m.bar(-1.25, 1.6, 0, 1.25, 1.6, 0, 0.08, WOOD, 7);
+    m.pose(0, 1.6, -0.06, 0, Math.PI / 2); m.lathe(0, 0, [1.05, 0, 1.25, 0, 1.25, 0.12, 1.05, 0.12, 1.05, 0], WOOD, 24, 0.01); m.pose();
+    for (let i = 0; i < 6; i++) { const a = i * 1.047; m.bar(0, 1.6, 0, Math.cos(a) * 1.08, 1.6 + Math.sin(a) * 1.08, 0, 0.045, WOOD, 5); }
+  },
+  sluice: (m) => { for (const x of [-0.75, 0.75]) m.block(x, 0, 0, 0.3, 2.1, 0.6, DROWNED, 0.03, 0.05); m.block(0, 1.85, 0, 1.8, 0.35, 0.7, DROWNED, 0.03, 0.05); m.block(0, 0.1, 0, 1.2, 1.2, 0.12, WOOD, 0.01, 0.015); m.bar(0, 1.2, 0, 0, 2, 0, 0.04, IRON, 6); },
+  water_basin: (m) => { m.lathe(0, 0, [0.5, 0, 0.45, 0.35, 0.8, 0.75, 0.85, 1, 0.7, 1, 0.66, 0.82, 0, 0.8], DROWNED, 16, 0.02); m.lathe(0, 0, [0.68, 0.88, 0, 0.88], { ...ROCK, hex: 0x0a0e10, rough: 0.2 }, 14, 0); },
+  wax_vat: (m) => { m.lathe(0, 0, [0.8, 0, 0.82, 0.45, 0.6, 0.5], ROCK, 10, 0.05); m.lathe(0, 0, [0.5, 0.45, 0.75, 0.75, 0.8, 1.4, 0.85, 1.5, 0.76, 1.5, 0.72, 1.32, 0, 1.3], BRONZE, 18, 0.01); m.lathe(0, 0, [0.74, 1.36, 0, 1.36], WAX, 16, 0.01); m.flame(0, 0.2, 0.72); },
+  candle_rack: (m) => { for (const x of [-1.02, 1.02]) m.block(x, 0, 0, 0.1, 2, 0.7, WOOD, 0.01, 0.015); for (const y of [0.9, 1.9]) { m.block(0, y, 0, 2.1, 0.07, 0.1, WOOD, 0.01, 0.01); for (let i = 0; i < 12; i++) m.bar(-0.9 + i * 0.163, y, 0.03, -0.9 + i * 0.163, y - 0.5, 0.03, 0.028, WAX, 6, 0.02); } },
+  candle_great: (m) => { m.lathe(0, 0, [0.62, 0, 0.58, 0.12, 0.4, 0.3, 0.33, 0.6, 0.3, 2.2, 0.22, 2.3, 0, 2.2], WAX, 14, 0.06); m.flame(0, 2.32, 0); for (const [x, z, h] of [[0.5, 0.2, 0.5], [-0.42, 0.36, 0.35], [-0.3, -0.45, 0.6], [0.35, -0.42, 0.28]] as const) m.candle(x, 0.1, z, h, 0.06); },
+  mould_table: (m) => { m.block(0, 0.76, 0, 2, 0.1, 0.9, WOOD, 0.02, 0.015); for (const x of [-0.86, 0.86]) for (const z of [-0.34, 0.34]) m.block(x, 0, z, 0.12, 0.77, 0.12, WOOD, 0.01, 0.012); for (let i = 0; i < 5; i++) m.lathe(-0.75 + i * 0.22, -0.1, [0.07, 0.86, 0.07, 1.16, 0.05, 1.16], IRON, 8, 0); m.candle(0.7, 0.86, 0.15, 0.2, 0.035); },
+  wax_spill: (m, w, d) => { m.lathe(0, 0, [w * 0.46, 0, w * 0.44, 0.03, 0, 0.04], WAX, 20, 0.12); m.lathe(w * 0.2, d * 0.2, [0.4, 0, 0.36, 0.05, 0, 0.05], WAX, 12, 0.1); },
   weapon_rack: (m) => { for (const x of [-0.72, 0.72]) m.block(x, 0, 0, 0.09, 1.3, 0.4, WOOD, 0.01, 0.015); for (const y of [0.35, 1.05]) m.block(0, y, 0, 1.5, 0.08, 0.08, WOOD, 0.01, 0.01); for (let i = 0; i < 4; i++) m.bar(-0.5 + i * 0.33, 0.02, 0.16, -0.46 + i * 0.33, 1.5, -0.04, 0.02, i % 2 ? IRON : WOOD, 5, 0.012); },
   book_stand: (m) => { m.lathe(0, 0, [0.22, 0, 0.18, 0.06, 0.05, 0.12, 0.05, 0.9], WOOD, 8, 0.02); m.pose(0, 0.95, 0, 0, 0.5); m.block(0, 0, 0, 0.6, 0.04, 0.45, WOOD, 0.01, 0.01); m.block(0, 0.04, 0, 0.46, 0.07, 0.32, BONE, 0.01, 0.015); m.pose(); },
   table: (m) => { m.block(0, 0.76, 0, 1.8, 0.08, 0.9, WOOD, 0.02, 0.015); for (const x of [-0.78, 0.78]) for (const z of [-0.34, 0.34]) m.block(x, 0, z, 0.1, 0.77, 0.1, WOOD, 0.01, 0.012); m.candle(0.5, 0.84, 0.1, 0.14); },

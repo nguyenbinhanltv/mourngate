@@ -264,7 +264,7 @@ export const Q = {
   emerge: need('enemy.emerge'), elite: need('enemy.elite'), warn: need('telegraph.warn'), warnBoss: need('telegraph.boss'),
   bossStagger: need('boss.stagger'), bossRoar: need('boss.roar'), bossCinder: need('boss.cinder'),
   nailDeeper: need('wright.deep'), bound: need('wright.bound'), run: need('wright.run'),
-  nail: need('wright.nail'), lid: need('wright.lid'), reel: need('wright.reel'), pull: need('wright.pull'),
+  ownNail: need('hazard.wall'), nail: need('wright.nail'), lid: need('wright.lid'), reel: need('wright.reel'), pull: need('wright.pull'),
   goldDrop: need('loot.gold.drop'), pickup: need('loot.pickup'), gold: need('loot.gold'), globe: need('loot.globe'),
   gateOpen: need('gate.open'), gateClose: need('gate.close'), denied: need('ui.denied'), zone: need('ui.zone'), objective: need('ui.objective'), shrine: need('ui.shrine'),
   bellWake: need('bell.wake'), bellToll: need('bell.toll'), bellLast: need('bell.last'), bellEnd: need('bell.end'),
@@ -285,8 +285,10 @@ export const LAST_RATE = [0.88, 0.94, 1] as const;
 export const LAST_GAIN = [2, 1.7, 1.4] as const;
 
 /** What a contract borrows from the Coffinwright, by ContractKind: his sounds are loaded in his own yard only. Here they are softer. */
-export const CONTRACT_SOUNDS: readonly (readonly number[])[] = [[], [Q.nail, Q.lid], [Q.reel, Q.pull]];
+export const CONTRACT_SOUNDS: readonly (readonly number[])[] = [[], [Q.nail, Q.lid], [Q.reel, Q.pull], [Q.lid]];
 export const CONTRACT_GAIN = 0.6;
+/** The nail of The Last Measure and its cord, loudness and speed. Not his own sounds: they are loaded in his yard only, and hush the music. */
+export const OWN_NAIL = { drive: [0.55, 1.35], pull: [1, 0.72] } as const;
 /** One far stroke with the words of the ringers: seconds into the level, when the title card has gone. */
 export const SUMMONS = { at: 5.6, gain: 0.5, rate: 0.6 } as const;
 

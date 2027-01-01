@@ -23,33 +23,10 @@ from mg.util import co, get_attr, normals, set_attr, set_co, smoothstep, unit  #
 
 import gear_lib  # noqa: E402
 import gear_parts as GP  # noqa: E402
+from gear_parts import cloak, dyed, fur, grid, notches, on_surface, ragged, sleeve, torn, tree_of, turn  # noqa: E402
 from penitent_lib import loft, paint  # noqa: E402
 
 TAU = 2 * np.pi
-turn = lambda a: (a + np.pi) % TAU - np.pi                               # an angle as -pi .. pi; 0 in front, + to his left
-
-
-def grid(name, P, thick, mat, closed=True):
-    """Rows of points (rows, columns, 3) as a closed double sheet; the given points are its outside."""
-    nv, nu = P.shape[:2]
-    f = [(j * nu + i, j * nu + (i + 1) % nu, (j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu if closed else nu - 1)]
-    return S.solidify(S._fix(mg.util.new_obj(name, P.reshape(-1, 3), f, mat)), thick, -1)
-
-
-def ragged(a, seed, coarse, fine):
-    """Torn edge: one length per angle, 0 .. coarse + fine."""
-    ring = np.stack([np.cos(a), np.sin(a), 0 * a], 1) * .5
-    return coarse * noise.fbm(ring, 5, 2, seed, kind='billow') + fine * noise.fbm(ring, 20, 2, seed + 1, kind='billow')
-
-
-def notches(a, cuts):
-    """Slits up from a hem: (angle, height, half width as an angle)."""
-    h = np.zeros(len(a))
-    for at, deep, w in cuts:
-        h = np.maximum(h, deep * np.clip(1 - np.abs(turn(a - at)) / w, 0, 1) ** .6)
-    return h
-
-
 LEGS = ['thigh_L', 'thigh_R', 'cuisse_L', 'cuisse_R']
 
 
@@ -63,69 +40,12 @@ SLITS = ((-.10, .215, .150), (np.pi + .12, .185, .140), (1.02, .075, .10), (-1.3
 
 
 def skirt(a, z, inwards=0.0, table=SKIRT):
-    """Points of the skirt for a grid of angles and heights: heavy folds that begin under the belt; round crests, narrow valleys."""
-    q = S.spline(table, 80)[::-1]
-    rx, rf, rb = (np.interp(z, q[:, 0], q[:, i]) for i in (1, 2, 3))
-    c, s = np.cos(a), np.sin(a)                                          # c > 0 is his front
-    e = 2 / 2.25
-    way = np.clip((1.02 - z) / .42, 0, 1.2)
-    warp = .42 * np.sin(2 * a + 1.1) + .28 * np.sin(3 * a + 4.0) + .30 * way * np.sin(a * 1.0 + 2.2)
-    pipe = lambda t: np.abs(np.cos(t / 2)) ** .8
-    each = 1 + .60 * np.sin(4 * a + .6) * np.sin(1.0 * a + 2.0)          # no two folds are equally deep
-    fold = (pipe(9 * a + 3.0 * warp) - .64) * .060 * each * smoothstep(0, 1, way) + (pipe(19 * a - 3.0 * warp + 1.0) - .64) * .014 * smoothstep(.0, .5, way)
-    P = np.stack([rx * np.sign(s) * np.abs(s) ** e, -np.where(c > 0, rf, rb) * np.sign(c) * np.abs(c) ** e, z], -1)
-    n = unit(np.stack([s / rx, -c / np.where(c > 0, rf, rb), 0 * z + .15], -1) * (1, 1, 1))
-    # his bells hang in front of the left hip: the mail is drawn in behind them, or they would be buried in it
-    bells = .015 * np.exp(-(turn(a - .86) / .34) ** 2) * smoothstep(.72, .86, z) * smoothstep(1.08, .98, z)
-    return P + n * (fold - inwards - bells)[..., None]
-
-
-def sleeve(b, s, m, name, start, end, thick, r=0.0, seed=1, cuts=(), rag=(.02, .012), nu=150, nv=84):
-    """Wide sleeve from the share `start` of the way shoulder - elbow to `end`; it droops on the side that is below."""
-    q = S.spline(GP.arm_path(b, s, 1.2), 200)
-    d = unit(np.gradient(q, axis=0))
-    way = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
-    t0, t1 = (np.linalg.norm(q - b.J(f'upperarm_{s}', f), axis=1).argmin() for f in (0, 1))
-    mm = 1 if s == 'L' else -1
-    a = np.linspace(0, TAU, nu, endpoint=False)                          # 0 below, on towards the front
-    at = lambda f: way[t0] + (way[t1] - way[t0]) * f
-    v = np.linspace(0, 1, nv)[:, None]
-    lift = ragged(a, seed, *rag) + notches(a, cuts)
-    w = at(start) + (at(end) - lift[None] - at(start)) * v               # metres along the path
-    f = (w - way[t0]) / (way[t1] - way[t0])
-    C, D = (np.stack([np.interp(w, way, x[:, i]) for i in range(3)], -1) for x in (q, d))
-    D = unit(D)
-    below = unit(np.array([-mm * .62, 0, -.78]) - D * (D @ np.array([-mm * .62, 0, -.78]))[..., None])
-    front = np.cross(D, below) * mm
-    front *= np.sign(front[..., 1:2]) * -1
-    c, sn = np.cos(a)[None], np.sin(a)[None]
-    rad = np.interp(f, [-.4, 0, .15, .40, .70, 1.0, 1.15], [.112, .131, .128, .118, .117, .126, .132])
-    droop = np.interp(f, [0, .3, .7, 1.0, 1.15], [0, .008, .026, .048, .054]) * np.clip(c, 0, 1) ** 1.4
-    # it bunches above the elbow: slanting rolls, deepest on the inside of the bend
-    roll = np.abs(np.cos((f * 9.0 + .55 * np.sin(a[None] + 1.0) + .3 * np.sin(2 * a[None])) * np.pi / 2)) ** .8 - .64
-    rolls = roll * .012 * np.interp(f, [.10, .35, .75, 1.0], [0, 1, 1, .2]) * (.7 + .3 * sn)
-    open_ = (np.abs(np.cos((5 * a[None] + 1.2 + 1.8 * f + 1.1 * np.sin(2 * a[None] + seed)) / 2)) ** .8 - .64) * .042 * smoothstep(.15, 1.0, f)
-    out = c[..., None] * below + sn[..., None] * front
-    P = C + out * (rad + droop + rolls + open_ + r)[..., None]
-    return grid(name, P, thick, m), q[max(0, t0 - 10):]
-
-
-def torn(ob, at, r, seed, deep):
-    """Hole in the mail; returns where the dark padding is seen through it."""
-    p, n = co(ob), normals(ob)
-    d = np.linalg.norm((p - at) * (1, .6, .8), axis=1) + .016 * noise.fbm(p, 34, 2, seed)
-    k = smoothstep(r, r * .72, d)
-    set_co(ob, p - n * (k * deep)[:, None])
-    return lambda q, _n: np.linalg.norm((q - at) * (1, .6, .8), axis=1) + .016 * noise.fbm(q, 34, 2, seed) < r * .84
+    return GP.skirt(a, z, table, inwards)
 
 
 def hauberk(P, b):
     m = GP.Mats(.5)
-    # Pale worn wires over dark gaps: at five pixels a ring the eye takes that for mail, and an even brown for suede. So there are two irons: one still
-    # grey and polished, one eaten by rust, in patches of a hand's breadth with single rings of the other between them.
-    iron = dict(bump=.12, edge_amount=.95, edge_lo=.0, edge_hi=1.0, edge_metal=.15, metal=.15, dirt='#0d0908', dirt_amount=1.0, detail=.5, macro=5, patina_scale=5, patina_rough=.75, grime='#1d1512', grime_amount=.30, grime_z=(.58, .75), streaks=.2)
-    m.of('mail', 'rust', **iron, base='#ad9b87', dark='#786b5f', light='#ccbaa3', edge='#f4e9d8', patina='#ab6a42', patina_amount=.20)
-    m.of('rusty', 'rust', **iron, base='#b0744f', dark='#794b35', light='#d69366', edge='#f0c49a', patina='#ad613a', patina_amount=.16)
+    GP.irons(m)
     m.of('lining', 'wool', base='#231c19', dark='#151110', light='#322825', edge='#4a3c35', edge_amount=.3)
     m.of('pad', 'linen', base='#c4b597', dark='#94866a', light='#ded1b4', edge='#ebdfc6', edge_amount=.6, dirt_amount=.8, grime='#6a563f', grime_amount=.5, grime_z=(.48, .62), detail=1.0, streaks=.3)
     m.of('ox', 'ox', base='#732c26', dark='#471b18', light='#8c3b33', edge='#a86b58', edge_amount=.35, grime='#33241c', grime_amount=.65, grime_z=(.32, .74), detail=.8, streaks=.45)
@@ -162,25 +82,11 @@ def hauberk(P, b):
     def rust(q):
         mixed = noise.fbm(q, 4.6, 2, 77) * 1.5 + .8 * noise.fbm(q, 60, 1, 78)
         return mixed + .10 - .36 * smoothstep(1.38, 1.60, q[:, 2]) - .18 * smoothstep(1.02, .84, q[:, 2]) - .85 * smoothstep(.16, .22, np.abs(q[:, 0])) * (q[:, 2] > 1.1)
-    GP.mail_cloth(c, .048, .0060, limbs=limbs, other=(m.rusty, rust), broad=1)
+    GP.mail_cloth(c, .048, .0060, limbs=limbs, other=(m.rusty, rust), broad=1, rows=.6)
     tear = torn(c, np.array((-.080, -.215, 1.345)), .036, 7, .012)       # the one hole of the picture
 
-    # light and dark: bright where the mail rubs or stands out, deep rust and dirt in the folds, one dark band under the arms and over the belt
-    p, n = co(c), normals(c)
-    ridge, valley = np.clip(crest * 2.4, 0, 1), np.clip(-crest * 3.2, 0, 1)
-    top_ = smoothstep(1.36, 1.60, p[:, 2]) * smoothstep(.0, .7, n[:, 2])
-    edge, cav = get_attr(c, 'mg_edge'), get_attr(c, 'mg_cav')
-    set_attr(c, 'mg_edge', np.clip(edge * (.80 + .35 * ridge + .45 * top_ + .30 * smoothstep(1.02, .84, p[:, 2])) * (1 - .3 * valley), 0, 1))
-    set_attr(c, 'mg_cav', np.clip(cav * 1.2 + .3 * valley, 0, 2))
-
-    def inside(p, n):
-        r = p[:, :2] - (0, .01)
-        k = (np.einsum('ij,ij->i', r, n[:, :2]) < -.15 * np.linalg.norm(r, axis=1)) & (p[:, 2] < 1.06) & (np.abs(p[:, 0]) < .33)
-        for q in paths:
-            i, e = GP._nearest(q, p)
-            k |= (np.einsum('ij,ij->i', p - q[i], n) < -.2 * e) & (i > 45) & (e < .20)
-        return k
-    paint(c, m.lining, inside)
+    GP.worn_mail(c, crest)
+    paint(c, m.lining, GP.inside_of(paths))
     paint(c, m.lining, tear)
     P.add('mail', c, 6600)
 
@@ -224,24 +130,13 @@ def hauberk(P, b):
     y = -.206
     st.append(S.tube('ring', [(np.sin(t) * .047, y, 1.148 + np.cos(t) * .044) for t in np.linspace(0, TAU, 28, endpoint=False)], .0135, seg=10, sub=44, closed=True, mat=m.bronze))
     st.append(S.nail('tongue', (-.050, y - .010, 1.150), (1, 0, 0), .105, .014, seed=3, mat=m.bronze))
-    st.append(GP.strap('end', [(.030, y + .004, 1.142), (.056, y - .020, 1.090), (.062, y - .030, .985), (.056, y - .034, .880)], .046, .012, m.strap, up=(1, 0, 0)))
+    st.append(GP.strap('end', [(.030, y + .004, 1.142), (.056, y - .020, 1.090), (.062, y - .030, .985), (.056, y - .034, .880)], .046, .012, m.strap, up=(0, -1, 0)))
     P.add('belt', st, 900, bone='hips', texel=1.1)
 
 
 # --- coif ------------------------------------------------------------------------------------------------------------
 HOOD = [(1.578, .100, .118, .108, 0, 0, 2.2), (1.615, .113, .132, .126, 0, 0, 2.2), (1.690, .119, .136, .145, 0, 0, 2.2), (1.755, .123, .138, .151, 0, 0, 2.15), (1.800, .124, .137, .148, 0, 0, 2.1), (1.822, .119, .131, .142, 0, 0, 2.1),
         (1.845, .120, .130, .143, 0, .002, 2.1), (1.875, .101, .108, .123, 0, .006, 2.05), (1.898, .064, .066, .080, 0, .012, 2), (1.908, .02, .02, .025, 0, .016, 2)]
-
-
-def on_surface(tree, start, towards):
-    """First point of a shape that a ray from `start` meets."""
-    hit = tree.ray_cast(Vector(start), Vector(unit(np.asarray(towards, float))))[0]
-    assert hit is not None, f'nothing at {start}'
-    return np.array(hit)
-
-
-def tree_of(ob):
-    return BVHTree.FromPolygons([v.co.copy() for v in ob.data.vertices], [tuple(f.vertices) for f in ob.data.polygons])
 
 
 def cape(b, m, skin, nu=260, nv=64, nt=18):
@@ -297,7 +192,7 @@ def face(x, z):
 def worn(ob, ring, amp, m, lining, light, limbs=(), deep=None):
     """Rings, then light and dark by the folds: bright where the mail rubs, dirt in the valleys. deep: how much of the dirt a place takes."""
     crest = K.curvature(ob, .030)
-    GP.mail_cloth(ob, ring, amp, limbs=limbs, broad=1)                 # it lies on the hauberk, and beside that one it must not be a dark bib
+    GP.mail_cloth(ob, ring, amp, limbs=limbs, broad=1, rows=.55)                 # it lies on the hauberk, and beside that one it must not be a dark bib
     p, n = co(ob), normals(ob)
     ridge, valley = np.clip(crest * 2.4, 0, 1), np.clip(-crest * 3.0, 0, 1) * (1 if deep is None else deep(p))
     set_attr(ob, 'mg_edge', np.clip(get_attr(ob, 'mg_edge') * (.55 + .45 * ridge + light(p, n)) * (1 - .6 * valley), 0, 1))
@@ -442,6 +337,27 @@ def crown_nails(P, b):
     P.add('iron', iron, 1240, bone='head', texel=1.1)
     P.add('nails', nails, 930, bone='head', texel=1.2)
     P.add('wax', wax, 420, bone='head', texel=1.1)
+
+
+# --- sallet ----------------------------------------------------------------------------------------------------------
+def sallet(P, b):
+    """The wheel behind his head ends the tail at y 0.17 and z 1.70, so it goes out to the sides instead."""
+    GP.sallet(P, GP.Mats(.35), (.000, 1.775), .129, .143, (.052, .012, .050, .066), [(1.578, .100, .118, .108, 0, 0, 2.2), (1.615, .111, .128, .122, 0, 0, 2.2), (1.690, .114, .130, .130, 0, 0, 2.2), (1.750, .112, .126, .130, 0, 0, 2.15), (1.790, .100, .112, .115, 0, 0, 2.1), (1.800, .03, .03, .03, 0, 0, 2)])
+
+
+# --- mask_wax --------------------------------------------------------------------------------------------------------
+def mask_wax(P, b):
+    """Over a head wound in dark cloth, like that under his crown. The wheel stands close behind him: so his ribbons fly out to the sides, over the shoulders."""
+    m = GP.Mats(.35)
+    m.of('wrap', 'wool', base='#352e2b', dark='#241f1d', light='#463e39', edge='#5b5147', edge_amount=.8, edge_lo=.15, edge_hi=.6, tint='#2b201b', dirt='#0c0a09', dirt_amount=.95, detail=.5, pattern_scale=1.4, streaks=.2)
+    head = loft('head', HOOD, 96, 90, mat=m.wrap)
+    K.remesh(head, .0042)
+    S.deform(head, lambda p, n: p + n * (windings(p) - .003)[:, None])
+    S.deform(head, lambda p, n: p + np.array([0, 1, 0]) * np.maximum(0, -.088 - p[:, 1])[:, None])      # flat in front: there is the mask
+    K.displace(head, .0025, 9, 2, 71, vector=True)
+    K.finish(head)
+    P.add('head', head, 700, bone='head')
+    GP.wax_mask(P, m, (-.055, 1.762), (.365, .335, .305), 18, tree_of(head), (1.70, -.172), [(.012, .006, -.004), (.055, .030, .010), (.120, .070, .008), (.195, .100, -.022), (.270, .125, -.040), (.325, .135, -.065)])
 
 
 # --- robe_mourner ----------------------------------------------------------------------------------------------------
@@ -607,6 +523,84 @@ def robe_mourner(P, b):
     P.add('end', ends, 300)
 
 
+# --- mantle_frost ----------------------------------------------------------------------------------------------------
+# The mantle of the Rimebinder on a broader man, who has no coat to wear under it: this cut takes his cloak, plate and cowl away. So there is a tunic of
+# dark quilted wool, and below his belt the oxblood by which one knows his class. Columns as in rimebinder_gear.CLOAK. The wheel of candles stands in the fur: its
+# lower rim lies at z 1.516, y 0.17 to 0.24.
+CLOAK = np.array([(1.575, .215, .185, 2.0, 100), (1.510, .300, .250, 2.2, 88), (1.430, .356, .285, 2.8, 64), (1.310, .404, .306, 3.2, 50), (1.150, .432, .318, 3.2, 50),
+                  (.980, .448, .334, 3.0, 60), (.790, .456, .362, 2.6, 74), (.600, .466, .396, 2.4, 84), (.430, .478, .426, 2.2, 88), (.310, .488, .444, 2.1, 88)])
+# His tunic below the belt: as the mail around the hips, or his thighs come through it; lower down narrower, it lies under a cloak
+WOOL = np.array([*SKIRT[:4], (.700, .250, .216, .226), (.620, .264, .226, .238), (.520, .282, .240, .252), (.440, .296, .250, .264)])
+
+# The folds of the Rimebinder's, but the long slit is in the middle: the chains of his cloak move its two halves, and where they meet the cloth is crushed.
+PARTED = (*GP.FOLDS[:3], (-.03, -.01, .072, .025, .04, 1), (.13, .15, .022, .015, .40, 1), *GP.FOLDS[5:])
+
+
+def mantle_frost(P, b):
+    m = GP.Mats(.5)
+    GP.frost_mats(m, (.30, .74), 1.12, 1.25)                                   # as light as on the Rimebinder the highlight on him is 128, of 130
+    # Lighter inside than on the Rimebinder: the edge light of the Penitent is orange (CLASS_TINT in hero-view.ts) and makes brown patches of a dark blue.
+    dyed(m, 'lining', 'frostwool', base='#4a5f6b', dark='#384a55', light='#5e7682', edge='#a3bac3', edge_amount=.2, tint='#3f535f', tint_amount=.3, dirt='#1c272e', dirt_amount=.6, detail=.5, macro=3.2, pattern_scale=1.6, pattern_dark=.10, streaks=.26, streak_scale=9, bump=.10)
+    dyed(m, 'wool', 'wool', base='#5b5e67', dark='#3d4047', light='#747782', edge='#8d919a', edge_amount=.6, tint='#45424a', dirt='#131417', dirt_amount=.85, detail=.6, streaks=.2)
+    m.of('ox', 'ox', base='#732c26', dark='#471b18', light='#8c3b33', edge='#a86b58', edge_amount=.35, grime='#8fa0a8', grime_amount=.55, grime_z=(.42, .62), detail=.8, streaks=.35)
+    m.of('inner', 'wool', base='#231c19', dark='#151110', light='#322825', edge='#4a3c35', edge_amount=.3)
+    a = np.linspace(0, TAU, 400, endpoint=False)
+    hem = .505 + ragged(a, 411, .045, .025) + notches(a, ((-.10, .32, .16), (np.pi, .15, .14), (1.2, .08, .10), (-1.3, .10, .11)))
+    v = np.linspace(0, 1, 110)[:, None]
+    fall = skirt(a[None] + 0 * v, 1.09 + (hem[None] - 1.09) * v, 0, WOOL)
+    low = grid('skirt', b.clear(fall, LEGS, np.interp(fall[..., 2], [.86, .95], [.035, .028])), .015)
+    top = loft('torso', [(1.03, .184, .170, .164, 0, 0, 2.25), (1.135, .187, .174, .168, 0, 0, 2.25), (1.185, .198, .188, .178, 0, 0, 2.25), (1.330, .187, .192, .170, 0, 0, 2.3),
+                         (1.440, .184, .180, .166, 0, .004, 2.35), (1.515, .176, .146, .152, 0, .010, 2.3), (1.555, .145, .118, .128, 0, .012, 2.2), (1.572, .05, .05, .05, 0, .012, 2)], 110, 80)
+    objs, paths = [top, low], []
+    for s, mm in (('L', 1), ('R', -1)):
+        objs.append(S.tube('core', GP.arm_path(b, s, .42), [.076, .092, .090, .082], seg=36, sub=60))
+        sl, path = sleeve(b, s, None, 'sleeve', .12, .80, .015, seed=421 + mm, k=.82)      # ends above the elbow: the steel there comes through every narrower sleeve
+        objs.append(sl)
+        paths.append(path)
+    c = K.fuse(objs, .0048, 'tunic', 2, m.wool)
+    K.displace(c, .0035, 9, 3, 405, 'ridged', stretch=(1, 1, .4))
+    K.displace(c, .009, 3.0, 2, 406, vector=True)
+    K.finish(c)
+    paint(c, m.ox, lambda p, n: (p[:, 2] < 1.06) & (np.abs(p[:, 0]) < .34))
+    paint(c, m.inner, GP.inside_of(paths, 1.06, .33, .16))
+    skin = tree_of(c)
+    P.add('tunic', c, 3200)
+    cl, ends = cloak(b, m, CLOAK, skin, (.020, .030), train=.035, fur=1.49, rime=.47, folds=PARTED, slits=GP.SLITS[:2])
+    P.add('cloak', cl, 3650, cage=.015)
+    fr = fur(b, m, (.230, .205, .014, 1.560), .076, skin, dip=.045, nape=.030, rise=.060, size=1.10)      # over the shoulders, which are as high as his neck
+    P.add('fur', fr, 2450, texel=1.15)
+    GP.frost_trim(P, cl, ends, fr, m, 1.12, .050)
+
+
+# --- cuirass_bell ----------------------------------------------------------------------------------------------------
+# Height, half width. It is wide enough at z 1.05 to hide his own belt and the chain on it; the lip ends where his thighs begin to move.
+BELL = ((1.594, .100), (1.584, .136), (1.548, .172), (1.470, .188), (1.330, .198), (1.200, .218), (1.100, .255), (1.020, .276), (.950, .296), (.915, .308))
+# From the lip upwards: place, height, half width of the gap. The one in front is that of the picture, the one behind is what the player sees.
+CRACKS = ((1, ((.085, .905, .038), (.045, 1.03, .028), (.095, 1.16, .022), (.035, 1.28, .016), (.072, 1.38, .004))), (-1, ((-.110, .905, .036), (-.060, 1.02, .026), (-.112, 1.14, .020), (-.062, 1.26, .005))))
+
+
+def cuirass_bell(P, b):
+    m = GP.Mats(.5)
+    m.of('ox', 'ox', base='#732c26', dark='#471b18', light='#8c3b33', edge='#a86b58', edge_amount=.35, grime='#33241c', grime_amount=.65, grime_z=(.42, .74), detail=.8, streaks=.45)
+    m.of('pad', 'linen', base='#c4b597', dark='#94866a', light='#ded1b4', edge='#ebdfc6', edge_amount=.6, dirt_amount=.8, detail=1.0, streaks=.3)
+    m.of('inner', 'wool', base='#231c19', dark='#151110', light='#322825', edge='#4a3c35', edge_amount=.3)
+    GP.bell(P, b, m, BELL, .94, .88, .004, CRACKS, (1.590, .152, .142), ((np.array([.262, .010, 1.542]), (.172, .168, .160)), ((-38, 44, 1.0, 0), (30, 70, .96, .026), (54, 104, .92, .052))))
+    GP.clapper(P, m, (-.232, -.095, .945))
+    # what hangs out below the lip: the colour of his class, torn into strips
+    a = np.linspace(0, TAU, 400, endpoint=False)
+    hem = .575 + ragged(a, 511, .060, .035) + notches(a, ((-.12, .24, .15), (np.pi + .1, .20, .13), (1.05, .12, .10), (-1.4, .14, .11), (2.2, .10, .09), (-2.3, .09, .10)))
+    v = np.linspace(0, 1, 110)[:, None]
+    fall = skirt(a[None] + 0 * v, 1.07 + (hem[None] - 1.07) * v)
+    ob = grid('skirt', b.clear(fall, LEGS, np.interp(fall[..., 2], [.86, .95], [.035, .028])), .014, m.ox)
+    K.remesh(ob, .0050)
+    K.displace(ob, .0035, 9, 3, 512, 'ridged', stretch=(1, 1, .35))
+    K.displace(ob, .009, 3.4, 2, 513, vector=True)
+    K.finish(ob)
+    paint(ob, m.inner, GP.inside_of((), 2))
+    paint(ob, m.pad, lambda p, n: p[:, 2] < np.interp(np.arctan2(p[:, 0], -p[:, 1]) % TAU, a, hem) + .030 + .030 * noise.fbm(p, 24, 2, 514))
+    P.add('skirt', ob, 2300)
+
+
 BODY = ['cuirass', 'skirt', 'tasset_L', 'tasset_R']
 around = lambda p: np.hypot(p[:, 0] / .124, (p[:, 1] - .005) / .141)     # 1 on the hood; the leather collar of the hauberk ends at 1.3
 collar = lambda p: smoothstep(1.32, 1.16, around(p)) * smoothstep(1.57, 1.63, p[:, 2])
@@ -623,14 +617,23 @@ lies = lambda p: smoothstep(1.56, 1.48, p[:, 2])
 # The stole goes with the wool it lies on, and below the chest with the skirt in front and behind.
 OVER = ['cuirass', 'sleeve_L', 'sleeve_R']
 hangs = lambda p: smoothstep(1.30, 1.12, p[:, 2])
+high = lambda p: smoothstep(1.28, 1.44, p[:, 2])                        # where the mantle lies on his back
+breast = lambda p: smoothstep(1.06, 1.34, p[:, 2])                      # the bell bends by this little between chest and hips
+CAPE = [(f'cape{c}_{{}}', 4) for c in ('Ro', 'Lo')]    # with the inner two the halves are pushed through each other in every strike
 KIT = dict(
     hood_votive=dict(fn=hood_votive, slot='helm', cut='helm', glow=True),
     crown_nails=dict(fn=crown_nails, slot='helm', cut='helm'),
+    sallet=dict(fn=sallet, slot='helm', cut='helm'),
+    mask_wax=dict(fn=mask_wax, slot='helm', cut='helm'),
     coif=dict(fn=coif, slot='helm', cut='helm', tail=('cape', ['hauberk']), spread=4, even=.025,
               borrow=dict(cape=[('helm', nape), ('cowl', lambda p: collar(p) * (1 - nape(p))), ('gear:hauberk', lambda p: free(p) * lies(p)), (['cuirass', 'sleeve_L', 'sleeve_R'], lambda p: free(p) * (1 - lies(p)))])),
     # quality: mail fills its pictures with edges, at 80 they weigh 0.64 MB; at 72 it is 0.12 less, and nobody sees it
     hauberk=dict(fn=hauberk, slot='chest', cut='chest', spread=4, quality=72, even=.025,
                  borrow=dict(mail=[*BODY, 'sleeve_L', 'sleeve_R', *LEGS, (['cuisse_L', 'cuisse_R'], lap), (['plate_L', 'plate_R'], reach)], pad=BODY[1:], rag=['tabardB', ('belt', lambda p: 5 * smoothstep(1.0, 1.08, p[:, 2]))], cuff_L=['sleeve_L'], cuff_R=['sleeve_R'])),
+    mantle_frost=dict(fn=mantle_frost, slot='chest', cut='chest', spread=4, hang=dict(parts=['cloak', 'drips'], chains=CAPE, top=(1.30, 1.46)),
+                      borrow=dict(tunic=[*BODY, 'sleeve_L', 'sleeve_R', *LEGS, (['cuisse_L', 'cuisse_R'], lap)], cloak=[('cuirass', high), (['cloakL', 'cloakR'], lambda p: 1 - high(p))], fur=['cowl'], ice=['cowl'], clasp=['cowl'], drips=['cloakL', 'cloakR'])),
+    cuirass_bell=dict(fn=cuirass_bell, slot='chest', cut='chest', spread=4, glow=True,
+                      borrow=dict(bell=[('cuirass', breast), ('belt', lambda p: 1 - breast(p))], embers=[('cuirass', breast), ('belt', lambda p: 1 - breast(p))], clapper=['belt'], skirt=[*BODY[1:], *LEGS, (['cuisse_L', 'cuisse_R'], lap)])),
     robe_mourner=dict(fn=robe_mourner, slot='chest', cut='arms', spread=4, lift=dict(side_L=.8, side_R=.8),
                       borrow=dict(robe=OVER, roll=['cowl'], stole=[('tabardF', lambda p: hangs(p) * (p[:, 1] < 0)), ('tabardB', lambda p: hangs(p) * (p[:, 1] > 0)), (OVER, lambda p: 1 - hangs(p))], front=['tabardF'], back=['tabardB'], end=['tabardF'],
                                   side_L=['skirt', 'tasset_L', ('cuisse_L', lambda p: 1 + lap(p))], side_R=['skirt', 'tasset_R', ('cuisse_R', lambda p: 1 + lap(p))])),
