@@ -1,93 +1,93 @@
 {
  "snow-walk": {
-  "mean": 85.34,
-  "contrast": 93,
-  "detail": 6.967,
-  "edges": 4.548,
-  "black": 0.001
+  "mean": 85.191,
+  "contrast": 95,
+  "detail": 7.899,
+  "edges": 5.97,
+  "black": 0.002
  },
  "snow-fight": {
-  "mean": 83.386,
-  "contrast": 99,
-  "detail": 8.56,
-  "edges": 4.639,
-  "black": 0.004
+  "mean": 82.795,
+  "contrast": 102,
+  "detail": 10.227,
+  "edges": 6.533,
+  "black": 0.005
  },
  "crypt-walk": {
-  "mean": 36.636,
+  "mean": 36.223,
   "contrast": 82.5,
-  "detail": 4.254,
-  "edges": 3.277,
-  "black": 0.229
+  "detail": 5.518,
+  "edges": 4.596,
+  "black": 0.243
  },
  "crypt-fight": {
-  "mean": 43.598,
-  "contrast": 108.5,
-  "detail": 7.026,
-  "edges": 4.317,
-  "black": 0.171
+  "mean": 42.672,
+  "contrast": 109,
+  "detail": 8.8,
+  "edges": 5.974,
+  "black": 0.186
  },
  "hall-walk": {
-  "mean": 62.152,
-  "contrast": 115,
-  "detail": 5.569,
-  "edges": 3.526,
-  "black": 0.068
+  "mean": 61.74,
+  "contrast": 116.5,
+  "detail": 7.174,
+  "edges": 5.315,
+  "black": 0.075
  },
  "hall-fight": {
-  "mean": 69.321,
-  "contrast": 109,
-  "detail": 7.352,
-  "edges": 4.397,
-  "black": 0.055
+  "mean": 68.632,
+  "contrast": 110,
+  "detail": 9.234,
+  "edges": 6.153,
+  "black": 0.061
  },
  "frost-fight": {
-  "mean": 32.649,
-  "contrast": 83.5,
-  "detail": 4.102,
-  "edges": 3.545,
-  "black": 0.315
+  "mean": 31.955,
+  "contrast": 83,
+  "detail": 5.56,
+  "edges": 4.541,
+  "black": 0.33
  },
  "arena": {
-  "mean": 53.411,
+  "mean": 53.192,
   "contrast": 76,
-  "detail": 3.417,
-  "edges": 2.73,
-  "black": 0.042
+  "detail": 4.296,
+  "edges": 3.558,
+  "black": 0.044
  },
  "cantor": {
-  "mean": 50.377,
-  "contrast": 72,
-  "detail": 3.568,
-  "edges": 3.442,
-  "black": 0.054
+  "mean": 50.257,
+  "contrast": 73.5,
+  "detail": 4.829,
+  "edges": 4.814,
+  "black": 0.059
  },
  "wright": {
-  "mean": 50.623,
-  "contrast": 70.5,
-  "detail": 3.215,
-  "edges": 2.913,
-  "black": 0.048
+  "mean": 50.373,
+  "contrast": 69.5,
+  "detail": 4.315,
+  "edges": 3.975,
+  "black": 0.051
  },
  "pack": {
-  "mean": 62.296,
-  "contrast": 101,
-  "detail": 5.895,
-  "edges": 4.19,
-  "black": 0.09
+  "mean": 61.742,
+  "contrast": 102.5,
+  "detail": 7.811,
+  "edges": 5.983,
+  "black": 0.1
  },
  "core": {
-  "mean": 78.198,
+  "mean": 77.049,
   "contrast": 154.5,
-  "detail": 6.521,
-  "edges": 4.352,
-  "black": 0.071
+  "detail": 8.277,
+  "edges": 6.329,
+  "black": 0.079
  },
  "ultimate": {
-  "mean": 92.7,
-  "contrast": 209.5,
-  "detail": 10.077,
-  "edges": 4.776,
-  "black": 0.072
+  "mean": 90.788,
+  "contrast": 211.5,
+  "detail": 12.094,
+  "edges": 6.449,
+  "black": 0.086
  }
 }

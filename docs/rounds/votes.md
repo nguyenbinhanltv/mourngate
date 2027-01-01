@@ -59,3 +59,16 @@ places, `rims` stronger, `gather` without the two arenas.
 **Defects the judges named on both sides**, which makes them the start of the next round: the white pool of the core skill
 swallows the hero for its first tenth of a second, the shock arc of the swing ends in a hard straight edge, flat slabs of `voidColor`
 and black pillar tops in the crypt, a flat orange block where a beam meets the floor.
+
+### Third ballot: `gather`, `tolls` and `burning` once more
+
+The comparison with the start brought up a fault of the capture tool. The automatic resolution was on, took the long steps of
+the script for a slow machine, and made the pictures softer one after the other, always the new one more than the old one.
+Measured far from the fight, the new side had lost more than 6 % of its fine relief in 10 of 54 pairs. What won did so in spite
+of it. `shafts`, `rims` and `cold` were equally sharp on both sides, and so were the pairs that `bars` lost. `gather` and `tolls` may
+have lost because of it, and `burning` won on the most unequal pairs, so these three are asked again, with the same scenes at full
+resolution, under the same rule, and this result counts.
+
+`start.json` had the same fault, and the hero of another class in `frost-fight`. It was recorded again with the repaired tool and
+all switches off, which is the same look as before. A control with all switches off and the scenes in another order
+stays within the limits now; with the old tool it left them by 17.9 % in fine detail.
