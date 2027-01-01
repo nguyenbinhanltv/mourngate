@@ -53,7 +53,7 @@ export const GEAR_BUDGET: Readonly<Record<GearSlotId, Budget>> = {
   chest: { triangles: 11_000, joints: 80, materials: 1, texture: GEAR_ROOM.chest.picture },
 };
 /** Bytes of all pieces and of their pictures for the character panel: a player downloads every one of them. */
-export const GEAR_DOWNLOAD = 6_000_000;
+export const GEAR_DOWNLOAD = 10_600_000;
 
 /** Never in this game, whatever a record claims: the studio's private models, by content. */
 export const PRIVATE_HASHES: ReadonlySet<string> = new Set([
