@@ -23,8 +23,8 @@ from mg.util import co, get_attr, set_attr, smoothstep, unit  # noqa: E402
 
 import gear_lib  # noqa: E402
 import gear_parts as GP  # noqa: E402
-from gear_parts import brooch, cloak, dyed, fur, grid, notches, ragged, sleeve, torn, tree_of  # noqa: E402
-from penitent_lib import dome, loft, paint, plates, rivets, sheet  # noqa: E402
+from gear_parts import brooch, cloak, dyed, fur, grid, notches, ragged, shoulder, sleeve, torn, tree_of  # noqa: E402
+from penitent_lib import loft, paint, plates, rivets, sheet  # noqa: E402
 
 TAU = 2 * np.pi
 
@@ -59,47 +59,6 @@ SPIKES = ((0, -54, .075), (9, -27, .105), (14, 2, .125), (10, 31, .100), (1, 57,
 # on it like a hole in the steel.
 LAMES = (((1.046, .160, .150, .148), (.976, .200, .184, .184)), ((.990, .181, .167, .166), (.920, .226, .203, .206)),
          ((.934, .206, .185, .188), (.862, .256, .224, .232)))
-
-
-def shoulder(name, dome_, tiers, mm, m, seed, tris, P, spikes=(), studs=6):
-    """A pauldron of three tiers with bright rolled edges: two of them ride on the shoulder. The last one goes halfway
-    with the arm: all the way opened a wedge in which one looked into the pauldron whenever the arm hangs, and not at all let the arm come through."""
-    c, rad = dome_
-    s = 'L' if mm > 0 else 'R'
-    small = rad[0] < .16
-    groups = ([], []), ([], [])
-    arm = np.array([mm, 0, -1.0]) * np.sqrt(.5)
-    for i, (p0, p1, k, down) in enumerate(tiers):
-        G = dome(c + arm * down, rad, (p0, p1), (-82 + 3 * i, 82 - 3 * i), mm, k, .07)
-
-        def F(U, W, G=G, o=c + arm * down, i=i):                         # a keel from the neck to the arm breaks the light on the dome
-            q = G(U, W)
-            return q + (q - o) * (.055 * np.exp(-((U - .5) / .055) ** 2) * (1 - .4 * i))[..., None]
-        plate_, edge = groups[i == len(tiers) - 1]
-        plate_.append(sheet('p', F, 64, 26, .0145))
-        t = np.linspace(0, 1, 32)
-        edge.append(S.tube('pt', F(t, np.full(32, .985)), .0098 if small else .0115, seg=8, sub=60))
-        if not i:                                                        # the edge at the neck is the one seen from the other side
-            edge.append(S.tube('pt', F(t, np.zeros(32)), .0085 if small else .0100, seg=8, sub=60))
-    rp, rn = [], []
-    for i, (_, p1, k, down) in enumerate(tiers[:2]):
-        o = c + arm * down
-        q = dome(o, rad, (0, p1 - (10 if small else 8)), (-66, 66), mm, k + .018, .05)(np.linspace(.04, .96, studs), np.ones(studs))
-        rp, rn = rp + list(q), rn + list(unit(q - o))
-    for (plate_, edge), part, bone, n in zip(groups, (name, name + '_arm'), (f'pauldron_{s}', [f'pauldron_{s}', f'upperarm_{s}']), tris):
-        pl = K.fuse(plate_, .0056, part, mat=m.plate)
-        plates(pl, .0056, seed, 8 if part == name else 3, .005, .0015, 8)
-        mg.set_mat(pl, m.plate)
-        tr = K.fuse(edge, .0050, 'trim', mat=m.trim)
-        K.displace(tr, .0030, 8, 2, seed + 1, vector=True)
-        P.add(part, [pl, tr] + ([rivets('r', rp, rn, .0095 if small else .0115, m.brass)] if part == name else []), n, bone=bone, power=0, texel=1.1)   # power 0: the same share of both bones everywhere, so that it stays a stiff plate
-    nl = []
-    for i, (a, b_, ln) in enumerate(spikes):
-        q = dome(c, rad, (a, a), (b_, b_), mm)(np.zeros(1), np.zeros(1))[0]
-        d = unit(unit(q - c) + (.22 * mm, 0, .15))
-        nl.append(S.nail('n', q + d * ln, -d, ln + .030, .0265, .14, seed=95 + i, mat=m.spike))
-    if nl:
-        P.add('spikes', nl, 320, bone=f'pauldron_{s}')
 
 
 def around_arm(b, s, along, gap, n=48):
@@ -379,6 +338,18 @@ def hauberk(P, b):
     P.add('belt', st, 850, bone='hips', texel=1.1)
 
 
+# --- cuirass_bell ----------------------------------------------------------------------------------------------------
+BELL = ((1.548, .092), (1.538, .122), (1.505, .156), (1.440, .170), (1.320, .176), (1.180, .188), (1.080, .207), (.990, .238), (.960, .250))
+CRACKS = ((1, ((.078, .950, .034), (.040, 1.06, .026), (.084, 1.17, .020), (.032, 1.28, .014), (.060, 1.37, .004))), (-1, ((-.090, .950, .032), (-.046, 1.05, .024), (-.092, 1.16, .018), (-.05, 1.27, .005))))
+
+
+def cuirass_bell(P, b):
+    """Over his own coat, whose skirts hang out below the lip. Its embers are nearly out: warm light does not go with frost (render/gear.ts)."""
+    m = GP.Mats(.5)
+    GP.bell(P, b, m, BELL, 1.0, .92, .002, CRACKS, (1.560, .146, .136), ((np.array([.206, .008, 1.448]), (.150, .150, .138)), ((-40, 46, 1.0, 0), (32, 74, .955, .022), (54, 108, .90, .042))), glow=.5)
+    GP.clapper(P, m, (-.215, -.085, .985), .036, .12)
+
+
 # --- greathelm -------------------------------------------------------------------------------------------------------
 def greathelm(P, b):
     """Black bucket with brass bands. Below z 1.64 every helm of his must fit x 0.12, y 0.14 (2.2), so the lower band is what limits it."""
@@ -440,6 +411,12 @@ def crown_nails(P, b):
     P.add('wax', wax, 330, bone='head', texel=1.1)
 
 
+# --- sallet ----------------------------------------------------------------------------------------------------------
+def sallet(P, b):
+    """Nothing stands behind his head, so the tail sweeps back over the nape, as on the picture: from behind and from the side no other helm of his is long."""
+    GP.sallet(P, GP.Mats(.35), (.004, 1.745), .114, .128, (.030, .110, .060, .092), [(1.600, .098, .116, .108, 0, .004, 2.2), (1.660, .102, .118, .116, 0, .004, 2.2), (1.720, .100, .114, .116, 0, .004, 2.15), (1.760, .090, .100, .104, 0, .004, 2.1), (1.770, .03, .03, .03, 0, .004, 2)], low=-.128)
+
+
 up = lambda p: smoothstep(1.00, 1.10, p[:, 2])
 
 
@@ -460,17 +437,21 @@ def knees(p):
 
 # A knee that comes up takes the mail on it along, whole (penitent_gear.lap).
 lap = lambda p: 6 * smoothstep(1.02, .93, p[:, 2]) * smoothstep(.03, .09, np.abs(p[:, 0])) * smoothstep(.02, -.05, p[:, 1])
+breast = lambda p: smoothstep(1.02, 1.28, p[:, 2])
 KIT = dict(
     hauberk=dict(fn=hauberk, slot='chest', cut='sleeves', spread=4, quality=72, even=.025, sock=True,
                  borrow=dict(mail=['bodice', 'robe', 'sleeve_L', 'sleeve_R', 'thigh_L', 'thigh_R', (['thigh_L', 'thigh_R'], lap)], pad=['robe', 'thigh_L', 'thigh_R'],
                              tails=[('belt', lambda p: 5 * smoothstep(.98, 1.06, p[:, 2])), 'coat'], cuff_L=['sleeve_L'], cuff_R=['sleeve_R'])),
     mantle_frost=dict(fn=mantle_frost, slot='chest', cut='collar', borrow=dict(cloak=[('bodice', up), ('coat', lambda p: 1 - up(p))], fur=['cape', 'star'], ice=['cape', 'star'], clasp=['cape', 'star'], drips=['coat'])),
+    cuirass_bell=dict(fn=cuirass_bell, slot='chest', cut='collar', glow=True,
+                      borrow=dict(bell=[('bodice', breast), ('belt', lambda p: 1 - breast(p))], embers=[('bodice', breast), ('belt', lambda p: 1 - breast(p))], clapper=['belt'])),
     plate_penitent=dict(fn=plate_penitent, slot='chest', cut='collar',
                         borrow=dict(cuirass=['bodice'], fauld=[('robe', front), (['coat', 'robe'], lambda p: 1 - knees(p) - front(p)), (['thigh_L', 'thigh_R'], knees)],
                                     arm_L=['sleeve_L'], arm_R=['sleeve_R'],
                                     strip=[('bodice', up), ('robe', lambda p: 1 - up(p))], mark=['bodice'])),
     greathelm=dict(fn=greathelm, slot='helm', cut='head', sock=True),
     crown_nails=dict(fn=crown_nails, slot='helm', cut='crown'),
+    sallet=dict(fn=sallet, slot='helm', cut='head', sock=True),
 )
 
 if __name__ == '__main__':

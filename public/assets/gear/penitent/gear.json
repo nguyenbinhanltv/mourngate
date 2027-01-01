@@ -6,4 +6,5 @@
     "crown_nails": {"slot": "helm", "cut": "helm", "triangles": 3350},
     "coif": {"slot": "helm", "cut": "helm", "triangles": 3410, "tail": {"triangles": 1250, "with": ["hauberk"]}},
     "hauberk": {"slot": "chest", "cut": "chest", "triangles": 10694},
-    "robe_mourner": {"slot": "chest", "cut": "arms", "triangles": 10345} } }
+    "robe_mourner": {"slot": "chest", "cut": "arms", "triangles": 10345},
+    "mantle_frost": {"slot": "chest", "cut": "chest", "triangles": 10581} } }

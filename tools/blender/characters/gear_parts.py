@@ -18,7 +18,7 @@ import mg  # noqa: E402
 from mg import materials as M, noise, scene as S, sculpt as K  # noqa: E402
 from mg.util import co, get_attr, normals, set_attr, set_co, smoothstep, unit  # noqa: E402
 
-from penitent_lib import paint  # noqa: E402
+from penitent_lib import dome, loft, paint, plates, rivets, sheet  # noqa: E402
 from props_items import IconMats  # noqa: E402
 
 TAU = 2 * np.pi
@@ -338,6 +338,208 @@ def nail_crown(f, m, gap=(.025, .012), n=13, foot=.026, lean=.060, tall=(.200, .
 
 
 
+# --- plate -----------------------------------------------------------------------------------------------------------
+def shoulder(name, dome_, tiers, mm, m, seed, tris, P, spikes=(), studs=6):
+    """A pauldron of three tiers with bright rolled edges: two of them ride on the shoulder. The last one goes halfway
+    with the arm: all the way opened a wedge in which one looked into the pauldron whenever the arm hangs, and not at all let the arm come through."""
+    c, rad = dome_
+    s = 'L' if mm > 0 else 'R'
+    small = rad[0] < .16
+    groups = ([], []), ([], [])
+    arm = np.array([mm, 0, -1.0]) * np.sqrt(.5)
+    for i, (p0, p1, k, down) in enumerate(tiers):
+        G = dome(c + arm * down, rad, (p0, p1), (-82 + 3 * i, 82 - 3 * i), mm, k, .07)
+
+        def F(U, W, G=G, o=c + arm * down, i=i):                         # a keel from the neck to the arm breaks the light on the dome
+            q = G(U, W)
+            return q + (q - o) * (.055 * np.exp(-((U - .5) / .055) ** 2) * (1 - .4 * i))[..., None]
+        plate_, edge = groups[i == len(tiers) - 1]
+        plate_.append(sheet('p', F, 64, 26, .0145))
+        t = np.linspace(0, 1, 32)
+        edge.append(S.tube('pt', F(t, np.full(32, .985)), .0098 if small else .0115, seg=8, sub=60))
+        if not i:                                                        # the edge at the neck is the one seen from the other side
+            edge.append(S.tube('pt', F(t, np.zeros(32)), .0085 if small else .0100, seg=8, sub=60))
+    rp, rn = [], []
+    for i, (_, p1, k, down) in enumerate(tiers[:2]):
+        o = c + arm * down
+        q = dome(o, rad, (0, p1 - (10 if small else 8)), (-66, 66), mm, k + .018, .05)(np.linspace(.04, .96, studs), np.ones(studs))
+        rp, rn = rp + list(q), rn + list(unit(q - o))
+    for (plate_, edge), part, bone, n in zip(groups, (name, name + '_arm'), (f'pauldron_{s}', [f'pauldron_{s}', f'upperarm_{s}']), tris):
+        pl = K.fuse(plate_, .0056, part, mat=m.plate)
+        plates(pl, .0056, seed, 8 if part == name else 3, .005, .0015, 8)
+        mg.set_mat(pl, m.plate)
+        tr = K.fuse(edge, .0050, 'trim', mat=m.trim)
+        K.displace(tr, .0030, 8, 2, seed + 1, vector=True)
+        P.add(part, [pl, tr] + ([rivets('r', rp, rn, .0095 if small else .0115, m.brass)] if part == name else []), n, bone=bone, power=0, texel=1.1)   # power 0: the same share of both bones everywhere, so that it stays a stiff plate
+    nl = []
+    for i, (a, b_, ln) in enumerate(spikes):
+        q = dome(c, rad, (a, a), (b_, b_), mm)(np.zeros(1), np.zeros(1))[0]
+        d = unit(unit(q - c) + (.22 * mm, 0, .15))
+        nl.append(S.nail('n', q + d * ln, -d, ln + .030, .0265, .14, seed=95 + i, mat=m.spike))
+    if nl:
+        P.add('spikes', nl, 320, bone=f'pauldron_{s}')
+
+
+def bell(P, b, m, rows, front, back, cy, cracks, collar, shoulders, glow=1.5, seed=500):
+    """Bronze bell for a breastplate, cracked from the lip upwards, with embers behind the crack: parts bell, embers, straps and the pauldrons.
+
+    rows: (height, half width) from the neck to the lip; front, back: its depths as shares of that; cy: middle. cracks: (1 in front or -1 behind, [(x, height,
+    half width of the gap), ...] from the lip upwards). collar: (height, half width, depth) of the gorget. shoulders: as BIG, for his left side."""
+    dyed_ = dict(base='#96723c', dark='#573f22', light='#bd9450', edge='#f0d492', edge_amount=.95, metal=.55, rough=.42, detail=.5)
+    m.of('bronze_', 'bronze', **dyed_, patina='#4f7361', patina_amount=.40, patina_scale=4, streaks=.5, dirt='#1d1a12', dirt_amount=.8)
+    m.of('lip', 'bronze', base='#c0974f', dark='#7c5d30', light='#dcb56a', edge='#fae4a8', edge_amount=.9, metal=.55, rough=.38, detail=.5, patina_amount=.08)
+    steel = dict(metal=.60, rough=.42, detail=.6)
+    m.of('plate', 'steel_dk', base='#616a71', dark='#3b4248', light='#858d92', edge='#dcd8ca', edge_amount=.95, **steel)
+    m.of('trim', 'steel', base='#a7a99f', dark='#74766f', light='#c9c8ba', edge='#f4eede', **steel)
+    m.of('strap', 'leather', base='#7a5236', dark='#4a3122', light='#9c6e48', edge='#c79c70', detail=1.2)
+    m.c['coals'] = M.ember('coals', '#ff5a18', glow, **m.N)
+    rows = np.asarray(rows, float)
+    fine = S.spline(rows, 160)[::-1]
+    lip, top = rows[-1, 0], rows[0, 0]
+    half = lambda z: np.interp(z, fine[:, 0], fine[:, 1])
+
+    def on(x, z, side, out=0.0):
+        """Point of its surface at x, in front (1) or behind (-1)."""
+        w = half(z)
+        return np.stack([x, cy - side * w * (front if side > 0 else back) * np.sqrt(np.clip(1 - (x / w) ** 2, .02, 1)) - side * out, z + 0 * x], -1)
+    ob = loft('bell', [(z, w, w * front, w * back, 0, cy, 2.05) for z, w in rows], 120, 120, caps=False, thick=.020)
+    K.remesh(ob, .0058)
+    tall = top - lip
+    for at, w in ((.062, .0085), (.125, .0060), (.64, .0060), (.70, .0060), (.90, .0065)):      # the rings of the picture
+        S.deform(ob, lambda p, n, z=lip + at * tall, w=w: p + n * (np.exp(-((p[:, 2] - z) / w) ** 2) * .0085 * (np.einsum('ij,ij->i', p[:, :2] - (0, cy), n[:, :2]) > 0))[:, None])
+    K.dent(ob, 12, (.035, .07), .09, seed)
+    K.displace(ob, .0016, 14, 3, seed + 1)
+    holes = []
+    for side, way in cracks:
+        x, z, w = np.array(way, float).T
+        q = on(x, z, side)
+        q[0, 2] -= .03
+        cut = S.tube('crack', q, np.column_stack([w, 0 * w + .075]), up=(0, 1, 0), seg=8, sub=30)
+        K.displace(cut, .014, 14, 2, seed + 2 + side, vector=True)
+        holes.append(cut)
+    K.boolean(ob, holes)
+    mg.set_mat(ob, m.bronze_)
+    K.remesh(ob, .0058)
+    K.finish(ob)
+    paint(ob, m.void, lambda p, n: (np.einsum('ij,ij->i', p[:, :2] - (0, cy), n[:, :2]) < 0) & (p[:, 2] < top - .05))      # inside it is black
+    a = np.linspace(0, TAU, 72, endpoint=False)
+    w = half(lip + .004)
+    gap = lambda side, x: np.where(np.cos(a) * side > 0, np.abs(w * np.sin(a) - x), 9)
+    edge = np.stack([np.sin(a) * w, cy - np.cos(a) * w * np.where(np.cos(a) > 0, front, back), 0 * a + lip + .004], 1)
+    edge = S.tube('lip', edge, .0125, seg=10, sub=150, closed=True)
+    K.boolean(edge, [S.box('gap', on(np.array([way[0][0]]), np.array([lip]), side)[0], (way[0][2] * 1.9, .16, .08)) for side, way in cracks])
+    K.remesh(edge, .0052)
+    mg.set_mat(edge, m.lip)
+    P.add('bell', [ob, edge], 3500)
+    coals = []
+    for side, way in cracks:
+        x, z, w = np.array(way, float).T
+
+        def behind(U, W, x=x, z=z, w=w, side=side):
+            h = z[0] + .012 + (z[-1] - z[0] + .01) * W
+            return on(np.interp(h, z, x) + (2 * U - 1) * (np.interp(h, z, w) + .030), h, side, -.026)[..., :]
+        s = sheet('coals', behind, 12, 30, .006, m.coals)
+        coals.append(S.deform(s, lambda p, n, side=side: p - (0, side * .008, 0) * noise.fbm(p, 30, 2, seed + 4)[:, None]))
+    P.add('embers', coals, 260)
+
+    z, rx, ry = collar
+    ring = loft('gorget', [(z - .058, rx * 1.10, ry * 1.08, ry * 1.08, 0, cy + .006, 2.1), (z - .030, rx * 1.02, ry * 1.02, ry * 1.02, 0, cy + .006, 2.1), (z, rx, ry, ry, 0, cy + .006, 2.1)], 90, 20, caps=False, thick=.013)
+    plates(ring, .0052, seed + 6, 4, .003, .0013, 3)
+    mg.set_mat(ring, m.plate)
+    P.add('gorget', [ring, S.tube('rim', ring_path((0, cy + .006, z), rx, ry, 40), .0095, seg=9, sub=100, closed=True, mat=m.trim)], 620, bone='chest')
+    bands = []
+    for s in (-1, 1):                                                    # two straps over the crown of the bell, each held by a nail
+        x = s * np.array([.52, .56, .60, .62]) * half(top - .22 * tall)
+        h = top - tall * np.array([.02, .085, .17, .27])
+        q = on(x, h, 1, .010)
+        q = np.vstack([[x[0] * .96, cy - ry * .55, z - .018], q])
+        bands.append(strap('strap', q, .042, .013, m.strap, up=(1, 0, 0)))
+        bands.append(S.nail('nail', q[-1] + (0, -.018, .016), (0, 1, 0), .05, .020, seed=2 + s, mat=m.iron))
+    P.add('straps', bands, 420, bone='chest', texel=1.1)
+    (c, rad), tiers = shoulders
+    shoulder('pauldron_L', (c, rad), tiers, 1, m, seed + 10, (760, 300), P, studs=4)
+    shoulder('pauldron_R', (c * (-1, 1, 1), rad), tiers, -1, m, seed + 20, (760, 300), P, studs=4)
+
+
+def clapper(P, m, at, r=.040, drop=.13):
+    """The iron tongue of the bell. Under the middle of the lip, as in the bag, it would swing between his legs: he carries it at his right hip."""
+    at = np.asarray(at, float)
+    low = at - (0, 0, drop)
+    out = [S.chain('chain', [at, at - (0, -.004, drop * .6), low + (0, 0, r * 1.5)], .036, .0078, seed=8, mat=m.iron),
+           S.lathe('tongue', [(.001, r * 1.9), (r * .32, r * 1.8), (r * .36, r * 1.1), (r * .95, r * .15), (r * .98, -r * .35), (r * .5, -r * .95), (.001, -r)], 20, .0015, 3, loc=tuple(low), mat=m.iron)]
+    P.add('clapper', out, 330)
+
+
+# --- sallet ----------------------------------------------------------------------------------------------------------
+def sallet(P, m, at, rx, ry, tail, neck, low=-.145, seed=6):
+    """Helm of bright steel with a high comb, a dark visor and a tail that flares over the nape: an almond with a line along it, where the great helm is a
+    round lid with a cross and the coif a ball. Adds the parts skull, visor, neck and bronze to P.
+
+    at: (y, z) of the middle at the height of the eyes. rx, ry: half axes of the skull there. tail: how far it stands out (beside him, behind) and how deep
+    its edge lies below the eyes (beside him, behind). neck: rows for loft of the dark cloth inside. low: lower end of the visor, from the eyes."""
+    cy, z0 = at
+    m.of('skull', 'steel', base='#a3a7a5', dark='#6f7576', light='#c9ccc6', edge='#f6f0e2', edge_amount=.9, metal=.60, rough=.40, detail=.5, patina='#6a4a34', patina_amount=.14, scratches=.3)
+    m.of('comb', 'steel', base='#c3c4bb', dark='#8d8f89', light='#dcdbd0', edge='#fbf5e6', metal=.60, rough=.38, detail=.4)
+    m.of('visor', 'steel_dk', base='#3e444a', dark='#24282c', light='#596168', edge='#b4b3a8', edge_amount=.85, metal=.60, rough=.44, detail=.5)
+    m.of('cowl', 'wool', base='#231c1a', dark='#141010', light='#332a27', edge='#4b3e38', edge_amount=.4, detail=.5)
+    skull = loft('skull', [(z0 + z, rx * a, ry * f, ry * b, 0, cy, 2.15) for z, a, f, b in ((-.055, 1.0, 1.0, 1.0), (.000, 1.01, 1.01, 1.01), (.045, .97, .97, .97), (.085, .82, .84, .85), (.113, .56, .60, .62), (.128, .20, .24, .24), (.130, .03, .03, .03))], 96, 70)
+    ridge = lambda g, w=.30: np.exp(-((np.abs(g) - np.pi) / w) ** 2)    # along the middle of the nape
+
+    def flare(U, W):
+        g = np.radians(70) + np.radians(220) * U
+        t = np.radians(70) + np.radians(220) * .5 - g                    # 0 behind him
+        back = smoothstep(-.1, 1, np.cos(t))
+        ext, deep = (tail[i] + (tail[i + 1] - tail[i]) * back for i in (0, 2))
+        end = smoothstep(0, .10, np.minimum(U, 1 - U))                   # it grows out of the skull behind the visor
+        r = .003 + (ext * W ** 1.7 + .010 * np.exp(-(t / .10) ** 2) * W) * (.25 + .75 * end)
+        return np.stack([np.sin(g) * (rx + r), cy - np.cos(g) * (ry + r), z0 - .012 - (deep - .012) * W * (.55 + .45 * end)], -1)
+    fl = sheet('tail', flare, 110, 26, .012)
+    t = np.linspace(0, 1, 70)
+    edge = S.tube('edge', flare(t, np.ones(70) * .985), .0078, seg=8, sub=130)
+    body = K.fuse([skull, fl], .0046, 'skull', 1, m.skull)
+    plates(body, .0044, seed, 7, .0025, .0012, 4)
+    comb = [(0, cy - ry * 1.00, z0 + .035), (0, cy - ry * .88, z0 + .085), (0, cy - ry * .45, z0 + .140), (0, cy + ry * .05, z0 + .158), (0, cy + ry * .55, z0 + .138), (0, cy + ry * .96, z0 + .070), (0, cy + ry * 1.04, z0 + .010)]
+    cr = S.tube('comb', comb, [(.010, .012), (.0125, .022), (.0135, .031), (.0135, .034), (.0130, .030), (.011, .020), (.008, .010)], sub=80, up=(1, 0, 0), section=np.array([(1, 0), (.62, .62), (0, 1), (-.62, .62), (-1, 0), (-.62, -.62), (0, -1), (.62, -.62)]))
+    bright = K.fuse([cr, edge], .0042, 'comb', 1, m.comb)
+    K.displace(bright, .0015, 18, 3, seed + 3)
+    K.finish(body)
+    dark_ = lambda p, n: (n[:, 2] < -.2) & (p[:, 2] < z0 - .02)           # the underside of the tail
+    paint(body, m.cowl, dark_)
+    P.add('skull', [body, bright], 1470, bone='head')
+
+    rows = np.array([(low, .46, .96), (low * .62, .84, 1.07), (low * .25, 1.05, 1.24), (.006, 1.09, 1.14), (.034, 1.08, 1.05)])      # height, half axes as a share of the skull's
+
+    def front(U, W):
+        g = np.radians(-100 + 200 * U)
+        q = S.spline(rows, 60)
+        z = low + (.034 - low) * W
+        a, f = (np.interp(z, q[:, 0], q[:, i]) for i in (1, 2))
+        beak = .012 * np.exp(-(g / .16) ** 2) * smoothstep(.02, -.03, z) * smoothstep(-.10, -.06, z)
+        side = np.clip(np.abs(np.sin(g)), 0, 1)
+        return np.stack([np.sin(g) * (rx * a), cy - np.cos(g) * (ry * f + beak), z0 + z + .030 * side ** 3 * smoothstep(-.03, low, z)], -1)
+    v = sheet('visor', front, 120, 60, .0125, m.visor)
+    K.remesh(v, .0042)
+    K.boolean(v, [S.box('eye', (s * rx * .50, cy - ry * 1.05, z0 - .012), (rx * .82, .14, .020), (0, -s * 5, s * 20)) for s in (-1, 1)]
+              + [S.box('breath', (s * x * rx, cy - ry * 1.0, z0 - .078 + .010 * i), (.0105, .16, .050 - .008 * i), (0, s * 6, 0)) for s in (-1, 1) for i, x in enumerate((.20, .42))])
+    K.remesh(v, .0042)
+    K.smooth(v, 1)
+    K.dent(v, 5, (.02, .045), .08, seed + 5)
+    K.finish(v)
+    brow = S.tube('brow', front(t, np.ones(70) * .97), .0062, seg=8, sub=110, mat=m.comb)
+    P.add('visor', [v, brow], 830, bone='head')
+    c = loft('neck', neck, 60, 40, mat=m.cowl)
+    K.remesh(c, .0050)
+    K.displace(c, .0045, 9, 2, seed + 7, 'ridged', stretch=(.5, .5, 1.5))
+    K.finish(c)
+    paint(c, m.void, lambda p, n: (p[:, 2] > z0 - .12) & (p[:, 1] < cy))
+    P.add('neck', c, 330, bone='head', texel=.7)
+    a = np.radians(np.array([-52, -27, 0, 27, 52, 128, 155, 180, 205, 232]))
+    o = np.column_stack([np.sin(a), -np.cos(a), 0 * a])
+    stud = [rivets('rivet', o * (rx * 1.015, ry * 1.02, 0) + (0, cy, z0 + .046), o, .0105, m.bronze)]
+    stud += [S.lathe('pivot', [(.027, 0), (.025, .011), (.010, .020), (.001, .021)], 18, loc=(s * rx * 1.10, cy - .004, z0 + .012), rot=(0, s * 90, 0), mat=m.bronze) for s in (-1, 1)]
+    P.add('bronze', stud, 550, bone='head', texel=1.1)
+
+
 # --- candles ---------------------------------------------------------------------------------------------------------
 def flow(tree, p, length, lift=0.0, step=.006):
     """Way that wax takes from p down over a surface (BVHTree): always along the steepest line, and straight down where the surface ends or turns under."""
@@ -456,12 +658,12 @@ def _whole(ob, on, least=.03):
         label = low
 
 
-def cloak(b, m, table, over, gap=(.020, .034), train=.055, fur=1.42, folds=FOLDS, slits=SLITS, drips=DRIPS, nu=330, nv=180):
+def cloak(b, m, table, over, gap=(.020, .034), train=.055, fur=1.42, rime=.285, folds=FOLDS, slits=SLITS, drips=DRIPS, nu=330, nv=180):
     """Heavy frozen cloth that hangs from a collar of fur in wide panels, bent once and stiff since: (object, the places on its hem for icicles).
 
     table: rows from the fur down to the hem: height, half width, depth behind him, squareness of the cross-section (2 = ellipse), and how far it reaches
     forward on each side, in degrees from the back. over: parts of his that it lies outside of, by gap[0] above and gap[0] + gap[1] at the hem.
-    train: how much longer it is behind. fur: height below which the cloth is bent and frosted. m: cloak, lining and rime."""
+    train: how much longer it is behind. fur: height below which the cloth is bent and frosted, rime: below which the crust grew. m: cloak, lining and rime."""
     rows = []
     for z, rx, ry, k, reach in S.spline(table, nv):                      # every row evenly divided, or the square corners would take all the points
         a = np.radians(np.linspace(-reach, reach, 721))
@@ -525,10 +727,10 @@ def cloak(b, m, table, over, gap=(.020, .034), train=.055, fur=1.42, folds=FOLDS
     # rime grew up from the hem in tongues, thick enough to have an edge of its own
     crust = lambda p: p[:, 2] + .22 * noise.fbm(p, 3.0, 3, 28) + .16 * noise.fbm(p * (1, 1, .16), 13, 3, 29)
     p, n = co(ob), normals(ob)
-    thick = smoothstep(.300, .270, crust(p)) * ~inner
+    thick = smoothstep(rime + .015, rime - .015, crust(p)) * ~inner
     set_co(ob, p + n * (thick * (.0045 + .0070 * np.clip(noise.fbm(p, 17, 3, 36, kind='ridged'), 0, 1)))[:, None])
     paint(ob, m.lining, lambda p, n: inside)
-    paint(ob, m.rime, lambda p, n: (crust(p) < .285) & (~inside | (crust(p) < .16)))
+    paint(ob, m.rime, lambda p, n: (crust(p) < rime) & (~inside | (crust(p) < rime - .125)))
     K.finish(ob)
     # Frost flowers on the open cloth, the marbling of the icon in patches of a hand's breadth. They share the attribute of the worn edges.
     p = co(ob)
@@ -551,15 +753,15 @@ def cloak(b, m, table, over, gap=(.020, .034), train=.055, fur=1.42, folds=FOLDS
 ROWS = ((135, 15, 4, .080, .0115, .00), (102, 17, 5, .090, .0120, .02), (70, 19, 5, .105, .0125, .04), (38, 21, 6, .125, .0125, .12), (8, 23, 6, .150, .0125, .14), (-24, 22, 5, .165, .0120, .02))
 
 
-def fur(b, m, mid=(.204, .174, .012, 1.508), roll=.076, lies=('sleeve_L', 'sleeve_R', 'bodice'), dip=.030, size=1.0, voxel=.0046, seed=31):
-    """Ring of matted, frozen fur on the shoulders. mid: half axes of its middle line, how far back that lies, and its height, beside him .020 higher and in
-    front lower by `dip`, for the clasp; roll: its thickness; lies: parts of his that the locks lie on; size: of the locks."""
+def fur(b, m, mid=(.204, .174, .012, 1.508), roll=.076, lies=('sleeve_L', 'sleeve_R', 'bodice'), dip=.030, nape=0.0, rise=.020, size=1.0, voxel=.0046, seed=31):
+    """Ring of matted, frozen fur on the shoulders. mid: half axes of its middle line, how far back that lies, and its height, beside him higher by `rise`, in
+    front lower by `dip`, for the clasp, behind him by `nape`; roll: its thickness; lies: what the locks lie on, for b.clear; size: of the locks."""
     rx, ry, back, high = mid
     r = S.rng(seed)
     a = np.linspace(0, TAU, 48, endpoint=False)                          # 0 in front, on towards his left
     front = np.exp(-((a + np.pi) % TAU - np.pi) ** 2 / .62 ** 2)
     side = np.sin(a) ** 2
-    mid = np.stack([np.sin(a) * rx, back - np.cos(a) * ry, high + .020 * side - dip * front], 1)      # on top of the shoulders, dips to the clasp
+    mid = np.stack([np.sin(a) * rx, back - np.cos(a) * ry, high + rise * side - dip * front - nape * smoothstep(.2, .9, -np.cos(a))], 1)      # on top of the shoulders, dips to the clasp
     thick = roll - .016 * front + .006 * noise.fbm(np.column_stack([np.sin(a) * 2, np.cos(a) * 2, 0 * a]), 1.0, 2, 32)
     out = np.stack([np.sin(a), -np.cos(a), 0 * a], 1)
     q = np.column_stack([mid, thick, out])
@@ -705,7 +907,7 @@ def arm_path(b, s, to=1.0, start=.45):
 turn = lambda a: (a + np.pi) % TAU - np.pi                               # an angle as -pi .. pi; 0 in front, + to his left
 
 
-def grid(name, P, thick, mat, closed=True):
+def grid(name, P, thick, mat=None, closed=True):
     """Rows of points (rows, columns, 3) as a closed double sheet; the given points are its outside."""
     nv, nu = P.shape[:2]
     f = [(j * nu + i, j * nu + (i + 1) % nu, (j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu if closed else nu - 1)]
