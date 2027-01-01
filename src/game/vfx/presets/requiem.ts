@@ -17,6 +17,8 @@ const at = (n: number): number => HIT + TOLLS[n]![0] / DURATION;
 const PILLARS = 9;
 /** Metres from the hero to the pillar of the first toll. */
 const BEHIND = 1.3;
+/** Its width in metres, and its light beside that of the other pillars: whoever stands behind it is seen through it. */
+const SHAFT = { width: 1.2, glow: 0.22 } as const;
 
 /** Fast flash and slow afterglow since toll `n`. */
 const since = (p: F, n: number, seconds: number): F => ss(at(n) - 0.004, at(n), p).mul(span(p, at(n), at(n) + seconds / DURATION).oneMinus()) as F;
@@ -93,7 +95,7 @@ export default preset({
     });
     b.card('pillars', {
       count: PILLARS, at: foot,
-      width: (c) => mix(1.15, 2.2, ss(0.6, 0.4, c.i)) as unknown as F,
+      width: (c) => mix(1.15, mix(2.2, SHAFT.width, look('beam')), ss(0.6, 0.4, c.i)) as unknown as F,
       height: (c) => easeOut(c.p, strike(c.i).sub(0.012) as F, strike(c.i).add(0.008) as F, 2).mul(9.5) as F,
       look(c, x, y) {
         const s = strike(c.i);
@@ -103,7 +105,8 @@ export default preset({
         const lit = pillar(x, y, c.t, c.seed.add(c.i.mul(0.217)) as F, core, ghost, GOLD);
         // Seen from above a pillar ends in the front half of a circle, not in a straight cut.
         const rim = x.mul(x).oneMinus().max(0).sqrt().oneMinus().mul(0.12);
-        return { ...lit, glow: lit.glow!.mul(ss(rim, rim.add(0.035) as F, y)) as V3 };
+        const dim = mix(1, SHAFT.glow, ss(0.6, 0.4, c.i).mul(look('beam')));
+        return { ...lit, glow: lit.glow!.mul(dim).mul(ss(rim, rim.add(0.035) as F, y)) as V3 };
       },
     });
     b.ghost('bell', {

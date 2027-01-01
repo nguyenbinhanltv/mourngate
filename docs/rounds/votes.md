@@ -203,3 +203,18 @@ Nine stills, three judges, one pair twice the same; a repair.
 | no water at all, the flat colour | 15 to 0, 12 | **kept** |
 
 Named by all three on both sides: the hero cannot be found before Osmund, worst under his hammer (`cantor.2`, `cantor.5`, `cantor.8`).
+
+### Dark halls, the beam of the ultimate, litter (beside the rounds)
+
+Sixteen stills, three judges, one pair twice the same (nobody was fooled); the older side is `ae2832e`. Each change has a switch of its own.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `rims`: head, shoulders and back of an enemy catch the colour of the air | 11 to 0, 1 the same | 0 before, 0 after | **kept** |
+| `beam`: the first pillar of the ultimate is a thin shaft, with the fight to be seen behind it | 9 to 0, 3 the same | 0, 0 | **kept** |
+| `gather`: the light of the hero rises in a fight and far lamps fall back | 5 to 0, 7 the same | 0, 0 | dropped: needs more than 8 of 12 |
+| `clearing`: no bones, corpses and rubble within 4.5 m of the middle of a pack | 0 to 0, 12 the same | 1, 1 | dropped |
+
+`gather` lost no vote and was not seen in seven: a second try would have to be stronger, and must keep enemies darker than the lit floor. `clearing` was first
+counted as a repair, for which a tie is enough; the queue calls it a look, so the rule of taste holds. It also took a screen of the way through the first zone
+below the thirty pieces that `tests/levels.test.ts` asks for. Litter on the floor is not what makes a fight hard to read.
