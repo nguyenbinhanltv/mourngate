@@ -13,7 +13,8 @@ import { cancelHazards, hazardSpec, insideWedge, spawnHazard } from './hazards';
 import { attackCause, blame } from './ledger';
 import { castCircle, hashEnemy, isOpen, lineOfSight, moveCircle, nearestOpen, queryEnemies, rebuildHash, sampleFlow, syncBreakables, updateFlow, walkLine, type Vec2 } from './nav';
 import { projectileSpec, spawnProjectile } from './projectiles';
-import { AI, COMBAT, DUNGEON, ELITE_RING, ENEMIES, HAZARD, MODS, NAV, STATUS, TIER_SCALE, type EnemyAttack, type EnemyDef } from './tuning';
+import { inSight, roomFor } from './sight';
+import { AI, COMBAT, DUNGEON, ELITE_RING, ENEMIES, HAZARD, MODS, NAV, SIGHT, STATUS, TIER_SCALE, type EnemyAttack, type EnemyDef } from './tuning';
 import { AFFIX_SLOTS, ATTACK_SLOTS, REACTION_COUNT, type EnemyPool, type World } from './world';
 
 /**
@@ -346,7 +347,8 @@ function styleOf(atk: EnemyAttack): number {
 /** Picks an attack that is possible from here. True when one was started. */
 function decide(w: World, i: number, def: EnemyDef): boolean {
   const e = w.enemies;
-  if (e.attackCd[i]! > 0) return false;
+  // A blow that begins where the player cannot see it is not a fair one.
+  if (e.attackCd[i]! > 0 || inSight(w, i) < 0) return false;
   prey.turn = Math.abs(angleDelta(e.yaw[i]!, yawOf(prey.x - e.x[i]!, prey.z - e.z[i]!)));
   // Too close for comfort: room first, mostly.
   if (def.keepMin > 0 && prey.d < def.keepMin * AI.panicShare && e.ai2[i]! <= 0 && w.rng.chance(AI.panicChance)) return false;
@@ -733,7 +735,7 @@ function headFor(w: World, i: number, x: number, z: number, pace: number): void 
 const ARRIVED = 0.08;
 const ARRIVE_RATE = 5;
 
-/** Ranged: comes into sight and range, strafes there, backs off when the hero gets close. */
+/** Ranged: comes into the picture, into sight and range, strafes there, backs off when the hero gets close, but not out of the picture. */
 function keepDistance(w: World, i: number, def: EnemyDef, dt: number): void {
   const e = w.enemies;
   const x = e.x[i]!;
@@ -743,18 +745,20 @@ function keepDistance(w: World, i: number, def: EnemyDef, dt: number): void {
   const away = yawOf(x - prey.x, z - prey.z);
   e.ai2[i] = e.ai2[i]! - dt;
   const state = e.state[i];
+  const inside = inSight(w, i);
+  const least = Math.min(def.keepMin, roomFor(w, i) - SIGHT.room);
 
   if (state === EnemyState.Flee) {
-    if (e.ai2[i]! > 0 && prey.d < def.keepMin + 1.2 && retreat(w, i, away, pace)) return;
+    if (e.ai2[i]! > 0 && prey.d < least + 1.2 && retreat(w, i, away, pace)) return;
     e.ai2[i] = AI.standSeconds;
-  } else if (sees && prey.d < def.keepMin && e.ai2[i]! <= 0 && retreat(w, i, away, pace)) {
+  } else if (sees && prey.d < least && e.ai2[i]! <= 0 && retreat(w, i, away, pace)) {
     switchTo(e, i, EnemyState.Flee);
     e.ai2[i] = AI.retreatMax;
     return;
   }
   // Once on its way it comes a little closer than it must, each unit to its own distance.
   const most = Math.min(def.keepMax, AI.castRange) - (state === EnemyState.Chase ? AI.keepSpread * e.seed[i]! + 0.3 : 0);
-  if (!sees || prey.d > most) {
+  if (!sees || prey.d > most || inside < (state === EnemyState.Chase ? 0.3 + e.seed[i]! * 0.7 : 0)) {
     switchTo(e, i, EnemyState.Chase);
     if (sees && walkLine(w.nav, x, z, prey.x, prey.z, SMALL)) headFor(w, i, prey.x, prey.z, pace);
     else followFlow(w, i, pace);
@@ -774,9 +778,16 @@ function keepDistance(w: World, i: number, def: EnemyDef, dt: number): void {
   wish.yaw = away + Math.PI;
 }
 
-/** 1 or -1: the side of the line to the hero where fewer others stand close. */
+/**
+ * 1 or -1: the side of the line to the hero where fewer others stand close. Who has not the room in the picture that he wants,
+ * mostly below the hero, goes round to where there is more.
+ */
 function openSide(w: World, i: number, away: number): number {
   const e = w.enemies;
+  if (roomFor(w, i) < ENEMIES[e.type[i]!]!.keepMax) {
+    const more = roomFor(w, i, 0.4) - roomFor(w, i, -0.4);
+    if (Math.abs(more) > 0.2) return Math.sign(more);
+  }
   const n = queryEnemies(w, e.x[i]!, e.z[i]!, AI.elbowRoom, near);
   let crowd = 0;
   for (let k = 0; k < n; k++) {

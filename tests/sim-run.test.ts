@@ -128,7 +128,9 @@ describe.each([['Penitent', ClassId.Penitent], ['Rimebinder', ClassId.Rimebinder
     expect(r.w.time).toBeGreaterThan(240);
     expect(r.w.boss).toBe(-1);
     expect(r.w.run.kills).toBeGreaterThan(150);
-    expect(r.seen.bossSeconds).toBeGreaterThan(75);
+    // One fight of many. Over 24 seeds the Penitent needs 98 s (standard deviation 10, from 74 to 114) and the Rimebinder
+    // 104 s (16, from 77 to 145); before round 19 it was 94 and 107 s, and the fastest took 63 s.
+    expect(r.seen.bossSeconds).toBeGreaterThan(60);
     expect(r.seen.bossSeconds).toBeLessThan(150);
   });
 

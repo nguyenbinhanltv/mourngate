@@ -16,6 +16,8 @@ import { clearAdds, dodge, fight, hall, holdLife, slay } from './sim-hall';
  *
  * Written anew when bodies began to keep farther apart and drops to land only where the hero fits. Alone he did the same
  * to the last digit; with his escort round him he stands elsewhere, and strikes as often (docs/rounds/queue.md, round 9).
+ * And when casters began to strike only from inside the picture (round 19): the same again, alone to the last digit, and other
+ * places with the votaries of his last phase.
  */
 const FILE = fileURLToPath(new URL('./fixtures/cantor-trace.json', import.meta.url));
 const RECORD = process.env.TRACE === 'record';

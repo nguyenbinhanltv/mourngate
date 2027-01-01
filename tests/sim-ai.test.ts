@@ -32,6 +32,9 @@ const { Husk, Votary, Hauler, Oathbound, Boss } = EnemyType;
 const activeHazards = (w: World, kind?: number): number[] =>
   [...w.hazards.active.keys()].filter((i) => w.hazards.active[i] === 1 && (kind === undefined || w.hazards.kind[i] === kind));
 /** An arena whose hero cannot die. */
+/** Up and to the side of the hero the player sees farther than anybody can strike (SIGHT). */
+const FAR = { x: 0.8, z: -0.6 } as const;
+
 const sturdy = (o: Parameters<typeof arena>[0] = {}): World => {
   const w = arena({ ai: true, ...o });
   w.debug.god = true;
@@ -297,8 +300,9 @@ describe('attacks', () => {
   });
 
   it('a charge runs the announced line, breaks on a wall and stuns its owner', () => {
-    const w = sturdy({ walls: [[-6, -3, 6, -2.5]] });
-    const i = dummy(w, 0, 6, { type: Hauler });
+    // He comes from above, where the picture reaches far enough for a charge.
+    const w = sturdy({ walls: [[-6, 2.5, 6, 3]] });
+    const i = dummy(w, 0, -6, { type: Hauler });
     until(w, i, 'charge');
     run(w, input({ stand: true }), seconds(0.6));
     const [line] = activeHazards(w, HazardKind.LineRed) as [number];
@@ -308,8 +312,8 @@ describe('attacks', () => {
     const log = run(w, input({ stand: true }), seconds(1));
     expect(w.enemies.state[i]).toBe(EnemyState.Stun);
     expect(w.enemies.stun[i]).toBeGreaterThan(0.6);
-    expect(from - w.enemies.z[i]!).toBeCloseTo(announced - w.enemies.radius[i]!, 0);
-    expect(w.enemies.z[i]).toBeGreaterThan(-2.5 + w.enemies.radius[i]! - 0.02);
+    expect(w.enemies.z[i]! - from).toBeCloseTo(announced - w.enemies.radius[i]!, 0);
+    expect(w.enemies.z[i]).toBeLessThan(2.5 - w.enemies.radius[i]! + 0.02);
     expect(only(log, Ev.HeroHit)).toHaveLength(0);
     expect(only(log, Ev.Shake).length).toBeGreaterThan(0);
   });
@@ -329,7 +333,8 @@ describe('attacks', () => {
     for (const [type, id, tier] of [[Hauler, 'charge', Tier.Elite], [Husk, 'leap', Tier.Champion]] as const) {
       const { range } = ENEMIES[type]!.attacks.find((a) => a.id === id)!;
       const w = sturdy();
-      const i = dummy(w, 0, range * bodyScale(type, tier) - 0.05, { type, tier });
+      const d = range * bodyScale(type, tier) - 0.05;
+      const i = dummy(w, FAR.x * d, FAR.z * d, { type, tier });
       until(w, i, id);
       expect(heroDistance(w, i), id).toBeLessThanOrEqual(range);
     }
@@ -337,7 +342,7 @@ describe('attacks', () => {
 
   it('a charge runs a hero over once', () => {
     const w = arena({ ai: true });
-    const i = dummy(w, 0, 7, { type: Hauler });
+    const i = dummy(w, FAR.x * 7, FAR.z * 7, { type: Hauler });
     until(w, i, 'charge');
     const log = run(w, input({ stand: true }), seconds(1.7));
     expect(only(log, Ev.HeroHit, i)).toHaveLength(1);
@@ -357,7 +362,7 @@ it.each(['slam', 'sweep', 'charge'])('a hauler leaves a way out of his %s: on fo
       const d = nearest + (range * (id === 'charge' ? 1 : e.scale[i]!) - nearest) * share;
       expectWayOut(w, () => {
         clearField(w);
-        placeHero(w, 0, d, 0);
+        placeHero(w, -FAR.x * d, -FAR.z * d, 0);
         for (const field of ['x', 'z', 'yaw', 'vx', 'vz', 'stun', 'attackCd'] as const) e[field][i] = 0;
         e.state[i] = EnemyState.Chase;
         e.attackCds.fill(1e6, i * 8, (i + 1) * 8);

@@ -76,6 +76,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | The Answer | tested, played by the bot, filmed | An evade straight through a blow was worth no more than one beside it, unless the hero wore The Drowned Choir. Now the next basic attack or core skill within 1.5 s strikes with full force, everything it sends out, and fills the stagger bar twice as fast. A star where the blow passed, a gold ring that runs down at his feet, the same bell small and then full. The set keeps its own gifts on top. No slow motion and no stop of the picture: `taste.md` rules both out. |
 | Hands that hold | voted, measured | Both heroes close their fingers round whatever they carry, with the wrist in line with the forearm; the second hand slides up the handle when the arm does not reach. No change to the game's code: models and clips only |
 | Ice that flies | voted, tested | The bolt of the Rimebinder is a splinter of ice and his Hollow Star a star of twelve blades. Two geometries made in code, nothing to download, one draw each and only while something of theirs is in the air |
+| Nobody strikes unseen | tested, played by the bot | One attack in eight began outside the picture, mostly from below, where the camera shows 5 m. An enemy now has to stand in the picture to begin a blow: casters walk in first and keep to it when they back off. No marker at the edge of the picture is needed, because there is nothing left to mark. Great enemies are not bound by it. |
 
 ## Queue
 

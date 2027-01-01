@@ -118,13 +118,14 @@ describe('classes and pace', () => {
     }
   });
 
-  /** Seconds from the first blow to the death of an elite Oathbound who fights back, alone against the bot. */
+  /** Seconds from the first blow to the death of an elite Oathbound who fights back, alone against the bot. Each seed has him come from another side: below the hero he stands closer (SIGHT). */
   const duel = (classId: number, tier: number, level: number, seed: number): number => {
     const w = arena({ classId, ai: true, seed, stats: typicalHero(level, classId, tier, seed).stats });
     applyDifficulty(w.tier, tier, level, 0);
     resetHero(w);
     w.debug.god = true;
-    const i = spawnEnemy(w, EnemyType.Oathbound, 0, 8, Tier.Elite, 0, -1, false);
+    const side = (seed / SEEDS.length) * Math.PI * 2;
+    const i = spawnEnemy(w, EnemyType.Oathbound, Math.sin(side) * 8, Math.cos(side) * 8, Tier.Elite, 0, -1, false);
     const bot = createBot();
     const input = createInput();
     let since = -1;
