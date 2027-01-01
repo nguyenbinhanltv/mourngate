@@ -72,6 +72,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 | The Last Nail | tested, played by the bot, filmed | The basic attack ends an elite below a tenth of his life, or below a quarter while he is staggered: one blow of 0.6 s in which the hero cannot be hit, and which gives 6 % life back. A nail over his name says when. In the roadmap it was called Last rites, but a legendary power has that name. With 35 % instead of a quarter the second hero won a duel in 7.7 s instead of 12.3: the bot decided the number. |
 | Your own dead | tested, played in the browser, filmed | A body of ash stays where the hero fell. Where he rises again it gives a barrier of 30 % of his life for 8 s and the blessing of a shrine for 12 s. In the vigil and the trial it waits for the next run with one ash per wave, 20 at most, and gives no strength, so that times and waves stay comparable. It was planned to hold part of what he carried; the screen of a fall promises that nothing is lost, so it only gives. A headstone on the map shows where. |
 | A time for a friend | tested, played in the browser | A won daily descent can be copied as one line: day, difficulty, time, hero, slain, falls, afflictions, and a link that carries the time. Whoever opens it is told of it at the title, finds it at the crossroads, and learns at the end of his own descent by how much he has beaten it. No server: the time stands behind the `#` of the address. In the queue this was only the line; the time to beat is what makes a friend answer. |
+| Sets | tested, played by the bot, seen | Six sets of a helm, an armour and a jewel, rare or better. Whole, each changes how one skill works: a heavy third blow, a second charge, a Last Nail that makes everything ready, a core skill that burns life, cooldowns that run three times as fast behind the guard, an evade that pays for itself. They are made of bases that were there, so old bags count at once, a save holds nothing new, and a set looks like one on the body. The smith can still put a relic into every piece. Half of all heroes have a first set after 2 to 4 dungeons, and one they picked beforehand after 6 to 10. |
 
 ## Queue
 
@@ -79,7 +80,6 @@ Best value for the effort first. One entry per milestone.
 
 | Feature | What the player gets | What it needs |
 |---|---|---|
-| Sets | Two or three pieces that belong together change one skill; seen on the body since gear is worn. A goal between legendaries. | Two sets per class, rules in the power table, a line on the item card. |
 | A second set of rooms | Ossuary, cistern and chandlery next to the present halls. After ten descents a player knows every room by heart. | About twelve pieces in Blender, room recipes in `systems/dungeon-gen.ts`. |
 
 ## Decisions

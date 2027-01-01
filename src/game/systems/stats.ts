@@ -42,6 +42,8 @@ export interface HeroStats {
   skillMods: Uint32Array;
   /** LegendaryPower bits (systems/items.ts). */
   powers: number;
+  /** SetId of the set that is whole (systems/item-sets.ts), or -1. */
+  set: number;
 }
 
 export function createStats(): HeroStats {
@@ -51,6 +53,6 @@ export function createStats(): HeroStats {
     typeDamage: new Float32Array(8), moveSpeed: 1, cooldownReduction: 0, resourceGain: 1, armor: 0, damageReduction: 0, resist: 0,
     lifeOnHit: 0, lifeOnKill: 0, barrierPower: 1, areaSize: 1, thorns: 0, magicFind: 0, goldFind: 0,
     potionMax: 4, potionHeal: 0.35, evadeCharges: 2, evadeCooldown: 3.5, staggerPower: 1,
-    skillRank: new Uint8Array(SLOT_COUNT).fill(1), skillMods: new Uint32Array(SLOT_COUNT), powers: 0,
+    skillRank: new Uint8Array(SLOT_COUNT).fill(1), skillMods: new Uint32Array(SLOT_COUNT), powers: 0, set: -1,
   };
 }

@@ -542,6 +542,22 @@ export const LEGENDARY = {
   pilgrimStride: { max: 0.2, ramp: 4, decay: 2 },
 } as const;
 
+/** What a whole set does (systems/item-sets.ts builds its text from these numbers). */
+export const SETS = {
+  /** Last blow of the basic combo: a heavy one. */
+  toll: { bonus: 0.75, stagger: 3 },
+  /** More charges of the tactical skill. */
+  keep: { charges: 1 },
+  /** Times NAIL.below and NAIL.belowOpen. */
+  nails: { below: 2 },
+  /** Shares of maximum life: what the whole price of a core skill is worth, and what may not be burned. */
+  tallow: { life: 0.08, least: 0.15 },
+  /** Cooldowns of all other skills while the guard skill holds. */
+  washings: { pace: 3 },
+  /** Seconds the core skill is free after a blow went through an evade. */
+  drowned: { free: 3 },
+} as const;
+
 /** Skill modifiers, one entry per SkillMod bit (systems/skill-tree.ts builds its text from these numbers). */
 export const MODS = {
   thirdHitWave: { coef: 0.7, length: 7, halfWidth: 1.1, speed: 18 },
@@ -1057,6 +1073,8 @@ export const BOT = {
   pinnedIn: 1.7,
   /** Shares of life at which it drinks, raises its guard and looks for health globes. */
   drinkAt: 0.45,
+  /** Life above which it lets life pay for a core skill (The Tallow Mass). */
+  burnsAbove: 0.6,
   guardAt: 0.6,
   globeAt: 0.7,
   /** Enemies worth a control skill or an ultimate, and how close together they must stand. An elite or the boss is always worth it. */

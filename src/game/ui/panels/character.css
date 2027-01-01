@@ -32,6 +32,9 @@
 .worn-amulet { right: calc(1.1 * var(--u)); top: calc(9.9 * var(--u)); }
 .worn-ring { right: calc(1.1 * var(--u)); top: calc(19.3 * var(--u)); }
 .worn-weapon { left: calc(1.1 * var(--u)); bottom: calc(1.4 * var(--u)); width: calc(6.3 * var(--u)); height: calc(9.45 * var(--u)); }
+.doll-set { position: absolute; left: calc(8 * var(--u)); right: calc(8.4 * var(--u)); bottom: calc(1.2 * var(--u)); display: grid; padding: calc(0.7 * var(--u)) calc(0.6 * var(--u)); color: #a8a296; font-size: calc(1.55 * var(--u)) !important; line-height: calc(1.95 * var(--u)); text-align: center; text-shadow: 0 0 4px #000; background: linear-gradient(90deg, transparent, rgb(5 6 6 / 0.82) 14% 86%, transparent); }
+.doll-set b { color: #b9c9a4; font: 500 calc(1.75 * var(--u)) / calc(2.2 * var(--u)) var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; }
+.doll-set.whole span { color: #d5dfc6; }
 .gearscore { position: absolute; right: calc(0.9 * var(--u)); bottom: calc(1.4 * var(--u)); width: calc(7 * var(--u)); display: grid; justify-items: center; color: #8f897f; font-size: calc(1.6 * var(--u)) !important; line-height: calc(1.9 * var(--u)); text-align: center; }
 .gearscore b { display: grid; place-items: center; width: calc(5 * var(--u)); height: calc(5 * var(--u)); margin-bottom: calc(0.7 * var(--u)); font-weight: 400; font-size: calc(2 * var(--u)); color: #e8d8b6; background: conic-gradient(from 45deg, #16191a, #333b3d 90deg, #16191a 180deg, #262c2d 270deg, #16191a); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .sheet { position: absolute; left: calc(19.2 * var(--u)); right: 0; top: 0; bottom: 0; overflow-y: auto; padding: calc(0.6 * var(--u)) calc(3 * var(--u)) calc(2 * var(--u)) calc(2 * var(--u)); background: linear-gradient(rgb(9 11 12 / 0.75), rgb(9 11 12 / 0.75)), var(--iron-tile); scrollbar-width: thin; scrollbar-color: #4a5557 #0b0d0e; animation: fade-in 140ms both; }

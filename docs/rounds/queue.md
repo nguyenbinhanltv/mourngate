@@ -2,13 +2,12 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-01-10`. **Rounds on it:** 6 of 10.
+**Branch:** `feat/rounds-01-10`. **Rounds on it:** 7 of 10.
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 7 | Sets: pieces that belong together change one skill | feature | a goal between legendaries |
 | 8 | Cold, second version: calm bodies in the light, a strong edge in the dark | look | 8 to 3, lost only in the dark |
 | 9 | Enemies keep off each other, and clutter keeps off the middle of a room | feel | the critics' open findings in `bodies.md` |
 | 10 | Whole build against the start: drift, speed, size, balance of the bot | check | small steps add up |
@@ -23,7 +22,8 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 4 | No flat slabs in the crypt: it stands on masonry in black water, the tops of its walls are rubble, a moonbeam lights the floor it meets, and what falls from the sky is a burning stone | 11 to 0, 8 to 0, 9 to 1, and one reviewer for the stone (`votes.md`). Flat area of the three frames that the critics named: 7 to 9 % before, 1 to 2 % after. 7 tests for the masonry; played on WebGPU and WebGL 2, longest frame 16.8 ms |
 | 5 | A time for a friend: a won daily descent as one line to copy, with a link that carries the time to beat | 26 tests, of them 20 for addresses that are no mark. `verify.mjs daily` copies the line, reads the clipboard, closes it and copies by hand, and opens the link as the friend. Found on the way: the copy button had no name for a screen reader, and the crossroads were too low for four afflictions and a friend's time (measured over 120 days, now none too long) |
 | 6 | Behind somebody large the hero is drawn in front of him, in full light, before a soft shade | 19 to 0, 5 the same (`votes.md`). Tried first: the dim shape behind him made brighter, which showed helm, arms and cloak in the wrong order. Fights in which nobody covers him are the same to the pixel. 5 tests for the rule; WebGL 2 looks the same |
+| 7 | Sets: a helm, an armour and a jewel of one story, rare or better, change one skill. Six of them, for both heroes | 18 tests of their own; `verify.mjs sets` puts one on, reads the cards with the mouse and checks that none leaves the screen. The bot played 432 dungeons and 320 vigils with and without: 5 to 16 % more damage in a fight that never stops, averaged over both heroes at levels 30 and 50, and dungeons between 7 % slower (within the noise) and 9 % faster. After the first count The Tallow Mass costs more life, The King's Nails also ready the ultimate, The Ringer's Toll strikes harder. Speed is not settled: `verify.mjs perf` failed at 33.4 ms while the desktop was busy, and so did the commit before, twice each in turn. Measure again before the pull request |
 
 ## Ideas, not ordered
 
-The headstone of one's own dead in the legend of the large map. A second set of rooms (ossuary, cistern, chandlery). Light that gathers in halls only. Rims, stronger. What a player asks for comes before all of this.
+The bot stands still behind some props in a dungeon (4 of 336 runs, Penitent seed 8, Rimebinder seeds 10 and 12 at level 30, tier 1): a player walks out of there, its way finding does not. Look at it in round 9. The headstone of one's own dead in the legend of the large map. A second set of rooms (ossuary, cistern, chandlery). Light that gathers in halls only. Rims, stronger. What a player asks for comes before all of this.

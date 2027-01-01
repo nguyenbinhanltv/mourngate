@@ -225,6 +225,55 @@ const CHECKS = {
     note('equip', dps.ok);
     ensure(dps.ok && dps.before !== dps.after, 'equipping an item does not change the stats');
   },
+  /** Three pieces of one set: the cards tell of it, the last one wakes it, and another helm would break it. */
+  async sets(page, note) {
+    await enter(page);
+    await page.evaluate(() => {
+      const { profile } = __game;
+      const affixes = [['critChance', 0.03], ['maxHp', 88], ['cooldownReduction', 0.04], ['resist', 31]].map(([stat, value]) => ({ stat, value, roll: 0.6 }));
+      const item = (uid, slot, base, rarity, power) => ({ uid, slot, rarity, base, name: 'Grief Vigil', ilvl: 24, implicit: 60, affixes, power, upgraded: uid % 3 });
+      // Nothing in common with the worn helm, and five lines of its own: the longest card there is.
+      const longest = { ...item(908, 1, 'crown_nails', 4, 6), affixes: ['lifeOnKill', 'barrierPower', 'magicFind', 'resourceGain', 'goldFind'].map((stat) => ({ stat, value: 0.1, roll: 0.6 })) };
+      profile.level = 24;
+      profile.inventory.fill(null);
+      [item(901, 1, 'coif', 3, 4), item(902, 2, 'hauberk', 2, -1), item(903, 4, 'amulet_key', 2, -1), item(904, 1, 'crown_nails', 4, 4), item(905, 1, 'hood_votive', 3, 6), longest].forEach((it, i) => { profile.inventory[i] = it; });
+      __game.changed();
+      __game.equip(0);
+      __game.equip(1);
+      __game.openPanel('character');
+    });
+    await page.waitForTimeout(600);
+    const text = (selector) => page.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.textContent).join(' | '), selector);
+    const point = async (index) => {
+      await page.mouse.move(40, 360);
+      await page.waitForTimeout(200);
+      await page.locator('.bag .cell').nth(index).hover();
+      await page.waitForTimeout(500);
+      // The card of what lies in the bag comes before the card of what is worn, or after it: both must be whole on the screen.
+      const cut = await page.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => { const r = c.getBoundingClientRect(); return r.top < -1 || r.bottom > innerHeight + 1; }).length);
+      ensure(cut === 0, `the card of cell ${index} leaves the screen`);
+    };
+    ensure((await text('.doll-set')).includes("Gaoler's Key is missing"), 'the character sheet does not name the missing piece');
+    await point(2);
+    ensure((await text('.card .set')).includes('2 of 3 worn'), 'the card does not count the pieces');
+    await shot(page, '04b-set-missing');
+    const before = await page.evaluate(() => __game.world.hero.chargesMax[2]);
+    await page.evaluate(() => __game.equip(2));
+    await page.waitForTimeout(400);
+    const after = await page.evaluate(() => ({ set: __game.stats.set, tactical: __game.world.hero.chargesMax[2] }));
+    note('charges', { before, ...after });
+    await point(4);
+    ensure((await text('.card .lost')).includes("The Gaoler's Keep"), 'the card does not say that the set would be lost');
+    await shot(page, '04c-set-whole');
+    await point(3);
+    await shot(page, '04d-set-unique');
+    await point(5);
+    await shot(page, '04e-set-longest');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    const plays = await page.evaluate(() => __game.world.hero.chargesMax[2]);
+    ensure(after.set === 1 && before === 1 && plays === 2, `the set does not change the skill: ${JSON.stringify({ before, ...after, plays })}`);
+  },
   async panels(page, note) {
     await enter(page);
     for (const [key, id] of [['KeyC', 'character'], ['KeyK', 'skills'], ['KeyP', 'paragon'], ['KeyH', 'help'], ['Escape', 'pause']]) {

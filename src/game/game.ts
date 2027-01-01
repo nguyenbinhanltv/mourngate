@@ -414,7 +414,12 @@ export class Game implements GameApi {
     return ok;
   }
 
-  equip(index: number): boolean { return this.command(prof.equipItem(this.profile, index), 'ui.equip'); }
+  equip(index: number): boolean {
+    const before = this.stats.set;
+    const ok = this.command(prof.equipItem(this.profile, index), 'ui.equip');
+    if (this.stats.set >= 0 && this.stats.set !== before) this.playUi('ui.shrine');
+    return ok;
+  }
   unequip(slot: EquipSlotT): boolean { return this.command(prof.unequipItem(this.profile, slot), 'ui.unequip'); }
   drop(index: number): boolean {
     const w = this.world;

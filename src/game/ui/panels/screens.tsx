@@ -16,6 +16,7 @@ const HINTS = [
   'A stagger bar that breaks buys you seconds. Spend them.',
   'The smith can change one affix on an item, again and again.',
   'Break a legendary item and its power stays with the smith. Set it into another.',
+  'Helm, armour and one jewel can tell a story together. From rare upwards, whole, they change a skill.',
   'Hold Alt to read every name on the ground.',
   'Points are free to take back. Try another path.',
   'What the bells call up, the bells can lay down.',

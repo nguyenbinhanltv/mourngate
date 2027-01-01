@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import type { ItemRef } from '../../api';
 import { DamageType } from '../../core/ids';
-import { INVENTORY_SIZE, EquipSlot } from '../../systems/items';
+import { SETS, nearestSet, setOf } from '../../systems/item-sets';
+import { INVENTORY_SIZE, EquipSlot, type Item } from '../../systems/items';
+import { baseOf } from '../../systems/item-gen';
 import { freeParagonPoints } from '../../systems/paragon';
 import { freeSkillPoints } from '../../systems/skill-tree';
 import type { HeroStats } from '../../systems/stats';
@@ -10,7 +12,7 @@ import { useGame } from '../use-game';
 import { AshPile, Coin, Glyph, Rule, SigilMark } from './art';
 import { Effigy } from './item-art';
 import { ItemCell, ItemGrid, ItemsProvider } from './items';
-import { Btn, CLASSES, CloseBtn, CUE, HeadBar, int, pct } from './ui';
+import { Btn, CLASSES, CloseBtn, CUE, cx, HeadBar, int, pct } from './ui';
 
 export const Purse = (): ReactNode => {
   const { gold, ash, sigils } = useGame().profile;
@@ -48,6 +50,15 @@ function sheet(s: HeroStats, resource: string): readonly (readonly [string, read
 }
 
 const worn = (index: Extract<ItemRef, { where: 'equipped' }>['index']): ItemRef => ({ where: 'equipped', index });
+
+/** Under the hero: the set he wears, or the piece that is missing. */
+function SetLine({ classId, gear, whole }: { classId: number; gear: readonly (Item | null)[]; whole: number }): ReactNode {
+  const id = nearestSet(gear);
+  if (id < 0) return null;
+  const set = SETS[id]!;
+  const missing = set.pieces.find((base) => !gear.some((it) => it !== null && it.base === base && setOf(it) === id));
+  return <p className={cx('doll-set', id === whole && 'whole')}><b>{set.name}</b><span>{missing ? `${baseOf(missing)!.name} is missing` : set.text(classId)}</span></p>;
+}
 
 /** The dock without its item state, so that smith and stash can stand next to it. */
 export function CharacterDock({ onClose }: { onClose: () => void }): ReactNode {
@@ -94,6 +105,7 @@ export function CharacterDock({ onClose }: { onClose: () => void }): ReactNode {
           <div className="worn worn-amulet"><ItemCell at={worn(EquipSlot.Amulet)} /></div>
           <div className="worn worn-ring"><ItemCell at={worn(EquipSlot.Ring)} /></div>
           <div className="worn worn-weapon"><ItemCell at={worn(EquipSlot.Weapon)} /></div>
+          <SetLine classId={p.classId} gear={gear} whole={s.set} />
           <p className="gearscore" title="Average grade of what you wear"><b>{int(power)}</b><span>Grade</span></p>
         </div>
         {details && (

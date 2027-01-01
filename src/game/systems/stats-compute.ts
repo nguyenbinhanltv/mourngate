@@ -2,6 +2,7 @@ import { ClassId, DamageType, Slot } from '../core/ids';
 import { COMBAT, LEVEL_SCALE, RANK } from '../sim/tuning';
 import { AFFIXES, GEN, affixOf, baseOf } from './item-gen';
 import { EQUIP_SLOT_COUNT, EquipSlot, type Item, type ItemAffix, type Profile, type StatId } from './items';
+import { wholeSet } from './item-sets';
 import { applyParagon } from './paragon';
 import { SkillMod, applySkills } from './skill-tree';
 import { createStats, type HeroStats } from './stats';
@@ -74,6 +75,7 @@ export function computeStats(p: Profile, out: HeroStats): void {
   const enemyLevel = monsterLevel(level, p.tier);
   out.level = level;
   out.powers = powers;
+  out.set = wholeSet(gear);
   out.damageMin = average * (1 - COMMON.spread);
   out.damageMax = average * (1 + COMMON.spread);
   out.maxHp = Math.round((base.hp * lifeScale + totals.maxHp) * (1 + totals.hpPct));

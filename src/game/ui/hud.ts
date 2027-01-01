@@ -6,7 +6,7 @@ import { Ev } from '../core/events';
 import { BellRule, BuffId, EnemyState, Life, Slot, Tier } from '../core/ids';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
-import { skillCost } from '../sim/combat';
+import { canPay } from '../sim/combat';
 import { BELL, SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { xpForLevel } from '../systems/stats-compute';
@@ -541,7 +541,7 @@ class ActionBar {
   private drawSlot(w: World, i: number, dt: number, camp: boolean): void {
     const slot = ORDER[i]!;
     const h = w.hero;
-    const usable = !camp && !h.dead && skillCost(w, slot) <= h.resource;
+    const usable = !camp && !h.dead && canPay(w, slot);
     const call = usable ? this.call(w, slot) : 0;
     const key = this.stateKey(w, slot, dt, usable) * 16 + call;
     if (key === this.keys[i]) return;

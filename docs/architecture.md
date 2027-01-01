@@ -48,6 +48,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/stats.ts` | `HeroStats`, `createStats()` (given) |
 | `systems/stats-compute.ts` | `computeStats(p: Profile, out: HeroStats): void`, `xpForLevel(l)`, `itemPower(it)` |
 | `systems/item-gen.ts` | `BASES`, `AFFIXES`, `POWERS`, `generateItem(rng, ilvl, rarity, slot?, uid)`, `rollRarity(rng, luck)` |
+| `systems/item-sets.ts` | `SETS`, `SetId`, `setOf(item)`, `wholeSet(gear)`: three bases that tell one story, rare or better. Known by the base, so a save holds nothing about them. `computeStats` writes `HeroStats.set`, and the sim asks `wears(w, SetId.…)`. Numbers in `SETS` of `sim/tuning.ts` |
 | `systems/items-powers.ts` | `LegendaryPower`, `powersFor(slot, classId)`: the powers an item may roll; `PowerDef.notFor` names a class that cannot use one |
 | `systems/tiers.ts` | `TIERS`, `applyDifficulty(out, tier, heroLevel, affixes)`, `unlockNextTier(p, tier)`. Life and damage are set so that a hero of the level and gear a tier is meant for needs 90 to 160 s for the boss |
 | `systems/profile.ts` | `createProfile()`, inventory operations (pure functions on Profile returning success) |

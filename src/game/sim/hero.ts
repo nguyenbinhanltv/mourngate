@@ -2,13 +2,14 @@ import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
 import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, Life, LootKind, ProjectileKind, Slot, SLOT_COUNT, Status } from '../core/ids';
 import { clamp, clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
+import { SetId } from '../systems/item-sets';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, deafen, ringBell, ringNearest } from './bells';
 import { breakAlong, breakInWedge } from './breakables';
 import {
-  applyStatus, areaScale, attackSpeed, damageHero, endBuff, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
-  nailReady, pushTaken, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedWeapon,
+  applyStatus, areaScale, attackSpeed, canPay, damageHero, endBuff, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
+  lifePrice, nailReady, pushTaken, refill, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedWeapon, wears,
 } from './combat';
 import { canOpenLid, openLid } from './contracts';
 import { riseFrom } from './fallen';
@@ -17,7 +18,7 @@ import { powerSource } from './ledger';
 import { pickup, wanted } from './loot';
 import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, syncBreakables, walkLine, type Vec2 } from './nav';
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
-import { AI, BELL, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { AI, BELL, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SETS, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /**
@@ -58,7 +59,8 @@ function maxCharges(w: World, slot: number): number {
   if (slot === Slot.Evade) return w.stats.evadeCharges;
   if (slot === Slot.Potion) return w.stats.potionMax;
   const def = skillOf(w.hero, slot);
-  return def.cooldown > 0 ? Math.max(1, def.charges) : 0;
+  if (def.cooldown <= 0) return 0;
+  return Math.max(1, def.charges) + (slot === Slot.Tactical && wears(w, SetId.keep) ? SETS.keep.charges : 0);
 }
 
 function startCooldown(w: World, slot: number): void {
@@ -75,17 +77,20 @@ function useCharge(w: World, slot: number): void {
   if (h.cooldown[slot]! <= 0) startCooldown(w, slot);
 }
 
-/** Fills charges and follows changes of the maximum (gear, skill points). More room for potions comes empty: they would refill with every change of clothes. */
+/** Fills charges and follows changes of the maximum (gear, skill points). More room that comes with clothes is empty: it would refill with every change of them. */
 function stepCharges(w: World, dt: number): void {
   const h = w.hero;
+  const quick = wears(w, SetId.washings) && h.buffs[BuffId.Aegis]! > 0 ? SETS.washings.pace : 1;
   for (let slot = 0; slot < SLOT_COUNT; slot++) {
     const max = maxCharges(w, slot);
     const before = h.chargesMax[slot]!;
     if (max !== before) {
-      h.charges[slot] = max > before && slot !== Slot.Potion ? h.charges[slot]! + max - before : Math.min(h.charges[slot]!, max);
+      const empty = slot === Slot.Potion || slot === Slot.Tactical;
+      h.charges[slot] = max > before && !empty ? h.charges[slot]! + max - before : Math.min(h.charges[slot]!, max);
       h.chargesMax[slot] = max;
+      if (slot === Slot.Tactical && h.charges[slot]! < max && h.cooldown[slot]! <= 0) startCooldown(w, slot);
     }
-    if (h.cooldown[slot]! > 0) h.cooldown[slot] = Math.max(0, h.cooldown[slot]! - dt);
+    if (h.cooldown[slot]! > 0) h.cooldown[slot] = Math.max(0, h.cooldown[slot]! - dt * (slot === Slot.Guard || slot === Slot.Potion ? 1 : quick));
     // Potions only come back from loot; their cooldown just spaces them out.
     if (slot === Slot.Potion || h.cooldown[slot]! > 0 || h.charges[slot]! >= max) continue;
     h.charges[slot] = h.charges[slot]! + 1;
@@ -98,7 +103,7 @@ function denial(w: World, slot: number, grace: number): number {
   const h = w.hero;
   if (w.debug.noCooldown) return Denied.No;
   if (h.chargesMax[slot]! > 0 && h.charges[slot] === 0 && h.cooldown[slot]! > grace) return Denied.Cooldown;
-  return skillCost(w, slot) > h.resource ? Denied.Resource : Denied.No;
+  return canPay(w, slot) ? Denied.No : Denied.Resource;
 }
 
 /** Fresh hero for a new level: full life and charges, everything else at rest. */
@@ -566,7 +571,11 @@ function lunge(w: World, distance: number): void {
 function release(w: World, input: HeroInput, def: SkillDef, step: SkillStep): void {
   const h = w.hero;
   const slot = h.slot;
-  if (!w.debug.noCooldown) h.resource = Math.max(0, h.resource - skillCost(w, slot));
+  if (!w.debug.noCooldown) {
+    // A blow on the way to the hit frame may have taken the life that was to be burned: then the resource alone pays.
+    h.hp -= Math.max(0, lifePrice(w, slot));
+    h.resource = Math.max(0, h.resource - skillCost(w, slot));
+  }
   if (slot === Slot.Core) bellHearsCore(w);
   useCharge(w, slot);
   if (def.steer) {
@@ -616,6 +625,7 @@ function driveNail(w: World, def: SkillDef, step: SkillStep): void {
     b.ends = false;
     hits = 1;
     giveLife(w, w.stats.maxHp * NAIL.heal);
+    if (wears(w, SetId.nails)) for (let slot = 0; slot < SLOT_COUNT; slot++) if (slot !== Slot.Potion) refill(h, slot, h.chargesMax[slot]!);
   }
   hits += strikeCircle(w, x, z, NAIL.radius, b, swingMask);
   impactEvent(w, NAIL.step, x, z, NAIL.radius, hits);
@@ -625,6 +635,9 @@ function driveNail(w: World, def: SkillDef, step: SkillStep): void {
   swingConnects(w, Slot.Basic, x, z);
 }
 
+/** The last blow of the basic combo with The Ringer's Toll. */
+const tolls = (w: World, last: boolean): boolean => last && wears(w, SetId.toll);
+
 // ---------------------------------------------------------------------------------------------------- Penitent skills
 
 function penance(w: World, def: SkillDef, step: SkillStep): void {
@@ -632,7 +645,8 @@ function penance(w: World, def: SkillDef, step: SkillStep): void {
   const last = h.combo === def.steps.length - 1;
   const range = last ? def.p.lastRange! : def.range;
   const half = ((last ? def.p.lastArc! : def.arcDeg) / 2) * DEG;
-  const b = setBlow(Slot.Basic, step.coef, def.dtype, LEVEL_OF[step.weight], step.knock);
+  const weight = tolls(w, last) ? 'heavy' : step.weight;
+  const b = setBlow(Slot.Basic, step.coef * (tolls(w, last) ? 1 + SETS.toll.bonus : 1), def.dtype, LEVEL_OF[weight], step.knock);
   if (hasMod(w, Slot.Basic, SkillMod.bleedEdge)) {
     b.status = Status.Bleed;
     b.time = MODS.bleedEdge.seconds;
@@ -644,7 +658,7 @@ function penance(w: World, def: SkillDef, step: SkillStep): void {
   impactEvent(w, h.combo, h.x, h.z, range, hits);
   if (hits > 0) {
     gainResource(w, last ? def.p.lastGain! : def.gain);
-    feedback(w, LEVEL_OF[step.weight], h.x + h.dirX * range * 0.6, h.z + h.dirZ * range * 0.6, step.shake);
+    feedback(w, LEVEL_OF[weight], h.x + h.dirX * range * 0.6, h.z + h.dirZ * range * 0.6, step.shake);
     swingConnects(w, Slot.Basic, h.x + h.dirX * range * 0.6, h.z + h.dirZ * range * 0.6);
   }
   if (last && hasMod(w, Slot.Basic, SkillMod.thirdHitWave)) {
@@ -963,7 +977,7 @@ function rimeShards(w: World, def: SkillDef, step: SkillStep): void {
   const split = hasMod(w, Slot.Basic, SkillMod.splitShards);
   const shots = (last ? def.p.lastShots! : def.p.shots!) + (split ? MODS.splitShards.shots : 0);
   const fan = (split ? MODS.splitShards.spreadDeg : def.arcDeg) * DEG;
-  const coef = step.coef * (split ? MODS.splitShards.share : 1);
+  const coef = step.coef * (split ? MODS.splitShards.share : 1) * (tolls(w, last) ? 1 + SETS.toll.bonus : 1);
   for (let k = 0; k < shots; k++) {
     const yaw = h.yaw + (k - (shots - 1) / 2) * fan;
     const s = projectileSpec(def.p.projectile!, 0, h.x, h.z, Math.sin(yaw), Math.cos(yaw), def.p.speed!, def.radius, coef);
@@ -974,7 +988,7 @@ function rimeShards(w: World, def: SkillDef, step: SkillStep): void {
     s.gain = def.gain / shots;
     s.knock = step.knock;
     // One swing, one shake: only the middle shard carries the weight.
-    s.weight = k === shots >> 1 ? LEVEL_OF[step.weight] : 0;
+    s.weight = k === shots >> 1 ? LEVEL_OF[tolls(w, last) ? 'heavy' : step.weight] : 0;
     spawnProjectile(w, s);
   }
 }
@@ -1166,6 +1180,7 @@ function startEvade(w: World, input: HeroInput): void {
   h.targetLid = 0;
   h.evadeHits.fill(0);
   h.trailLead = 0;
+  h.slipped = 0;
   useCharge(w, Slot.Evade);
   w.events.push(Ev.Evade, 0, 0, h.x, h.z, dx, dz, HERO.evadeTime);
   if (h.classId !== ClassId.Rimebinder) return;
