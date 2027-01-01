@@ -331,9 +331,18 @@ export async function stageScenes() {
     return { w: c.width, h: c.height, px: await base64(new Blob([data])), jpg: await base64(await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })) };
   };
   const turn = (names, v) => { for (const n of names) LOOKS[n] = v; };
+  let met = false;
   const stageIt = async (scene, seed) => {
     const [run, go] = STAGE[scene];
     await enter(run(seed), seed);
+    // The second hero comes from the network when he is first asked for. A blow that began before that had no ribbon, and only in the first film.
+    if (!met) for (const one of [ClassId.Rimebinder, ClassId.Penitent]) {
+      h.classId = one;
+      views.actors.sync(w, 0);
+      await views.actors.ready(views.lacksFoe(w));
+      views.actors.sync(w, 0);
+    }
+    met = true;
     h.classId = ClassId.Penitent;
     reset(seed);
     go(seed);

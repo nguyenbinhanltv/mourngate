@@ -302,3 +302,24 @@ the right shoulder.
 
 Changed after the vote, and checked on pictures and in numbers but not voted on again: that plate follows the arm by 65 % instead of 42 %, within the same 30°; and his left
 hand has its old way through the basic attacks back (70° in one frame at most in the first), where the voted version turned it over (142°).
+
+## Round 17: the ribbon that should have cooled
+
+`hit-flash` of `screen.mjs` wanted at most 7 frames near white after a contact and found 8. Hiding one part of the effects at a time showed where they come from: the spark
+and the flash on the body are over after 4 or 5 frames, as they should be, and the rest is the ribbon behind the blade, whose edge stays white for most of its 0.16 s.
+
+| Version | Frames near white | Vote |
+|---|---|---|
+| as it was | 8 | |
+| mild: the edge turns gold from the second to the fourth frame behind the steel | 6 | 0 to 12, 18 the same |
+| strong: from the first to the third | 5 | 0 to 12, 18 the same |
+| late: only the fading end, from the fourth to the sixth | 8 | not voted on: it dims the arc and gains nothing |
+
+Ten films of every strength, three judges, one pair twice the same. Every judge was against both, in `pack` 9 to 0. The reasons are one reason: the whiter arc is easier to follow and
+gives the blow its force. **Dropped**, and the switch `cools` is out of the code.
+
+What the votes say about the target: the arc and the spark are two things, and the reference measures them as two (`weapon-sweep`, 0.1 to 0.2 s, and `hit-flash`). The check now
+hides the ribbon when it counts the spark, and keeps the sum as a detail with a limit of 9.
+Tried against faults made on purpose: effects 2.5 times slower give 12 frames for the spark, a ribbon twice as slow gives 13 for the two together, and both fail.
+
+Named by all three judges on both sides: the star of the Rimebinder (`hands.8`), white without a shape and with a flat card in it, and his bolt (`hands.6`), a tube. That is round 18.
