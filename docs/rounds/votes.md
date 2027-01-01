@@ -28,7 +28,7 @@ Three judges who built nothing and were told nothing but `judge.md`. Same seeds 
 | `tongues` | 9 to 0, 0 | **kept** |
 | `puddles` | 7 to 0, 5 | **kept** |
 | `shafts` | 0 to 11, 4 | dropped: "a solid pale tube with a hard edge", "a pale disc without a source" |
-| `gather` | 3 to 2, 7 | dropped: helps in the hall (3 to 0), flattens both boss arenas |
+| `gather` | 3 to 2, 7 | asked again, see the third ballot |
 | `rims` | 3 to 0, 12 | dropped: helps in the darkest scene (3 to 0), not visible in the three others |
 | `bars` | 1 to 2, 9 | dropped: hardly anybody saw it, and a bar at the legs looked wrong |
 | `cold` | 1 to 0, 8 | asked again, see below |
@@ -50,11 +50,11 @@ headlines of the last commits were in view when they started: they knew that cha
 | `scorch` | 7 to 0, 2 | **kept** |
 | `warnings` | 6 to 0, 6 | **kept** |
 | `cold` | 8 to 3, 1 | dropped: calmer bodies in three scenes, but in the dark the strong blue edge is what shows the enemies (`frost-fight` 0 to 2) |
-| `tolls` | 5 to 4, 0 | dropped: two judges want the pillars gone sooner, one wants them to stand |
+| `tolls` | 5 to 4, 0 | asked again, see the third ballot |
 | `flinch` | 0 to 0, 12 | dropped: nobody saw it from this height |
 
 What lost is in commit `ae6da67`, in case a stronger or narrower version is worth a try: `cold` with its edge kept in dark
-places, `rims` stronger, `gather` without the two arenas.
+places, `rims` stronger, `gather` only in halls.
 
 **Defects the judges named on both sides**, which makes them the start of the next round: the white pool of the core skill
 swallows the hero for its first tenth of a second, the shock arc of the swing ends in a hard straight edge, flat slabs of `voidColor`
@@ -63,7 +63,7 @@ and black pillar tops in the crypt, a flat orange block where a beam meets the f
 ### Third ballot: `gather`, `tolls` and `burning` once more
 
 The comparison with the start brought up a fault of the capture tool. The automatic resolution was on, took the long steps of
-the script for a slow machine, and made the pictures softer one after the other, always the new one more than the old one.
+the script for a slow machine, and made the pictures softer one after the other, nearly always the new one more than the old one.
 Measured far from the fight, the new side had lost more than 6 % of its fine relief in 10 of 54 pairs. What won did so in spite
 of it. `shafts`, `rims` and `cold` were equally sharp on both sides, and so were the pairs that `bars` lost. `gather` and `tolls` may
 have lost because of it, and `burning` won on the most unequal pairs, so these three are asked again, with the same scenes at full
@@ -72,3 +72,14 @@ resolution, under the same rule, and this result counts.
 `start.json` had the same fault, and the hero of another class in `frost-fight`. It was recorded again with the repaired tool and
 all switches off, which is the same look as before. A control with all switches off and the scenes in another order
 stays within the limits now; with the old tool it left them by 17.9 % in fine detail.
+
+| Switch | Votes | Result |
+|---|---|---|
+| `burning` | 9 to 0, 0 | **kept**, as before |
+| `tolls` | 7 to 2, 0 | **kept**: the pillars clear sooner, and none stands in front of the hero; one judge prefers two of the old ones |
+| `gather` | 5 to 1, 6 | dropped: wins in the hall (3 to 0) and is not seen elsewhere, short of two thirds |
+
+### Outcome
+
+Seven kept: `tongues`, `puddles`, `burning`, `ribbon`, `scorch`, `warnings`, `tolls`. Six taken out: `shafts`, `gather`, `rims`, `bars`,
+`cold`, `flinch`. Nine judges, 192 votes on changes.

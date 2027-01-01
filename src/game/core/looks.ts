@@ -16,6 +16,8 @@ export const LOOKS = {
   burning: 1,
   /** A swing has one ribbon, and the steel draws it. The painted arcs of the basic attack and the core skill flew beside the sword. */
   ribbon: 1,
+  /** In the ultimate the first toll is the loudest, and no pillar stands between the camera and the hero. */
+  tolls: 1,
   /** Warnings lie above everything that the hero paints on the ground. */
   warnings: 1,
 } satisfies Record<string, number>;
