@@ -1,7 +1,7 @@
 import { mix, vec3 } from 'three/tsl';
 import { E, R } from '../particles';
 import { alignY, decal, easeOut, emitRing, FROST, line, noise, preset, punch, ramp, rgb, ring, rng, rnd, span, ss, type F, type V2, type V3 } from '../shared';
-import { cracks, rime } from './looks';
+import { cracks, icy, rime } from './looks';
 
 const SPIKES = 34;
 const HIT = 0.15;
@@ -47,7 +47,7 @@ export default preset({
       },
       look(c, p) {
         const hot = punch(c.p, HIT + 0.03, 0.02, 0.6, 1.6).mul(0.42);
-        return { color: mix(rgb(0x6f9cb8), rgb(0xd6ecf6), p.y.clamp(0, 1)) as unknown as V3, roughness: 0.18, emissive: ramp(hot.add(ss(0.2, 1, p.y).mul(0.2)) as F, FROST) };
+        return icy(p, c.i.add(c.seed.mul(9)) as F, ramp(hot, FROST), { color: mix(rgb(0x6f9cb8), rgb(0xd6ecf6), p.y.clamp(0, 1)) as unknown as V3, roughness: 0.18, emissive: ramp(hot.add(ss(0.2, 1, p.y).mul(0.2)) as F, FROST) });
       },
     });
     b.stream(0, HIT, 60, (i) => emitRing(E.frostMote, i.x, 0.1, i.z, i.radius * rng.range(0.4, 1), 1, -1, 0.2, 1));

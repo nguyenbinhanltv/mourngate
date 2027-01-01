@@ -129,3 +129,33 @@ Six stills and two films of four by three frames, three judges, one pair twice t
 A defect was seen 13 times in the old pictures and twice in the new ones. The five votes for "the same" are four on the films, where he walks past in half a
 second, and one on a still with two haulers. The fights `crypt-fight` and `cantor` were photographed too and left out of the ballot: nobody covers him
 there, and the pictures with and without the switch are the same to the pixel.
+
+## Round 8: cold bodies, and the ice round them
+
+### `cold` for the third time
+
+Fourteen stills and a film of six frames, three judges, one pair twice the same. Judged as taste.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `cold` | a chilled body is a filled pale shape with rime on head and shoulders, without the bright edge on every fold | 0 to 28, 17 | dropped |
+
+It did what the critique in `bodies.md` asked for: the share of pixels that stand out from their neighbours fell from 24 to 17 % in `chilled.1`. The judges
+want the opposite. Dark bodies with crisp edges stand out from snow, from the red of a warning and in the dark; pale ones melt into the ground. The
+finding "cold turns bodies into wire" is closed: what the critic counted as noise is what shows the enemies. Do not try it a fourth time.
+
+All three named one defect on both sides, without being asked about it: the ice round a frozen enemy looks like plain, flat cones, "placeholder shapes".
+
+### `ice`
+
+Ten stills and a film of eight frames, three other judges, one pair twice the same. A repair of that defect, called so before the vote.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `ice` | crystals of every size with clear depths, cracks, bright edges and rime at the foot, the tall ones behind the body; the same skin on all ice of the second hero. It was six equal cones in one colour ramp | 17 to 2, 14 | **kept** |
+
+The count was first run as taste, and there it fails: 17 of 33 votes is less than two thirds, because "the same" counts for the old picture. As a repair it
+passes: 2 of 33 for the old one, and no scene type lost. Six of the 14 are on `hall-fight.3` and `frost-fight.6`, where one small crystal is in the picture.
+Both votes against it are on `frost.3`: the streaks in the spikes are "busy noise". If the ice is touched again, begin there.
+
+Named on both sides: damage numbers print over each other.

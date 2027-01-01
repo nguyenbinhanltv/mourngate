@@ -32,5 +32,7 @@ export const LOOKS = {
   clods: 1,
   /** Behind somebody large the hero is drawn in front, before a soft shade. He was a dim shape with the skulls of a hauler showing through. */
   seen: 1,
+  /** Ice has clear depths, pale cracks, bright edges and rime at its foot, and grows round a body in crystals of every size. It was six plain cones. */
+  ice: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

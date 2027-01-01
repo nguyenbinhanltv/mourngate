@@ -7,8 +7,11 @@ import { ENEMIES } from '../../sim/tuning';
 import { E } from '../particles';
 import { alignY, blended, cloneGeometry, emit, FROST, GOLD, line, noise, Order, ramp, rgb, rnd, ss, TAU, UMBRA, type F, type V2, type V3, type V4 } from '../shared';
 import type { LiveView } from './live-projectiles';
+import { icy } from './looks';
 
-const SPIKES = 6;
+const SPIKES = 15;
+/** So many of them are tall, and the rest is a crust of small ones at the feet. */
+const TALL = 7;
 const SPRITES = 48;
 const FROZEN = 28;
 /** Sprite kinds: flames of a burning body, halo of a stunned one, skin of a warded one. */
@@ -73,23 +76,39 @@ export function createAfflictions(): LiveView {
   const ice = cloneGeometry('spike');
   ice.setAttribute('iFoot', iFoot);
   ice.setAttribute('iForm', iForm);
-  const iceMaterial = new MeshStandardNodeMaterial({ roughness: 0.16 });
+  const iceMaterial = new MeshStandardNodeMaterial();
   {
     const f = attribute('iFoot', 'vec4') as unknown as V4;
     const g = attribute('iForm', 'vec4') as unknown as V4;
     const i = instanceIndex.toFloat() as unknown as F;
     const k = i.mod(SPIKES) as F;
-    const a = k.div(SPIKES).add(g.z).mul(TAU) as F;
-    const lean = vec3(a.sin().mul(0.34), 1, a.cos().mul(0.34)).normalize() as unknown as V3;
-    const tall = g.y.mul(rnd(k.add(g.z.mul(37)) as F, 2).mul(0.45).add(0.42)).mul(f.w);
-    const wide = g.x.mul(0.42);
+    const on = look('ice');
+    const own = k.add(g.z.mul(37)) as F;
+    const a = mix(k.div(6).add(g.z).mul(TAU), k.mul(2.4).add(g.z.mul(TAU)).add(rnd(own, 3).mul(0.5)), on) as F;
+    const small = ss(TALL - 0.6, TALL - 0.4, k) as F;
+    // The tall ones stand behind the body and frame it: in front they would hide who it is.
+    const eye = normalize((cameraPosition as unknown as V3).xz.sub(f.xz)) as unknown as V2;
+    const behind = vec2(a.sin(), a.cos()).dot(eye).mul(-0.5).add(0.5) as F;
+    const out = mix(float(0.34), mix(rnd(own, 4).mul(0.24).add(0.14), rnd(own, 4).mul(0.35).add(0.3), small), on) as F;
+    const lean = vec3(a.sin().mul(out), 1, a.cos().mul(out)).normalize() as unknown as V3;
+    const tall = g.y.mul(mix(
+      rnd(own, 2).mul(0.45).add(0.42).mul(ss(5.6, 5.4, k)),
+      mix(mix(float(0.34), float(0.9), behind).mul(rnd(own, 2).mul(0.4).add(0.72)), rnd(own, 2).mul(0.14).add(0.15), small),
+      on,
+    )).mul(f.w);
+    const wide = g.x.mul(mix(ss(5.6, 5.4, k).mul(0.42), mix(rnd(own, 5).mul(0.14).add(0.3), rnd(own, 5).mul(0.1).add(0.22), small), on));
+    const away = g.x.mul(mix(float(0.82), mix(rnd(own, 6).mul(0.16).add(0.72), rnd(own, 6).mul(0.22).add(0.86), small), on));
     iceMaterial.positionNode = Fn(() => {
       normalLocal.assign(normalize(alignY(normalLocal.mul(vec3(tall, wide, tall)) as V3, lean)));
-      return alignY(positionGeometry.mul(vec3(wide, tall, wide)) as V3, lean).add(f.xyz).add(vec3(a.sin().mul(g.x).mul(0.82), 0, a.cos().mul(g.x).mul(0.82)));
+      return alignY(positionGeometry.mul(vec3(wide, tall, wide)) as V3, lean).add(f.xyz).add(vec3(a.sin().mul(away), 0, a.cos().mul(away)));
     })();
-    const y = varying(positionGeometry.y) as unknown as F;
-    iceMaterial.colorNode = mix(rgb(0x6f9cb8), rgb(0xd6ecf6), y.clamp(0, 1));
-    iceMaterial.emissiveNode = ramp(y.clamp(0, 1).mul(0.2).add(0.08) as F, FROST);
+    const p = varying(positionGeometry) as unknown as V3;
+    const skin = icy(p, varying(own) as unknown as F, null, {
+      color: mix(rgb(0x6f9cb8), rgb(0xd6ecf6), p.y.clamp(0, 1)) as unknown as V3, emissive: ramp(p.y.clamp(0, 1).mul(0.2).add(0.08) as F, FROST), roughness: 0.16,
+    });
+    iceMaterial.colorNode = skin.color;
+    iceMaterial.emissiveNode = skin.emissive!;
+    iceMaterial.roughnessNode = skin.roughness as F;
   }
   const clusters = new Mesh(ice, iceMaterial);
   const object = new Group();

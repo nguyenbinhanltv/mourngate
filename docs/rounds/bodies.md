@@ -43,7 +43,7 @@ Pictures: `artifacts/rounds/critic-bodies/still` and `film`, seeds 3, 4, 5, at 1
 
 ### Fixes, by impact on the player
 
-1. **Make cold a tint, not a net.**
+1. **Make cold a tint, not a net.** Closed in round 8: voted on three times and lost, see `votes.md`.
    - Touches: nearly every fight. Change of Vow chills for 3 s and is ready every 6 s; the second hero chills with his basic attack.
    - Change: take the cold rim from the smooth normal of the mesh, not from the normal map, and cut its strength to about a third. Let the tint of the skin carry the state and keep half of the body's own colour. Show "frozen" with ice or mist at the feet.
    - It worked when: chilled husks have less than 3 % standing-out pixels in `crypt-fight.3` and `.4`, and somebody who sees the picture for two seconds counts the enemies right.

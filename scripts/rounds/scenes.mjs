@@ -16,6 +16,8 @@ export const SCENES = {
   ultimate: 'the ultimate at its blow, in a pack',
   nail: 'the Last Nail ends an elite in a pack; odd seeds the first hero, even ones the second',
   fallen: 'the hero walks up to his own dead; odd seeds the first hero in the crypt, even ones the second in the snow',
+  chilled: 'nine bodies around the hero: a third as they are, a third chilled, a third frozen; odd seeds in the crypt, even ones in the snow; from 3 on the second hero',
+  frost: 'the second hero in a pack: odd seeds the ice out of the floor, even ones the shell of shards round him',
   hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
@@ -190,6 +192,30 @@ export async function stageScenes() {
       play(6);
       press(Slot.Basic);
       play(2);
+    }],
+    frost: [() => CAMPAIGN, (s) => {
+      h.classId = ClassId.Rimebinder;
+      ring(s);
+      press(s % 2 ? Slot.Tactical : Slot.Guard);
+      play(s % 2 ? 42 : 34);
+    }],
+    chilled: [() => CAMPAIGN, (s) => {
+      h.classId = s < 3 ? ClassId.Penitent : ClassId.Rimebinder;
+      const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
+      visit(spot.x, spot.z, 0.6);
+      const kinds = [EnemyType.Husk, EnemyType.Oathbound, EnemyType.Votary, EnemyType.Hauler];
+      const state = [];
+      for (let k = 0; k < 9; k++) state[foe(kinds[(k * 3 + s) % 4], Math.sin(k * 0.7 + s) * (2.1 + (k % 3) * 0.8), Math.cos(k * 0.7 + s) * (2.1 + (k % 3) * 0.8))] = (k + s) % 3;
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 1, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      for (let n = 0; n < 24; n++) {
+        for (let i = 0; i < e.cap; i++) if (e.life[i]) {
+          e.maxHp[i] = e.hp[i] = 1e5;
+          if (state[i] === 1) e.chill[i] = 3;
+          // First they walk, so that nobody freezes in the pose of birth.
+          if (state[i] === 2 && n > 10) e.freeze[i] = 3;
+        }
+        play(1);
+      }
     }],
     hidden: [(s) => (s === 5 || s === 6 ? { kind: 'bossrush', tier: 0, seed: 11 } : CAMPAIGN), (s) => {
       const man = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;

@@ -1,7 +1,7 @@
 import { mix, vec3 } from 'three/tsl';
 import { E, R } from '../particles';
 import { alignY, DANGER, decal, easeOut, emit, emitRing, FROST, light, line, noise, preset, punch, ramp, rgb, ring, rnd, span, ss, TAU, type F, type V2, type V3 } from '../shared';
-import { rime } from './looks';
+import { icy, rime } from './looks';
 
 const HIT = 0.72;
 const SPIKES = 9;
@@ -26,7 +26,11 @@ export default preset({
       },
       look(c, p) {
         const fuse = ss(HIT * 0.55, HIT, c.p).mul(c.p.mul(c.p).mul(150).sin().mul(0.5).add(0.5));
-        return { color: mix(rgb(0x6f9cb8), rgb(0xd6ecf6), p.y.clamp(0, 1)) as unknown as V3, roughness: 0.18, emissive: mix(ramp(p.y.clamp(0, 1).mul(0.22).add(0.1) as F, FROST), ramp(fuse.mul(0.62) as F, DANGER), fuse.mul(ss(0.9, 0, p.y))) as unknown as V3 };
+        const red = ramp(fuse.mul(0.62) as F, DANGER);
+        const glows = fuse.mul(ss(0.9, 0, p.y)) as F;
+        return icy(p, c.i.add(c.seed.mul(9)) as F, red.mul(glows) as V3, {
+          color: mix(rgb(0x6f9cb8), rgb(0xd6ecf6), p.y.clamp(0, 1)) as unknown as V3, roughness: 0.18, emissive: mix(ramp(p.y.clamp(0, 1).mul(0.22).add(0.1) as F, FROST), red, glows) as unknown as V3,
+        });
       },
     });
     b.ground('burst', {

@@ -383,7 +383,7 @@ function gridGeometry(nu: number, nv: number): BufferGeometry {
   g.setIndex(idx);
   return g;
 }
-/** Irregular crystal: five sides, tip off centre, height 1, foot radius 1, flat faces. */
+/** Irregular crystal: five sides, tip off centre, height 1, foot radius 1, flat faces. uv = how far to the left and to the right edge of a face, 0..1. */
 function spikeGeometry(): BufferGeometry {
   const n = 5;
   const ringAt = (y: number, r: number, twist: number, i: number): [number, number, number] => {
@@ -392,19 +392,21 @@ function spikeGeometry(): BufferGeometry {
     return [Math.cos(a) * k, y, Math.sin(a) * k];
   };
   const pos: number[] = [];
-  const tri = (a: number[], b: number[], c: number[]): void => void pos.push(...a, ...b, ...c);
+  const edges: number[] = [];
+  const tri = (a: number[], b: number[], c: number[], ...uv: number[]): void => void (pos.push(...a, ...b, ...c), edges.push(...uv));
   const tip = [0.12, 1, -0.08];
   for (let i = 0; i < n; i++) {
     const a = ringAt(-0.1, 0.8, 0, i);
     const b = ringAt(-0.1, 0.8, 0, i + 1);
     const c = ringAt(0.55, 0.72, 0.18, i);
     const d = ringAt(0.55, 0.72, 0.18, i + 1);
-    tri(a, c, b);
-    tri(b, c, d);
-    tri(c, tip, d);
+    tri(a, c, b, 0, 1, 0, 1, 1, 0);
+    tri(b, c, d, 1, 0, 0, 1, 1, 0);
+    tri(c, tip, d, 0, 1, 0, 0, 1, 0);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(edges), 2));
   g.computeVertexNormals();
   return g;
 }

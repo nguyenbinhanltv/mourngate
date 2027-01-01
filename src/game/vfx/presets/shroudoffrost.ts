@@ -1,7 +1,7 @@
 import { mix, vec2, vec3 } from 'three/tsl';
 import { E, R } from '../particles';
 import { alignY, arcPoint, easeOut, emitRing, FROST, line, noise, preset, punch, ramp, rgb, ring, rnd, span, ss, TAU, type F, type V2, type V3 } from '../shared';
-import { rime } from './looks';
+import { icy, rime } from './looks';
 
 const HIT = 0.14;
 const SHARDS = 18;
@@ -50,7 +50,10 @@ export default preset({
         const wide = tall.mul(0.16);
         return { p: alignY(p.mul(vec3(wide, tall, wide)) as V3, lean).add(vec3(a.sin().mul(r), 0, a.cos().mul(r))) as V3, n: alignY(n.mul(vec3(1, 0.16, 1)) as V3, lean) };
       },
-      look: (c, p) => ({ color: rgb(0xa9cfe6), roughness: 0.2, emissive: ramp(punch(c.p, HIT + 0.08, 0.04, 0.8, 1.5).mul(0.4).add(p.y.mul(0.16)) as F, FROST) }),
+      look(c, p) {
+        const hot = punch(c.p, HIT + 0.08, 0.04, 0.8, 1.5).mul(0.4) as F;
+        return icy(p, c.i, ramp(hot, FROST), { color: rgb(0xa9cfe6), roughness: 0.2, emissive: ramp(hot.add(p.y.mul(0.16)) as F, FROST) });
+      },
     });
     b.cue(HIT, (i) => {
       ring(R.frostShock, i.x, 0.05, i.z, i.radius * 1.05, 0.36);
