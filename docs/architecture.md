@@ -53,6 +53,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/profile.ts` | `createProfile()`, inventory operations (pure functions on Profile returning success) |
 | `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws |
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
+| `systems/mark.ts` | `readMark`, `markHash`: the time of a friend in the part of the address behind the `#`. Anybody can write one, so it is only shown and never reaches the save |
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
 | `systems/levels/bells.ts` | `placeBells(level, plan, seed)`: one or two standing bells in a finished undervault, with dice of its own, so that no seed changes its halls |

@@ -1,6 +1,7 @@
 import type { World } from './sim/world';
 import type { CraftCost } from './systems/crafting';
 import type { EquipSlotT, Item, Profile } from './systems/items';
+import type { Mark } from './systems/mark';
 import type { HeroStats } from './systems/stats';
 
 export type PanelId = 'character' | 'skills' | 'paragon' | 'smith' | 'stash' | 'waypoint' | 'settings' | 'pause' | 'death' | 'title' | 'help';
@@ -58,6 +59,8 @@ export interface RunSummary {
   wave: number;
   unlockedTier: number;
   tier: number;
+  /** Who won it. He may have changed since. */
+  classId: number;
   detail: RunDetail;
   /** The same kind of run on the same tier before this one: best time of a win (0 = none) and best wave. `record` = this run beat it. */
   before: { time: number; wave: number };
@@ -107,6 +110,8 @@ export interface GameApi {
   readonly panel: PanelId | null;
   readonly run: RunOptions | null;
   readonly summary: RunSummary | null;
+  /** The time of a friend on a daily descent, out of the link that opened the page. */
+  readonly mark: Mark | null;
   readonly loading: number;
   readonly backend: 'webgpu' | 'webgl2' | 'pending';
 

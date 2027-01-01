@@ -213,7 +213,7 @@ export class RunRules {
     const { kind, tier, daily } = this.opts;
     const { wave, victory } = w.director;
     const line: RunRecord = {
-      day: daily ?? localDay(), kind, tier, classId: this.foughtAs < 0 ? w.hero.classId : this.foughtAs, victory: victory > 0, time: this.time, kills: w.run.kills, wave, bestHit: w.run.maxHit, daily: daily !== undefined,
+      day: daily ?? localDay(), kind, tier, classId: this.fighter, victory: victory > 0, time: this.time, kills: w.run.kills, wave, bestHit: w.run.maxHit, daily: daily !== undefined,
     };
     if (this.line) Object.assign(this.line, line);
     else {
@@ -228,12 +228,16 @@ export class RunRules {
     p.bests[kind][tier] = { time: kind === 'waves' ? 0 : line.time, wave };
   }
 
+  private get fighter(): number {
+    return this.foughtAs < 0 ? this.w.hero.classId : this.foughtAs;
+  }
+
   private summary(): RunSummary {
     const { w, record } = this;
     const { kind, tier, daily = null } = this.opts;
     this.note();
     return {
-      kind, tier, daily, victory: kind === 'waves' ? record : w.director.victory > 0, time: this.time, kills: w.run.kills, gold: Math.round(w.run.gold), items: this.items,
+      kind, tier, daily, classId: this.fighter, victory: kind === 'waves' ? record : w.director.victory > 0, time: this.time, kills: w.run.kills, gold: Math.round(w.run.gold), items: this.items,
       wave: w.director.wave, unlockedTier: this.unlockedTier, detail: runDetail(w), before: this.before, record, waits: this.waits,
     };
   }

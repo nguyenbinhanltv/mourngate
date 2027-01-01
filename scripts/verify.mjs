@@ -45,6 +45,8 @@ async function enter(page, query) {
   await until(page, 'window.__game.panel === null');
   await page.waitForTimeout(300);
 }
+/** Seconds as the game's clock shows them. */
+const clockOf = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png` });
 const hero = (page) => page.evaluate(() => { const h = __game.world.hero; return { x: h.x, z: h.z, hp: h.hp, res: h.resource, state: h.state, dead: h.dead }; });
 /** Screen position of a point next to the hero. */
@@ -408,6 +410,16 @@ const CHECKS = {
     const told = await page.locator('.summary .unlocked').innerText();
     ensure(told.includes('First win today') && told.includes(String(promise.reward.ash)), 'the end screen does not tell of the reward of the day');
     ensure(after.reward === null && Math.abs(after.best - end.time) < 0.01, 'the day does not remember its best time');
+    // One line for a friend: copied, and with a link that carries the time to beat.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('button', { name: 'Copy for a friend' }).click();
+    await page.getByRole('button', { name: 'Copied' }).waitFor();
+    const line = await page.evaluate(() => navigator.clipboard.readText());
+    const link = line.split(' ').at(-1);
+    note('line', line);
+    ensure(line.includes(clockOf(end.time)) && named.every((n) => line.includes(n)), 'the copied line does not tell the time and the afflictions');
+    ensure(link.endsWith(`#mark=${promise.day}.${end.tier}.${Math.floor(end.time)}`), 'the link does not carry the time to beat');
+    await shot(page, '10-daily-copied');
     ensure(after.ash >= promise.ash + promise.reward.ash && after.sigils >= promise.sigils + promise.reward.sigils, 'the reward of the day was not paid');
     await page.evaluate(() => { __game.leaveRun(); });
     await until(page, '__game.loading >= 1 && __game.run.kind === "campaign"', 30000);
@@ -415,7 +427,26 @@ const CHECKS = {
     await page.getByRole('radio', { name: /Day's Descent/ }).click();
     await page.waitForTimeout(300);
     await shot(page, '10-daily-done');
-    ensure((await page.locator('.road .record').innerText()).includes('Reward of the day taken'), 'the waypoint still offers the reward');
+    ensure((await page.locator('.road .record').first().innerText()).includes('Reward of the day taken'), 'the waypoint still offers the reward');
+    // The crossroads still know the descent. Where the clipboard is closed, the line itself stands there, selected.
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException('closed', 'NotAllowedError')); });
+    await page.getByRole('button', { name: 'Copy for a friend' }).click();
+    await page.getByLabel('Copy this line').waitFor();
+    await shot(page, '10-daily-by-hand');
+    const picked = await page.evaluate(() => { const e = document.activeElement; return e.value?.slice(e.selectionStart, e.selectionEnd); });
+    ensure(picked?.endsWith(new URL(link).hash), 'without a clipboard the line is not there to be copied by hand');
+    // The friend opens the link in a game of his own.
+    const other = await page.context().browser().newContext({ viewport: { width, height } });
+    try {
+      const friend = await other.newPage();
+      await open(friend);
+      await friend.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
+      await friend.locator('.title .mark').waitFor();
+      await shot(friend, '10-daily-friend');
+      const news = await friend.locator('.title .mark').innerText();
+      note('news', news);
+      ensure(news.includes(clockOf(end.time)), 'the title does not tell the time of the friend');
+    } finally { await other.close(); }
   },
   /** Size of the numbers, warning colours and flashes: set by hand, seen in the fight, kept over a reload. */
   async sight(page, note) {

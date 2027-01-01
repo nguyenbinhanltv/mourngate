@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { localDay } from '../../run-rules';
 import { TIERS } from '../../systems/tiers';
 import { getIcon } from '../icons';
 import { useGame } from '../use-game';
-import { Logo, Rail, Rule } from './art';
+import { Glyph, Logo, Rail, Rule } from './art';
 import { Effigy } from './item-art';
+import { markNews } from './run-text';
 import { skillOf } from './skill-text';
 import { Btn, CLASSES, CUE, cx, Strip } from './ui';
 
@@ -94,6 +96,7 @@ export function TitleScreen(): ReactNode {
       <nav className="title-nav" aria-label="Main menu">
         <Btn kind="blood" className="btn-big" data-autofocus onClick={() => void game.startRun({ kind: 'campaign', tier: Math.min(p.tier, p.tierUnlocked) })}>{veteran ? 'Return to Mourngate' : 'Enter Mourngate'}</Btn>
         <p>{veteran ? <>Level {p.level}, {TIERS[Math.min(p.tier, p.tierUnlocked)]!.name}</> : 'Both heroes share one reliquary and one road.'}</p>
+        {game.mark && <p className="mark"><Glyph name="aim" />{markNews(game.mark, localDay())}</p>}
         <div><Btn glyph="gear" onClick={() => game.openPanel('settings')}>Settings</Btn><Btn glyph="book" onClick={() => game.openPanel('help')}>Controls</Btn></div>
       </nav>
     </div>

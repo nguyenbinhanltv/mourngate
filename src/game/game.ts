@@ -13,6 +13,7 @@ import { HERO } from './sim/tuning';
 import { createInput, type HeroInput, type World } from './sim/world';
 import * as craft from './systems/crafting';
 import { afflictionsOf, dailyBest, dailyReward, dailySeed } from './systems/daily';
+import type { Mark } from './systems/mark';
 import { generateDungeon } from './systems/dungeon-gen';
 import type { EquipSlotT, Item, Profile } from './systems/items';
 import { buildArena } from './systems/levels/arena';
@@ -50,6 +51,7 @@ export class Game implements GameApi {
   panel: PanelId | null = null;
   run: RunOptions | null = null;
   summary: RunSummary | null = null;
+  mark: Mark | null = null;
   loading = 0;
   backend: GameApi['backend'] = 'pending';
 
@@ -307,6 +309,11 @@ export class Game implements GameApi {
       case 'bossrush': return buildArena('boss', { boss: true, seed });
       case 'waves': return buildArena(seed % 2 ? 'snow' : 'crypt', { seed });
     }
+  }
+
+  setMark(mark: Mark | null): void {
+    this.mark = mark;
+    this.notify();
   }
 
   daily(tier: number): DailyDescent {

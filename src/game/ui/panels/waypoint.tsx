@@ -5,7 +5,8 @@ import { TIERS, dungeonAffixesOf, isTierUnlocked, monsterLevel, rollDungeonAffix
 import { STATION_NAMES } from '../loot-labels';
 import { useGame } from '../use-game';
 import { Glyph, Payment, Rail, Rule, type GlyphName } from './art';
-import { DAILY_NAME, dayName, nameOfRun, outcome, ROAD_NAMES } from './run-text';
+import { CopyLine, page } from './copy-line';
+import { DAILY_NAME, dayName, markVerdict, nameOfRun, outcome, ROAD_NAMES, shareLine } from './run-text';
 import { Btn, CLASSES, clock, CloseBtn, CUE, int, Strip, Tabs } from './ui';
 
 /** The daily descent stands among the roads, although it is a descent like the others with everything fixed. */
@@ -13,7 +14,7 @@ type Road = RunKind | 'daily';
 const ROADS: readonly { id: Road; name: string; glyph: GlyphName; line: string; text: string }[] = [
   { id: 'campaign', name: ROAD_NAMES.campaign, glyph: 'gate', line: 'From the gate to the last bell', text: 'Leave the town by the lower gate and follow the sunken road, chapel by chapel, to the thing that rings beneath it.' },
   { id: 'dungeon', name: ROAD_NAMES.dungeon, glyph: 'bones', line: 'New halls each time, with afflictions', text: 'The crypts under the town never stay in one shape. Clear the halls, open the inner gate, kill what sleeps behind it.' },
-  { id: 'daily', name: DAILY_NAME, glyph: 'moon', line: 'The same for everyone until midnight', text: 'One descent a day: the same halls, the same dead and the same afflictions, however often you go. Your first win on each difficulty pays extra.' },
+  { id: 'daily', name: DAILY_NAME, glyph: 'moon', line: 'The same for everyone until midnight', text: 'The same halls, dead and afflictions all day, however often you go. Your first win on each difficulty pays extra.' },
   { id: 'bossrush', name: ROAD_NAMES.bossrush, glyph: 'bell', line: 'Every great enemy, one after another', text: 'No halls and no rest: the great ones step into the ring in turn. Your time is carved into the gate.' },
   { id: 'waves', name: ROAD_NAMES.waves, glyph: 'hourglass', line: 'Hold the ring until you fall', text: 'Wave after wave, each stronger than the one before. The vigil ends when you do.' },
 ];
@@ -52,6 +53,9 @@ function Roads(): ReactNode {
   const affixes = id === 'daily' ? dungeonAffixesOf(daily.afflictions) : id === 'dungeon' ? rolled : [];
   const reward = affixes.reduce((m, a) => m * (1 + a.reward), 1);
   const def = TIERS[tier]!;
+  const mark = game.mark?.day === daily.day ? game.mark : null;
+  /** The best descent of today on this difficulty, while the history still knows it. */
+  const won = daily.best > 0 && p.history.find((r) => r.daily && r.victory && r.day === daily.day && r.tier === tier && Math.floor(r.time) === Math.floor(daily.best));
   const dead = id === 'daily' ? undefined : p.fallen[id];
   const start = (): void => {
     const opts: RunOptions = id === 'daily' ? { kind: 'dungeon', tier, daily: daily.day } : id === 'dungeon' ? { kind: id, tier, seed } : { kind: id, tier };
@@ -63,7 +67,7 @@ function Roads(): ReactNode {
         <div className="roads-list" role="radiogroup" aria-label="Destination">
           {ROADS.map((r) => (
             <button key={r.id} type="button" role="radio" aria-checked={r.id === id} data-autofocus={r.id === id || undefined} onClick={() => { game.playUi(CUE.click); setId(r.id); }} onDoubleClick={start}>
-              <Glyph name={r.glyph} /><span><b>{r.name}</b><small>{r.line}</small></span>
+              <Glyph name={r.glyph} /><span><b>{r.name}</b><small>{r.id === 'daily' && mark ? `Your friend needed ${clock(mark.time)} on ${TIERS[mark.tier]!.name}` : r.line}</small></span>
             </button>
           ))}
           {game.run && game.run.kind !== 'campaign' && <Btn glyph="door" onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}
@@ -75,6 +79,7 @@ function Roads(): ReactNode {
           {id === 'waves' && <p className="record">Longest vigil <b>{p.bestWave > 0 ? `wave ${p.bestWave}` : 'none yet'}</b></p>}
           {dead && <p className="record"><span>Your own dead lies there since {id === 'waves' ? 'wave' : 'round'} {dead.wave}</span><span><b><Payment ash={dead.ash} sigils={0} /></b></span></p>}
           {id === 'daily' && <p className="record"><span>Best time today: <b>{daily.best > 0 ? clock(daily.best) : 'none yet'}</b></span><DayReward reward={daily.reward} /></p>}
+          {id === 'daily' && mark?.tier === tier && <p className="record"><span>Your friend's time: <b>{clock(mark.time)}</b></span><span>{daily.best > 0 ? <b>{markVerdict(mark, daily.best)}</b> : 'Not beaten yet'}</span></p>}
           <Rule />
           <div className="tiers" role="radiogroup" aria-label="Difficulty">
             {TIERS.map((t, i) => {
@@ -99,7 +104,10 @@ function Roads(): ReactNode {
           )}
         </div>
       </div>
-      <footer className="actions"><Btn kind="blood" className="btn-big" onClick={start}>Set out</Btn></footer>
+      <footer className="actions">
+        <Btn kind="blood" className="btn-big" onClick={start}>Set out</Btn>
+        {id === 'daily' && won && <CopyLine key={tier} className="btn-big" line={shareLine(won, page())}>Copy for a friend</CopyLine>}
+      </footer>
     </>
   );
 }
