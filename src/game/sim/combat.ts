@@ -2,17 +2,19 @@ import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
 import { Affix, Anim, BuffId, ClassId, DamageType, EnemyState, HeroState, Life, Reaction, Slot, Status, Tier } from '../core/ids';
 import { clamp, clamp01 } from '../core/math';
+import { SetId } from '../systems/item-sets';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { DungeonAffix } from '../systems/tiers';
 import { bellHearsBlow, bellHearsDeath } from './bells';
 import { contractHearsDeath, firstFall, xpShare } from './contracts';
+import { fallHere } from './fallen';
 import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
-import { AFFIX, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, RANK, REACTION, SKILLS, STATUS, TIER_SCALE } from './tuning';
-import { REACTION_COUNT, type World } from './world';
+import { AFFIX, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE } from './tuning';
+import { REACTION_COUNT, type HeroSim, type World } from './world';
 
 /**
  * Damage in both directions, statuses, reactions and everything a kill sets off. Secondary explosions never hit at
@@ -24,6 +26,8 @@ const near = new Int16Array(CAP.enemies);
 
 export const hasMod = (w: World, slot: number, bit: number): boolean => (w.stats.skillMods[slot]! & bit) !== 0;
 export const hasPower = (w: World, bit: number): boolean => (w.stats.powers & bit) !== 0;
+/** True when the set (SetId) is whole. */
+export const wears = (w: World, set: number): boolean => w.stats.set === set;
 const hasDungeonAffix = (w: World, bit: number): boolean => (w.tier.affixes & bit) !== 0;
 export const areaScale = (w: World): number => w.stats.areaSize;
 
@@ -95,12 +99,14 @@ export interface Blow {
   versusWeak: number;
   /** Always overpowers a bleeding enemy. */
   tears: boolean;
+  /** Takes all that is left, at least. */
+  ends: boolean;
   /** Source of the damage, or -1 = the skill in `slot`. */
   source: number;
   /** World.tick at which whatever strikes here was cast, 0 = just now: the blows of one wave, orb or volley share it. */
   cast: number;
 }
-const blow: Blow = { slot: 0, coef: 0, dtype: 0, weight: 0, knock: 0, stagger: 1, status: 0, time: 0, power: 0, versusCold: 0, versusWeak: 0, tears: false, source: -1, cast: 0 };
+const blow: Blow = { slot: 0, coef: 0, dtype: 0, weight: 0, knock: 0, stagger: 1, status: 0, time: 0, power: 0, versusCold: 0, versusWeak: 0, tears: false, ends: false, source: -1, cast: 0 };
 
 export function setBlow(slot: number, coef: number, dtype: number, weight: number, knock: number): Blow {
   blow.slot = slot;
@@ -115,6 +121,7 @@ export function setBlow(slot: number, coef: number, dtype: number, weight: numbe
   blow.versusCold = 0;
   blow.versusWeak = 0;
   blow.tears = false;
+  blow.ends = false;
   blow.source = -1;
   blow.cast = 0;
   return blow;
@@ -136,7 +143,9 @@ export function strikeEnemy(w: World, i: number, b: Blow, dx: number, dz: number
   }
   if (b.versusCold > 0 && (frozen || e.chill[i]! > 0)) amount *= 1 + b.versusCold;
   if (b.versusWeak > 0 && e.hp[i]! < e.maxHp[i]! * MODS.finalVerse.below) amount *= 1 + b.versusWeak;
-  const stagger = SKILLS[w.hero.classId]![b.slot]?.stagger ?? 0;
+  if (b.ends) amount = Math.max(amount, e.hp[i]! + e.shield[i]!);
+  let stagger = SKILLS[w.hero.classId]![b.slot]?.stagger ?? 0;
+  if (b.slot === Slot.Basic && b.weight >= HEAVY && wears(w, SetId.toll)) stagger *= SETS.toll.stagger;
   if (addStagger(w, i, stagger * b.stagger * s.staggerPower)) flags |= HitFlag.Stagger;
 
   const x = e.x[i]!;
@@ -421,6 +430,14 @@ function helpless(w: World, i: number): void {
   e.stateDur[i] = e.stateT[i]! + seconds;
 }
 
+/** True when the Last Nail would end enemy i now. */
+export function nailReady(w: World, i: number): boolean {
+  const e = w.enemies;
+  if (e.life[i] !== Life.Alive || e.tier[i] !== Tier.Elite || e.state[i] === EnemyState.Spawn) return false;
+  const below = e.status[i]! & Status.Staggered ? NAIL.belowOpen : NAIL.below;
+  return e.hp[i]! < e.maxHp[i]! * below * (wears(w, SetId.nails) ? SETS.nails.below : 1);
+}
+
 /** Fills the stagger bar of elites and bosses. True when this filled it: the enemy is open now. */
 function addStagger(w: World, i: number, amount: number): boolean {
   const e = w.enemies;
@@ -622,6 +639,21 @@ export function skillCost(w: World, slot: number): number {
   return hasDungeonAffix(w, DungeonAffix.heavyTithe) ? cost * DUNGEON.heavyTithe.cost : cost;
 }
 
+/**
+ * Life that pays for what the resource lacks of the price of a skill: 0 = nothing is lacking, -1 = it cannot be paid. Only
+ * The Tallow Mass burns life, and only for the core skill.
+ */
+export function lifePrice(w: World, slot: number): number {
+  const h = w.hero;
+  const cost = skillCost(w, slot);
+  if (cost <= h.resource) return 0;
+  if (slot !== Slot.Core || !wears(w, SetId.tallow)) return -1;
+  const { maxHp } = w.stats;
+  const life = maxHp * SETS.tallow.life * (1 - h.resource / cost);
+  return h.hp - life >= maxHp * SETS.tallow.least ? life : -1;
+}
+export const canPay = (w: World, slot: number): boolean => lifePrice(w, slot) >= 0;
+
 /** Share of damage that gets through ward and shroud. */
 function guarded(w: World): number {
   const h = w.hero;
@@ -637,7 +669,11 @@ function guarded(w: World): number {
  */
 export function damageHero(w: World, amount: number, attacker: number, flags: number, dtype: number = DamageType.Physical, by = 0): number {
   const h = w.hero;
-  if (h.dead || h.iframes > 0) return -1;
+  if (h.dead) return -1;
+  if (h.iframes > 0) {
+    if (amount > 0 && !(flags & HitFlag.Dot)) slipThrough(w);
+    return -1;
+  }
   if (w.debug.god || !(amount > 0)) return 0;
   const s = w.stats;
   const e = w.enemies;
@@ -683,6 +719,22 @@ export function damageHero(w: World, amount: number, attacker: number, flags: nu
   return taken;
 }
 
+/** The Drowned Choir: the first blow that goes through an evade gives its charge back and makes the core skill free for a while. */
+function slipThrough(w: World): void {
+  const h = w.hero;
+  if (h.state !== HeroState.Evade || h.slipped || !wears(w, SetId.drowned)) return;
+  h.slipped = 1;
+  h.freeCoreT = Math.max(h.freeCoreT, SETS.drowned.free);
+  refill(h, Slot.Evade, 1);
+}
+
+/** Gives charges back at once. A full skill does not recover any further. */
+export function refill(h: HeroSim, slot: number, charges: number): void {
+  const max = h.chargesMax[slot]!;
+  h.charges[slot] = Math.min(max, h.charges[slot]! + charges);
+  if (h.charges[slot] === max) h.cooldown[slot] = 0;
+}
+
 const BLOOD_PRICE = Cause.Dungeon + Math.log2(DungeonAffix.bloodPrice);
 
 /** What a landed blow does to the enemy that struck it: vampirism, thorns, the thorned ward. */
@@ -717,5 +769,6 @@ function die(w: World): void {
   h.killStreak = 0;
   for (let id = 0; id < h.buffs.length; id++) endBuff(w, id);
   w.run.deaths++;
+  fallHere(w);
   w.events.push(Ev.HeroDeath, 0, 0, h.x, h.z);
 }

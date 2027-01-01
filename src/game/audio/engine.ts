@@ -6,7 +6,7 @@ import { Ev, type GameEvent, HitFlag } from '../core/events';
 import { BellEnd, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
 import { clamp, clamp01, lerp } from '../core/math';
 import { Rng } from '../core/rng';
-import { BELL } from '../sim/tuning';
+import { BELL, NAIL } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { isToll, tollRule, tollStrength } from '../render/bell-look';
 import { staysInWeb } from '../render/web';
@@ -675,7 +675,7 @@ class Engine implements AudioEngine {
     const { x, z } = e;
     switch (e.type) {
       case Ev.SkillCast:
-        if (e.a === Slot.Basic && w.hero.classId === ClassId.Penitent) this.emit(SWING[e.b % 3]!, x, z);
+        if (e.a === Slot.Basic && (e.b === NAIL.step || w.hero.classId === ClassId.Penitent)) this.emit(SWING[Math.min(2, e.b)]!, x, z);
         else this.emit(CAST[cls + e.a] ?? -1, x, z);
         break;
       case Ev.SkillImpact:
@@ -844,6 +844,8 @@ class Engine implements AudioEngine {
   }
 
   private land(w: World, e: GameEvent, cls: number): void {
+    // The Last Nail is the one basic attack with a sound of its own: the ring of an evade that strikes, lower and fuller.
+    if (e.a === Slot.Basic && e.b === NAIL.step) return this.emit(LAND[cls + Slot.Evade] ?? -1, e.x, e.z, 1.2, 0.8);
     const cue = LAND[cls + e.a] ?? -1;
     const tail = TAIL[cls + e.a] ?? -1;
     if (e.a !== Slot.Ultimate) {

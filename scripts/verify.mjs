@@ -45,6 +45,8 @@ async function enter(page, query) {
   await until(page, 'window.__game.panel === null');
   await page.waitForTimeout(300);
 }
+/** Seconds as the game's clock shows them. */
+const clockOf = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png` });
 const hero = (page) => page.evaluate(() => { const h = __game.world.hero; return { x: h.x, z: h.z, hp: h.hp, res: h.resource, state: h.state, dead: h.dead }; });
 /** Screen position of a point next to the hero. */
@@ -223,6 +225,55 @@ const CHECKS = {
     note('equip', dps.ok);
     ensure(dps.ok && dps.before !== dps.after, 'equipping an item does not change the stats');
   },
+  /** Three pieces of one set: the cards tell of it, the last one wakes it, and another helm would break it. */
+  async sets(page, note) {
+    await enter(page);
+    await page.evaluate(() => {
+      const { profile } = __game;
+      const affixes = [['critChance', 0.03], ['maxHp', 88], ['cooldownReduction', 0.04], ['resist', 31]].map(([stat, value]) => ({ stat, value, roll: 0.6 }));
+      const item = (uid, slot, base, rarity, power) => ({ uid, slot, rarity, base, name: 'Grief Vigil', ilvl: 24, implicit: 60, affixes, power, upgraded: uid % 3 });
+      // Nothing in common with the worn helm, and five lines of its own: the longest card there is.
+      const longest = { ...item(908, 1, 'crown_nails', 4, 6), affixes: ['lifeOnKill', 'barrierPower', 'magicFind', 'resourceGain', 'goldFind'].map((stat) => ({ stat, value: 0.1, roll: 0.6 })) };
+      profile.level = 24;
+      profile.inventory.fill(null);
+      [item(901, 1, 'coif', 3, 4), item(902, 2, 'hauberk', 2, -1), item(903, 4, 'amulet_key', 2, -1), item(904, 1, 'crown_nails', 4, 4), item(905, 1, 'hood_votive', 3, 6), longest].forEach((it, i) => { profile.inventory[i] = it; });
+      __game.changed();
+      __game.equip(0);
+      __game.equip(1);
+      __game.openPanel('character');
+    });
+    await page.waitForTimeout(600);
+    const text = (selector) => page.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.textContent).join(' | '), selector);
+    const point = async (index) => {
+      await page.mouse.move(40, 360);
+      await page.waitForTimeout(200);
+      await page.locator('.bag .cell').nth(index).hover();
+      await page.waitForTimeout(500);
+      // The card of what lies in the bag comes before the card of what is worn, or after it: both must be whole on the screen.
+      const cut = await page.evaluate(() => [...document.querySelectorAll('.card')].filter((c) => { const r = c.getBoundingClientRect(); return r.top < -1 || r.bottom > innerHeight + 1; }).length);
+      ensure(cut === 0, `the card of cell ${index} leaves the screen`);
+    };
+    ensure((await text('.doll-set')).includes("Gaoler's Key is missing"), 'the character sheet does not name the missing piece');
+    await point(2);
+    ensure((await text('.card .set')).includes('2 of 3 worn'), 'the card does not count the pieces');
+    await shot(page, '04b-set-missing');
+    const before = await page.evaluate(() => __game.world.hero.chargesMax[2]);
+    await page.evaluate(() => __game.equip(2));
+    await page.waitForTimeout(400);
+    const after = await page.evaluate(() => ({ set: __game.stats.set, tactical: __game.world.hero.chargesMax[2] }));
+    note('charges', { before, ...after });
+    await point(4);
+    ensure((await text('.card .lost')).includes("The Gaoler's Keep"), 'the card does not say that the set would be lost');
+    await shot(page, '04c-set-whole');
+    await point(3);
+    await shot(page, '04d-set-unique');
+    await point(5);
+    await shot(page, '04e-set-longest');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    const plays = await page.evaluate(() => __game.world.hero.chargesMax[2]);
+    ensure(after.set === 1 && before === 1 && plays === 2, `the set does not change the skill: ${JSON.stringify({ before, ...after, plays })}`);
+  },
   async panels(page, note) {
     await enter(page);
     for (const [key, id] of [['KeyC', 'character'], ['KeyK', 'skills'], ['KeyP', 'paragon'], ['KeyH', 'help'], ['Escape', 'pause']]) {
@@ -255,6 +306,51 @@ const CHECKS = {
     const h = await hero(page);
     ensure(!h.dead && h.hp > 0, 'the hero does not stand up again');
     note('respawned', h);
+  },
+  /** The hero's own dead: strength where he rose again, ash where the run was over. */
+  async fallen(page, note) {
+    await enter(page);
+    /** Falls where he stands, by one blow, from the pack around him. */
+    const fall = () => page.evaluate(() => { const w = __game.world; w.hero.iframes = 0; __cmd.spawnPack(); w.hero.hp = 1; });
+    await page.evaluate(() => { const w = __game.world; const g = w.level.spawns[0]; __sim.placeHero(w, g.x, g.z, 0); });
+    await fall();
+    await until(page, '__game.panel === "death"', 20000);
+    await page.waitForTimeout(1100);
+    await shot(page, '06-fallen-words');
+    await page.getByRole('button', { name: 'Rise again' }).click();
+    await page.evaluate(() => { const w = __game.world; const f = w.fallen; __game.frozen = true; w.debug.god = true; __sim.placeHero(w, f.x - 3, f.z - 1, 1.2); });
+    await page.waitForTimeout(900);
+    const lies = await page.evaluate(() => __game.world.fallen.state);
+    ensure(lies === 2, `his body does not lie there: ${lies}`);
+    await shot(page, '06-fallen-lies');
+    await page.evaluate(() => { const w = __game.world; __sim.placeHero(w, w.fallen.x - 1, w.fallen.z, 1.5); });
+    await page.waitForTimeout(700);
+    await shot(page, '06-fallen-taken');
+    const own = await page.evaluate(() => { const { hero: h, fallen: f, stats } = __game.world; return { state: f.state, barrier: h.barrier / stats.maxHp, blessed: h.buffs[8] }; }); // BuffId.Shrine
+    note('strength', own);
+    ensure(own.state === 0 && own.barrier > 0.2 && own.blessed > 8, 'his own dead gives him nothing');
+
+    const vigil = { kind: 'waves', tier: 0, seed: 4 };
+    await page.evaluate(async (run) => { __game.frozen = false; await __game.startRun(run); __game.world.director.wave = 6; __sim.placeHero(__game.world, 3, 2, 0); }, vigil);
+    await page.waitForTimeout(300);
+    await fall();
+    await until(page, '__game.summary', 30000);
+    await page.waitForTimeout(1200);
+    await shot(page, '06-fallen-end');
+    const waits = await page.evaluate(() => __game.summary.waits);
+    ensure(waits >= 6, `the end of the run promises ${waits} ash`);
+    await page.evaluate(async (run) => { await __game.startRun(run); }, vigil);
+    await page.waitForTimeout(1500);
+    await shot(page, '06-fallen-waits');
+    const ash = await page.evaluate(() => { const w = __game.world; w.debug.god = true; const was = __game.profile.ash; __sim.placeHero(w, w.fallen.x, w.fallen.z, 0); return was; });
+    await until(page, `__game.profile.ash === ${ash + waits}`, 3000);
+    ensure(await page.evaluate(() => !__game.profile.fallen.waves), 'it would pay again');
+    note('ash', waits);
+    await page.evaluate(() => { __game.profile.fallen.waves = { x: 3, z: 2, yaw: 0, classId: 0, wave: 7, ash: 7 }; __game.openPanel('waypoint'); });
+    await page.waitForTimeout(500);
+    await page.getByRole('radio', { name: /Vigil/ }).first().click();
+    await page.waitForTimeout(400);
+    await shot(page, '06-fallen-roads');
   },
   async save(page, note) {
     await enter(page);
@@ -363,6 +459,16 @@ const CHECKS = {
     const told = await page.locator('.summary .unlocked').innerText();
     ensure(told.includes('First win today') && told.includes(String(promise.reward.ash)), 'the end screen does not tell of the reward of the day');
     ensure(after.reward === null && Math.abs(after.best - end.time) < 0.01, 'the day does not remember its best time');
+    // One line for a friend: copied, and with a link that carries the time to beat.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('button', { name: 'Copy for a friend' }).click();
+    await page.getByRole('button', { name: 'Copied' }).waitFor();
+    const line = await page.evaluate(() => navigator.clipboard.readText());
+    const link = line.split(' ').at(-1);
+    note('line', line);
+    ensure(line.includes(clockOf(end.time)) && named.every((n) => line.includes(n)), 'the copied line does not tell the time and the afflictions');
+    ensure(link.endsWith(`#mark=${promise.day}.${end.tier}.${Math.floor(end.time)}`), 'the link does not carry the time to beat');
+    await shot(page, '10-daily-copied');
     ensure(after.ash >= promise.ash + promise.reward.ash && after.sigils >= promise.sigils + promise.reward.sigils, 'the reward of the day was not paid');
     await page.evaluate(() => { __game.leaveRun(); });
     await until(page, '__game.loading >= 1 && __game.run.kind === "campaign"', 30000);
@@ -370,7 +476,26 @@ const CHECKS = {
     await page.getByRole('radio', { name: /Day's Descent/ }).click();
     await page.waitForTimeout(300);
     await shot(page, '10-daily-done');
-    ensure((await page.locator('.road .record').innerText()).includes('Reward of the day taken'), 'the waypoint still offers the reward');
+    ensure((await page.locator('.road .record').first().innerText()).includes('Reward of the day taken'), 'the waypoint still offers the reward');
+    // The crossroads still know the descent. Where the clipboard is closed, the line itself stands there, selected.
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException('closed', 'NotAllowedError')); });
+    await page.getByRole('button', { name: 'Copy for a friend' }).click();
+    await page.getByLabel('Copy this line').waitFor();
+    await shot(page, '10-daily-by-hand');
+    const picked = await page.evaluate(() => { const e = document.activeElement; return e.value?.slice(e.selectionStart, e.selectionEnd); });
+    ensure(picked?.endsWith(new URL(link).hash), 'without a clipboard the line is not there to be copied by hand');
+    // The friend opens the link in a game of his own.
+    const other = await page.context().browser().newContext({ viewport: { width, height } });
+    try {
+      const friend = await other.newPage();
+      await open(friend);
+      await friend.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
+      await friend.locator('.title .mark').waitFor();
+      await shot(friend, '10-daily-friend');
+      const news = await friend.locator('.title .mark').innerText();
+      note('news', news);
+      ensure(news.includes(clockOf(end.time)), 'the title does not tell the time of the friend');
+    } finally { await other.close(); }
   },
   /** Size of the numbers, warning colours and flashes: set by hand, seen in the fight, kept over a reload. */
   async sight(page, note) {

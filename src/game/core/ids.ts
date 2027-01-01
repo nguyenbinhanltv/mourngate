@@ -141,6 +141,9 @@ export const BellState = { Unrung: 0, Called: 1, Held: 2, Spent: 3 } as const;
 /** Why a rule ended. */
 export const BellEnd = { RanOut: 0, HeroFell: 1, OtherBell: 2, Silenced: 3 } as const;
 
+/** The body that the hero left where he fell. Falling: he still lies there himself. */
+export const FallenState = { None: 0, Falling: 1, Lies: 2 } as const;
+
 /** The one optional task of an undervault (docs/contracts.md). */
 export const ContractKind = { Toll: 0, Lid: 1, Rope: 2 } as const;
 /** Running: a bell is called or holds, the one in the coffin is out, the three on the rope are awake. */

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRe
 import type { GameApi, ItemRef } from '../../api';
 import { Rarity, RARITY_NAMES } from '../../core/ids';
 import { CRAFT, hasRelic, salvageYield } from '../../systems/crafting';
+import { SETS, piecesWorn, setOf, wholeSet } from '../../systems/item-sets';
 import { POWERS, affixOf, affixValueAt, baseOf, shownName, uniqueOf } from '../../systems/item-gen';
 import { EQUIP_SLOT_NAMES, EquipSlot, type EquipSlotT, type Item, type ItemAffix, type StatId } from '../../systems/items';
 import { canEquip, itemAt } from '../../systems/profile';
@@ -48,6 +49,22 @@ function AffixLine({ it, a, worn }: { it: Item; a: ItemAffix; worn: Item | null 
   );
 }
 
+/** The set an item belongs to: what it does, and which of its pieces are worn. */
+function SetLines({ id, here }: { id: number; here: string }): ReactNode {
+  const { profile } = useGame();
+  const set = SETS[id]!;
+  const gear = profile.equipped[profile.classId]!;
+  const has = (base: string): boolean => gear.some((it) => it !== null && it.base === base && setOf(it) === id);
+  const n = piecesWorn(gear, id);
+  return (
+    <div className={cx('set', n === set.pieces.length && 'whole')}>
+      <p><b>{set.name}</b> <small>{n} of {set.pieces.length} worn</small></p>
+      <ul>{set.pieces.map((base) => <li key={base} className={cx(has(base) && 'on', base === here && 'here')}>{baseOf(base)!.name}{has(base) && <span className="sr"> (worn)</span>}</li>)}</ul>
+      <p className="set-text">{set.text(profile.classId)}</p>
+    </div>
+  );
+}
+
 /** `worn`: item to compare with, null = the slot is empty, undefined = no comparison. */
 function ItemCard({ it, worn, score, strip, children }: { it: Item; worn?: Item | null; score?: Comparison; strip?: string; children?: ReactNode }): ReactNode {
   const game = useGame();
@@ -59,6 +76,9 @@ function ItemCard({ it, worn, score, strip, children }: { it: Item; worn?: Item 
   const dPower = worn === undefined ? 0 : itemPower(it) - (worn ? itemPower(worn) : 0);
   const lost = worn ? worn.affixes.filter((a) => statOn(it, a.stat) === 0) : [];
   const lostPower = worn && worn.power >= 0 && worn.power !== it.power ? POWERS[worn.power] : undefined;
+  const set = setOf(it);
+  const whole = wholeSet(game.profile.equipped[game.profile.classId]!);
+  const lostSet = worn && whole >= 0 && setOf(worn) === whole && set !== whole ? SETS[whole] : undefined;
   const wrongClass = !canEquip(game.profile.classId, it);
   return (
     <article className={cx('card', rarityClass(it.rarity))}>
@@ -75,11 +95,13 @@ function ItemCard({ it, worn, score, strip, children }: { it: Item; worn?: Item 
         {base && <ul className="affixes trait"><li>+{statValue(base.trait.stat, base.trait.value)} {statName(base.trait.stat)}</li></ul>}
         {it.affixes.length > 0 && <><Rule /><ul className="affixes">{it.affixes.map((a, i) => <AffixLine key={i} it={it} a={a} worn={worn} />)}</ul></>}
         {power && <p className="power"><Glyph name="star" /><span><b>{power.name}.</b> {power.text} <small>{hasRelic(game.profile, it.power) ? 'The smith keeps this relic.' : 'The smith does not have this relic yet.'}</small></span></p>}
+        {set >= 0 && <SetLines id={set} here={it.base} />}
         {unique && <p className="lore">{unique.lore}</p>}
-        {(lost.length > 0 || lostPower) && (
+        {(lost.length > 0 || lostPower || lostSet) && (
           <div className="lost"><p>What you would lose</p><ul className="affixes">
             {lost.map((a, i) => <li key={i}>−{statValue(a.stat, affixTotal(worn!, a))} {statName(a.stat)}</li>)}
             {lostPower && <li>{lostPower.name}</li>}
+            {lostSet && <li>{lostSet.name}</li>}
           </ul></div>
         )}
         {score && (

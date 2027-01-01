@@ -20,5 +20,21 @@ export const LOOKS = {
   tolls: 1,
   /** Warnings lie above everything that the hero paints on the ground. */
   warnings: 1,
+  /** The blow of the core skill opens as a ring round the hero. It began as a white disc that swallowed him for a tenth of a second. */
+  hollow: 1,
+  /** The crypt stands on rock in black water. Beyond its last stone was one flat colour with an edge like a ruler. */
+  depths: 1,
+  /** The tops of walls and pillars are rubble that the sky touches. The dirt of the wall's foot lay on them and made them black boxes. */
+  copings: 1,
+  /** A beam of the moon thins out before the floor, and lights the stones it falls on. It ended in the air as a round block. */
+  pools: 1,
+  /** What falls from the sky is black with fire in its cracks. It glowed all over and was a flat orange block at the foot of its trail. */
+  clods: 1,
+  /** Behind somebody large the hero is drawn in front, before a soft shade. He was a dim shape with the skulls of a hauler showing through. */
+  seen: 1,
+  /** Ice has clear depths, pale cracks, bright edges and rime at its foot, and grows round a body in crystals of every size. It was six plain cones. */
+  ice: 1,
+  /** On a chilled enemy who is about to strike the cold edge gives way to the red one. Both together were lilac, which warns of nothing. */
+  omen: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

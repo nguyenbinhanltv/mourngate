@@ -208,6 +208,16 @@ describe('the history', () => {
     expect(p.history).toMatchObject([{ classId: ClassId.Rimebinder }]);
   });
 
+  it('tells the end screen who won, although he may have changed since', () => {
+    const { p, w, rules } = start('dungeon', undefined, { daily: '2027-01-14' });
+    w.events.push(Ev.EnemyDeath, 0, EnemyType.Husk);
+    w.director.victory = 1;
+    rules.settle();
+    selectClass(p, ClassId.Rimebinder);
+    w.hero.classId = ClassId.Rimebinder;
+    expect(rules.ending(1, true)).toMatchObject({ daily: '2027-01-14', victory: true, classId: ClassId.Penitent });
+  });
+
   it('keeps a single line for a run that is noted while the page closes and goes on after all', () => {
     const { p, w, rules } = start('dungeon');
     w.run.kills = 1;

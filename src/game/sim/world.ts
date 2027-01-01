@@ -205,6 +205,8 @@ export interface HeroSim {
   state: number; stateT: number; stateDur: number;
   /** Skill being executed or -1, combo step (0..2) and whether its hit frame already happened. */
   slot: number; combo: number; comboT: number; fired: number;
+  /** Enemy the running Last Nail is meant for, or -1. */
+  nail: number;
   anim: number; animT: number;
   /** Locked attack direction and target point. */
   aimX: number; aimZ: number;
@@ -247,6 +249,8 @@ export interface HeroSim {
   stuckT: number;
   /** Legendary power and modifier state: connected swings, 0..1 stride, free core seconds, last-rites cooldown, seconds cut from the ultimate, enemies nearby. */
   bellCount: number; stride: number; freeCoreT: number; lastRitesCd: number; verseCut: number; crowd: number;
+  /** 1 once a blow has gone through the evade that runs (The Drowned Choir). */
+  slipped: number;
   /** Enemies already struck by the current evade. */
   evadeHits: Uint32Array;
   /** Ice image left by an evade: enemies prefer it as a target while decoyT > 0. */
@@ -326,6 +330,20 @@ export interface BellSim {
 /** EnemyPool.group of the bodies of a contract: they count for no gate and wake nobody. */
 export const CONTRACT_GROUP = -3;
 
+/** The body that the hero left where he fell, owned by sim/fallen.ts. */
+export interface FallenSim {
+  /** FallenState. */
+  state: number;
+  x: number;
+  z: number;
+  yaw: number;
+  classId: number;
+  /** Wave or round of an earlier run on which he fell, 0 = he fell in this run. */
+  wave: number;
+  /** What it holds for him. */
+  ash: number;
+}
+
 /** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
 export interface ContractSim {
   /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope = rises. */
@@ -377,6 +395,7 @@ export interface World {
   director: import('./director').DirectorState;
   bells: BellSim;
   contract: ContractSim;
+  fallen: FallenSim;
   zone: number;
   /** Enemy index of the active boss, or -1. */
   boss: number;
@@ -400,13 +419,13 @@ export function createHeroSim(): HeroSim {
     classId: 0,
     x: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, y: 0, py: 0, vx: 0, vz: 0, kx: 0, kz: 0,
     radius: 0.42, hp: 1, barrier: 0, resource: 0,
-    state: 0, stateT: 0, stateDur: 0, slot: -1, combo: 0, comboT: 0, fired: 0, anim: 0, animT: 0, aimX: 0, aimZ: 1,
+    state: 0, stateT: 0, stateDur: 0, slot: -1, combo: 0, comboT: 0, fired: 0, nail: -1, anim: 0, animT: 0, aimX: 0, aimZ: 1,
     cooldown: f32(SLOT_COUNT), cooldownMax: f32(SLOT_COUNT), charges: u8(SLOT_COUNT), chargesMax: u8(SLOT_COUNT),
     iframes: 0, flash: 0, buffs: f32(16), buffsMax: f32(16), bufferSlot: 0, bufferT: 0,
     path: f32(256), pathLen: 0, pathAt: 0, moveX: 0, moveZ: 0, moving: 0,
     targetEnemy: -1, targetLoot: -1, targetStation: -1, targetBell: -1, targetLid: 0, killStreak: 0, killStreakT: 0, dead: 0, stance: 0,
     dirX: 0, dirZ: 1, barrierT: 0, potionT: 0, poise: 0, burnDps: 0, poisonDps: 0, dotT: 0, burnBy: 0, poisonBy: 0, lmb: 0, repathT: 0, stuckT: 0,
-    bellCount: 0, stride: 0, freeCoreT: 0, lastRitesCd: 0, verseCut: 0, crowd: 0,
+    bellCount: 0, stride: 0, freeCoreT: 0, lastRitesCd: 0, verseCut: 0, crowd: 0, slipped: 0,
     evadeHits: new Uint32Array(HIT_WORDS), decoyX: 0, decoyZ: 0, decoyT: 0, atStation: -1, footDist: 0, foot: 0,
     walkX: 0, walkZ: 0, walkDue: 0, trailLead: 0, leapX: 0, leapZ: 0, tolls: 0, tollT: 0, tollX: 0, tollZ: 0,
   };

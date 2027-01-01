@@ -130,6 +130,8 @@ export interface SkillDef {
   /** Fraction of move speed kept while casting. */
   moveWhile: number;
   steps: SkillStep[];
+  /** Basic only: the blow that ends an elite, see NAIL. */
+  nail?: SkillStep;
   /** Extra numbers per skill, documented where they are used. */
   p: Readonly<Record<string, number>>;
 }
@@ -145,6 +147,7 @@ const penitent: SkillDef[] = [
       step(Anim.Attack2, 0.13, 0.05, 0.32, 0.6, 'light', 0.5, 0.8),
       step(Anim.Attack3, 0.23, 0.067, 0.4, 1.05, 'medium', 0.9, 2.4),
     ],
+    nail: { ...step(Anim.Core, 0.26, 0.07, 0.27, 1.05, 'heavy', 1.1, 3), shake: 2 },
     p: { lastArc: 220, lastRange: 3.1, lastGain: 15 },
   },
   {
@@ -193,6 +196,7 @@ const rimebinder: SkillDef[] = [
       step(Anim.Attack2, 0.13, 0.04, 0.22, 0.77, 'light', 0, 0.8),
       step(Anim.Attack3, 0.2, 0.05, 0.3, 0.72, 'medium', 0, 1.6),
     ],
+    nail: { ...step(Anim.Core, 0.26, 0.07, 0.27, 1.05, 'heavy', 0, 3), shake: 2 },
     /** `arcDeg` lies between two shards of the third cast: all three meet a man-sized target at 4.5 m. */
     p: { speed: 21, shots: 1, lastShots: 3, chill: 1.2, projectile: ProjectileKind.FrostShard },
   },
@@ -235,6 +239,36 @@ const rimebinder: SkillDef[] = [
 ];
 /** SKILLS[classId][slot] for slots Basic..Swap. */
 export const SKILLS: Readonly<Record<number, SkillDef[]>> = { [ClassId.Penitent]: penitent, [ClassId.Rimebinder]: rimebinder };
+
+/**
+ * The Last Nail: the basic attack ends an elite that is nearly dead, or open and badly hurt, in one blow. The hero cannot
+ * be hit while he swings, and takes some life back. Great enemies have an end of their own.
+ */
+export const NAIL = {
+  /** Combo step that Ev.SkillCast and Ev.SkillImpact carry for it. */
+  step: 3,
+  /** Share of life below which an elite is ready for it: always, and while his stagger bar is full. */
+  below: 0.1,
+  belowOpen: 0.25,
+  /** Without a clicked victim: half angle around the aim, degrees. */
+  cone: 50,
+  /** Everybody else this close to him takes the blow as a plain hit, metres. */
+  radius: 2,
+  /** A victim who got away by more than this is only missed, metres. */
+  slack: 1.2,
+  /** Seconds the hero stays out of reach after the blow. */
+  grace: 0.1,
+  /** Share of maximum life that comes back, and resource over a basic hit. */
+  heal: 0.06,
+  gain: 2,
+} as const;
+
+/** The step of the skill that runs: a swing of the combo, or the Last Nail. */
+export function runningStep(h: { classId: number; slot: number; combo: number; nail: number }): SkillStep | undefined {
+  const def = SKILLS[h.classId]?.[h.slot];
+  if (!def || h.slot !== Slot.Basic) return def?.steps[0];
+  return h.nail >= 0 && def.nail ? def.nail : def.steps[Math.min(h.combo, def.steps.length - 1)];
+}
 
 export interface EnemyAttack {
   id: string;
@@ -447,8 +481,8 @@ export const LOOT = {
   ringStep: 0.55,
   ringTo: 4.2,
   spacing: 0.6,
-  /** Room a drop needs around it. */
-  clearance: 0.22,
+  /** Room around a drop and on the line to it: what the hero needs (HERO.radius). With less, one in 35 lay behind a coffin where nobody could take it. */
+  clearance: 0.42,
   /** Items land at least this far from the hero: at his feet they would be in the bag before he has seen them. */
   heroGap: 1.3,
   magnetSpeed: 16,
@@ -506,6 +540,22 @@ export const LEGENDARY = {
   winterHeart: { life: 0.25, radius: 2.6, cap: 6 },
   /** Bonus builds while moving, reaches `max` after `ramp` seconds and drains `decay` times as fast when standing. */
   pilgrimStride: { max: 0.2, ramp: 4, decay: 2 },
+} as const;
+
+/** What a whole set does (systems/item-sets.ts builds its text from these numbers). */
+export const SETS = {
+  /** Last blow of the basic combo: a heavy one. */
+  toll: { bonus: 0.75, stagger: 3 },
+  /** More charges of the tactical skill. */
+  keep: { charges: 1 },
+  /** Times NAIL.below and NAIL.belowOpen. */
+  nails: { below: 2 },
+  /** Shares of maximum life: what the whole price of a core skill is worth, and what may not be burned. */
+  tallow: { life: 0.08, least: 0.15 },
+  /** Cooldowns of all other skills while the guard skill holds. */
+  washings: { pace: 3 },
+  /** Seconds the core skill is free after a blow went through an evade. */
+  drowned: { free: 3 },
 } as const;
 
 /** Skill modifiers, one entry per SkillMod bit (systems/skill-tree.ts builds its text from these numbers). */
@@ -647,8 +697,10 @@ export const AI = {
   arcRoom: 0.9,
   /** Seconds of hero movement chasers aim ahead. */
   lead: 0.3,
-  /** Free space kept between bodies, push per metre of overlap (1/s) and its limit, m/s. */
-  personalSpace: 0.16,
+  /** Free space kept between bodies, push per metre of overlap (1/s) and its limit, m/s. A husk is drawn 1.25 m wide on a body of 0.72 m: with less than this they stand in each other. */
+  personalSpace: 0.45,
+  /** Bodies that touch push so many times harder: in a throng the soft push of the outer ones would press the inner ones together. */
+  touchPush: 3,
   pushRate: 9,
   pushMax: 3.2,
   /** From this mass up a unit is not moved by the hero: the hero is. */
@@ -910,6 +962,9 @@ export const BELL = {
   far: { radius: 3.2, amount: 2.5, least: 0.4, from: 5, full: 8.5, sameBlow: 0.3, knock: 1, delay: 0.1, every: 0.4 },
 } as const;
 
+/** The hero's own dead (sim/fallen.ts). `barrier`: share of his life, `blessing`: seconds of BuffId.Shrine. `ash`: most that a body of an earlier run holds, one per wave. */
+export const FALLEN = { reach: 1.3, barrier: 0.3, barrierSeconds: 8, blessing: 12, ash: 20 } as const;
+
 /**
  * Contracts of the ringers (sim/contracts.ts, docs/contracts.md), measured by tests/contracts-report.ts. Six numbers = by tier
  * 0 to 5, four = by nails gone, three = by Purse.
@@ -1020,6 +1075,8 @@ export const BOT = {
   pinnedIn: 1.7,
   /** Shares of life at which it drinks, raises its guard and looks for health globes. */
   drinkAt: 0.45,
+  /** Life above which it lets life pay for a core skill (The Tallow Mass). */
+  burnsAbove: 0.6,
   guardAt: 0.6,
   globeAt: 0.7,
   /** Enemies worth a control skill or an ultimate, and how close together they must stand. An elite or the boss is always worth it. */

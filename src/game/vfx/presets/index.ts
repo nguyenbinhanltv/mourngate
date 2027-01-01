@@ -26,6 +26,7 @@ import herodeath from './herodeath';
 import hitspark from './hitspark';
 import hollowstar from './hollowstar';
 import impactring from './impactring';
+import lastnail from './lastnail';
 import levelup from './levelup';
 import liftoff from './liftoff';
 import lightningmark from './lightningmark';
@@ -52,7 +53,7 @@ import wintersgrasp from './wintersgrasp';
 
 /** Every effect that plays once, grouped for the bench page: hero, hits and deaths, enemy danger, world. */
 export const PRESETS: readonly VfxPreset[] = [
-  penance, cindercleave, gallowschains, reliquaryward, wardshell, liftoff, requiem, changeofvow,
+  penance, lastnail, cindercleave, gallowschains, reliquaryward, wardshell, liftoff, requiem, changeofvow,
   rimeshards, hollowstar, wintersgrasp, shroudoffrost, frostshell, starlesswinter, umbralveil,
   impactring, hitspark, critburst, frostnova, umbralburst, shatter, thermal, hemorrhage, detonate,
   bloodburst, emberdeath, boneburst, waxsplash,

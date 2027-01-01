@@ -15,7 +15,7 @@ import type { World } from '../sim/world';
 import { disposeTree, type CharacterAsset, type ClipInfo } from './character-loader';
 import { groundHolds, groundUnder } from './ground-field';
 import { fits, inSlices, pourPictures, pourVertices, refill, type Pause } from './late';
-import { NOISE, U } from './uniforms';
+import { look as switched, NOISE, U } from './uniforms';
 import { atmosphere } from './weather';
 
 type F = Node<'float'>;
@@ -121,6 +121,23 @@ export function* bakePoses(c: CharacterAsset, mesh: SkinnedMesh): Generator<void
   mixer.uncacheRoot(c.root);
   c.root.updateMatrixWorld(true);
   return { texture: boneTexture(data, bones.length, rows), first, frames };
+}
+
+/** The last pose of a clip in the space of the root, as one row: for a body that never moves again. */
+export function bakeEnd(c: CharacterAsset, mesh: SkinnedMesh, clip: ClipInfo): DataTexture {
+  const { bones, boneInverses } = mesh.skeleton;
+  const data = new Float32Array(bones.length * 12);
+  const mixer = new AnimationMixer(c.root);
+  const m = new Matrix4();
+  const action = mixer.clipAction(clip.clip).play();
+  action.time = clip.clip.duration;
+  mixer.update(0);
+  c.root.updateMatrixWorld(true);
+  bones.forEach((b, i) => writeRows(m.multiplyMatrices(b.matrixWorld, boneInverses[i]!).multiply(mesh.bindMatrix), data, i * 3));
+  action.stop();
+  mixer.uncacheRoot(c.root);
+  c.root.updateMatrixWorld(true);
+  return boneTexture(data, bones.length, 1);
 }
 
 const CHANNELS = ['x', 'y', 'z', 'w'] as const;
@@ -321,7 +338,10 @@ function crowdMaterial(src: MeshStandardMaterial, baked: BakedClips, height: num
     const flow = texture(NOISE, vec2(positionGeometry.x.add(positionGeometry.z), positionGeometry.y.sub(U.time.mul(0.55))).mul(0.9)).g as unknown as F;
     const ember = smoothF(0.53, 0.8, flow.mul(0.6).add(grain.mul(0.4)) as F);
     e.addAssign(mix(vec3(0.8, 0.11, 0.015), vec3(1, 0.5, 0.14), ember).mul(ember.mul(burn).mul(1.25)));
-    e.addAssign(vec3(0.3, 0.68, 1).mul(facing.pow(2).mul(frozen).mul(0.75).add(edge.mul(chill).mul(0.28))));
+    // Whoever is frozen strikes nobody, and stays blue.
+    const warns = windup.mul(frozen.oneMinus()).mul(switched('omen')).toVar() as F;
+    e.addAssign(vec3(0.3, 0.68, 1).mul(facing.pow(2).mul(frozen).mul(0.75).add(edge.mul(chill).mul(0.28))).mul(warns.mul(0.9).oneMinus()));
+    e.addAssign(vec3(1, 0.24, 0.06).mul(edge.mul(chill).mul(warns).mul(0.55)));
     e.addAssign(vec3(0.42, 0.75, 0.08).mul(edge.mul(venom).mul(0.4)));
     e.addAssign(vec3(1, 0.9, 0.74).mul(edge.mul(more.y).mul(0.6)));
     if (dissolving) {

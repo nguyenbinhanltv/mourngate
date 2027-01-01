@@ -48,11 +48,13 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/stats.ts` | `HeroStats`, `createStats()` (given) |
 | `systems/stats-compute.ts` | `computeStats(p: Profile, out: HeroStats): void`, `xpForLevel(l)`, `itemPower(it)` |
 | `systems/item-gen.ts` | `BASES`, `AFFIXES`, `POWERS`, `generateItem(rng, ilvl, rarity, slot?, uid)`, `rollRarity(rng, luck)` |
+| `systems/item-sets.ts` | `SETS`, `SetId`, `setOf(item)`, `wholeSet(gear)`: three bases that tell one story, rare or better. Known by the base, so a save holds nothing about them. `computeStats` writes `HeroStats.set`, and the sim asks `wears(w, SetId.…)`. Numbers in `SETS` of `sim/tuning.ts` |
 | `systems/items-powers.ts` | `LegendaryPower`, `powersFor(slot, classId)`: the powers an item may roll; `PowerDef.notFor` names a class that cannot use one |
 | `systems/tiers.ts` | `TIERS`, `applyDifficulty(out, tier, heroLevel, affixes)`, `unlockNextTier(p, tier)`. Life and damage are set so that a hero of the level and gear a tier is meant for needs 90 to 160 s for the boss |
 | `systems/profile.ts` | `createProfile()`, inventory operations (pure functions on Profile returning success) |
 | `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws |
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
+| `systems/mark.ts` | `readMark`, `markHash`: the time of a friend in the part of the address behind the `#`. Anybody can write one, so it is only shown and never reaches the save |
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
 | `systems/levels/bells.ts` | `placeBells(level, plan, seed)`: one or two standing bells in a finished undervault, with dice of its own, so that no seed changes its halls |
@@ -67,6 +69,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/actors.ts` | `createActors(stage, assets): Actors` with `sync(w, alpha, dt)`; crowd (one draw per type), hero, sockets, weapon trails, afterimages |
 | `render/late.ts` | the great enemies and the weapons nobody wears come after the title. Until then a shell with the same shaders stands in their place; `LateModels` fetches them one by one (`Actors.prefetch`), or at once when somebody needs one (`Actors.ready(true)`). `Actors.lacks(type)` makes the game wait behind the loading screen (see engine-notes) |
 | `render/hero-view.ts` | the heroes: poses, class change, weapon, afterimages. `setEquipment` only notes the three bases; the next `sync` dresses him, so it may come before the class is known. `ready()` waits for the pieces he wears |
+| `render/ahead.ts` | `covered`, `forward`, `pullOf`: who hides the hero from the camera, and how far his depth moves to bring him in front |
 | `contracts/gear.ts` | `gear.json`, which base has which shape (`GEAR_SHAPES`), how large a piece may be (`GEAR_ROOM`), `bodyRange` and `pieceTriangles`: what is drawn of the body and of a piece |
 | `render/wardrobe.ts`, `render/gear-loader.ts` | `Wardrobe`: one `GearSlot` each for helm and chest, made once and overwritten at every change (see engine-notes); `look(classId, slot, base)` is null while a piece is on its way. `prefetch` fetches the files of all pieces after the loading screen of every level, also those that were lost before |
 | `render/hero-shell.ts` | `HeroShell`: body, helm and chest in one mesh, for his outline behind walls, his shadows and his afterimages |

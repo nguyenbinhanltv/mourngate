@@ -1,4 +1,5 @@
 import { mix, vec2 } from 'three/tsl';
+import { LOOKS } from '../../core/looks';
 import { look } from '../../render/uniforms';
 import { E, R } from '../particles';
 import { arcPoint, decal, easeOut, emit, GOLD, line, noise, preset, punch, ramp, rgb, ring, rng, rnd, span, ss, type F, type V2, type V3 } from '../shared';
@@ -9,8 +10,8 @@ const DURATION = 1.15;
 const HIT = 0.2;
 /** Share of the timeline the wave needs from the blade to the full reach (0.26 s in the sim). */
 const RUN = 0.26 / DURATION;
-/** Metres from the hero to the crest of the ring of the blow. Its light can be seen a quarter farther out (impact-ring-size). */
-const BLOW = 1.45;
+/** Metres from the hero to the crest of the ring of the blow. Its light can be seen a tenth farther out (impact-ring-size). */
+const BLOW = 1.65;
 /** Blade reach over wave reach. */
 const FROM = 0.5;
 const front = (p: F): F => mix(FROM * 0.55, 1, span(p, HIT, HIT + RUN)) as unknown as F;
@@ -70,8 +71,11 @@ export default preset({
     });
     b.cue(HIT, (i) => {
       if (i.variant < 0.5) {
-        ring(R.gold, i.x, 0.05, i.z, BLOW, 0.21);
-        ring(R.goldFlash, i.x, 0.04, i.z, BLOW * 0.8, 0.16);
+        if (LOOKS.hollow) ring(R.goldOpen, i.x, 0.05, i.z, BLOW, 0.21);
+        else {
+          ring(R.gold, i.x, 0.05, i.z, 1.45, 0.21);
+          ring(R.goldFlash, i.x, 0.04, i.z, 1.16, 0.16);
+        }
       }
       for (let k = 0; k < 5; k++) {
         const a = i.yaw + (k / 4 - 0.5) * 1.7;

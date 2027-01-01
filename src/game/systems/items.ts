@@ -1,5 +1,6 @@
 import type { GameSettings, RunKind, RunRecord } from '../api';
 import type { RarityT } from '../core/ids';
+import type { Fallen } from '../sim/fallen';
 import type { DailyBest } from './daily';
 
 /** Item data shapes. Generation lives in item-gen.ts, stat maths in stats-compute.ts. */
@@ -83,6 +84,8 @@ export interface Profile {
   history: RunRecord[];
   /** Daily descents that were cleared, newest first. */
   daily: DailyBest[];
+  /** The hero's own dead in the places where a fall ends the run, until he comes back to them. */
+  fallen: Partial<Record<RunKind, Fallen>>;
 }
 export const INVENTORY_SIZE = 33;
 export const STASH_SIZE = 50;

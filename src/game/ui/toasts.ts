@@ -27,6 +27,8 @@ export const Toast = {
   BagFull: 9,
   /** Large banner at the start of wave b. */
   WaveStart: 10,
+  /** Short line when a run begins where the body of an earlier one lies. b = wave on which he fell. */
+  FallenWaits: 11,
 } as const;
 export type ToastId = (typeof Toast)[keyof typeof Toast];
 
@@ -51,6 +53,7 @@ const TEXT: Readonly<Record<Exclude<ToastId, typeof Toast.BossSlain>, ToastText>
   [Toast.GateSealed]: { form: 'line', icon: '', kicker: '', title: 'The gate falls shut behind you.' },
   [Toast.BagFull]: { form: 'line', icon: '', kicker: '', title: 'Your satchel can hold no more.' },
   [Toast.WaveStart]: { form: 'big', icon: 'requiem', kicker: 'The bell calls', title: 'Vigil', counted: true, stale: 2 },
+  [Toast.FallenWaits]: { form: 'line', icon: '', kicker: '', title: 'Your own dead lies in this ring.' },
 };
 /** Seconds on screen. ref: hud.md toast-timing, zone-reveal, top-banner, big-banner, levelup-text, subtitle. */
 const LIFE = { side: 5.75, big: 5.6, line: 2.8, zone: 3.75, level: 3.5, boss: 3.6, speech: 4.6 } as const;
@@ -118,6 +121,11 @@ class Card {
 
 /** `note`: a line in the place of the reward, for one that is paid somewhere else. */
 interface SideJob { icon: string; kicker: string; title: string; xp: number; gold: number; note?: string }
+
+/** What the hero gets from his own body: ash where the run had ended, strength where he rose again. */
+const ownDead = (ash: number): SideJob => ({
+  icon: 'shrine', kicker: 'Your own dead', xp: 0, gold: 0, ...(ash > 0 ? { title: 'You take your ash back', note: `${ash} ash` } : { title: 'The ash lends you strength' }),
+});
 /** A message for the spot at the top; `key` keeps the same one from standing in line twice. `where`: it names a zone. */
 interface TopJob { card: Card; key: string; where: boolean; stale: number; fill: () => void }
 const QUEUE = 4;
@@ -258,6 +266,7 @@ export class Toasts {
       else if (e.type === Ev.BellRung) this.bell(e.b, w.hero.classId);
       else if (e.type === Ev.BellPaid) this.bellPaid(e.b);
       else if (e.type === Ev.BellOver && BELL_CUT[e.v]) this.message(BELL_CUT[e.v]!);
+      else if (e.type === Ev.Fallen) this.sideCard(ownDead(e.v));
       else if (e.type === Ev.Contract) this.contract(e.a, e.b, e.v);
       else if (e.type === Ev.ContractBeat && beatLine(e.a, e.v)) this.message(beatLine(e.a, e.v), BEAT_WAIT);
     }

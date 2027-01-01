@@ -13,6 +13,9 @@ import { clearAdds, dodge, fight, hall, holdLife, slay } from './sim-hall';
 /**
  * Osmund, step by step, as he was before a second great enemy moved into his code. Whoever changes him on purpose writes
  * the file anew: TRACE=record pnpm exec vitest run tests/cantor-trace.test.ts
+ *
+ * Written anew when bodies began to keep farther apart and drops to land only where the hero fits. Alone he did the same
+ * to the last digit; with his escort round him he stands elsewhere, and strikes as often (docs/rounds/queue.md, round 9).
  */
 const FILE = fileURLToPath(new URL('./fixtures/cantor-trace.json', import.meta.url));
 const RECORD = process.env.TRACE === 'record';

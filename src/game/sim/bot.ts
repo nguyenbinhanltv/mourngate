@@ -7,7 +7,7 @@ import { canEquip } from '../systems/profile';
 import { SKILL_TREES, freeSkillPoints } from '../systems/skill-tree';
 import { attackScore, compareItem, toughnessScore } from '../systems/stats-compute';
 import { canRing, isStronger, packOnItsWay, worthApart } from './bells';
-import { skillCost } from './combat';
+import { canPay, lifePrice } from './combat';
 import { ChestState, Encounter, GroupState, groupAwake } from './director';
 import { pointInHazard } from './hazards';
 import { LmbMode } from './hero';
@@ -232,7 +232,7 @@ class Mind {
     const h = w.hero;
     const e = w.enemies;
     let held = bit(Slot.Basic);
-    if (h.resource >= skillCost(w, Slot.Core) && !(this.rule(w) === BellRule.Dead && savesUp(w))) held |= bit(Slot.Core);
+    if (affords(w) && !(this.rule(w) === BellRule.Dead && savesUp(w))) held |= bit(Slot.Core);
     if (blow < Infinity) return held;
     const big = isBig(w, foe);
     const around = queryEnemies(w, h.x, h.z, BOT.crowdRadius, near);
@@ -663,7 +663,7 @@ function spare(w: World, foe: number): number {
 /** Bell of the Dead: it has gathered enough of them and sees nobody climb out who might be worthier, or the bell is about to fall silent; and it can pay for the core skill. */
 function letsGo(w: World): boolean {
   const { gathered, left } = w.bells;
-  if (w.hero.resource < skillCost(w, Slot.Core)) return false;
+  if (!affords(w)) return false;
   return left < BOT.bell.last ? gathered > 0 : gathered >= BOT.bell.enough && !packOnItsWay(w);
 }
 
@@ -707,11 +707,14 @@ function across(w: World): number {
   return best;
 }
 
+/** It can pay for a core skill, and has life to spare if life pays for it. */
+const affords = (w: World): boolean => canPay(w, Slot.Core) && (lifePrice(w, Slot.Core) === 0 || w.hero.hp > w.stats.maxHp * BOT.burnsAbove);
+
 /** How far it strikes without a step when a bell asks for distance: with the core skill, when it can pay for one. */
 function longArm(w: World): number {
   const def = SKILLS[w.hero.classId]!;
   const basic = def[Slot.Basic]!.range * BOT.engage;
-  return w.hero.resource >= skillCost(w, Slot.Core) ? Math.max(basic, def[Slot.Core]!.range * BOT.bell.wave) : basic;
+  return affords(w) ? Math.max(basic, def[Slot.Core]!.range * BOT.bell.wave) : basic;
 }
 
 /** Closest unbroken pot within striking distance of a point, or -1. */

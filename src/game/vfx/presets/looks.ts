@@ -1,5 +1,6 @@
-import { float, vec2, vec3 } from 'three/tsl';
-import { facing, line, noise, ramp, rgb, sq, ss, span, win, type F, type GOLD, type Look, type V2, type V3 } from '../shared';
+import { float, mix, normalView, positionViewDirection, uv, vec2, vec3 } from 'three/tsl';
+import { look as switched } from '../../render/uniforms';
+import { facing, line, noise, ramp, rgb, sq, ss, span, win, type F, type GOLD, type Look, type SolidLook, type V2, type V3 } from '../shared';
 
 type Stops = typeof GOLD;
 
@@ -23,6 +24,28 @@ export const rime = (m: V2, seed: F): F => {
   const n = noise(m.mul(0.21).add(vec2(seed.mul(4.1), seed.mul(9.7))) as V2);
   const fine = noise(m.mul(0.83).add(seed) as V2);
   return ss(0.42, 1.02, n.r.mul(0.6).add(n.b.mul(0.42)).add(fine.b.sub(0.5).mul(0.5)) as F);
+};
+
+/**
+ * Skin of a crystal of the geometry `spike`: dark clear depths, pale cracks and edges, rime at its foot. `p` in the crystal,
+ * 0..1 up; `seed` tells one from the next. `heat` is light that the effect adds; `plain` is how it looked before.
+ */
+export const icy = (p: V3, seed: F, heat: V3 | null, plain: { color: V3; emissive: V3; roughness: number }): SolidLook => {
+  const on = switched('ice');
+  const y = p.y.clamp(0, 1) as F;
+  const across = (normalView.dot(positionViewDirection) as F).saturate().oneMinus() as F;
+  const n = noise(vec2(p.x.add(p.z.mul(0.7)).mul(0.34).add(seed.mul(3.17)), p.y.mul(0.3).add(seed.mul(1.73))) as V2);
+  const edge = ss(0.11, 0.02, uv().x.min(uv().y) as F);
+  const crack = ss(0.055, 0.01, n.r.sub(0.5).abs() as F).mul(ss(0.38, 0.6, n.b)) as F;
+  const foot = ss(0.55, 0.08, y.add(n.b.sub(0.5).mul(0.8)) as F);
+  const white = edge.mul(n.g.mul(0.5).add(0.28)).max(crack.mul(0.6)).max(foot.mul(0.85)) as F;
+  const clear = mix(rgb(0x2f6079), rgb(0xa6d0e4), across.mul(0.5).add(y.mul(0.55)).clamp(0, 1));
+  const glow = vec3(0.3, 0.66, 1).mul(y.mul(y).mul(0.1).add(edge.mul(0.07)).add(0.018)) as V3;
+  return {
+    color: mix(plain.color, mix(clear, rgb(0xe2eff6), white), on) as V3,
+    emissive: mix(plain.emissive, heat ? glow.add(heat) : glow, on) as V3,
+    roughness: mix(float(plain.roughness), mix(float(0.12), float(0.7), foot.max(crack)), on) as F,
+  };
 };
 
 /**

@@ -126,6 +126,23 @@ describe('packs', () => {
     }
   });
 
+  it('stand beside each other around the hero, and not in each other', () => {
+    const w = sturdy();
+    for (let k = 0; k < 10; k++) dummy(w, Math.sin(k * 0.3) * 5, Math.cos(k * 0.3) * 5);
+    run(w, input({ stand: true }), seconds(3));
+    let close = 0;
+    let seen = 0;
+    run(w, input({ stand: true }), seconds(6), () => {
+      const all = living(w);
+      for (const i of all) {
+        seen++;
+        // A husk is drawn 1.25 m wide: closer than this he covers most of his neighbour.
+        if (all.some((j) => j !== i && Math.hypot(w.enemies.x[i]! - w.enemies.x[j]!, w.enemies.z[i]! - w.enemies.z[j]!) < 0.8)) close++;
+      }
+    });
+    expect(close / seen).toBeLessThan(0.12);
+  });
+
   it('runs in step with the ground it covers', () => {
     const w = sturdy();
     const i = dummy(w, 0, 15);

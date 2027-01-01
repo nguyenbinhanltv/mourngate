@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { localDay } from '../../run-rules';
 import { TIERS } from '../../systems/tiers';
 import { getIcon } from '../icons';
 import { useGame } from '../use-game';
-import { Logo, Rail, Rule } from './art';
+import { Glyph, Logo, Rail, Rule } from './art';
 import { Effigy } from './item-art';
+import { markNews } from './run-text';
 import { skillOf } from './skill-text';
 import { Btn, CLASSES, CUE, cx, Strip } from './ui';
 
@@ -14,6 +16,7 @@ const HINTS = [
   'A stagger bar that breaks buys you seconds. Spend them.',
   'The smith can change one affix on an item, again and again.',
   'Break a legendary item and its power stays with the smith. Set it into another.',
+  'Helm, armour and one jewel can tell a story together. From rare upwards, whole, they change a skill.',
   'Hold Alt to read every name on the ground.',
   'Points are free to take back. Try another path.',
   'What the bells call up, the bells can lay down.',
@@ -94,6 +97,7 @@ export function TitleScreen(): ReactNode {
       <nav className="title-nav" aria-label="Main menu">
         <Btn kind="blood" className="btn-big" data-autofocus onClick={() => void game.startRun({ kind: 'campaign', tier: Math.min(p.tier, p.tierUnlocked) })}>{veteran ? 'Return to Mourngate' : 'Enter Mourngate'}</Btn>
         <p>{veteran ? <>Level {p.level}, {TIERS[Math.min(p.tier, p.tierUnlocked)]!.name}</> : 'Both heroes share one reliquary and one road.'}</p>
+        {game.mark && <p className="mark"><Glyph name="aim" />{markNews(game.mark, localDay())}</p>}
         <div><Btn glyph="gear" onClick={() => game.openPanel('settings')}>Settings</Btn><Btn glyph="book" onClick={() => game.openPanel('help')}>Controls</Btn></div>
       </nav>
     </div>
@@ -127,7 +131,7 @@ export function DeathScreen(): ReactNode {
     <div className="screen death" role="alertdialog" aria-labelledby="death-title" aria-describedby="death-text">
       <h2 id="death-title">You have fallen</h2>
       <Rule />
-      <p id="death-text">The gate remembers you. Nothing you carry is lost.</p>
+      <p id="death-text">The gate remembers you. Nothing you carry is lost. Your body stays where you fell: go back to it, and its ash lends you strength.</p>
       <div className="actions"><Btn kind="blood" className="btn-big" data-autofocus onClick={() => game.respawn()}>Rise again</Btn>{away && <Btn className="btn-big" onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}</div>
     </div>
   );

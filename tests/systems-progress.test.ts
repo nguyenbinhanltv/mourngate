@@ -3,6 +3,7 @@ import { ClassId, DamageType, Rarity, Slot } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import { COMBAT, DUNGEON, MODS } from '@/game/sim/tuning';
 import { generateItem } from '@/game/systems/item-gen';
+import { SETS } from '@/game/systems/item-sets';
 import { EQUIP_SLOT_COUNT, EquipSlot, type EquipSlotT, type Profile } from '@/game/systems/items';
 import {
   GLYPH, PARAGON_BOARDS, PARAGON_SIZE, PARAGON_SOCKET, PARAGON_START, ParagonKind, allocateParagon, applyParagon, canAllocateParagon, freeParagonPoints, paragonText,
@@ -251,7 +252,10 @@ describe('computeStats', () => {
   it('gives finite numbers inside their limits for any build', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const s = statsOf(dressed(seed));
-      const broken = Object.entries(s).filter(([, value]) =>
+      // An id and no amount: -1 = no set.
+      const { set, ...amounts } = s;
+      expect(Number.isInteger(set) && set >= -1 && set < SETS.length).toBe(true);
+      const broken = Object.entries(amounts).filter(([, value]) =>
         (typeof value === 'number' ? [value] : [...(value as Iterable<number>)]).some((v) => !Number.isFinite(v) || v < 0),
       );
       expect(broken).toEqual([]);

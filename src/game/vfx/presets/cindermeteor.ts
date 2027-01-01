@@ -1,6 +1,7 @@
 import { mix, vec2, vec3 } from 'three/tsl';
 import { E, R } from '../particles';
 import { DANGER, decal, easeIn, emit, emitRing, line, noise, preset, punch, ramp, rgb, ribbon, ring, rnd, rotX, rotY, span, ss, type F, type V2, type V3 } from '../shared';
+import { look as on } from '../../render/uniforms';
 import { ball, cracks, flame } from './looks';
 
 const HIT = 0.36;
@@ -32,7 +33,13 @@ export default preset({
         const q = p.sub(vec3(0, 0.4, 0)) as V3;
         return { p: rotX(rotY(q, c.i.mul(1.7) as F), spin).mul(size).add(body(c.p)) as V3, n: rotX(rotY(n, c.i.mul(1.7) as F), spin) };
       },
-      look: (c) => ({ color: rgb(0x2a1a12), roughness: 0.9, emissive: ramp(rnd(c.i, 2).mul(0.25).add(0.45) as F, DANGER) }),
+      look(c, p) {
+        // A black crust that the fire shows through. Glowing all over, it was an orange block without a shape.
+        const n = noise(vec2(p.x.add(p.y.mul(0.7)).add(c.i.mul(0.37)), p.z.sub(p.y.mul(0.5))).mul(0.55) as V2);
+        const split = ss(0.085, 0.01, n.r.sub(0.5).abs() as F).max(ss(0.05, 0, n.g.sub(0.5).abs() as F)) as F;
+        const even = rnd(c.i, 2).mul(0.25).add(0.45) as F;
+        return { color: rgb(0x2a1a12), roughness: 0.9, emissive: ramp(mix(even, split.mul(0.62).add(0.1), on('clods')) as F, DANGER) };
+      },
     });
     b.ground('burst', {
       reach: 1.2,

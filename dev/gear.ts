@@ -24,7 +24,8 @@ import { DEFAULT_WEAPON, loadCharacter, loadWeapon } from '@/game/render/charact
 import { loadGearFile } from '@/game/render/gear-loader';
 import { HeroView } from '@/game/render/hero-view';
 import { NOISE, U } from '@/game/render/uniforms';
-import { createHeroSim, type World } from '@/game/sim/world';
+import { createFallen } from '@/game/sim/fallen';
+import { createEnemyPool, createHeroSim, type World } from '@/game/sim/world';
 import { bench } from './harness';
 
 const url = new URLSearchParams(location.search);
@@ -113,7 +114,7 @@ view.setEquipment(weapon, bases.helm, bases.chest);
 const h = createHeroSim();
 h.classId = classId;
 /** Only the fields that the view reads. */
-const world = { tick: 0, hero: h, stats: { maxHp: 100 } } as unknown as World;
+const world = { tick: 0, hero: h, fallen: createFallen(), enemies: createEnemyPool(0), stats: { maxHp: 100 } } as unknown as World;
 const poser = new Poser(asset.root);
 const clip = poser.clip(query.get('clip') ?? 'idle');
 const legs = query.has('legs') ? poser.clip(query.get('legs')!) : clip;

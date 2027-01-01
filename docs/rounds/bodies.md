@@ -43,7 +43,7 @@ Pictures: `artifacts/rounds/critic-bodies/still` and `film`, seeds 3, 4, 5, at 1
 
 ### Fixes, by impact on the player
 
-1. **Make cold a tint, not a net.**
+1. **Make cold a tint, not a net.** Closed in round 8: voted on three times and lost, see `votes.md`.
    - Touches: nearly every fight. Change of Vow chills for 3 s and is ready every 6 s; the second hero chills with his basic attack.
    - Change: take the cold rim from the smooth normal of the mesh, not from the normal map, and cut its strength to about a third. Let the tint of the skin carry the state and keep half of the body's own colour. Show "frozen" with ice or mist at the feet.
    - It worked when: chilled husks have less than 3 % standing-out pixels in `crypt-fight.3` and `.4`, and somebody who sees the picture for two seconds counts the enemies right.
@@ -66,6 +66,7 @@ Pictures: `artifacts/rounds/critic-bodies/still` and `film`, seeds 3, 4, 5, at 1
    - Change: six striking places instead of eight, and about 0.45 m of free space instead of 0.16 for those who wait. The limit of four blows at a time stays, so the fight should not get harder or easier; check this with the bot.
    - It worked when: in `pack.3` and `pack.4` no husk is covered by another for more than a quarter of his width.
    - Place: `sim/tuning.ts`, `AI.innerSlots`, `AI.personalSpace`; `moveBody` in `sim/enemies.ts`. The numbers are read from the code; that these two values are enough is a guess.
+   - **Done in round 9, in part:** 0.45 m of free space, and bodies that touch push harder. Six places instead of eight changed nothing that could be measured, so there are still eight. Half hidden bodies went from 23 to 19 % only. What is left is probably the camera, which sees one behind the other; not measured.
 
 5. **Close the holes of the crypt.**
    - Touches: the side aisles and outer rooms of crypt and halls; 3 of the 6 campaign crypt pictures.

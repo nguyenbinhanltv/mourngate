@@ -1,7 +1,7 @@
 import { vec2, vec3 } from 'three/tsl';
 import { E, R } from '../particles';
 import { alignY, emitRing, FROST, line, noise, preset, ramp, rgb, ring, rng, rnd, rotY, span, ss, TAU, type Ctx, type F, type V2, type V3 } from '../shared';
-import { domePoint, SHELL_END } from './looks';
+import { domePoint, icy, SHELL_END } from './looks';
 
 const SHARDS = 9;
 const alive = (c: Ctx): F => ss(0, 0.22, c.t).mul(span(c.p, SHELL_END, 1).oneMinus()) as F;
@@ -29,7 +29,7 @@ export default preset({
         const tilt = vec3(0.25, 1, 0.5).normalize() as unknown as V3;
         return { p: rotY(alignY(p.sub(vec3(0, 0.45, 0)).mul(vec3(0.17, 1, 0.17)).mul(tall) as V3, tilt), a).add(at) as V3, n: rotY(alignY(n.mul(vec3(1, 0.17, 1)) as V3, tilt), a) };
       },
-      look: (_c, p) => ({ color: rgb(0xa9cfe6), roughness: 0.18, emissive: ramp(p.y.clamp(0, 1).mul(0.22).add(0.16) as F, FROST) }),
+      look: (c, p) => icy(p, c.i, null, { color: rgb(0xa9cfe6), roughness: 0.18, emissive: ramp(p.y.clamp(0, 1).mul(0.22).add(0.16) as F, FROST) }),
     });
     b.ground('foot', {
       reach: 1.25,

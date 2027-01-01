@@ -6,10 +6,10 @@ How MOURNGATE gets better without getting worse. The method is that of [fatih/gr
 
 1. **Critique.** Somebody who built nothing takes pictures and ranks at most five faults.
 2. **Build.** Each change gets a switch of its own in `src/game/core/looks.ts`. A mild and a strong version are cheaper than one good guess.
-3. **Shoot.** `node scripts/rounds/shoot.mjs --out artifacts/rounds/<name> --look <switch>` photographs the same frozen moment without and with the change; `--film 8x50 --replay` does so for what moves.
+3. **Shoot.** `node scripts/rounds/shoot.mjs --out artifacts/rounds/<name> --look <switch>` photographs the same frozen moment without and with the change; `--film 8x50 --replay` does so for what moves. A switch that is read when an effect starts needs `--replay` for a still too. `zoom.sh` enlarges the middle of a film.
 4. **Vote.** `node scripts/rounds/ballot.mjs make` shuffles the pairs, `tally` counts; every judge gets the same brief, `judge.md`, and the result goes into `votes.md`. An obvious fix needs one reviewer instead.
 5. **Keep or drop.** The rule stands before the vote. What lost is taken out of the code and stays in the record with its votes, so that nobody tries it again.
-6. **Compare with the start.** `node scripts/rounds/drift.mjs` fails when brightness, contrast, fine detail or edges have moved too far from the first build, also in many small steps.
+6. **Compare with the start.** `node scripts/rounds/drift.mjs` fails when brightness, contrast, fine detail or edges have moved too far from the first build, also in many small steps. `node scripts/parity/screen.mjs` compares with the reference; run it after every round that changes the picture, and compare a miss with the commit before.
 
 ## The rule of a vote
 

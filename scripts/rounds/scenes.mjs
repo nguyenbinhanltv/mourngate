@@ -14,11 +14,17 @@ export const SCENES = {
   pack: 'a pack around the hero, who strikes with the basic attack',
   core: 'the core skill at its blow, in a pack',
   ultimate: 'the ultimate at its blow, in a pack',
+  nail: 'the Last Nail ends an elite in a pack; odd seeds the first hero, even ones the second',
+  fallen: 'the hero walks up to his own dead; odd seeds the first hero in the crypt, even ones the second in the snow',
+  chilled: 'nine bodies around the hero: a third as they are, a third chilled, a third frozen; odd seeds in the crypt, even ones in the snow; from 3 on the second hero',
+  frost: 'the second hero in a pack: odd seeds the ice out of the floor, even ones the shell of shards round him',
+  hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
 export async function stageScenes() {
   const load = (m) => import(`/src/game/${m}.ts`);
   const [ids, enemies, nav, rng, bot, { LOOKS }, { U }] = await Promise.all(['core/ids', 'sim/enemies', 'sim/nav', 'core/rng', 'sim/bot', 'core/looks', 'render/uniforms'].map(load));
+  const { rng: chance } = await load('vfx/shared');
   const { EnemyType, EnemyState, Life, Slot, Tier, ClassId } = ids;
   const game = window.__game;
   const { views } = game;
@@ -68,6 +74,11 @@ export async function stageScenes() {
     w.events.clear();
     vfx.clear();
     decals.clear();
+    // Sparks and marks throw dice of their own. Left alone they fall differently in the two films of a pair.
+    chance.reseed(700 + seed);
+    decals.rng.reseed(900 + seed);
+    views.hud.text.clear();
+    views.hud.text.serial = 0;
     for (const f of stage.lights.flashes) { f.t = 1e6; f.peak = 0; }
     owed = 0;
     draw(-U.time.value);
@@ -172,6 +183,87 @@ export async function stageScenes() {
     pack: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Basic); play(14); }],
     core: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Core); play(16); }],
     ultimate: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Ultimate); play(40); }],
+    nail: [() => CAMPAIGN, (s) => {
+      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      ring(s);
+      const i = foe(EnemyType.Oathbound, 1.3, 1.7, Tier.Elite);
+      e.hp[i] = e.maxHp[i] * 0.08;
+      // First the mark over him, then the blow.
+      play(6);
+      press(Slot.Basic);
+      play(2);
+    }],
+    frost: [() => CAMPAIGN, (s) => {
+      h.classId = ClassId.Rimebinder;
+      ring(s);
+      press(s % 2 ? Slot.Tactical : Slot.Guard);
+      play(s % 2 ? 42 : 34);
+    }],
+    chilled: [() => CAMPAIGN, (s) => {
+      h.classId = s < 3 ? ClassId.Penitent : ClassId.Rimebinder;
+      const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
+      visit(spot.x, spot.z, 0.6);
+      const kinds = [EnemyType.Husk, EnemyType.Oathbound, EnemyType.Votary, EnemyType.Hauler];
+      const state = [];
+      for (let k = 0; k < 9; k++) state[foe(kinds[(k * 3 + s) % 4], Math.sin(k * 0.7 + s) * (2.1 + (k % 3) * 0.8), Math.cos(k * 0.7 + s) * (2.1 + (k % 3) * 0.8))] = (k + s) % 3;
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 1, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      for (let n = 0; n < 24; n++) {
+        for (let i = 0; i < e.cap; i++) if (e.life[i]) {
+          e.maxHp[i] = e.hp[i] = 1e5;
+          if (state[i] === 1) e.chill[i] = 3;
+          // First they walk, so that nobody freezes in the pose of birth.
+          if (state[i] === 2 && n > 10) e.freeze[i] = 3;
+        }
+        play(1);
+      }
+    }],
+    hidden: [(s) => (s === 5 || s === 6 ? { kind: 'bossrush', tier: 0, seed: 11 } : CAMPAIGN), (s) => {
+      const man = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      if (s > 6) {
+        h.classId = man;
+        const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s - 6);
+        visit(spot.x - 1.8, spot.z, 1.5);
+        const i = foe(EnemyType.Hauler, 1.8, 1.5);
+        game.autopilot = (_, out) => {
+          [e.x[i], e.z[i]] = [e.px[i], e.pz[i]] = [spot.x, spot.z + 1.5];
+          Object.assign(out, { moveX: 1, moveZ: 0, aimX: h.x + 2, aimZ: h.z, held: 0, pressed: 0, clickMove: false, stand: false, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+        };
+        return;
+      }
+      if (s > 4) {
+        great(s === 5 ? EnemyType.Boss : EnemyType.Wright, 0);
+        h.classId = man;
+        cam.snap(h.x, h.z);
+      } else {
+        h.classId = man;
+        const spot = pickOf(s < 3 ? fights('crypt') : fights('snow'), s);
+        visit(spot.x, spot.z, 0.2);
+        foe(EnemyType.Hauler, s % 2 ? 0.35 : -0.4, 1.35, s === 4 ? Tier.Elite : Tier.Normal);
+        foe(EnemyType.Husk, -1.9, 0.5);
+        foe(EnemyType.Husk, 1.8, -0.9);
+        if (s === 3) foe(EnemyType.Hauler, -1.3, 1.9);
+        for (let i = 0; i < e.cap; i++) if (e.life[i]) { e.maxHp[i] *= 6; e.hp[i] = e.maxHp[i]; }
+      }
+      press(Slot.Basic);
+      play(10 + s * 2);
+      if (s < 5) return;
+      // He walks and charges as he likes, so he is held in front of the hero.
+      const [x, z] = s === 5 ? [0.3, 2.7] : [-0.7, 2];
+      for (let i = 0; i < 20; i++) {
+        [e.x[w.boss], e.z[w.boss]] = [e.px[w.boss], e.pz[w.boss]] = [h.x + x, h.z + z];
+        play(1);
+      }
+    }],
+    fallen: [() => CAMPAIGN, (s) => {
+      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      const at = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
+      visit(at.x, at.z);
+      Object.assign(w.fallen, { state: 2, x: h.x + 2.6, z: h.z + 1.2, yaw: s, classId: h.classId, wave: 0, ash: 0 });
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 2, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: true });
+      play(50);
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0.9, moveZ: 0.42, aimX: h.x + 2, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: false });
+      play(4);
+    }],
   };
 
   const size = [renderer.domElement.width, renderer.domElement.height];

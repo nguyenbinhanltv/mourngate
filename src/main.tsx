@@ -5,6 +5,7 @@ import { DOWNLOAD } from './game/core/asset-url';
 import { showNotice, type NoticeText } from './game/core/notice';
 import type { Tools } from './game/debug-install';
 import { Game } from './game/game';
+import { readMark } from './game/systems/mark';
 import { startCalm } from './game/ui/look';
 
 const NO_CONTROLS: NoticeText = {
@@ -32,6 +33,10 @@ const byId = (id: string): HTMLElement => document.getElementById(id)!;
 const query = new URLSearchParams(location.search);
 const game = new Game();
 startCalm(game.profile.settings);
+const takeMark = (): void => game.setMark(readMark(location.hash));
+takeMark();
+// A link that is opened in the same tab loads no new page.
+addEventListener('hashchange', takeMark);
 const stage = byId('stage') as HTMLCanvasElement;
 stage.setAttribute('role', 'img');
 stage.setAttribute('aria-label', 'The world of Mourngate, seen from above');

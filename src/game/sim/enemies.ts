@@ -842,7 +842,8 @@ export function moveBody(w: World, i: number, dt: number): void {
       d = 1;
     }
     const other = ENEMIES[e.type[j]!]!.mass;
-    const push = ((e.radius[i]! + e.radius[j]! + AI.personalSpace - d) * AI.pushRate * 2 * other) / (def.mass + other) / d;
+    const touch = e.radius[i]! + e.radius[j]! - d;
+    const push = ((touch + AI.personalSpace + Math.max(0, touch) * AI.touchPush) * AI.pushRate * 2 * other) / (def.mass + other) / d;
     sx += dx * push;
     sz += dz * push;
   }

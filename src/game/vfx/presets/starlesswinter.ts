@@ -1,6 +1,7 @@
 import { mix, vec2, vec3 } from 'three/tsl';
 import { E, R } from '../particles';
 import { alignY, arcPoint, easeOut, emitRing, FROST, light, line, noise, preset, ramp, rgb, ring, rng, rnd, ss, TAU, UMBRA, type Ctx, type F, type V2, type V3 } from '../shared';
+import { icy } from './looks';
 
 const STORM_HIT = 0.08;
 /** Seconds the funnel needs to fall apart after its hazard has ended. */
@@ -52,7 +53,7 @@ export default preset({
         const tall = rnd(c.i, 3).mul(0.34).add(0.26).mul(alive(c)).mul(ss(3, 2.4, y as F));
         return { p: alignY(p.mul(vec3(0.15, 1, 0.15)).mul(tall) as V3, along).add(vec3(a.sin().mul(r), y, a.cos().mul(r))) as V3, n: alignY(n.mul(vec3(1, 0.15, 1)) as V3, along) };
       },
-      look: (_c, p) => ({ color: rgb(0x9fc0d8), roughness: 0.2, emissive: ramp(p.y.clamp(0, 1).mul(0.2).add(0.14) as F, FROST) }),
+      look: (c, p) => icy(p, c.i, null, { color: rgb(0x9fc0d8), roughness: 0.2, emissive: ramp(p.y.clamp(0, 1).mul(0.2).add(0.14) as F, FROST) }),
     });
     b.card('glare', {
       order: 31, width: (c) => c.radius.mul(1.7) as F, height: () => vec2(3.4, 0).x as F,

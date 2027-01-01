@@ -100,12 +100,22 @@ The snow of the first zone is one mesh with one draw (`snow-ground` in `render/t
 * Slopes from screen derivatives (`slopeOf`, the thickness of a patch of snow) must be weighted with the snow. On wet stone they glitter as single orange pixels beside a fire.
 * **Old footprints** are instances in the draw of the hero's prints. Their strength is stored as a negative time. They follow the same ways as the mask (`walkWays`), to the gates and stations only, and lie on floor only, never on a drift. Of the four who walked there, the outer two left the clear rows that lead on beside the paving.
 
+## Under the crypt
+
+`render/footing.ts` closes the hole around the built zones, two draws and 13,000 to 18,000 triangles, 40 to 50 ms while a level loads.
+
+* **The masonry** is a grid of 0.4 m outside of the modules of the floor: a shoulder of 0.1 to 0.8 m nearly level with them, torn by noise, then the steep side down to the water. Nothing is laid where snow or the arena has an edge of its own. Its pattern runs along the slope (`uv`), or it smears.
+* **The water** (`deep`) is found along the ray of sight, on a plane 6 m below the floor. The masonry, the water and the rim of the arena's own water all fade into it, so no edge shows where one ends. In the snow it is the plain `voidColor`. The thicker the air, the brighter the water: `crypt-fog` and `boss-fog` of the reference measure exactly these pixels.
+* Both do their own fog. The fog of the scene fades everything below the floor into one colour, which was the flat slab.
+* The alpha of the baked light (`bakeGlow`) is what the pool of a weak moonbeam lacks. Shaders lift the light there in its own colour, so the stones show in it.
+
 ## Other rules of the picture
 
 * The trail of a swing ends at a fixed distance from the hero (`SWEEP` in hero-view.ts), not at a share of the blade. Every new sword model moved the edge otherwise: 2.08 m instead of 1.8 +/- 0.2 after one re-export.
 * The hero behind something: `render/silhouette.ts` draws his shell (`HeroShell`, body and gear in one mesh) a second time with `depthFunc: GreaterDepth`, moved 0.9 m towards the camera along the view ray. Only what stands further in front of him than that hides him, so his own arms and cloak never do. It throws his shadows too, in the place of his meshes. Two things about the copy are easy to lose:
   * It is blended without depth, so the order of the triangles decides what covers what. The files are sorted for gear, helm first; the shell puts the parts back into the order of their first vertex.
   * Its colour is read from the pictures of body, helm and chest, and a 0 or 1 per vertex picks one of the three. A picture must not be read inside a branch, so all are read. One colour per vertex looked like a cheaper way and was not good enough; decoded in the fragment stage it also gave black blocks on WebGL 2, where MSAA takes varyings beyond the edge of a triangle.
+* The hero behind somebody **large** (`render/ahead.ts`): his own materials move their depth along the view ray, and nothing else, until he is in front of the body. Place on the screen, light, fog and the order of his parts stay as they are. The copy above cannot do that: made brighter, it showed his parts in the order of its triangles. `setupModelViewProjection` in `HeroMaterial` is the place; moving `positionView` instead would move him away from his lamps. A dark soft spot between him and the body keeps the two apart.
 * Colours that change with a setting are uniforms (`LiveRamp` in `vfx/shared.ts`), and the strength of white flashes is `U.flashes`. Neither builds a pipeline. Warnings must stay out of `U.flashes`: pass `warns` to `blended`.
 * Depth-aware upsampling of the occlusion: where none of the half-size samples has the depth of the pixel, the result must be "free". Sum and weight start at the same tiny value; with a sum from 0 every such pixel at the edge of a body turned black, which shows as pepper in front of bright air.
 * Haze takes contrast, not brightness: `stage.ts` mixes a copy of the scene at a fifth of its size into what lies more than 8 % further away than the hero. Enemies in the far row must stay readable, so the share ends at 83 %. Two things decide whether it looks like air:

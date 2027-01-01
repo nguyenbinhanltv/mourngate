@@ -8,6 +8,7 @@ import { ENEMIES, SKILLS } from '@/game/sim/tuning';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { AFFIXES, BASES, generateItem, shownName, statText, UNIQUES } from '@/game/systems/item-gen';
 import type { Item } from '@/game/systems/items';
+import { SETS } from '@/game/systems/item-sets';
 import { POWERS } from '@/game/systems/items-powers';
 import { PARAGON_BOARDS, paragonText } from '@/game/systems/paragon';
 import { SKILL_TREES, skillText } from '@/game/systems/skill-tree';
@@ -71,13 +72,14 @@ const names = {
   afflictions: DUNGEON_AFFIXES.map((a) => a.name),
   traits: Object.values(AFFIX_NAMES),
   powers: POWERS.flatMap((p) => [p.name, p.title]),
+  sets: SETS.map((s) => s.name),
   items: [...BASES, ...UNIQUES].map((b) => b.name),
   enemies: Object.values(ENEMIES).flatMap((e) => [e.name, ...e.attacks.map((a) => a.name)]),
   places: [...Object.values(STATION_NAMES), ...Array.from({ length: 40 }, (_, i) => generateDungeon(i, i % TIERS.length)).flatMap((l) => [l.name, ...l.zones.map((z) => z.name)])],
 } as const;
 const tableTexts = (): string[] => [
   ...Object.values(names).flat(), ...Object.values(RARITY_NAMES), ...Object.values(RESOURCE_NAMES),
-  ...AFFIXES.map((a) => statText(a.stat, 1)), ...UNIQUES.map((u) => u.lore), ...POWERS.map((p) => p.text), ...TIERS.map((t) => t.text), ...DUNGEON_AFFIXES.map((a) => a.text),
+  ...AFFIXES.map((a) => statText(a.stat, 1)), ...UNIQUES.map((u) => u.lore), ...POWERS.map((p) => p.text), ...SETS.flatMap((s) => CLASSES.map((c) => s.text(c))), ...TIERS.map((t) => t.text), ...DUNGEON_AFFIXES.map((a) => a.text),
   ...CLASSES.flatMap((c) => [...SKILL_TREES[c]!.map((n) => skillText(n, 1, 30)), ...PARAGON_BOARDS[c]!.flatMap((cell) => paragonText(cell, 30))]),
   ...drops().map((it) => it.name),
 ];

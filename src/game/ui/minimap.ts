@@ -1,7 +1,7 @@
 import { CellType, type ContractDef, type LevelDef, type StationKind } from '@/contracts/level';
 import type { GameApi } from '../api';
 import { CELL, TAU } from '../core/constants';
-import { BellState, ContractState, EnemyType, Life, Tier } from '../core/ids';
+import { BellState, ContractState, EnemyType, FallenState, Life, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
 import { contractMark } from '../sim/contracts';
 import { ChestState, Encounter, Objective } from '../sim/director';
@@ -261,6 +261,8 @@ export class Minimap {
       const g = l.gates[i]!;
       if (!gateOpen(w.nav, i) && this.known(l, g.x, g.z)) put('gate', g.x, g.z, 0.8, false);
     }
+    // He knows where he fell, so the mark hugs the border when that is far away.
+    if (w.fallen.state === FallenState.Lies) put('fallen', w.fallen.x, w.fallen.z, 1, true);
     const e = w.enemies;
     for (let i = 0; i < e.cap; i++) {
       if (e.life[i] !== Life.Alive || e.tier[i]! < Tier.Elite || !this.known(l, e.x[i]!, e.z[i]!)) continue;

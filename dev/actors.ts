@@ -17,6 +17,7 @@ import { NOISE } from '@/game/render/uniforms';
 import { AI, COMBAT, ENEMIES, HERO, LOOT, SKILLS } from '@/game/sim/tuning';
 import { spawnEnemy } from '@/game/sim/enemies';
 import { stepWorld } from '@/game/sim/step';
+import { createFallen } from '@/game/sim/fallen';
 import { createEnemyPool, createHeroSim, createLootPool, createInput, type World } from '@/game/sim/world';
 import { BASES } from '@/game/systems/item-gen';
 import type { Item } from '@/game/systems/items';
@@ -64,7 +65,7 @@ const real = scene === 'sim' ? arena({ ai: true, classId: num('class', 0), stats
 /** Only the fields that the actor views read. */
 const w = real ?? {
   events: new EventQueue(), time: 0, tick: 0, hitstop: 0, timeScale: 1,
-  hero: createHeroSim(), stats: { maxHp: 100 }, enemies: createEnemyPool(), loot: createLootPool(), lootItems: new Map<number, Item>(),
+  hero: createHeroSim(), fallen: createFallen(), stats: { maxHp: 100 }, enemies: createEnemyPool(), loot: createLootPool(), lootItems: new Map<number, Item>(),
 } as unknown as World;
 const { enemies: e, hero: h, loot: l } = w;
 let used = 0;

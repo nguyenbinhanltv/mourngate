@@ -83,3 +83,123 @@ stays within the limits now; with the old tool it left them by 17.9 % in fine de
 
 Seven kept: `tongues`, `puddles`, `burning`, `ribbon`, `scorch`, `warnings`, `tolls`. Six taken out: `shafts`, `gather`, `rims`, `bars`,
 `cold`, `flinch`. Nine judges, 192 votes on changes.
+
+## Round 2: the arc of the swing, and the white of the core skill
+
+Films of four frames, three judges each, one pair twice the same in every ballot.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `crescent` | the ribbon of a swing closes to a point where the steel left it | 0 to 0, 18 | dropped: a tie would do for a repair, but what nobody sees is not worth its code |
+| `hollow` | the blow of the core skill opens as a ring, without the white disc and the flash on the ground | 13 to 0, 2 | **kept** |
+
+After the vote the ring of `hollow` grew from 1.45 to 1.65 m. Its edge is thinner than that of the disc, so it measured 3.2 m across
+where `impact-ring-size` asks for 3.4 to 4; now it is 3.6. This size was looked at in films, not voted on.
+
+Named on both sides: a large enemy in front of the hero hides him, and the sparks on the bodies he hits are still white for a frame.
+
+## Round 4: areas without a shape in the crypt
+
+Stills, three judges, 16 pairs and one twice the same. All are repairs, so a tie would do.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `depths` | the crypt stands on broken masonry in black water, where one flat colour began at an edge like a ruler | 11 to 0, 1 | **kept** |
+| `copings` | the tops of walls and pillars are rubble that the sky touches, and no longer black boxes | 8 to 0, 10 | **kept** |
+| `pools` | a moonbeam thins out before the floor and lights the stones it falls on; it ended in the air as a round block | 9 to 1, 8 | **kept** |
+| `clods` | what falls from the sky is black with fire in its cracks; it was a flat orange block | one reviewer: 2 to 0, 1 | **kept** as an obvious fix |
+
+The vote against `pools` praises a "rocky pit" that is not in that pair, and the same judge calls the pair before it, where nobody
+fights, an "identical fight": the two lines were most likely swapped. They are counted as written; the other way round it is 12 to 0
+and 9 to 0, with the same result.
+
+First tries that were thrown away before the vote: a plain darker void (more black, still no shape), and rock in facets with heaps
+over the last stones, which looked like torn cardboard.
+
+Named on both sides: the flat orange block at the foot of a red trail, which then became `clods`.
+
+## Round 6: the hero behind somebody large
+
+Six stills and two films of four by three frames, three judges, one pair twice the same. A repair.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `seen` | behind a hauler or a great enemy the hero is drawn in front of him, in his own light, before a soft shade; he was a dim shape with skulls showing through | 19 to 0, 5 | **kept** |
+
+A defect was seen 13 times in the old pictures and twice in the new ones. The five votes for "the same" are four on the films, where he walks past in half a
+second, and one on a still with two haulers. The fights `crypt-fight` and `cantor` were photographed too and left out of the ballot: nobody covers him
+there, and the pictures with and without the switch are the same to the pixel.
+
+## Round 8: cold bodies, and the ice round them
+
+### `cold` for the third time
+
+Fourteen stills and a film of six frames, three judges, one pair twice the same. Judged as taste.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `cold` | a chilled body is a filled pale shape with rime on head and shoulders, without the bright edge on every fold | 0 to 28, 17 | dropped |
+
+It did what the critique in `bodies.md` asked for: the share of pixels that stand out from their neighbours fell from 24 to 17 % in `chilled.1`. The judges
+want the opposite. Dark bodies with crisp edges stand out from snow, from the red of a warning and in the dark; pale ones melt into the ground. The
+finding "cold turns bodies into wire" is closed: what the critic counted as noise is what shows the enemies. Do not try it a fourth time.
+
+All three named one defect on both sides, without being asked about it: the ice round a frozen enemy looks like plain, flat cones, "placeholder shapes".
+
+### `ice`
+
+Ten stills and a film of eight frames, three other judges, one pair twice the same. A repair of that defect, called so before the vote.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `ice` | crystals of every size with clear depths, cracks, bright edges and rime at the foot, the tall ones behind the body; the same skin on all ice of the second hero. It was six equal cones in one colour ramp | 17 to 2, 14 | **kept** |
+
+The count was first run as taste, and there it fails: 17 of 33 votes is less than two thirds, because "the same" counts for the old picture. As a repair it
+passes: 2 of 33 for the old one, and no scene type lost. Six of the 14 are on `hall-fight.3` and `frost-fight.6`, where one small crystal is in the picture.
+Both votes against it are on `frost.3`: the streaks in the spikes are "busy noise". If the ice is touched again, begin there.
+
+Named on both sides: damage numbers print over each other.
+
+## Round 9: the warning on a cold body
+
+Six stills, one reviewer, one pair twice the same. Taken as an obvious fix: the edge that warns of a blow is red everywhere else.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `omen` | on a chilled enemy who winds up the blue edge gives way to the red one; the two together were lilac. A frozen one strikes nobody and stays blue | one reviewer: 3 to 0, 3 | **kept** as an obvious fix |
+
+All three votes are of low confidence and name the large brute, whose "red rim makes him read as the one about to strike". On small enemies the reviewer
+hardly saw it. `tally` calls such a vote void, because it wants three judges: this is a reviewer's look and no more than that.
+
+## Round 10: the whole build against the one before round 1
+
+Sixteen stills of eight kinds of scene, three judges, one pair twice the same; the older side is `d0e7c27`. No switch hangs on this vote: it looks for a
+sum of small steps that made the game worse.
+
+| | Votes | Defect seen |
+|---|---|---|
+| ten rounds against none | 19 to 1, 28 the same | 31 times before, 13 after |
+
+The votes come from the blow of the core skill (6 to 0), the crypt on foot (6 to 0) and the cold fight in the crypt (5 to 0): the white disc over the hero and the
+black slabs are what the judges name on the old side. In the snow, in the halls and in a pack they see no difference. The one vote against is on Osmund,
+"cool boss separates better from the red warning".
+
+Named on both sides, and so the work of the next rounds: a black cloud without a shape over enemies and the edge of a warning (`hall-fight.8`); a white beam
+with a pile of numbers over the fight (`hall-fight.5`); the dotted net on walls and pillars that hide the hero, which looks broken; the hero nearly
+lost before Osmund (`cantor.8`).
+
+### The water of round 4, corrected
+
+`pnpm parity`, which had not been run since before round 4, missed four of the targets of the reference: the air beside the crypt and round the arena was too dark
+(luma 9 and 31, wanted from 14 and 44), the far edge of the arena had too much fine contrast (0.69, at most 0.65), and the floor of the crypt varied too
+much under the moon (0.226, at most 0.22). Three numbers changed: the water is brighter where the air is thick, the moon on the stones has 0.6 of its
+strength, and its beam thins out less. All four are back inside.
+
+Nine stills, three judges, one pair twice the same; a repair.
+
+| Compared with | Votes | Result |
+|---|---|---|
+| the water before the correction | 0 to 0, 27 the same | **kept** |
+| no water at all, the flat colour | 15 to 0, 12 | **kept** |
+
+Named by all three on both sides: the hero cannot be found before Osmund, worst under his hammer (`cantor.2`, `cantor.5`, `cantor.8`).

@@ -150,6 +150,14 @@
 .power { display: flex; gap: calc(0.7 * var(--u)); margin-top: calc(0.9 * var(--u)) !important; color: #d98a48; }
 .power .gl { margin-top: calc(0.35 * var(--u)); font-size: calc(1.5 * var(--u)); color: #f2b06b; }
 .power b { font-weight: 400; color: #f3c08a; }
+.set { margin-top: calc(0.9 * var(--u)); color: #8f897f; }
+.set b { font-weight: 400; color: #b9c9a4; }
+.set ul { display: flex; flex-wrap: wrap; gap: 0 calc(1.4 * var(--u)); margin: calc(0.2 * var(--u)) 0; padding: 0; list-style: none; }
+.set li::before { content: ''; display: inline-block; width: calc(0.7 * var(--u)); height: calc(0.7 * var(--u)); margin-right: calc(0.6 * var(--u)); border: 1px solid #6d6a62; transform: rotate(45deg) translate(-10%, -10%); }
+.set li.here { color: #c9c5ba; }
+.set li.on { color: #d5dfc6; }
+.set li.on::before { border-color: #b9c9a4; background: #b9c9a4; }
+.set.whole .set-text { color: #b9c9a4; }
 .lore { margin-top: calc(0.8 * var(--u)) !important; color: #85807a; font-style: italic; }
 .lost { margin-top: calc(0.9 * var(--u)); }
 .lost p { color: #d8d1c8; }

@@ -13,6 +13,7 @@ import { HERO } from './sim/tuning';
 import { createInput, type HeroInput, type World } from './sim/world';
 import * as craft from './systems/crafting';
 import { afflictionsOf, dailyBest, dailyReward, dailySeed } from './systems/daily';
+import type { Mark } from './systems/mark';
 import { generateDungeon } from './systems/dungeon-gen';
 import type { EquipSlotT, Item, Profile } from './systems/items';
 import { buildArena } from './systems/levels/arena';
@@ -50,6 +51,7 @@ export class Game implements GameApi {
   panel: PanelId | null = null;
   run: RunOptions | null = null;
   summary: RunSummary | null = null;
+  mark: Mark | null = null;
   loading = 0;
   backend: GameApi['backend'] = 'pending';
 
@@ -309,6 +311,11 @@ export class Game implements GameApi {
     }
   }
 
+  setMark(mark: Mark | null): void {
+    this.mark = mark;
+    this.notify();
+  }
+
   daily(tier: number): DailyDescent {
     const day = localDay();
     const seed = dailySeed(day, tier);
@@ -407,7 +414,12 @@ export class Game implements GameApi {
     return ok;
   }
 
-  equip(index: number): boolean { return this.command(prof.equipItem(this.profile, index), 'ui.equip'); }
+  equip(index: number): boolean {
+    const before = this.stats.set;
+    const ok = this.command(prof.equipItem(this.profile, index), 'ui.equip');
+    if (this.stats.set >= 0 && this.stats.set !== before) this.playUi('ui.shrine');
+    return ok;
+  }
   unequip(slot: EquipSlotT): boolean { return this.command(prof.unequipItem(this.profile, slot), 'ui.unequip'); }
   drop(index: number): boolean {
     const w = this.world;

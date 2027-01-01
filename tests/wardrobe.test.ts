@@ -9,7 +9,8 @@ import { closeGear, loadGearFile, type GearModel } from '@/game/render/gear-load
 import { HeroShell } from '@/game/render/hero-shell';
 import { HeroView } from '@/game/render/hero-view';
 import { GearSlot, Wardrobe, type GearSource } from '@/game/render/wardrobe';
-import { createHeroSim, type World } from '@/game/sim/world';
+import { createFallen } from '@/game/sim/fallen';
+import { createEnemyPool, createHeroSim, type World } from '@/game/sim/world';
 
 const ASSETS = join(import.meta.dirname, '../public/assets');
 const isGlow = (m: GearModel): boolean => m.pictures.glow !== null;
@@ -153,7 +154,7 @@ function setup(): Setup {
   const assets: ActorAssets = { enemies: [], heroes, weapons: new Map(), gear, dispose() {} };
   const view = new HeroView(parent, fx, assets);
   of.mockRestore();
-  const w = { tick: 0, hero: createHeroSim(), stats: { maxHp: 100 } } as unknown as World;
+  const w = { tick: 0, hero: createHeroSim(), fallen: createFallen(), enemies: createEnemyPool(0), stats: { maxHp: 100 } } as unknown as World;
   return { w, view, shelf, fx, parent, heroes, gear, frame: () => { w.tick++; view.sync(w, 1, 0.016); }, dispose: () => view.dispose() };
 }
 const child = (c: CharacterAsset, name: string): SkinnedMesh => c.meshes[0]!.children.find((o) => o.name.endsWith(name)) as SkinnedMesh;
@@ -482,7 +483,7 @@ it('ends in what he wears and closes every picture once, whatever comes in which
     }, arrived)));
     const view = new HeroView(new Group(), new Group(), { enemies: [], heroes, weapons: new Map(), gear, dispose() {} });
     of.mockRestore();
-    const w = { tick: 0, hero: createHeroSim(), stats: { maxHp: 100 } } as unknown as World;
+    const w = { tick: 0, hero: createHeroSim(), fallen: createFallen(), enemies: createEnemyPool(0), stats: { maxHp: 100 } } as unknown as World;
     const frame = (): void => { w.tick++; view.sync(w, 1, 0.016); };
     const bases: Record<GearSlotId, string | null> = { helm: null, chest: null };
     view.prefetch();

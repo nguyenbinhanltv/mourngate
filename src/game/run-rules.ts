@@ -3,7 +3,9 @@ import { Ev } from './core/events';
 import { BuffId, LootKind, Rarity, Slot, Tier } from './core/ids';
 import { grantBuff } from './sim/combat';
 import { ChestState } from './sim/director';
+import { layFallen } from './sim/fallen';
 import { dropGold, dropLoot, layDown } from './sim/loot';
+import { FALLEN } from './sim/tuning';
 import type { World } from './sim/world';
 import { clearDaily, dailyBest, dailyReward } from './systems/daily';
 import type { Profile, RunBest } from './systems/items';
@@ -51,6 +53,10 @@ export class RunRules {
     const { kind, tier, daily } = opts;
     this.before = daily ? { time: dailyBest(p, daily, tier), wave: 0 } : { ...p.bests[kind][tier]! };
     this.refreshBag();
+    const was = p.fallen[kind];
+    if (!was) return;
+    layFallen(w, was);
+    w.events.push(Ev.Toast, Toast.FallenWaits, was.wave, w.hero.x, w.hero.z);
   }
 
   refreshBag(): void {
@@ -71,6 +77,11 @@ export class RunRules {
     for (let i = 0; i < n; i++) {
       const e = q.items[i]!;
       if (e.type === Ev.LootPickup) changed |= this.take(e.b, e.w, e.v);
+      else if (e.type === Ev.HeroDeath) changed |= this.fell();
+      else if (e.type === Ev.Fallen) {
+        delete p.fallen[this.opts.kind];
+        changed |= Changed.Profile;
+      }
       else if (e.type === Ev.EnemyDeath) {
         this.foughtAs = w.hero.classId;
         if (e.w !== Tier.Boss) continue;
@@ -106,6 +117,20 @@ export class RunRules {
     w.events.push(Ev.LootPickup, 0, Rarity.Common, w.hero.x, w.hero.z, 0, 0, ash, LootKind.Material);
     w.events.push(Ev.LootPickup, 0, Rarity.Legendary, w.hero.x, w.hero.z, 0, 0, sigils, LootKind.Material);
   }
+
+  /** Where a fall ends the run the body waits for the next one. What an older one still held it holds too. */
+  private fell(): number {
+    const { w, p } = this;
+    const { kind } = this.opts;
+    const { wave, mode } = w.director;
+    if (mode !== 'waves' && mode !== 'bossrush') return Changed.None;
+    const { x, z, yaw, classId } = w.fallen;
+    this.waits = Math.max(p.fallen[kind]?.ash ?? 0, Math.min(FALLEN.ash, wave));
+    p.fallen[kind] = { x, z, yaw, classId, wave: Math.max(1, wave), ash: this.waits };
+    return Changed.Profile;
+  }
+  /** Ash that his body keeps for the next run. */
+  private waits = 0;
 
   private take(rarity: number, kind: number, value: number): number {
     const { w, p } = this;
@@ -188,7 +213,7 @@ export class RunRules {
     const { kind, tier, daily } = this.opts;
     const { wave, victory } = w.director;
     const line: RunRecord = {
-      day: daily ?? localDay(), kind, tier, classId: this.foughtAs < 0 ? w.hero.classId : this.foughtAs, victory: victory > 0, time: this.time, kills: w.run.kills, wave, bestHit: w.run.maxHit, daily: daily !== undefined,
+      day: daily ?? localDay(), kind, tier, classId: this.fighter, victory: victory > 0, time: this.time, kills: w.run.kills, wave, bestHit: w.run.maxHit, daily: daily !== undefined,
     };
     if (this.line) Object.assign(this.line, line);
     else {
@@ -203,13 +228,17 @@ export class RunRules {
     p.bests[kind][tier] = { time: kind === 'waves' ? 0 : line.time, wave };
   }
 
+  private get fighter(): number {
+    return this.foughtAs < 0 ? this.w.hero.classId : this.foughtAs;
+  }
+
   private summary(): RunSummary {
     const { w, record } = this;
     const { kind, tier, daily = null } = this.opts;
     this.note();
     return {
-      kind, tier, daily, victory: kind === 'waves' ? record : w.director.victory > 0, time: this.time, kills: w.run.kills, gold: Math.round(w.run.gold), items: this.items,
-      wave: w.director.wave, unlockedTier: this.unlockedTier, detail: runDetail(w), before: this.before, record,
+      kind, tier, daily, classId: this.fighter, victory: kind === 'waves' ? record : w.director.victory > 0, time: this.time, kills: w.run.kills, gold: Math.round(w.run.gold), items: this.items,
+      wave: w.director.wave, unlockedTier: this.unlockedTier, detail: runDetail(w), before: this.before, record, waits: this.waits,
     };
   }
 }

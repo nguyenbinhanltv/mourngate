@@ -1,6 +1,9 @@
 import type { RunKind, RunRecord, RunSummary } from '../../api';
 import { localDay } from '../../run-rules';
-import { clock, pct } from './ui';
+import { afflictionsOf, dailySeed } from '../../systems/daily';
+import { markHash, type Mark } from '../../systems/mark';
+import { dungeonAffixesOf, TIERS } from '../../systems/tiers';
+import { CLASSES, clock, int, pct } from './ui';
 
 export const ROAD_NAMES: Readonly<Record<RunKind, string>> = { campaign: 'The Drowned Road', dungeon: 'Ossuary Descent', bossrush: 'Trial of Bells', waves: 'The Long Vigil' };
 export const DAILY_NAME = "The Day's Descent";
@@ -35,4 +38,32 @@ export function dayName(day: string, now: Date): string {
   if (day === localDay(now)) return 'Today';
   if (day === localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'Yesterday';
   return SHORT.format(new Date(`${day}T12:00`));
+}
+
+const LONG = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const longDay = (day: string): string => LONG.format(new Date(`${day}T12:00`));
+const fallen = (n: number): string => (n <= 0 ? 'never fallen' : n === 1 ? 'fallen once' : n === 2 ? 'fallen twice' : `fallen ${int(n)} times`);
+
+/** A won daily descent. `falls` is missing where only the history is left of it. */
+export interface DailyWin { day: string; tier: number; classId: number; time: number; kills: number; falls?: number }
+
+/** One line that tells a friend of a daily descent. `page` = address of the game; the link behind it carries the time to beat. */
+export function shareLine(run: DailyWin, page: string): string {
+  const { day, tier, time } = run;
+  const woes = dungeonAffixesOf(afflictionsOf(dailySeed(day, tier), tier)).map((a) => a.name).join(', ');
+  const deeds = [`cleansed in ${clock(time)} as ${CLASSES[run.classId]?.name}`, `${int(run.kills)} slain`, ...(run.falls === undefined ? [] : [fallen(run.falls)])].join(', ');
+  return `MOURNGATE, ${DAILY_NAME}, ${longDay(day)}, ${TIERS[tier]?.name}: ${deeds}.${woes && ` Afflictions: ${woes}.`} Beat it: ${page}${markHash({ day, tier, time })}`;
+}
+
+/** What the mark of a friend means today. Its day may be over, or not have begun where this player lives. */
+export function markNews(m: Mark, today: string): string {
+  if (m.day < today) return `The mark of your friend was set on ${longDay(m.day)}. That descent closed at midnight.`;
+  if (m.day > today) return `The mark of your friend is for ${longDay(m.day)}. That descent has not opened here yet.`;
+  return `Your friend cleansed the descent of today in ${clock(m.time)} on ${TIERS[m.tier]?.name}. The crossroads lead there.`;
+}
+
+/** How a time stands against the mark of a friend, both as the clock shows them. */
+export function markVerdict(m: Mark, time: number): string {
+  const gap = Math.floor(time) - m.time;
+  return gap < 0 ? `beaten by ${clock(-gap)}` : gap > 0 ? `missed by ${clock(gap)}` : 'met to the second';
 }

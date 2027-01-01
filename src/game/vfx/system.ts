@@ -1,14 +1,14 @@
 import type { VfxParams, VfxPreset } from '@/contracts/vfx-preset';
 import { Ev, HitFlag, type GameEvent } from '../core/events';
-import { BellEnd, BellRule, BreakableKind, BuffId, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import { BellEnd, BellRule, BreakableKind, BuffId, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, FallenState, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
 import { BELL_LIGHT, isToll, tollRule, tollStrength } from '../render/bell-look';
 import type { Stage, Vfx } from '../render/types';
 import { staysInWeb } from '../render/web';
 import { U } from '../render/uniforms';
 import { BossMode, SCRIPTS, Web } from '../sim/boss';
-import { BELL, BOSS, ENEMIES, LEAP, SKILLS, WRIGHT_AI } from '../sim/tuning';
+import { BELL, BOSS, ENEMIES, LEAP, NAIL, SKILLS, WRIGHT_AI } from '../sim/tuning';
 import { CONTRACT_GROUP, type World } from '../sim/world';
-import { E, Particles } from './particles';
+import { E, Particles, R } from './particles';
 import { PRESETS } from './presets';
 import { STORM_FADE } from './presets/starlesswinter';
 import footring, { RING_SIZE } from './presets/footring';
@@ -226,8 +226,29 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
 
   // ------------------------------------------------------------------------------------------------------ skills
 
+  const isNail = (e: GameEvent): boolean => e.a === Slot.Basic && e.b === NAIL.step;
+
+  /** The Last Nail falls on its victim, wherever he walks until then. */
+  const nailFalls = (w: World, e: GameEvent): void => {
+    const p = fill(w.hero.aimX, w.hero.aimZ, e.dx, e.dz, NAIL.radius);
+    p.variant = w.hero.classId;
+    const s = start('lastnail', p);
+    if (!s) return;
+    s.windup = e.v;
+    s.skill = e.a;
+    s.waits = true;
+  };
+
+  /** It hangs over him until it lands. */
+  const followVictim = (w: World): void => {
+    const i = w.hero.nail;
+    if (i < 0 || w.enemies.life[i] !== Life.Alive) return;
+    for (const s of running) if (s.waits && s.preset.id === 'lastnail') s.inst.aim(w.enemies.x[i]!, w.enemies.z[i]!, 0, NAIL.radius);
+  };
+
   const cast = (w: World, e: GameEvent): void => {
     const h = w.hero;
+    if (isNail(e)) return nailFalls(w, e);
     const id = SKILL_FX[h.classId]?.[e.a];
     if (!id) return;
     const def = SKILLS[h.classId]![e.a]!;
@@ -266,17 +287,17 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       if (e.b >= SKILLS[ClassId.Penitent]![Slot.Ultimate]!.p.pulses!) start('impactring', p);
       return;
     }
-    const id = SKILL_FX[h.classId]?.[e.a];
+    const id = isNail(e) ? 'lastnail' : SKILL_FX[h.classId]?.[e.a];
     if (!id) return;
     const def = SKILLS[h.classId]![e.a]!;
     // The event carries the first reach; some effects are drawn at the full one.
     const radius = def.id === 'cindercleave' ? (e.v * def.range) / def.radius : def.id === 'requiem' ? (e.v * def.radius) / def.p.r0! : e.v;
     let s: Entry | null = null;
-    for (let i = 0; i < running.length; i++) if (running[i]!.skill === e.a) s = running[i]!;
+    for (let i = 0; i < running.length; i++) if (running[i]!.skill === e.a && running[i]!.preset.id === id) s = running[i]!;
     if (s) s.inst.aim(e.x, e.z, Math.atan2(e.dx, e.dz), radius);
     else {
       p.radius = radius;
-      p.variant = e.b;
+      p.variant = isNail(e) ? h.classId : e.b;
       s = start(id, p);
       if (!s) return;
     }
@@ -525,6 +546,24 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     stage.lights.flash(x, 1.6, z, BELL_LIGHT[BellRule.Dead]!, 30 * U.flashes.value, ALL_THERE.radius * 1.6, ALL_THERE.seconds);
   };
 
+  /** Embers that are still due over the body of ash. */
+  let owedEmbers = 0;
+  /** The hero's own dead glows on until somebody comes for him. */
+  const watchFallen = (w: World, dt: number): void => {
+    const f = w.fallen;
+    if (f.state !== FallenState.Lies || Math.hypot(f.x - w.hero.x, f.z - w.hero.z) > 24) return;
+    owedEmbers += dt * 9;
+    for (; owedEmbers >= 1; owedEmbers--) particles.emit(E.ember, f.x, 0.25, f.z, 1, 0, 1, 0, 1);
+  };
+  /** He crumbles, and what he held goes over to the hero. */
+  const fallenTaken = (x: number, z: number): void => {
+    particles.ring(R.gold, x, 0.05, z, 1.5, 0.5, 0, 0.6);
+    particles.emit(E.ash, x, 0.3, z, 40, 0, 1, 0, 1.6);
+    particles.emit(E.ember, x, 0.3, z, 36, 0, 1, 0, 1.4);
+    particles.emit(E.smoke, x, 0.3, z, 8, 0, 1, 0, 1.3);
+    stage.lights.flash(x, 1.2, z, 0xffb060, 26 * U.flashes.value, 7, 0.9);
+  };
+
   const onHero = (id: string, radius: number, w: World): void => {
     const s = start(id, fill(w.hero.x, w.hero.z, 0, 1, radius));
     if (s) s.follow = Follow.Hero;
@@ -542,6 +581,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       case Ev.HazardFire: return hazardFires(w, e);
       case Ev.LevelUp: return onHero('levelup', 2.4, w);
       case Ev.HeroRespawn: return onHero('levelup', 1.8, w);
+      case Ev.Fallen: return fallenTaken(e.x, e.z);
       case Ev.Potion: return onHero('potion', 1, w);
       case Ev.Reaction: {
         const id = REACTION_FX[e.b];
@@ -757,8 +797,10 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     update(w, dt) {
       watchMortars(w);
       followLeap(w);
+      followVictim(w);
       watchWright(w, dt);
       watchDead(w);
+      watchFallen(w, dt);
       for (let i = running.length - 1; i >= 0; i--) {
         const s = running[i]!;
         place(w, s);

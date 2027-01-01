@@ -14,10 +14,12 @@ import * as tree from '@/game/systems/skill-tree';
 import { createStats } from '@/game/systems/stats';
 import { computeStats } from '@/game/systems/stats-compute';
 import { afflictionsOf, dailyReward, dailySeed } from '@/game/systems/daily';
+import { readMark } from '@/game/systems/mark';
 
 /**
  * Every panel on a fake GameApi that runs the real systems on sample data.
  * ?panel=<PanelId> &class=0|1 &state=fresh|rich|full &loading=0.4 &summary=win|loss|short|none|first &kind=<RunKind> &daily=1 &scene=1 (real 3D stage behind) &gl=1
+ * #mark=today.2.700 = the time of a friend.
  * &click=<css>|<css>.. presses controls one after another, &use=<css> right-clicks, &then=<css>|.. clicks after that, &hover=<css> shows a tooltip; "@n" at the end takes the n-th match.
  * window.__api is the api; window.__log lists UI cues and commands.
  */
@@ -80,9 +82,9 @@ function sampleRun(how: string, kind: RunKind, classId: number): RunSummary {
   const won = how !== 'loss' && how !== 'none';
   const damage = how === 'none' ? [] : hits.map(([source, name, amount]) => ({ source, name, amount }));
   return {
-    kind, victory: won, time: how === 'none' ? 9 : 754, kills: how === 'none' ? 0 : 312, gold: 8421, items: 19, wave: kind === 'waves' ? 14 : 0, unlockedTier: how === 'win' ? 4 : -1, tier: 2,
+    kind, victory: won, time: how === 'none' ? 9 : 754, kills: how === 'none' ? 0 : 312, gold: 8421, items: 19, wave: kind === 'waves' ? 14 : 0, unlockedTier: how === 'win' ? 4 : -1, tier: 2, classId,
     before: how === 'first' || how === 'none' ? { time: 0, wave: 0 } : { time: how === 'win' ? 795 : 702, wave: how === 'win' ? 11 : 17 },
-    record: how === 'win' || how === 'first', daily: q.get('daily') === '1' ? today : null,
+    record: how === 'win' || how === 'first', daily: q.get('daily') === '1' ? today : null, waits: kind === 'waves' ? 14 : kind === 'bossrush' && !won ? 2 : 0,
     detail: {
       damage, dealt: damage.reduce((sum, d) => sum + d.amount, 0) * 1.04, bestHit: damage[0] ? { source: damage[1]!.source, name: damage[1]!.name, amount: 128_402 } : { source: '', name: '', amount: 0 },
       taken: 48_210, eliteKills: 9, potions: 4, deaths: won ? 0 : 1, killer: won ? null : { name: 'Merewen the Unshriven', attack: 'Falling bell' },
@@ -103,7 +105,7 @@ const api = {
   panel: (q.get('panel') ?? 'character') as PanelId | null,
   run: { kind: 'dungeon', tier: 2, seed: 4 },
   summary: summary ? sampleRun(summary, (q.get('kind') ?? 'dungeon') as RunKind, profile.classId) : null,
-  loading: Number(q.get('loading') ?? 1), backend: 'webgpu',
+  mark: readMark(location.hash.replace('today', today)), loading: Number(q.get('loading') ?? 1), backend: 'webgpu',
   subscribe(cb: () => void) { subs.add(cb); return () => void subs.delete(cb); },
   openPanel(id: PanelId | null) { this.panel = id; log.push(`open:${id}`); bump(); },
   togglePanel(id: PanelId) { this.openPanel(this.panel === id ? null : id); },

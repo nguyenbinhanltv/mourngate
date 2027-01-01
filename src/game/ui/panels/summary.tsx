@@ -6,7 +6,8 @@ import { formatNumber } from '../combat-text';
 import { getIcon } from '../icons';
 import { useGame } from '../use-game';
 import { Coin, Glyph, Payment, Rule } from './art';
-import { nameOfRun, share, verdict } from './run-text';
+import { markVerdict, nameOfRun, share, shareLine, verdict } from './run-text';
+import { CopyLine, page } from './copy-line';
 import { Btn, clock, cx, int } from './ui';
 
 const RUN_TITLES: Readonly<Record<RunKind, readonly [won: string, lost: string]>> = {
@@ -22,6 +23,7 @@ export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
   const waves = run.kind === 'waves';
   const opened = run.unlockedTier >= 0 ? TIERS[run.unlockedTier] : undefined;
   const paid = run.daily !== null && run.victory && run.before.time === 0;
+  const mark = run.victory && game.mark?.day === run.daily && game.mark?.tier === run.tier ? game.mark : null;
   const again: RunOptions = { kind: run.kind, tier: run.tier, ...(run.daily && { daily: run.daily }) };
   return (
     <div className={cx('screen summary', run.victory && 'won')} role="dialog" aria-modal="true" aria-labelledby="summary-title" aria-describedby="summary-verdict">
@@ -46,10 +48,12 @@ export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
           <dd>{killer ? killer.attack : 'You stood to the end'}</dd>
         </div>
       </dl>
-      {(opened || paid) && (
+      {(opened || paid || mark || run.waits > 0) && (
         <p className="unlocked">
           {paid && <span><Glyph name="star" />First win today: <Payment {...dailyReward(run.tier)} /></span>}
+          {mark && <span><Glyph name="aim" />Your friend's {clock(mark.time)}: <b>{markVerdict(mark, run.time)}</b></span>}
           {opened && <span><Glyph name="skull" />New difficulty: <b>{opened.name}</b></span>}
+          {run.waits > 0 && <span>Your body waits in the ring: <Payment ash={run.waits} sigils={0} /></span>}
         </p>
       )}
       <Rule />
@@ -70,6 +74,9 @@ export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
       <div className="actions">
         <Btn kind="blood" className="btn-big" data-autofocus onClick={() => game.leaveRun()}>Return to Mourngate</Btn>
         <Btn className="btn-big" onClick={() => void game.startRun(again)}>Once more</Btn>
+        {run.daily && run.victory && (
+          <CopyLine className="btn-big" line={shareLine({ day: run.daily, tier: run.tier, classId: run.classId, time: run.time, kills: run.kills, falls: detail.deaths }, page())}>Copy for a friend</CopyLine>
+        )}
       </div>
     </div>
   );

@@ -13,6 +13,7 @@ import { ChestState } from '../sim/director';
 import { gateOpen } from '../sim/nav';
 import type { World } from '../sim/world';
 import { bellGlyphs, BellsView } from './bells-view';
+import { createFooting, deep, type FloorPlan } from './footing';
 import { createFixtures, GlyphKind, type Fixtures, type FlameSize, type FlameSpec, type GlyphSpec, type MistSpec, type ShaftSpec } from './fixtures';
 import { GroundBaker, setGround } from './ground-field';
 import { dealLooks, type Kit, type KitAsset } from './kit-loader';
@@ -249,7 +250,7 @@ const hash2 = (x: number, z: number, s: number): number => {
  * 2 m modules for the built zones. Small tiles run along the walls, turned slabs fill the middle of rooms, a border
  * strip separates the two, and worn patches fall back to cobbles.
  */
-function layFloors(level: LevelDef): FloorModule[] {
+function layFloors(level: LevelDef): { modules: FloorModule[]; plan: FloorPlan } {
   const out: FloorModule[] = [];
   const built = level.zones.map((z) => z.mood !== 'snow');
   const { d: toWall } = distanceField(level, (c) => level.cells[c] === CellType.Wall || level.cells[c] === CellType.Pit, 8);
@@ -298,7 +299,7 @@ function layFloors(level: LevelDef): FloorModule[] {
       }
     }
   }
-  return out;
+  return { modules: out, plan: { i0, j0, ni, nj, at } };
 }
 
 function createWater(level: LevelDef, fields: LevelFields): { mesh: Mesh; dispose(): void } | null {
@@ -350,7 +351,7 @@ function createWater(level: LevelDef, fields: LevelFields): { mesh: Mesh; dispos
   m.emissiveNode = U.fogColor.mul(fresnel.mul(0.5).add(smoothstep(float(0.62), float(1.05), mid).mul(0.16)).add(0.02)).add(bank.mul(0.07)).mul(open);
   m.mrtNode = mrt({ emissive: vec4(0, 0, 0, 1) });
   // The rim dissolves into the void behind it instead of ending in a circle.
-  m.outputNode = vec4(mix(output.rgb, U.voidColor, smoothstep(float(r - 7), float(r - 0.5), g.sub(vec2(cx, cz)).length())), 1);
+  m.outputNode = vec4(mix(output.rgb, deep(fields, positionWorld), smoothstep(float(r - 7), float(r - 0.5), g.sub(vec2(cx, cz)).length())), 1);
   m.lightMapNode = fields.glowAt(g).rgb;
   const mesh = new Mesh(geometry, m);
   mesh.name = 'black-water';
@@ -547,7 +548,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const batches = new Batches(kit, ground, props);
   const known = dealLooks(level.props.filter((p) => p.piece in KIT) as (LevelDef['props'][number] & { piece: KitPieceId })[]);
   if (known.length < level.props.length) console.warn(`level ${level.id}: ${level.props.length - known.length} props use unknown pieces`);
-  const floors = layFloors(level);
+  const { modules: floors, plan } = layFloors(level);
   const breakCount = Math.min(level.breakables.length, CAP.breakables);
   const breakPiece = (i: number): KitPieceId => BREAKABLE_PIECE[level.breakables[i]!.kind] ?? 'urn';
 
@@ -676,6 +677,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const shaftList: ShaftSpec[] = level.lights.filter((l) => l.kind === 'moonshaft').map((l) => ({ x: l.x, z: l.z, radius: SHAFT_RADIUS, color: l.color ?? 0xc9d2a0 }));
   const fixtures = createFixtures({ flames, shafts: shaftList, mist: mistOver(level), glyphs }, kit.fields);
   const water = createWater(level, kit.fields);
+  const footing = createFooting(level, plan, kit.fields);
   const ringing = bells.length > 0 ? new BellsView(bells, batches.get('bell_standing_bell', 'occluder'), bellBodies, fixtures, bellAt) : null;
 
   const mask = bakeMask(level), glow = bakeGlow(level, clusterLights);
@@ -688,6 +690,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   for (const b of batches.all) b.refresh(null);
   if (terrain) ground.add(terrain.object);
   if (water) ground.add(water.mesh);
+  if (footing) ground.add(footing.object);
   stage.layers.ground.add(ground);
   stage.layers.props.add(props);
   stage.layers.fx.add(fixtures.object);
@@ -858,6 +861,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
       syncReward(w, dt);
       syncLids(dt);
       ringing?.update(w, dt);
+      footing?.update();
       syncCoffin(w, dt);
       if (shards.update(dt)) stale = true;
       cull();
@@ -880,6 +884,7 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
       fixtures.dispose();
       terrain?.dispose();
       water?.dispose();
+      footing?.dispose();
       kit.fields.clear();
       setGround(null);
       mask.dispose();
