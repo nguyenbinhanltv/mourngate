@@ -42,10 +42,12 @@ from mg import animate as A, export as X, materials as M, noise, preview as V, r
 from mg.util import co, get_attr, set_attr, unit  # noqa: E402
 
 import gear_lib  # noqa: E402
+import grip as G  # noqa: E402
 import penitent_anim as AN  # noqa: E402
 from penitent_lib import MAPS, around, bake_maps, baked_mesh, dome, drape, limb, loft, near_field, paint, plates, ringline, rivets, sheet, split_bake  # noqa: E402
 
 ID = 'penitent'
+GRIP = G.Handle(.090, .046, 34, .0225)                                   # where a handle crosses the palm, and how thick the fist expects it
 WORK = mg.ROOT / 'artifacts/art/penitent'
 OUT = mg.ROOT / 'public/assets/characters/penitent'
 H = 1.93
@@ -464,6 +466,11 @@ def build_shoulders(P, m, J):
     P.add('pauldron_R', [pr, tr], 1250, bone='pauldron_R')
 
 
+def fist(wr, df, mm):
+    """What both gauntlets are modelled with: closed in the air, laid round the handle when the skin is bound (grip.py)."""
+    return dict(wrist=wr - df * .012, direction=df, palm=(-mm * .7, 0, -.7), size=.25, curl=80 if mm < 0 else 74, spread=5, side=mm, thin=1.12, seed=5 + mm)
+
+
 def build_arms(P, m, J):
     for s, mm in SIDES:
         sh, el, wr, h1 = J('upperarm' + s), J('forearm' + s), J('hand' + s), J('hand' + s, 1)
@@ -487,7 +494,7 @@ def build_arms(P, m, J):
         P.add('plate' + s, arm, 1150, bone=['upperarm' + s, 'forearm' + s], power=9, smooth=1)
         # gauntlet: the fist closes around a grip along the front axis
         palm = unit(np.array([-mm * .7, 0, -.7]))
-        g = S.hand('hand', wr - df * .012, df, palm, size=.25, curl=80 if mm < 0 else 74, spread=5, side=mm, thin=1.12, seed=5 + mm)
+        g = S.hand('hand', **fist(wr, df, mm))
         bk = S.ball('bk', wr + df * .062 - palm * .014, (.056, .052, .032), seg=20)
         kn = [S.ball('k', wr + df * .108 - palm * .012 + np.array([0, y, 0]), .019, seg=10) for y in (-.040, -.013, .013, .040)]
         hd = K.fuse([g, bk] + kn, .0046, 'gauntlet' + s, mat=m['dark'])
@@ -595,13 +602,17 @@ def rig():
     arm = bpy.data.objects['Rig']
     t = R.table(arm)
     tuck(lo)
-    R.bind(lo, arm, rules={'cowl': COWL})
-    ride(lo)
     J = lambda b, f=0.0: R.J(t, b, f)
-    k = {}
-    for s, mm in SIDES:                                                 # middle of the closed fist
-        d, palm = unit(J('hand' + s, 1) - J('hand' + s)), np.array([-mm * .7071, 0, -.7071])
-        k[s] = dict(loc=J('hand' + s) + d * .113 + palm * .037, along=np.array([0, -.92, 0]) + d * .39, edge=d)    # the grip lies diagonally in the palm
+    k, held = {}, {}
+    for s, mm in SIDES:
+        wr, el = J('hand' + s), J('forearm' + s)
+        h = S.hand_lines(**fist(wr, unit(wr - el), mm))
+        held[s] = G.close(lo, 'gauntlet' + s, h, GRIP)
+        k[s] = GRIP.socket(h)
+    R.bind(lo, arm, rules={'cowl': COWL})
+    for s in held:
+        G.weigh(lo, *held[s], s)
+    ride(lo)
     R.sockets(arm, right=k['_R'], left=k['_L'], head=(0, 0, 1.92))
 
 

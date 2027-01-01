@@ -25,14 +25,21 @@ BUTT = 1.02                                                              # staff
 AN.SPECIAL = ('sw', 'grip', 'open', 'lh', 'lw', 'stick', 'butt')
 AN.TIMING.update(attack1=(.14, .04, .22, .3), attack2=(.13, .04, .22, .3), attack3=(.2, .05, .3, .3), core=(.24, .06, .3, .4), tactical=(.24, .1, .22, .3), guard=(.12, .06, .2, .2),
                  ultimate=(.5, .2, .35, .5))                             # (windup, active, recover, cancelAt) from src/game/sim/tuning.ts
-GRIP = -.34                                                              # left hand below the right one
+ROUND = np.radians(np.arange(-150, 151, 15))                             # a staff is round: it may turn in the fist as far as the wrist likes
+TILT = 5                                                                 # degrees the shaft lies off straight across the palm
+GRIP = -.26                                                              # left hand below the right one
+
+
+def held(a, b, f):
+    """As `mix`, but the free hand stays all the way where its channel `lh` puts it. For the throw and the ultimate: in the basic attacks it turns over on the way."""
+    return mix({'lw': 1.0, **a}, {'lw': 1.0, **b}, f)
 
 
 def palm(R, v, o):
     """Frame of the left fist socket for a hand that points along (az, el) with the palm turned to roll."""
     f, n = blade(*v[3:6])
     t = n.cross(f)
-    S = frame_of(t * .92 + f * .39, f)                                   # the grip lies diagonally in the palm
+    S = frame_of(t * math.cos(math.radians(TILT)) + f * math.sin(math.radians(TILT)), f)
     S.translation = o + LEFT * v[0] + FWD * v[1] + UP * v[2]
     return S
 
@@ -50,6 +57,7 @@ def solve(R, clip, report=None):
     at = lambda k, f: tk[k](f / N)
     one = lambda k, f: min(max(float(at(k, f)[0]), 0.0), 1.0)
     right, left = Arm(R, '_R', rep), Arm(R, '_L', rep)
+    right.rolls = ROUND
     mid = [P['chest'] @ (R.rest['chest'].inverted() @ CHEST) for P in fr]
     S, C = [], []
     for f, P in enumerate(fr):
@@ -67,11 +75,11 @@ def solve(R, clip, report=None):
         S[-1].translation = p
         C.append(right.costs(P, S[-1], right.shoulder(P, (S[-1] @ right.back).translation, 1.0)))
     q = right.path(C, clip.loop)
-    for f, P in enumerate(fr):
-        right.place(P, S[f], q[f, 0], q[f, 1], 1.0, old[f])
+    right.ease(fr, S, q, old, [1 - one('stick', f) for f in range(N + 1)], clip.loop)     # not while the staff stands on the ground
     real = [P['hand_R'] @ R.rest['hand_R'].inverted() @ right.sock for P in fr]
+    slid = left.slide(fr, real, GRIP, -.12, [one('grip', f) for f in range(N + 1)], clip.loop)
     # left hand, first free in the air, then on the shaft wherever the right one really is
-    for w, rolls, goal in (('lw', np.radians(np.arange(-24, 25, 12)), lambda f: palm(R, at('lh', f), mid[f])), ('grip', Arm.L_ROLL, lambda f: real[f] @ Matrix.Translation((0, 0, GRIP)))):
+    for w, rolls, goal in (('lw', np.radians(np.arange(-24, 25, 12)), lambda f: palm(R, at('lh', f), mid[f])), ('grip', Arm.L_ROLL, lambda f: real[f] @ Matrix.Translation((0, 0, slid[f])))):
         G = [one(w, f) for f in range(N + 1)]
         if max(G) < .001:
             continue
@@ -79,16 +87,21 @@ def solve(R, clip, report=None):
         was = [{b: P[b].copy() for b in (left.cl, left.up, left.fo, left.ha)} for P in fr]
         H = [goal(f) for f in range(N + 1)]
         C = [left.costs(P, H[f], left.shoulder(P, (H[f] @ left.back).translation, G[f])) * max(G[f], .02) for f, P in enumerate(fr)]
+        for f in range(N + 1):                                           # on the way from the air to the shaft the hand turns by the short way, and not by much more than a quarter
+            if w == 'grip' and .001 < G[f] < .999:
+                a = np.array([math.degrees(was[f][left.ha].to_quaternion().rotation_difference((H[f] @ Matrix.Rotation(r, 4, 'Z') @ left.back).to_quaternion()).angle) for r in rolls])
+                C[f] = C[f] + np.maximum(np.minimum(a, 360 - a) - 90, 0) ** 2 / 400
         q = left.path(C, clip.loop)
         for f, P in enumerate(fr):
             if G[f] > .001:
                 left.place(P, H[f], q[f, 0], q[f, 1], G[f], was[f])
     for f, P in enumerate(fr):
-        fingers(R, P, float(at('open', f)[0]))
+        g = one('grip', f)
+        fingers(R, P, float(at('open', f)[0]) * (1 - g) - 1.1 * g)         # a hand on the shaft closes on it
         R_ = R.carry(P, 'fingers_R')
         P['fingers_R'] = R_
-        for s, lim in (('_L', 30), ('_R', 30)):
-            pauldron(R, P, s, lim)
+        pauldron(R, P, '_L', 30)
+        pauldron(R, P, '_R', 30, .65)                                      # the staff leads this arm across him: a shell that stays behind lets the sleeve through
     A._springs(R, clip, fr)
     ripple(R, clip, fr)
     if clip.loop:
@@ -211,7 +224,7 @@ def skills():
     w = dict(hips=(-5, 14, 0), hips_pos=(.0, -.06, -.02), spine=(-5, 8, 0), chest=(-8, 18, -4), neck=(0, -8, 0), head=(-4, -24, 0), foot_L=(.02, .16, .06, 8, 8), foot_R=(-.04, -.12, 0, 0, 34), sw=(-.34, .28, -.14, 0, 86, -90), lh=(.20, .06, .44, 20, 64, -90), open=-.25)
     s = dict(hips=(10, -16, 0), hips_pos=(-.01, .10, -.15), spine=(7, -8, 0), chest=(8, -24, -2), neck=(-2, 12, 0), head=(-4, 30, 0), foot_L=(.03, .40, 0, 0, 4), foot_R=(-.05, -.18, 0, -22, 38), sw=(-.40, .20, -.37, 0, 82, -90), lh=(.05, .76, .06, 0, 6, -90), open=1.0, stick=1.0, butt=(-.46, .24, 0))
     g = {**s, 'chest': (3, -18, -2), 'lh': (.08, .50, .16, 0, 26, -90), 'open': -1.0}
-    c.append(Act('tactical', .56, [(0, {**mix(ready, w, .45), 'butt': (-.46, .24, .08)}), (.21, w, 'out'), (.33, {**w, 'chest': (-10, 21, -4), 'lh': (.20, .03, .47, 20, 70, -90)}, 'linear'), (.429, s, 'in'), (.52, {**s, 'hips_pos': (-.01, .11, -.165), 'lh': (.05, .77, .04, 0, 0, -90)}, 'out'),
+    c.append(Act('tactical', .56, [(0, {**held(ready, w, .45), 'butt': (-.46, .24, .08)}), (.21, w, 'out'), (.33, {**w, 'chest': (-10, 21, -4), 'lh': (.20, .03, .47, 20, 70, -90)}, 'linear'), (.429, s, 'in'), (.52, {**s, 'hips_pos': (-.01, .11, -.165), 'lh': (.05, .77, .04, 0, 0, -90)}, 'out'),
                                    (.61, {**s, 'open': .2}, 'linear'), (.72, g, 'inout'), (.82, g, 'linear'), (1, {**ready, 'stick': 1.0}, 'inout')],
                  base={**ready, 'butt': (-.46, .24, 0)}, overlap=.012, springs=FAST, events=strike('tactical', [cue(.02, 'skill.wintersgrasp.cast', SL), step(.43), vfx(.429, 'wintersgrasp')])))
     # guard: feet together, staff upright before him, the left hand draws the shroud across from the right shoulder to the left
@@ -223,8 +236,8 @@ def skills():
     lo = dict(hips=(6, -8, 0), hips_pos=(0, -.02, -.14), spine=(8, -4, 0), chest=(8, -8, 0), neck=(4, 4, 0), head=(16, 10, 0), foot_L=(.0, .10, 0, 0, 12), foot_R=(-.03, -.12, 0, 0, 32), sw=(-.14, .34, -.30, 0, 88, -90), grip=1.0)
     hi = dict(hips=(-4, -6, 0), hips_pos=(0, .0, .035), spine=(-6, -3, 0), chest=(-10, -4, 0), neck=(-6, 2, 0), head=(-20, 6, 0), foot_L=(.0, .08, .0, -20, 12), foot_R=(-.02, -.08, 0, -24, 28), sw=(-.10, .16, .50, 0, 91, -90), grip=0.0, lh=(.40, .04, .44, 50, 62, -80), open=1.0)
     st = dict(hips=(18, 12, 0), hips_pos=(.02, .24, -.28), spine=(10, 6, 0), chest=(9, 18, 0), neck=(-6, -8, 0), head=(-16, -22, 0), foot_L=(.04, .64, 0, 0, 8), foot_R=(-.05, -.36, 0, -50, 32), sw=(-.12, .60, .04, 0, -2, -90), grip=0.0, lh=(.44, -.28, .06, 146, 8, -90), open=1.0)
-    c.append(Act('ultimate', 1.05, [(0, {**mix(ready, lo, .4), 'grip': .2}), (.13, lo, 'inout'), (.30, hi, 'inout'), (.41, {**hi, 'hips_pos': (0, -.02, .045), 'chest': (-13, -5, 0), 'sw': (-.10, .13, .52, 0, 97, -90)}, 'linear'), (.476, st, 'in'), (.54, {**st, 'hips_pos': (.02, .265, -.30), 'sw': (-.12, .61, .02, 0, -5, -90)}, 'out'),
-                                    (.70, {**st, 'sw': (-.12, .59, .03, 0, -3, -90)}, 'linear'), (.87, {**mix(st, ready, .6), 'sw': (-.26, .36, -.20, 0, 58, -90)}, 'inout'), (1, ready, 'inout')],
+    c.append(Act('ultimate', 1.05, [(0, {**held(ready, lo, .4), 'grip': .2}), (.13, lo, 'inout'), (.20, {**held({**ready, **lo}, hi, .4), 'grip': 0.0}), (.30, hi, 'inout'), (.41, {**hi, 'hips_pos': (0, -.02, .045), 'chest': (-13, -5, 0), 'sw': (-.10, .13, .52, 0, 97, -90)}, 'linear'), (.476, st, 'in'), (.54, {**st, 'hips_pos': (.02, .265, -.30), 'sw': (-.12, .61, .02, 0, -5, -90)}, 'out'),
+                                    (.70, {**st, 'sw': (-.12, .59, .03, 0, -3, -90)}, 'linear'), (.87, {**held(st, ready, .6), 'sw': (-.26, .36, -.20, 0, 58, -90)}, 'inout'), (1, ready, 'inout')],
                  base=ready, overlap=.015, noise=.2, springs=FAST, events=strike('ultimate', [cue(.02, 'skill.starlesswinter.cast', SC), cue(.476, 'skill.starlesswinter.impact', SG), step(.47), vfx(.476, 'starlesswinter')])))
     return c
 

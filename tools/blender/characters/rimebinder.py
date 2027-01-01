@@ -45,11 +45,14 @@ from mg import animate as A, export as X  # noqa: E402
 
 import penitent as PN  # noqa: E402  the films and the weapon in the hand
 import gear_lib  # noqa: E402
+import grip as G  # noqa: E402
 import rimebinder_anim as AN  # noqa: E402
 from rimebinder_weapons import small_glow  # noqa: E402
 from penitent_lib import MAPS, around, baked_mesh, bake_maps, limb, loft, paint, plates, ringline, rivets, split_bake  # noqa: E402
 
 ID = 'rimebinder'
+GRIP = G.Handle(.086, .038, AN.TILT, .0215)                              # a staff lies nearly straight across the palm: it stands upright beside him
+HOOK = G.Handle(.074, .044, AN.TILT, .0215)                              # the open hand hooks its fingers over it, so it lies further back
 WORK = mg.ROOT / 'artifacts/art/rimebinder'
 OUT = mg.ROOT / 'public/assets/characters/rimebinder'
 H = 1.80                                                                 # with the longer legs the skull ends at 1.85, the crown at 2.05
@@ -395,6 +398,11 @@ def build_coat(P, m, J):
     P.add('robe', rb, 1250, bone=['hips', 'thigh_L', 'thigh_R'], power=3, smooth=3, texel=.8)
 
 
+def fist(wr, df, mm):
+    """What both hands are modelled with: the right one is laid round the handle when the skin is bound (grip.py), the left one stays open and casts."""
+    return dict(wrist=wr - df * .012, direction=df, palm=(-mm * .7, 0, -.7), size=.232, curl=80 if mm < 0 else 26, spread=5 if mm < 0 else 13, side=mm, thin=.86, seed=5 + mm)
+
+
 def build_arms(P, m, J):
     for s, mm in SIDES:
         sh, el, wr, h1 = J('upperarm' + s), J('forearm' + s), J('hand' + s), J('hand' + s, 1)
@@ -416,7 +424,7 @@ def build_arms(P, m, J):
         out = unit(np.array([mm * .7, 0, .7]))
         fa = limb('fa', el, wr, [(-.12, .034, .036, .036), (.05, .040, .042, .042), (.28, .0425, .043, .044), (.60, .034, .034, .036), (.88, .0265, .0235, .0245), (1.06, .0275, .023, .024)], out, 30, 40)
         palm = unit(np.array([-mm * .7, 0, -.7]))
-        g = S.hand('hand', wr - df * .012, df, palm, size=.232, curl=80 if mm < 0 else 26, spread=5 if mm < 0 else 13, side=mm, thin=.86, seed=5 + mm)
+        g = S.hand('hand', **fist(wr, df, mm))
         hd = K.fuse([fa, g, S.ball('u', wr + out * .012 - df * .012, (.012, .012, .012), seg=10)], .0040, 'arm' + s, mat=m['skin'])
         K.displace(hd, .0016, 26, 3, 90 + mm, 'ridged', stretch=(.5, 1, .5))
         mg.set_mat(hd, m['skin'])
@@ -519,12 +527,16 @@ def rig():
             n.inputs['Strength'].default_value = .8
     arm = bpy.data.objects['Rig']
     t = R.table(arm)
-    R.bind(lo, arm)
     J = lambda b, f=0.0: R.J(t, b, f)
-    k = {}
-    for s, mm in SIDES:                                                  # middle of the closed fist
-        d, palm = unit(J('hand' + s, 1) - J('hand' + s)), np.array([-mm * .7071, 0, -.7071])
-        k[s] = dict(loc=J('hand' + s) + d * .100 + palm * .033, along=np.array([0, -.92, 0]) + d * .39, edge=d)
+    k, held = {}, {}
+    for s, mm in SIDES:
+        wr, el = J('hand' + s), J('forearm' + s)
+        h = S.hand_lines(**fist(wr, unit(wr - el), mm))
+        held[s] = G.close(lo, 'arm' + s, h, GRIP, share=1.0 if mm < 0 else .35)
+        k[s] = (GRIP if mm < 0 else HOOK).socket(h)
+    R.bind(lo, arm)
+    for s in held:
+        G.weigh(lo, *held[s], s)
     R.sockets(arm, right=k['_R'], left=k['_L'], head=(0, 0, 1.86))
 
 

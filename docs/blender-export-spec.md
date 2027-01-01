@@ -102,6 +102,8 @@ Empties (nodes without a mesh), each exactly once. Axes are given in the rest po
 
 A weapon is attached to `Socket_RightHand` with no further offset, so the socket alone decides how it lies in the hand.
 
+For the heroes the socket comes out of the same `Handle` that the fist is closed round (`tools/blender/characters/grip.py`): a place in the hand, a radius, and a tilt, which is how far the handle lies off straight across the palm. 34° for the Penitent, whose blade goes on in the line of the arm; 5° for the staff of the Rimebinder. Move the handle and never the socket alone, or it runs through the fingers again. The fingers belong fully to `fingers_*`, the thumb to `hand_*`. A wrist may bend by 34°; past that the weapon gives way by three quarters of the rest (`Arm.LIMIT`, `Arm.GIVE`).
+
 ### 4.4 Clips
 
 One glTF animation per clip, named as below.

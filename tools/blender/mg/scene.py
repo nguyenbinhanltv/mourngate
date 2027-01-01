@@ -366,18 +366,16 @@ def candle(name, loc, radius=0.025, height=0.12, drips=5, seed=0, mat=None):
     return join([body, d, foot], name)
 
 
-def hand(name, wrist, direction, palm=(0, 0, -1), size=0.19, curl=35.0, spread=8.0, side=1, thin=1.0, seed=0, mat=None):
-    """Bony hand. direction = wrist to knuckles; palm = where the palm faces; curl 0 open .. 95 fist / grip.
-
-    side = +1 left, -1 right (thumb side). thin < 1 for corpses.
-    """
+def hand_lines(wrist, direction, palm=(0, 0, -1), size=0.19, curl=35.0, spread=8.0, side=1, thin=1.0, seed=0):
+    """Middle lines and radii of what `hand` builds: w wrist, d to the knuckles, n out of the palm, s towards the thumb, then palm, four fingers and thumb as (points, radii)."""
     r = rng(seed)
     d = unit(direction)
     n = unit(np.asarray(palm, float) - d * np.dot(palm, d))
     s = np.cross(n, d) * side                                       # towards the thumb
     w = np.asarray(wrist, float)
     k = size
-    ob = [tube(name + '_p', [w - d * k * .08, w + d * k * .2, w + d * k * .46], [(.15 * k * thin, .11 * k * thin), (.21 * k, .10 * k * thin), (.23 * k, .085 * k * thin)], seg=12, sub=8, up=n, mat=mat)]
+    flat = [w - d * k * .08, w + d * k * .2, w + d * k * .46], [(.15 * k * thin, .11 * k * thin), (.21 * k, .10 * k * thin), (.23 * k, .085 * k * thin)]
+    fingers = []
     for i, (off, ln) in enumerate(((.17, .44), (.06, .50), (-.06, .46), (-.165, .36))):
         a = math.radians(spread) * (1.5 - i)
         fd = unit(d * math.cos(a) + s * math.sin(a))
@@ -387,11 +385,22 @@ def hand(name, wrist, direction, palm=(0, 0, -1), size=0.19, curl=35.0, spread=8
             ang += math.radians(curl * (0.75, 1.05, 0.8)[j] * r.uniform(0.85, 1.15))
             p = p + (fd * math.cos(ang) + n * math.sin(ang)) * ln * k * share
             q.append(p)
-        ob.append(tube(f'{name}_{i}', q, np.array([.062, .055, .046, .028]) * k * (0.6 + 0.4 * thin), seg=8, sub=12, mat=mat))
+        fingers.append((q, np.array([.062, .055, .046, .028]) * k * (0.6 + 0.4 * thin)))
     p = w + d * k * .12 + s * k * .15
     c = math.radians(curl * 0.55)
     q = [p, p + (s * .7 + d * .6 + n * .3 * math.sin(c)) * k * .2, p + (s * .75 * math.cos(c) + d * 1.3 + n * (.3 + math.sin(c))) * k * .27]
-    ob.append(tube(name + '_t', q, np.array([.078, .06, .034]) * k, seg=8, sub=10, mat=mat))
+    return dict(w=w, d=d, n=n, s=s, palm=flat, fingers=fingers, thumb=(q, np.array([.078, .06, .034]) * k))
+
+
+def hand(name, wrist, direction, palm=(0, 0, -1), size=0.19, curl=35.0, spread=8.0, side=1, thin=1.0, seed=0, mat=None):
+    """Bony hand. direction = wrist to knuckles; palm = where the palm faces; curl 0 open .. 95 fist. It knows nothing of a handle: a fist that holds one is laid round it by characters/grip.py.
+
+    side = +1 left, -1 right (thumb side). thin < 1 for corpses.
+    """
+    h = hand_lines(wrist, direction, palm, size, curl, spread, side, thin, seed)
+    ob = [tube(name + '_p', *h['palm'], seg=12, sub=8, up=h['n'], mat=mat)]
+    ob += [tube(f'{name}_{i}', *f, seg=8, sub=12, mat=mat) for i, f in enumerate(h['fingers'])]
+    ob.append(tube(name + '_t', *h['thumb'], seg=8, sub=10, mat=mat))
     return join(ob, name)
 
 

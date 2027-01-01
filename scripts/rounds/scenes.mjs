@@ -20,6 +20,7 @@ export const SCENES = {
   chilled: 'nine bodies around the hero: a third as they are, a third chilled, a third frozen; odd seeds in the crypt, even ones in the snow; from 3 on the second hero',
   frost: 'the second hero in a pack: odd seeds the ice out of the floor, even ones the shell of shards round him',
   blast: 'fire has just struck the ground in a pack, and the next warning lies over it: 1 and 4 a falling stone, 2 and 5 a heavy blow, 3 and 6 lightning; odd seeds on snow, even ones in the crypt',
+  hands: 'the hero nearer than the game ever shows him, for what his hands do; odd seeds the first hero, even ones the second: 1 and 2 he stands, 3 and 4 he runs, 5 and 6 the basic attack, 7 and 8 the core skill, 9 to 15 he stands with each of the other weapons',
   hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
@@ -69,6 +70,7 @@ export async function stageScenes() {
     dice(seed);
     game.autopilot = null;
     game.frozen = false;
+    cam.wantZoom = 1;
     for (let i = 0; i < e.cap; i++) if (e.life[i]) enemies.freeEnemy(w, i);
     w.boss = -1;
     for (const pool of [w.hazards, w.projectiles, w.loot]) { pool.active.fill(0); pool.used = 0; }
@@ -286,6 +288,19 @@ export async function stageScenes() {
         [e.x[w.boss], e.z[w.boss]] = [e.px[w.boss], e.pz[w.boss]] = [h.x + x, h.z + z];
         play(1);
       }
+    }],
+    hands: [() => CAMPAIGN, (s) => {
+      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      const at = pickOf(fights('snow'), 1 + (s % 3));
+      cam.wantZoom = 0.3;
+      visit(at.x, at.z, 0.5);
+      // He carries what the profile says, and that stays as it is: the other weapons are only put in his hand.
+      if (s > 8) { views.actors.setEquipment(['flail_censer', 'orb_umbral', 'warhammer', 'scythe_choir', 'falchion', 'mace_nail', 'mace_nail'][s - 9], null, null); play(60); }
+      else if (s > 6) { press(Slot.Core); play(h.classId ? 23 : 15); }
+      else if (s > 4) { press(Slot.Basic); play(h.classId ? 9 : 8); }
+      else if (s > 2) walk(0.2);
+      // Long enough for the end of the last blow to be over.
+      else play(60);
     }],
     fallen: [() => CAMPAIGN, (s) => {
       h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;

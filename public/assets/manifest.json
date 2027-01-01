@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-26T04:11:53.933Z",
+  "generatedAt": "2027-01-01T20:17:51.292Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3030,8 +3030,8 @@
       "id": "penitent",
       "kind": "character",
       "path": "characters/penitent/penitent.glb",
-      "bytes": 3522884,
-      "sha256": "eac942f2105d0b1e2514e8eb1d6e90abbfa87f05e5ea1bf394120b9da64b96bd",
+      "bytes": 3521332,
+      "sha256": "2a96912f0a50bb5f09693aa2e180d379215d9e25c07129273d1714f453cec893",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3048,8 +3048,8 @@
       "id": "rimebinder",
       "kind": "character",
       "path": "characters/rimebinder/rimebinder.glb",
-      "bytes": 3310036,
-      "sha256": "5b38e080553c8d4aa4ea1838848c60c34c3aecc87a3bbdbe0d35030ce298c6fb",
+      "bytes": 3310728,
+      "sha256": "a89968d3e08ef24dc74593902057a43f1603842a3091c7afd1d510edbef3c7a7",
       "source": "blender",
       "licence": "project-made"
     },

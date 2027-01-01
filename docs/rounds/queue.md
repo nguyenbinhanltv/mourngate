@@ -2,14 +2,13 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-11-20`. **Rounds on it:** 5 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
+**Branch:** `feat/rounds-11-20`. **Rounds on it:** 6 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 16 | The heroes hold their weapons like somebody who uses them | look, repair | asked for by the owner |
-| 17 | The flash of a hit is short: near white for 3 frames, as in the reference, and never 8 | feel, repair | `hit-flash` of `screen.mjs` allows 7 frames and fails in about half of the runs, since before round 1; in round 11 it had 8 |
+| 17 | The flash of a hit is short: near white for 3 frames, as in the reference, and never 8 | feel, repair | `hit-flash` of `screen.mjs` allows 7 frames and fails in about half of the runs, since before round 1; in round 11 it had 8. In round 16, three runs each: 8 with the old and with the new models, on average 7.7 and 8.1 |
 
 ## Done
 
@@ -30,6 +29,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 13 | A damage number looks for a free place by the head it belongs to, off other numbers and life bars and inside the picture; those of a great enemy stand on his chest | 25 to 1, 10 the same (`votes.md`). Counted over fights of the bot: 27 to 63 % of the numbers lay on another one, now 4 to 17 %, about half of them only while they slam in. Found on the way: under Osmund most numbers were not drawn at all, because his head is above the picture. Not done: fewer numbers in a big blow. With places of their own they can be read |
 | 14 | What hides the hero is lowered to a stub by a cut that sinks from the top, and stays down for 0.9 s after it has hidden him for the last time | 21 to 0, 15 the same; defect seen 15 times before, 0 after (`votes.md`). Worse than it had looked: while the bot played dungeons, something was half gone in one frame of four, and two of three changes were taken back within a second. Now one of twelve, and half as many changes; a piece is still on its way in one frame of five, but as a clean cut. Found on the way: a pillar on its way down looked like a black pipe, so the inside of the cut is paler while it moves |
 | 15 | The Answer: a blow that goes through an evade may be answered. Within 1.5 s the next basic attack or core skill strikes with full force and staggers twice as much; a gold ring at the feet runs down meanwhile | 15 tests of its own. Counted first: the bot evaded 8 to 22 times a minute, 5 to 20 % of them through a blow, and nobody but the wearer of one set had anything of it. Bot with and without, same seeds: against the great enemies +10 % damage (Penitent) and +3 % (Rimebinder), in dungeons +3 % and 0 %, no dungeon slower; the vigils (three runs each) are too few to say. Wystan died 5 % sooner, below the 90 s of his plan, so he has 9,400 life instead of 9,000: 104, 104 and 96 s at levels 10, 25 and 50, before 104, 108 and 95. One reviewer: the first ring was white, like the one that is always there, and nobody saw it run down; now it is gold and opens towards the camera |
+| 16 | The heroes hold their weapons: fingers closed round the handle, the wrist in line with the forearm, the second hand where it reaches | 29 to 5, 53 the same, as a repair; defect seen 25 times before, 9 after (`votes.md`). Cause, measured: the handle ran through the flesh of the hand, and the wrist was bent by more than 45° in 67 % (Penitent) and 55 % (Rimebinder) of all frames; now in 0.5 and 2 %. The judges found one new fault, a sleeve through the shoulder plate of the running Rimebinder; it was mended after the vote and looked at, not voted on again. New scene `hands` in `shoot.mjs`: nearer than the game ever is, with every weapon |
 
 ## Open for the owner
 
@@ -37,4 +37,4 @@ Round 14 lowers what hides the hero. "Decided" in `taste.md` has a pale net of h
 
 ## Ideas, not ordered
 
-The white beam of the Penitent's ultimate buries the fight (`hall-fight.5`). The thin red edge of a great enemy's cone and the glowing cracks are faint beside the filled red circles (two judges of round 11, on both sides). Clutter off the middle of a room: take litter that is not solid away within about 4.5 m of the middle of each group of enemies, after the level is made, so that seeds keep their rooms; a look, with a vote. The headstone of one's own dead in the legend of the large map. A second set of rooms (ossuary, cistern, chandlery). Light that gathers in halls only. Rims, stronger. What a player asks for comes before all of this.
+The white beam of the Penitent's ultimate buries the fight (`hall-fight.5`). The thin red edge of a great enemy's cone and the glowing cracks are faint beside the filled red circles (two judges of round 11, on both sides). Clutter off the middle of a room: take litter that is not solid away within about 4.5 m of the middle of each group of enemies, after the level is made, so that seeds keep their rooms; a look, with a vote. The headstone of one's own dead in the legend of the large map. A second set of rooms (ossuary, cistern, chandlery). Light that gathers in halls only. Rims, stronger. The free left hand of the Rimebinder still turns by 90 to 170° within one frame in guard, evade, tactical, hit, death and the second basic attack, as it always did. The fists of the enemies are still modelled without a handle in them (`grip.py` can close them). What a player asks for comes before all of this.

@@ -278,3 +278,27 @@ Most stills do not show it, so the twelve pairs are not a fair sample of the gam
 8) the twelve in which the first version differed most from the old picture were taken again with the final one. Three judges, one pair twice the same: **kept as
 a repair**, which the queue said before the vote, 21 to 0 with 15 the same. By the rule of taste it misses two thirds. Crypt 9 to 0, hall 12 to 0. Defect seen 15
 times before, 0 after; two judges also saw the net on both sides of one pair, which was the pair with the old picture twice.
+
+## Round 16: how the heroes hold their weapons
+
+Asked for by the owner. What people who use swords say, and people who animate them: the handle lies in the closed fingers and not in the palm's flesh, the wrist stays
+in line with the forearm, a long blade lies aslant across the palm and a staff straight, and the second hand is placed on the handle by its palm and not by its wrist.
+
+Measured over every frame of all fifteen clips, old models against new:
+
+| | Penitent before | after | Rimebinder before | after |
+|---|---|---|---|---|
+| Right wrist, mean bend | 46° | 28° | 46° | 27° |
+| Right wrist, largest bend | 76° | 47° | 136° | 91° |
+| Frames with more than 45° | 67 % | 0.5 % | 55 % | 2 % |
+
+The 91° are single frames of the second basic attack and of the evade. The second hand missed the handle by up to 17 cm before and by 1 cm at most now. In the ultimate of
+the Rimebinder the left hand turns by up to 49° in one frame, before by 36°; in all other moves of both heroes no hand turns noticeably faster than before.
+
+29 pairs: 15 of the new scene `hands`, which stands nearer than the game ever does, 12 at the distance of the game and two films. Three judges, one pair twice the same:
+**kept as a repair**, which the queue said before the vote, 29 to 5 with 53 the same. Near 27 to 5; at the distance of the game 2 to 0 with 40 the same, so there it is hardly
+seen. Defect seen 25 times before, 9 after. Two of the five against it are one fault of the new models: in the run of the Rimebinder a dark sleeve came through the plate of
+the right shoulder.
+
+Changed after the vote, and checked on pictures and in numbers but not voted on again: that plate follows the arm by 65 % instead of 42 %, within the same 30°; and his left
+hand has its old way through the basic attacks back (70° in one frame at most in the first), where the voted version turned it over (142°).

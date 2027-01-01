@@ -54,7 +54,7 @@ from mg import scene as S, sculpt as K, materials as M, bake as B, rig as R, ani
 | `S.chain(name, pts, link=.05, wire=.008, ...)`, `S.rope(name, pts, radius=.015, strands=3)` | along a path |
 | `S.nail(name, loc, direction, length=.12, head=.018, bend, seed)` | `loc` = head, `direction` = towards the point |
 | `S.wax_drips(name, points, length, radius, seed)`, `S.candle(name, loc, radius, height, drips, seed)` | |
-| `S.hand(name, wrist, direction, palm, size=.19, curl=35, spread=8, side=1, thin=1, seed)` | `side` +1 left, -1 right; `curl` 80-95 grips a weapon |
+| `S.hand(name, wrist, direction, palm, size=.19, curl=35, spread=8, side=1, thin=1, seed)` | `side` +1 left, -1 right; `curl` 80-95 is a fist. One that holds something: close it round its handle with `characters/grip.py` |
 | `S.skull(name, loc, size=.21, yaw, pitch, jaw=True, seed, mat)` | dense, already fused |
 | `S.mirror(obj, jitter=.006, scale=.03, seed=7)` | copy to the other side, slightly different |
 | `S.place(obj, loc, rot, scale)`, `S.bend(obj, degrees, axis=2, towards=(0,-1,0))`, `S.taper(obj, axis, start, end)`, `S.deform(obj, fn(P, N))`, `S.bend_xz`, `S.solidify(obj, thick, offset)` | deformers |
