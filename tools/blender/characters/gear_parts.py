@@ -380,11 +380,11 @@ def shoulder(name, dome_, tiers, mm, m, seed, tris, P, spikes=(), studs=6):
         P.add('spikes', nl, 320, bone=f'pauldron_{s}')
 
 
-def bell(P, b, m, rows, front, back, cy, cracks, collar, shoulders, glow=1.5, seed=500):
+def bell(P, b, m, rows, front, back, cy, cracks, collar, shoulders, glow=1.15, seed=500):
     """Bronze bell for a breastplate, cracked from the lip upwards, with embers behind the crack: parts bell, embers, straps and the pauldrons.
 
     rows: (height, half width) from the neck to the lip; front, back: its depths as shares of that; cy: middle. cracks: (1 in front or -1 behind, [(x, height,
-    half width of the gap), ...] from the lip upwards). collar: (height, half width, depth) of the gorget. shoulders: as BIG, for his left side."""
+    half width of the gap), ...] from the lip upwards). glow: heat of the coals, 1 reaches yellow in spots. collar: (height, half width, depth) of the gorget. shoulders: as BIG, for his left side."""
     m.of('bronze_', 'bronze', base='#7f6a3c', dark='#473a22', light='#a38b50', edge='#ecd693', edge_amount=.95, metal=.55, rough=.42, detail=.5,
          patina='#4c7668', patina_amount=.70, patina_scale=5, streaks=.6, dirt='#1d1a12', dirt_amount=.8)
     m.of('lip', 'bronze', base='#c0974f', dark='#7c5d30', light='#dcb56a', edge='#fae4a8', edge_amount=.9, metal=.55, rough=.38, detail=.5, patina_amount=.08)
@@ -392,7 +392,7 @@ def bell(P, b, m, rows, front, back, cy, cracks, collar, shoulders, glow=1.5, se
     m.of('plate', 'steel_dk', base='#616a71', dark='#3b4248', light='#858d92', edge='#dcd8ca', edge_amount=.95, **steel)
     m.of('trim', 'steel', base='#a7a99f', dark='#74766f', light='#c9c8ba', edge='#f4eede', **steel)
     m.of('strap', 'leather', base='#7a5236', dark='#4a3122', light='#9c6e48', edge='#c79c70', detail=1.2)
-    m.c['coals'] = M.ember('coals', '#ff5a18', glow, **m.N)
+    m.c['coals'] = M.coals('coals', **m.N)
     rows = np.asarray(rows, float)
     fine = S.spline(rows, 160)[::-1]
     lip, top = rows[-1, 0], rows[0, 0]
@@ -443,9 +443,19 @@ def bell(P, b, m, rows, front, back, cy, cracks, collar, shoulders, glow=1.5, se
         def behind(U, W, x=x, z=z, w=w, side=side):
             h = z[0] + .012 + (z[-1] - z[0] + .01) * W
             return on(np.interp(h, z, x) + (2 * U - 1) * (np.interp(h, z, w) + .030), h, side, -.026)[..., :]
-        s = sheet('coals', behind, 12, 30, .006, m.coals)
-        coals.append(S.deform(s, lambda p, n, side=side: p - (0, side * .008, 0) * noise.fbm(p, 30, 2, seed + 4)[:, None]))
-    P.add('embers', coals, 260)
+        s = sheet('coals', behind, 44, 130, .006, m.coals)
+        p = co(s)
+        lump = noise.fbm(p, 34, 3, seed + 4)
+        # hot in the middle and in the gaps between the coals, dull along the broken edge, at the lip and where the crack closes
+        up = (p[:, 2] - z[0]) / (z[-1] - z[0])
+        off = np.abs(p[:, 0] - np.interp(p[:, 2], z, x)) / np.interp(p[:, 2], z, w)
+        across = .78 * (1 - np.clip(off, 0, 1) ** 1.8) + .30 * np.exp(-(off / .20) ** 2)
+        along = .74 + .42 * noise.fbm(np.column_stack([0 * up, 0 * up + side, p[:, 2]]), 11, 2, seed + 9)
+        ends = (.45 + .55 * smoothstep(-.02, .22, up)) * (.35 + .65 * smoothstep(1.0, .62, up))
+        set_attr(s, 'heat', np.clip(glow * across * along * ends * (1.18 - .95 * smoothstep(-.30, .45, lump)) + .10, 0, 1))
+        set_co(s, p - np.outer(side * .010 * lump, (0, 1, 0)))
+        coals.append(s)
+    P.add('embers', coals, 320, texel=1.7)
 
     z, rx, ry = collar
     ring = loft('gorget', [(z - .058, rx * 1.10, ry * 1.08, ry * 1.08, 0, cy + .006, 2.1), (z - .030, rx * 1.02, ry * 1.02, ry * 1.02, 0, cy + .006, 2.1), (z, rx, ry, ry, 0, cy + .006, 2.1)], 90, 20, caps=False, thick=.013)

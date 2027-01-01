@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-01T20:42:10.564Z",
+  "generatedAt": "2027-01-01T20:55:39.143Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3318,8 +3318,8 @@
       "id": "gear-penitent-cuirass_bell",
       "kind": "gear",
       "path": "gear/penitent/cuirass_bell.glb",
-      "bytes": 688792,
-      "sha256": "46a5c2f4b4d1f10c93d26a61f22bc1bb9a220897670eebfd421cb1a4a1495b11",
+      "bytes": 694568,
+      "sha256": "574abb1f4c77289af87cefc36d0da645688572a50a8d94dc52555886042d08c8",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3328,7 +3328,7 @@
       "kind": "gear",
       "path": "gear/penitent/gear.json",
       "bytes": 1492,
-      "sha256": "0bf4ecdc5e63f9177d5e8c14e5d91f9e1129c383f9b63a2bc140fc9bb5a74a22",
+      "sha256": "e56695bde5465e959db91d1468265513a698aba2e27fe338314992977fbc30b9",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3399,8 +3399,8 @@
       "id": "gear-rimebinder-cuirass_bell",
       "kind": "gear",
       "path": "gear/rimebinder/cuirass_bell.glb",
-      "bytes": 706100,
-      "sha256": "76d1cfebcc30a9b082b5a50966a105d4eea84afb1fa3a1125ee2aff2b8d84ad3",
+      "bytes": 695052,
+      "sha256": "537a68de307ae41fc15a332ddd82074346fa8c1621c22cef109cc6547aadaf96",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3409,7 +3409,7 @@
       "kind": "gear",
       "path": "gear/rimebinder/gear.json",
       "bytes": 1263,
-      "sha256": "7250bdc8f0d473d5d82178781df02bfcd6d333aaac6a0fa14d628f51b2f6a00d",
+      "sha256": "c8e066983044bfb1b7f2b186040711da1f452e0afbca6b0d79129314da6564fe",
       "source": "blender",
       "licence": "project-made"
     },
@@ -3471,8 +3471,8 @@
       "id": "heroes/gear/penitent-cuirass_bell-coif",
       "kind": "icon",
       "path": "ui/heroes/gear/penitent-cuirass_bell-coif.webp",
-      "bytes": 11876,
-      "sha256": "e4b9146050610f77062ce705489a7bb98fa299bb9998aa7ba3816e11fa4a1274",
+      "bytes": 11810,
+      "sha256": "3d12e4661a1c2a08fda844fdb97bdc39818efecb2021923bda2a9b3f89989fce",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3480,8 +3480,8 @@
       "id": "heroes/gear/penitent-cuirass_bell-crown_nails",
       "kind": "icon",
       "path": "ui/heroes/gear/penitent-cuirass_bell-crown_nails.webp",
-      "bytes": 16176,
-      "sha256": "694f8de72249fd365f2e31527c0abac41ba336097ed878bdf8283f3d0526abc9",
+      "bytes": 16006,
+      "sha256": "ef51c31edee26038a2b96479d8e31bcbb2101e83b0fd0e434129e6873ea239c5",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3489,8 +3489,8 @@
       "id": "heroes/gear/penitent-cuirass_bell-greathelm",
       "kind": "icon",
       "path": "ui/heroes/gear/penitent-cuirass_bell-greathelm.webp",
-      "bytes": 10460,
-      "sha256": "33d8c6e1312ee90ec5abc557e5a8a0b0e1ac582f25056fc2c019a3361f8332a8",
+      "bytes": 10490,
+      "sha256": "6566b39be88bf6c3f333b256c01bc9fa646cd3e579c7e5993ff7514846bc8cba",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3498,8 +3498,8 @@
       "id": "heroes/gear/penitent-cuirass_bell-hood_votive",
       "kind": "icon",
       "path": "ui/heroes/gear/penitent-cuirass_bell-hood_votive.webp",
-      "bytes": 12176,
-      "sha256": "d7d92faf8f06001d7f0564a2c8362b1d584b1c970402a51f914b4e34ea9b1e9e",
+      "bytes": 12148,
+      "sha256": "0b5cc8e0dc7cb792231e08ff8773d2a1e0ed14b7fa3edf015aa54dc5d53a6cd4",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3507,8 +3507,8 @@
       "id": "heroes/gear/penitent-cuirass_bell-mask_wax",
       "kind": "icon",
       "path": "ui/heroes/gear/penitent-cuirass_bell-mask_wax.webp",
-      "bytes": 15268,
-      "sha256": "ec4920fc3d4f0dbd8697009905772fe321441e9235b4a4ee6a13e6571659a030",
+      "bytes": 15220,
+      "sha256": "ef4bbaf2009dd381cb0390f43c569d7e8db15d2e5e6f318089a0ca58abeb7e98",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3516,8 +3516,8 @@
       "id": "heroes/gear/penitent-cuirass_bell-sallet",
       "kind": "icon",
       "path": "ui/heroes/gear/penitent-cuirass_bell-sallet.webp",
-      "bytes": 10224,
-      "sha256": "906a81f622cf893b146fd331403feb65aeee1ba47346df04e2de46c2d00d47d4",
+      "bytes": 10136,
+      "sha256": "bb506aaa4e5ad24168c8348008ed035cda12f6e548368974f77ffbe0c6182bd4",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3525,8 +3525,8 @@
       "id": "heroes/gear/penitent-cuirass_bell",
       "kind": "icon",
       "path": "ui/heroes/gear/penitent-cuirass_bell.webp",
-      "bytes": 74886,
-      "sha256": "b8aa76c02475a73ac6746cc8647ed0addccca5c5c7bf9555d451291880f16889",
+      "bytes": 74784,
+      "sha256": "cc6e873933460f1652e98234d67aac5d7db523e47d6fa5eb5fbff90808bc3a50",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3849,8 +3849,8 @@
       "id": "heroes/gear/rimebinder-cuirass_bell-coif",
       "kind": "icon",
       "path": "ui/heroes/gear/rimebinder-cuirass_bell-coif.webp",
-      "bytes": 7898,
-      "sha256": "174e4d21da5a92a5cb4d2a685739a382d9bfdea87e22963520110d679eb56f55",
+      "bytes": 7942,
+      "sha256": "c96dd3d6534c3752c91ac4eba217b34b11e05b702cb5cb7efe995ed16b569463",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3858,8 +3858,8 @@
       "id": "heroes/gear/rimebinder-cuirass_bell-crown_nails",
       "kind": "icon",
       "path": "ui/heroes/gear/rimebinder-cuirass_bell-crown_nails.webp",
-      "bytes": 17288,
-      "sha256": "3602b6a7aa68e9a23b568edc84456b5dbc8ee592725c9486a8b34ceb635c15b6",
+      "bytes": 17256,
+      "sha256": "129267f40fbe2925bc17fcae2fc68c3351681683ff5dcf7e042969197db7f6e8",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3867,8 +3867,8 @@
       "id": "heroes/gear/rimebinder-cuirass_bell-greathelm",
       "kind": "icon",
       "path": "ui/heroes/gear/rimebinder-cuirass_bell-greathelm.webp",
-      "bytes": 11300,
-      "sha256": "d7784db6aa97875ac87b97e1e2e4472b52e37ec1a6a6a6f3c4bead25d1758f88",
+      "bytes": 11158,
+      "sha256": "a399d5dd200aceda354cb112a17622b452d9afade4acda6908aa95962a5bc294",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3876,8 +3876,8 @@
       "id": "heroes/gear/rimebinder-cuirass_bell-hood_votive",
       "kind": "icon",
       "path": "ui/heroes/gear/rimebinder-cuirass_bell-hood_votive.webp",
-      "bytes": 16164,
-      "sha256": "203372cc61d7cf1fc62aa22099c6de9cee283790460414d54fbe438939f92265",
+      "bytes": 16134,
+      "sha256": "35b36b3d5abc2fe7d1f4bd3210db0a51e58e5120248e33fba91dfd8945d02e77",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3885,8 +3885,8 @@
       "id": "heroes/gear/rimebinder-cuirass_bell-mask_wax",
       "kind": "icon",
       "path": "ui/heroes/gear/rimebinder-cuirass_bell-mask_wax.webp",
-      "bytes": 12506,
-      "sha256": "52a4fa035d03fe4e6758127687a8dd23350af4a79594364f5e226f187769497d",
+      "bytes": 12644,
+      "sha256": "4f9531a7eaa761cad0e45d45408ca841fd6f37b0f1f6892e9c7b82197f22ed64",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3894,8 +3894,8 @@
       "id": "heroes/gear/rimebinder-cuirass_bell-sallet",
       "kind": "icon",
       "path": "ui/heroes/gear/rimebinder-cuirass_bell-sallet.webp",
-      "bytes": 11308,
-      "sha256": "d10bbd99d9acdddd357434a0f59d8d65f967b4c1829d7ae6cda9b3d01fdcdc29",
+      "bytes": 11250,
+      "sha256": "edd362701c6106afaf0a34505fb769b01efc9491955401cfa8c3224508da50ce",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -3903,8 +3903,8 @@
       "id": "heroes/gear/rimebinder-cuirass_bell",
       "kind": "icon",
       "path": "ui/heroes/gear/rimebinder-cuirass_bell.webp",
-      "bytes": 46502,
-      "sha256": "5eec903b14ed8987fa245d6b2d9b05ae33107c1de371a4e5dba176bf396def06",
+      "bytes": 45968,
+      "sha256": "5892a3644778d22ff924e88d0344881d85f56d743d89acdbf13ddd78b191dd3d",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -4335,8 +4335,8 @@
       "id": "items/cuirass_bell",
       "kind": "icon",
       "path": "ui/items/cuirass_bell.webp",
-      "bytes": 8676,
-      "sha256": "be48b961e80d2052bd879558b35afb16a62d9e296bd221b1b10967400abf9a34",
+      "bytes": 8678,
+      "sha256": "be0127a0ac879c751b71701992aeefa7d59559682f348b9619b3c7183780f332",
       "source": "procedural",
       "licence": "project-made"
     },

@@ -572,7 +572,7 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `gear/penitent/coif` | 0.64 x 0.43 x 0.47 | 3,410 | 53 | his body is cut at `helm`; the last 1,250 only over `hauberk` |
 | `gear/penitent/robe_mourner` | 1.31 x 0.71 x 1.32 | 10,345 | 53 | his body is cut at `arms` |
 | `gear/penitent/hauberk` | 1.08 x 0.54 x 1.37 | 10,696 | 53 | his body is cut at `chest` |
-| `gear/penitent/cuirass_bell` | 0.95 x 0.58 x 1.17 | 9,769 | 53 | his body is cut at `chest` |
+| `gear/penitent/cuirass_bell` | 0.95 x 0.58 x 1.17 | 9,829 | 53 | his body is cut at `chest` |
 | `gear/penitent/mantle_frost` | 1.15 x 0.86 x 1.53 | 10,581 | 53 | his body is cut at `chest` |
 | `gear/rimebinder/greathelm` | 0.28 x 0.3 x 0.43 | 3,000 | 52 | his body is cut at `head` |
 | `gear/rimebinder/crown_nails` | 0.4 x 0.4 x 0.38 | 2,500 | 52 | his body is cut at `crown` |
@@ -581,7 +581,7 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `gear/rimebinder/coif` | only a cut |  |  | his body is cut at `crown` |
 | `gear/rimebinder/plate_penitent` | 1.01 x 0.56 x 1.22 | 9,420 | 52 | his body is cut at `collar` |
 | `gear/rimebinder/hauberk` | 0.9 x 0.66 x 1.54 | 10,874 | 52 | his body is cut at `sleeves` |
-| `gear/rimebinder/cuirass_bell` | 1.05 x 0.53 x 0.79 | 9,847 | 52 | his body is cut at `collar` |
+| `gear/rimebinder/cuirass_bell` | 1.05 x 0.53 x 0.79 | 9,907 | 52 | his body is cut at `collar` |
 | `gear/rimebinder/mantle_frost` | 0.98 x 0.95 x 1.61 | 8,349 | 52 | his body is cut at `collar` |
 | `env/arch` | 58 of 58 pieces | 105,004 |  |  |
 | `env/props` | 64 of 64 pieces | 160,738 |  |  |
