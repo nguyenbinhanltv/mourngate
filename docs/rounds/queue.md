@@ -2,13 +2,12 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-11-20`. **Rounds on it:** 3 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
+**Branch:** `feat/rounds-11-20`. **Rounds on it:** 4 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 14 | Walls and pillars before the hero give way without a dotted net | look, repair | three judges of round 10: "looks like a broken mesh" |
 | 15 | A feature, chosen after playing | feature | features and looks take turns |
 | 16 | The flash of a hit is short: near white for 3 frames, as in the reference, and never 8 | feel, repair | `hit-flash` of `screen.mjs` allows 7 frames and fails in about half of the runs, since before round 1; in round 11 it had 8 |
 
@@ -29,6 +28,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 11 | The arms, bells and pipes of a great enemy count as somebody large, and the hero is drawn in front of them too | 14 to 0, 28 the same; defect seen 9 times before, 0 after (`votes.md`). Cause, measured over ten moments: the rule of round 6 knew only the trunk, 1.3 m to each side, and Osmund reaches 4.2 m. Two films of 0.7 s: no jump. One test more; the vote counter now refuses a name that is not in the vote |
 | 12 | Fire that strikes the ground chars it in streaks with the floor between them, and throws little soot | 10 to 1, 28 the same; defect seen 7 times before, 0 after (`votes.md`). Cause, found by hiding one layer at a time: a flat disc, 85 % black, and nine puffs of soot over whoever stood there. Falling stone, heavy blow and lightning share one charred ground now. New scene in `shoot.mjs`: `blast` |
 | 13 | A damage number looks for a free place by the head it belongs to, off other numbers and life bars and inside the picture; those of a great enemy stand on his chest | 25 to 1, 10 the same (`votes.md`). Counted over fights of the bot: 27 to 63 % of the numbers lay on another one, now 4 to 17 %, about half of them only while they slam in. Found on the way: under Osmund most numbers were not drawn at all, because his head is above the picture. Not done: fewer numbers in a big blow. With places of their own they can be read |
+| 14 | What hides the hero is lowered to a stub by a cut that sinks from the top, and stays down for 0.9 s after it has hidden him for the last time | 21 to 0, 15 the same; defect seen 15 times before, 0 after (`votes.md`). Worse than it had looked: while the bot played dungeons, something was half gone in one frame of four, and two of three changes were taken back within a second. Now one of twelve, and half as many changes; a piece is still on its way in one frame of five, but as a clean cut. Found on the way: a pillar on its way down looked like a black pipe, so the inside of the cut is paler while it moves |
 
 ## Ideas, not ordered
 

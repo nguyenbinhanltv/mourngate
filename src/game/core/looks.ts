@@ -42,5 +42,7 @@ export const LOOKS = {
   charred: 1,
   /** A damage number looks for a free place by the head it belongs to, and stays inside the picture. One in three lay on another. */
   apart: 1,
+  /** What hides the hero is lowered to a stub and stays down while he is near. It went through a net of dots, and came and went four times a second. */
+  lowered: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

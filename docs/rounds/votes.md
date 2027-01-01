@@ -259,3 +259,22 @@ not been drawn.
 
 Twelve stills, each moment played twice, three judges, one pair twice the same: **kept**, 25 to 1 with 10 the same, by the rule of taste as well. Cantor,
 ultimate, core and hall 21 to 0, pack 3 to 0, snow 1 to 1. Defect seen 24 times before, 4 after: a number keeps its place, and a life bar can walk under it.
+
+## Round 14: walls that give way
+
+`lowered` cuts a wall, pillar or tree that hides the hero from the top down to the stub, in the same 0.18 s in which it went through a net of dots. It stays
+down for 0.9 s after it has hidden him for the last time.
+
+Counted over one minute of the bot on each seed, with every piece near the view:
+
+| Fight | Hero | Changes a minute before | after | Taken back within a second before | after | Frames with a piece in between before | after |
+|---|---|---|---|---|---|---|---|
+| dungeon, 3 seeds | Penitent | 269 | 131 | 70 % | 8 % | 27.5 % | 22.3 % |
+| dungeon, 3 seeds | Rimebinder | 254 | 138 | 63 % | 8 % | 25.0 % | 21.1 % |
+| vigil, 2 seeds | Penitent | 17 | 17 | 41 % | 3 % | 3.6 % | 3.7 % |
+| great enemies, 2 seeds | Penitent | 0 | 0 | | | 0 % | 0 % |
+
+Most stills do not show it, so the twelve pairs are not a fair sample of the game: of 32 moments (two walks and two fights, seeds 1 to
+8) the twelve in which the first version differed most from the old picture were taken again with the final one. Three judges, one pair twice the same: **kept as
+a repair**, which the queue said before the vote, 21 to 0 with 15 the same. By the rule of taste it misses two thirds. Crypt 9 to 0, hall 12 to 0. Defect seen 15
+times before, 0 after; two judges also saw the net on both sides of one pair, which was the pair with the old picture twice.

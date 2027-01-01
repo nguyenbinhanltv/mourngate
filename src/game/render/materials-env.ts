@@ -419,7 +419,7 @@ function clear(level: LevelDef, block: Uint8Array, ax: number, az: number, bx: n
 // ------------------------------------------------------------------------------------------------- instance transform
 
 /** Instance attributes: iA = position + uniform scale, iB = rotation quaternion, iC = tint, seed, fade 0..1, and
- * clip height (role clip) or share of snow that stays on it (all others). */
+ * clip height (role clip), `topAndSnow` (role occluder) or share of snow that stays on it (all others). */
 const iA = attribute('iA', 'vec4') as V4;
 const iB = attribute('iB', 'vec4') as V4;
 const iC = attribute('iC', 'vec4') as V4;
@@ -456,6 +456,8 @@ export interface EnvSource {
 
 /** Height below which an occluder never fades. */
 export const OCCLUDER_KEEP = 1.27;
+/** One number for two things that an occluder has to know: the height of its top in the world, in sixteenths of a metre, and the share of snow on it. */
+export const topAndSnow = (top: number, snow: number): number => Math.ceil(top * 16) + snow * 0.5;
 
 /** Mean linear luminance of the painted paving. */
 const FLOOR_TONE = 0.12;
@@ -547,7 +549,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   // Snow lies on what faces up, thicker where the noise is high, thin on worn paths.
   const lie = up.add(mid.r.sub(0.5).mul(0.62)).add(mid.b.sub(0.5).mul(0.2));
   // What moves has shaken most of it off.
-  const rest = role === 'clip' ? float(0.25) : varying(iC.w);
+  const rest = role === 'clip' ? float(0.25) : role === 'occluder' ? varying(iC.w.fract().mul(2)) : varying(iC.w);
   const snow = smoothstep(float(0.42), float(0.86), lie).mul(mask.r).mul(role === 'floor' ? mask.b.mul(0.85).oneMinus() : rest) as F;
   albedo = mix(albedo, snowTone(broad.r as F, mid.r as F).mul(mid.b.mul(0.16).add(0.86)), snow) as V3;
   if (role !== 'cloth' && role !== 'clip') {
@@ -595,7 +597,9 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
 
   if (role === 'occluder') {
     // The cut looks onto dark rubble instead of into an empty shell; it is lit like the flat top it stands for.
-    albedo = frontFacing.select(albedo, vec3(0.075, 0.07, 0.062).mul(mid.b.mul(0.9).add(mid.g.mul(0.5)).add(0.1))) as V3;
+    // High up no lamp reaches the cut, and a pillar on its way down looked like a black pipe.
+    const pale = look('lowered').mul(varying(iC.z).oneMinus()).mul(2.2).add(1);
+    albedo = frontFacing.select(albedo, vec3(0.075, 0.07, 0.062).mul(mid.b.mul(0.9).add(mid.g.mul(0.5)).add(0.1)).mul(pale)) as V3;
     m.side = DoubleSide;
   } else m.side = FrontSide;
   m.shadowSide = BackSide;
@@ -632,7 +636,10 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   if (role === 'occluder') {
     const fade = varying(iC.z) as F;
     const above = p.y.sub(OCCLUDER_KEEP).sub(mid.r.mul(0.05));
-    m.maskNode = above.lessThan(0).or(interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(fade));
+    // A cut that sinks from the top. Dots over the whole piece looked like a broken mesh.
+    const cut = varying(mix(iC.w.floor().div(16), float(OCCLUDER_KEEP), iC.z)) as F;
+    const standing = p.y.sub(cut).lessThan(mid.r.mul(0.05));
+    m.maskNode = look('lowered').greaterThan(0.5).select(standing, above.lessThan(0).or(interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(fade)));
     // A faded pillar still throws its shadow: the hero knows it is there.
     m.maskShadowNode = bool(true);
   } else if (role === 'clip') {

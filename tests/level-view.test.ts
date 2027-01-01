@@ -1,5 +1,6 @@
 import { Group, type InstancedBufferGeometry, Layers, type Mesh, type Object3D } from 'three/webgpu';
 import { afterAll, describe, expect, it } from 'vitest';
+import type { KitPieceId } from '@/contracts/kit';
 import { CellType } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
 import { CAMERA, IsoCamera } from '@/game/render/camera';
@@ -179,9 +180,35 @@ describe('level view', () => {
     expect(fades()).toBeGreaterThan(0.3);
     run(view, world, 0.2);
     expect(fades()).toBe(1);
+    // In a fight he comes back to the same spot at once: it stays down for a moment.
     at(wall.x, wall.z + 3);
     run(view, world, 0.4);
+    expect(fades()).toBe(1);
+    at(wall.x, wall.z - 1.5);
+    run(view, world, 0.2);
+    at(wall.x, wall.z + 3);
+    run(view, world, 0.7);
+    expect(fades()).toBe(1);
+    run(view, world, 0.5);
     expect(fades()).toBe(0);
+  });
+
+  it('tells every piece that can give way how high it is and how much snow it keeps', () => {
+    let seen = 0;
+    for (const m of meshes(layers.props)) {
+      if (!m.name.endsWith(':occluder')) continue;
+      const { max } = kit.get(m.name.split(':')[0] as KitPieceId);
+      const g = m.geometry as InstancedBufferGeometry, a = g.getAttribute('iA'), c = g.getAttribute('iC');
+      for (let k = 0; k < g.instanceCount; k++) {
+        const whole = Math.floor(c.getW(k)), top = whole / 16, snow = (c.getW(k) - whole) * 2;
+        // Standing, the cut is above all of it; snow is a share.
+        expect(top).toBeGreaterThanOrEqual(a.getY(k) + max.y * a.getW(k) - 1e-3);
+        expect(top).toBeLessThan(a.getY(k) + max.y * a.getW(k) + 0.1);
+        expect([0.12, 0.3, 1].some((s) => Math.abs(s - snow) < 1e-3), `${m.name} ${snow}`).toBe(true);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
   });
 
   it('knows the ground for everything that is painted on it', () => {
