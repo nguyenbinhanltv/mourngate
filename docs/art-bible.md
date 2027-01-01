@@ -149,7 +149,7 @@ Every effect has three beats: anticipation, impact, aftermath. The impact is **n
 | Loot beam | peak at 67 ms, thin from 375 ms | 4.4 tall |
 | Portal | | 2.9 x 3.9 |
 
-* Put a dark layer (smoke, scorch) beneath the bright one, so that effects read on snow and in the crypt.
+* Put a dark layer (smoke, scorch) beneath the bright one, so that effects read on snow and in the crypt. Give it a shape: streaks with the floor between them (`charred` in `vfx/presets/looks.ts`). A full dark disc reads as a hole that swallows whoever stands on it.
 * Bloom is weak (0.10). Large soft glows are additive sprites.
 * Big flashes light the scene briefly through the flash-light pool.
 * Fixed pools, no allocation in combat, TSL materials only.

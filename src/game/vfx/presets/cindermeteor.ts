@@ -2,7 +2,8 @@ import { mix, vec2, vec3 } from 'three/tsl';
 import { E, R } from '../particles';
 import { DANGER, decal, easeIn, emit, emitRing, line, noise, preset, punch, ramp, rgb, ribbon, ring, rnd, rotX, rotY, span, ss, type F, type V2, type V3 } from '../shared';
 import { look as on } from '../../render/uniforms';
-import { ball, cracks, flame } from './looks';
+import { LOOKS } from '../../core/looks';
+import { ball, charred, cracks, flame } from './looks';
 
 const HIT = 0.36;
 const LUMPS = 4;
@@ -50,8 +51,11 @@ export default preset({
         const f = ss(HIT, HIT + 0.05, g.p);
         const area = ss(f.mul(1.04) as F, f.mul(0.72) as F, g.r.add(rag.mul(0.4)) as F).mul(k) as F;
         const cool = span(g.p, HIT + 0.03, 0.9).oneMinus() as F;
-        const heat = cracks(m, g.seed, cool).mul(area).mul(cool.pow(1.4)).mul(0.85).add(punch(g.p, HIT + 0.008, 0.008, HIT + 0.14, 2).mul(ss(1.05, 0, g.r))).add(line(g.r, f, 0.05).mul(punch(g.p, HIT + 0.01, 0.01, HIT + 0.16, 1)).mul(0.6));
-        return { glow: ramp(heat.clamp(0, 1) as F, DANGER), paint: rgb(0x0a0706), alpha: area.mul(ss(1, 0.72, g.p)).mul(0.85) as F };
+        const net = cracks(m, g.seed, cool).mul(area) as F;
+        const char = charred(m, g.r, g.a, g.seed, net);
+        const heat = net.mul(cool.pow(1.4)).mul(0.85).add(punch(g.p, HIT + 0.008, 0.008, HIT + 0.14, 2).mul(ss(1.05, 0, g.r))).add(line(g.r, f, 0.05).mul(punch(g.p, HIT + 0.01, 0.01, HIT + 0.16, 1)).mul(0.6));
+        const cover = mix(area.mul(0.85), char.cover.mul(ss(0, 0.9, f)).mul(k), on('charred'));
+        return { glow: ramp(heat.clamp(0, 1) as F, DANGER), paint: mix(rgb(0x0a0706), char.paint, on('charred')) as V3, alpha: cover.mul(ss(1, 0.72, g.p)) as F };
       },
     });
     b.card('column', {
@@ -75,7 +79,7 @@ export default preset({
       emitRing(E.dust, i.x, 0.15, i.z, i.radius * 0.7, 8, 1, 0.2, 1.1 * k);
       decal('scorch', i.x, i.z, i.yaw, i.radius * 1.05);
     });
-    b.cue(HIT + 0.05, (i) => emitRing(E.soot, i.x, 0.6, i.z, i.radius * 0.35, 9, 0.7, 1, 1.3));
+    b.cue(HIT + 0.05, (i) => emitRing(E.soot, i.x, 0.6, i.z, i.radius * 0.35, LOOKS.charred ? 4 : 9, 0.7, 1, LOOKS.charred ? 0.85 : 1.3));
     b.stream(HIT + 0.02, 0.85, 26, (i) => emitRing(E.dangerEmber, i.x, 0.1, i.z, i.radius * 0.45, 1, 0.2, 1, 1));
   },
 });

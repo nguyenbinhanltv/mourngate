@@ -2,13 +2,12 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-11-20`. **Rounds on it:** 1 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
+**Branch:** `feat/rounds-11-20`. **Rounds on it:** 2 of 10. Rounds 1 to 10 are live since 2027-01-02 (pull request 7).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 12 | The black cloud on the ground gets a shape, and never covers the edge of a warning | look, repair | all three judges of round 10, on both sides (`hall-fight.8`) |
 | 13 | Damage numbers keep off each other, and fewer of them in a big blow | feel | six judges in three votes, on both sides |
 | 14 | Walls and pillars before the hero give way without a dotted net | look, repair | three judges of round 10: "looks like a broken mesh" |
 | 15 | A feature, chosen after playing | feature | features and looks take turns |
@@ -29,6 +28,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 9 | Enemies stand beside each other and not in each other; every drop can be taken; a chilled enemy about to strike has a red edge again | Waves, 50 seeds with both heroes: bodies closer than 0.8 m 21 to 8 %, half hidden ones 23 to 19 % (counted over ten of the seeds), no more restless than before, damage taken +2 %. Tried and left alone: six places round the hero instead of eight. Found on the way: one item in 35 fell where the hero does not fit (50 of 1756), and the bot walked to and fro before it for ever; now 1 of 1800, by a centimetre, and 160 of 160 dungeons are finished. Osmund alone fights as before to the last digit; with his escort he strikes 16.5 times a minute (17.0 and 16.5 before), so his trace is written anew. The red edge had one reviewer (`votes.md`). The clutter became a round of its own |
 | 10 | Whole build against the one before round 1 | Found and corrected: round 4 had moved four values of the reference out of their range, and nobody had looked; the correction is invisible to three judges (`votes.md`), and the comparison is now part of every round. `hit-flash` is at its limit of 7 frames and misses it by chance, two times of three before round 1 and one of three now. Otherwise nothing got worse. Pictures: 19 to 1 with 28 the same (`votes.md`); drift at most 7.4 % in one kind of scene (limit 15 %) and 2.5 % over all. Speed: with the lock at 60 Hz both builds the same, without it the median frame takes 16.5 to 18.7 ms now and 18.6 to 20.4 ms before, three runs each in turn; the slowest twentieth starts at 36.0 to 39.2 ms now and at 36.1 to 36.9 ms before, which is the noise of these runs or a little more. `verify.mjs perf` fails for both builds while the desktop is busy (33.3 to 33.4 ms at p95) and passes for the final one on a quiet desktop (16.8 ms, also the slowest frame), which settles the question of round 7. Code 1.4 % larger. Bot, 120 dungeons: 2 to 4 % faster, damage taken a second within 2.5 %, one death against none |
 | 11 | The arms, bells and pipes of a great enemy count as somebody large, and the hero is drawn in front of them too | 14 to 0, 28 the same; defect seen 9 times before, 0 after (`votes.md`). Cause, measured over ten moments: the rule of round 6 knew only the trunk, 1.3 m to each side, and Osmund reaches 4.2 m. Two films of 0.7 s: no jump. One test more; the vote counter now refuses a name that is not in the vote |
+| 12 | Fire that strikes the ground chars it in streaks with the floor between them, and throws little soot | 10 to 1, 28 the same; defect seen 7 times before, 0 after (`votes.md`). Cause, found by hiding one layer at a time: a flat disc, 85 % black, and nine puffs of soot over whoever stood there. Falling stone, heavy blow and lightning share one charred ground now. New scene in `shoot.mjs`: `blast` |
 
 ## Ideas, not ordered
 

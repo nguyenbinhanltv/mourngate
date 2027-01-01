@@ -38,5 +38,7 @@ export const LOOKS = {
   omen: 1,
   /** The arms, bells and pipes of a great enemy count as somebody large too, and the hero is drawn in front of them. Only the trunk counted. */
   found: 1,
+  /** A blow of fire chars the ground in streaks with the floor between them, and throws little soot. It was a flat black disc under a black cloud. */
+  charred: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

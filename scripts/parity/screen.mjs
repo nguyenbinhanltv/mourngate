@@ -343,7 +343,9 @@ async function loading() {
     act();
     shot();
     const now = count();
-    if (before) for (const k in now) if (now[k] > before[k]) late.push(`${name}: ${now[k] - before[k]} ${k}`);
+    // The pictures of a weapon that nobody carries come later on purpose, one per frame (render/late.ts). A pipeline or a model never does.
+    const meant = (k) => k === 'textures' && name.startsWith('the weapon ');
+    if (before) for (const k in now) if (now[k] > before[k] && !meant(k)) late.push(`${name}: ${now[k] - before[k]} ${k}`);
     before = now;
   };
   step('the start', () => still(2));

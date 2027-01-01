@@ -219,3 +219,20 @@ dust in the air does not fall the same way the second time, so single bright poi
 **Kept.** Osmund alone in `v1`: 12 to 0. In `v2` he is free, or the trunk covers him and the old rule was enough.
 
 Named on both sides: the damage number over Osmund is cut by the upper edge of the picture (`cantor.2`), and the thin edge of a red cone is faint.
+
+## Round 12: fire on the ground
+
+`charred` replaces the flat black disc under a falling stone, a heavy blow and a stroke of lightning by streaks that run out from the middle, with the floor
+between them and a dark bed under every glowing crack; the stone and the orb throw four small puffs of soot instead of nine large ones. Written down as a
+repair in the queue of round 10. Thirteen stills, each moment played twice, three judges, one pair twice the same.
+
+| Scene | Votes |
+|---|---|
+| `blast` 1 to 6 and 8, the new scene: fire has just struck in a pack | 4 to 1, 16 the same |
+| `hall-fight` 1, 3, 4, 8 | 3 to 0, 9 the same |
+| `cantor` 2, 8 | 3 to 0, 3 the same |
+
+**Kept**: 10 to 1, 28 the same; defect seen 7 times before, 0 after. The vote against, on lightning (`blast.3`): "spiky rays look smeared".
+A first version with fewer, softer rays and a larger core was not shown to anybody: it still looked like smoke.
+
+Named on both sides: in the crypt a pack beside a fresh burn is hard to pick out (`blast.4`).

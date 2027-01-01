@@ -1,6 +1,6 @@
 import { float, mix, normalView, positionViewDirection, uv, vec2, vec3 } from 'three/tsl';
 import { look as switched } from '../../render/uniforms';
-import { facing, line, noise, ramp, rgb, sq, ss, span, win, type F, type GOLD, type Look, type SolidLook, type V2, type V3 } from '../shared';
+import { facing, line, noise, ramp, rgb, sq, ss, span, TAU, win, type F, type GOLD, type Look, type SolidLook, type V2, type V3 } from '../shared';
 
 type Stops = typeof GOLD;
 
@@ -17,6 +17,24 @@ export const cracks = (m: V2, seed: F, open: F | number): F => {
   const fine = noise(at.mul(2.7).add(0.37) as V2).g;
   const o = typeof open === 'number' ? float(open) : open;
   return ss(o.mul(-0.55).add(0.98) as F, 1.02, wide).add(ss(o.mul(-0.4).add(1.02) as F, 1.05, fine).mul(0.45)).clamp(0, 1) as F;
+};
+
+/**
+ * Ground that a blow of fire has just blackened: streaks run out from the middle, and the floor shows between them. `m` in
+ * metres, `r` 0..1 and `a` the angle from the middle, `net` the glowing cracks, which keep a dark bed of their own.
+ */
+export const charred = (m: V2, r: F, a: F, seed: F, net: F): { paint: V3; cover: F } => {
+  const turn = a.div(TAU) as F;
+  // Whole numbers of the picture go round the circle, so that there is no seam.
+  const wide = noise(vec2(turn.mul(3), r.mul(0.09).add(seed)) as V2).r;
+  const fine = noise(vec2(turn.mul(9), r.mul(0.22).add(seed.mul(3.7))) as V2).b;
+  const patch = noise(m.mul(0.31).add(seed.mul(5.3)) as V2).r;
+  const grit = noise(m.mul(1.9).add(seed)).a.sub(0.5) as F;
+  const ray = wide.mul(0.62).add(fine.mul(0.38)) as F;
+  const streak = ss(0.43, 0.56, ray.add(patch.sub(0.5).mul(0.3)).add(grit.mul(0.14)) as F);
+  const body = mix(float(0.74), streak.mul(0.68), ss(0.04, 0.46, r)).mul(patch.mul(0.5).add(0.72));
+  const edge = ss(1, 0.7, r.sub(ray.sub(0.5).mul(0.9)).add(grit.mul(0.2)) as F);
+  return { paint: mix(rgb(0x0a0706), rgb(0x2a201a), patch.add(grit.mul(0.6)).clamp(0, 1)) as V3, cover: body.mul(edge).max(net.mul(0.85)).clamp(0, 1) as F };
 };
 
 /** Cover of a frozen floor, 0..1: feathers of ice with the ground showing between them. `m` in metres. */

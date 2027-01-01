@@ -1,7 +1,8 @@
-import { vec2 } from 'three/tsl';
+import { mix, vec2 } from 'three/tsl';
 import { E } from '../particles';
-import { DANGER, decal, easeOut, emit, emitRing, light, line, noise, preset, punch, ramp, rgb, span, ss, TAU, type F, type V2 } from '../shared';
-import { cracks } from './looks';
+import { DANGER, decal, easeOut, emit, emitRing, light, line, noise, preset, punch, ramp, rgb, span, ss, TAU, type F, type V2, type V3 } from '../shared';
+import { look as on } from '../../render/uniforms';
+import { charred, cracks } from './looks';
 
 /** A heavy blow on the floor. `variant` 1 = cone of half angle `power` around the yaw, else a full circle. */
 export default preset({
@@ -24,7 +25,9 @@ export default preset({
         const crest = line(g.r, f, 0.035).mul(punch(g.p, 0.01, 0.01, 0.12, 1)).mul(wedge).mul(0.2);
         // Below the white end of the ramp: bloom of a hotter net reddens the slabs between the cracks as well.
         const heat = net.mul(area).mul(cool.pow(1.3)).mul(0.66).add(flash).add(crest).clamp(0, 1) as F;
-        return { glow: ramp(heat, DANGER), paint: rgb(0x0a0706), alpha: area.mul(ss(1, 0.7, g.p)).mul(ss(1.05, 0.2, g.r)).mul(0.82) as F };
+        const char = charred(m, g.r, g.a, g.seed, net.mul(area) as F);
+        const cover = mix(area.mul(ss(1.05, 0.2, g.r)).mul(0.82), char.cover.mul(wedge).mul(ss(f.mul(1.3) as F, f.mul(0.9) as F, g.r)), on('charred'));
+        return { glow: ramp(heat, DANGER), paint: mix(rgb(0x0a0706), char.paint, on('charred')) as V3, alpha: cover.mul(ss(1, 0.7, g.p)) as F };
       },
     });
     b.cue(0, (i) => {

@@ -18,6 +18,7 @@ export const SCENES = {
   fallen: 'the hero walks up to his own dead; odd seeds the first hero in the crypt, even ones the second in the snow',
   chilled: 'nine bodies around the hero: a third as they are, a third chilled, a third frozen; odd seeds in the crypt, even ones in the snow; from 3 on the second hero',
   frost: 'the second hero in a pack: odd seeds the ice out of the floor, even ones the shell of shards round him',
+  blast: 'fire has just struck the ground in a pack, and the next warning lies over it: 1 and 4 a falling stone, 2 and 5 a heavy blow, 3 and 6 lightning; odd seeds on snow, even ones in the crypt',
   hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
@@ -25,6 +26,7 @@ export async function stageScenes() {
   const load = (m) => import(`/src/game/${m}.ts`);
   const [ids, enemies, nav, rng, bot, { LOOKS }, { U }] = await Promise.all(['core/ids', 'sim/enemies', 'sim/nav', 'core/rng', 'sim/bot', 'core/looks', 'render/uniforms'].map(load));
   const { rng: chance } = await load('vfx/shared');
+  const { hazardSpec, spawnHazard } = await load('sim/hazards');
   const { EnemyType, EnemyState, Life, Slot, Tier, ClassId } = ids;
   const game = window.__game;
   const { views } = game;
@@ -198,6 +200,19 @@ export async function stageScenes() {
       ring(s);
       press(s % 2 ? Slot.Tactical : Slot.Guard);
       play(s % 2 ? 42 : 34);
+    }],
+    blast: [() => CAMPAIGN, (s) => {
+      const spot = pickOf(s % 2 ? fights('snow') : fights('crypt'), s);
+      visit(spot.x, spot.z, 0.6);
+      for (let k = 0; k < 6; k++) foe([0, 3, 0, 1, 0, 3][k], -1.6 + Math.sin(k * 1.05 + s) * 1.5, -1.3 + Math.cos(k * 1.05 + s) * 1.3);
+      for (let i = 0; i < e.cap; i++) if (e.life[i]) e.maxHp[i] = e.hp[i] = 1e5;
+      const at = { x: h.x - 1.6, z: h.z - 1.3, yaw: s, radius: 2.3 };
+      const [id, hit] = [['lightningmark', 56], ['cindermeteor', 27], ['slamcrack', 0]][s % 3];
+      vfx.play(id, at);
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x - 1, aimZ: h.z - 1, held: 0, pressed: 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      play(Math.max(0, hit - 30));
+      spawnHazard(w, Object.assign(hazardSpec(ids.HazardKind.MortarRed, ids.HazardShape.Circle, 1, h.x + 0.5, h.z + 0.4, 2.3), { windup: 1.6 }));
+      play(Math.min(30, hit) + [9, 18, 30][(s * 2) % 3]);
     }],
     chilled: [() => CAMPAIGN, (s) => {
       h.classId = s < 3 ? ClassId.Penitent : ClassId.Rimebinder;
