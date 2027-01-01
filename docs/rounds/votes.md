@@ -159,3 +159,14 @@ passes: 2 of 33 for the old one, and no scene type lost. Six of the 14 are on `h
 Both votes against it are on `frost.3`: the streaks in the spikes are "busy noise". If the ice is touched again, begin there.
 
 Named on both sides: damage numbers print over each other.
+
+## Round 9: the warning on a cold body
+
+Six stills, one reviewer, one pair twice the same. Taken as an obvious fix: the edge that warns of a blow is red everywhere else.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `omen` | on a chilled enemy who winds up the blue edge gives way to the red one; the two together were lilac. A frozen one strikes nobody and stays blue | one reviewer: 3 to 0, 3 | **kept** as an obvious fix |
+
+All three votes are of low confidence and name the large brute, whose "red rim makes him read as the one about to strike". On small enemies the reviewer
+hardly saw it. `tally` calls such a vote void, because it wants three judges: this is a reviewer's look and no more than that.

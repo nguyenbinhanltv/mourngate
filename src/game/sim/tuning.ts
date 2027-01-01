@@ -481,8 +481,8 @@ export const LOOT = {
   ringStep: 0.55,
   ringTo: 4.2,
   spacing: 0.6,
-  /** Room a drop needs around it. */
-  clearance: 0.22,
+  /** Room around a drop and on the line to it: what the hero needs (HERO.radius). With less, one in 35 lay behind a coffin where nobody could take it. */
+  clearance: 0.42,
   /** Items land at least this far from the hero: at his feet they would be in the bag before he has seen them. */
   heroGap: 1.3,
   magnetSpeed: 16,
@@ -697,8 +697,10 @@ export const AI = {
   arcRoom: 0.9,
   /** Seconds of hero movement chasers aim ahead. */
   lead: 0.3,
-  /** Free space kept between bodies, push per metre of overlap (1/s) and its limit, m/s. */
-  personalSpace: 0.16,
+  /** Free space kept between bodies, push per metre of overlap (1/s) and its limit, m/s. A husk is drawn 1.25 m wide on a body of 0.72 m: with less than this they stand in each other. */
+  personalSpace: 0.45,
+  /** Bodies that touch push so many times harder: in a throng the soft push of the outer ones would press the inner ones together. */
+  touchPush: 3,
   pushRate: 9,
   pushMax: 3.2,
   /** From this mass up a unit is not moved by the hero: the hero is. */

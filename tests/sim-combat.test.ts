@@ -11,7 +11,7 @@ import { hazardSpec, pointInHazard, spawnBurst, spawnHazard } from '@/game/sim/h
 import { Source } from '@/game/sim/ledger';
 import { respawnHero } from '@/game/sim/hero';
 import { dropGlobe, dropGold, dropItem, dropLoot, dropPotion, layDown, pickup } from '@/game/sim/loot';
-import { isOpen } from '@/game/sim/nav';
+import { findPath, isOpen, removeWall } from '@/game/sim/nav';
 import { PIERCE_ALL, projectileSpec, spawnProjectile } from '@/game/sim/projectiles';
 import { AFFIX, BOSS, COMBAT, HAZARD, HERO, LEGENDARY, LOOT, MODS, REACTION, STATUS } from '@/game/sim/tuning';
 import type { World } from '@/game/sim/world';
@@ -846,6 +846,23 @@ describe('loot and breakables', () => {
     expect([kinds(w, LootKind.Potion), kinds(w, LootKind.HealthGlobe)]).toEqual([1, 1]);
   });
 
+  it('lands where the hero can walk over it, also between a wall and a coffin', () => {
+    // Behind each block is a gap too narrow for the hero and wide enough for a sword.
+    const w = arena({ walls: [[-8, 4, 8, 5], [-8, 2, -5, 3.4], [-4, 2, -1, 3.4], [0, 2, 3, 3.4], [4, 2, 7, 3.4]] });
+    const path = new Float32Array(64);
+    w.hero.x = w.hero.px = 0;
+    w.hero.z = w.hero.pz = -4;
+    for (let k = 0; k < 300; k++) {
+      const i = dropItem(w, -7 + (k % 15), 1 + (k % 3) * 0.4, thing(Rarity.Rare));
+      const [x, z] = [w.loot.x[i]!, w.loot.z[i]!];
+      const n = findPath(w.nav, w.hero.x, w.hero.z, x, z, path, w.hero.radius);
+      expect(n, `a way to ${x}, ${z}`).toBeGreaterThan(0);
+      expect(Math.hypot(path[n * 2 - 2]! - x, path[n * 2 - 1]! - z), `${x}, ${z}`).toBeLessThan(HERO.walkPickup);
+      w.loot.active[i] = 0;
+      w.loot.used--;
+    }
+  });
+
   it('throws drops 2 to 3.4 m from the corpse in the open, and closer where there is no room', () => {
     const w = arena({ walls: [[-19, 10, 10, 19], [12, 10, 19, 19]] });
     const lands = (x: number, z: number): number => {
@@ -971,6 +988,8 @@ describe('the whole sim', () => {
     expect(w.loot.used).toBe(count(w.loot.active));
     expect(w.enemies.used).toBe(count(w.enemies.life));
     expect(w.enemies.alive).toBe(w.enemies.life.reduce((n, v) => n + (v === Life.Alive ? 1 : 0), 0));
+    // A warder may raise his wall on top of somebody in the last step: only what stays counts here.
+    for (let k = 0; k < w.director.walls.length; k++) if (w.director.walls[k]! >= 0) removeWall(w.nav, k);
     expect(isOpen(w.nav, w.hero.x, w.hero.z, w.hero.radius - 0.03)).toBe(true);
     for (let i = 0; i < w.enemies.cap; i++) {
       if (w.enemies.life[i] === Life.Alive) expect(isOpen(w.nav, w.enemies.x[i]!, w.enemies.z[i]!, 0.2)).toBe(true);

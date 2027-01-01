@@ -34,5 +34,7 @@ export const LOOKS = {
   seen: 1,
   /** Ice has clear depths, pale cracks, bright edges and rime at its foot, and grows round a body in crystals of every size. It was six plain cones. */
   ice: 1,
+  /** On a chilled enemy who is about to strike the cold edge gives way to the red one. Both together were lilac, which warns of nothing. */
+  omen: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

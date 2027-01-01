@@ -66,6 +66,7 @@ Pictures: `artifacts/rounds/critic-bodies/still` and `film`, seeds 3, 4, 5, at 1
    - Change: six striking places instead of eight, and about 0.45 m of free space instead of 0.16 for those who wait. The limit of four blows at a time stays, so the fight should not get harder or easier; check this with the bot.
    - It worked when: in `pack.3` and `pack.4` no husk is covered by another for more than a quarter of his width.
    - Place: `sim/tuning.ts`, `AI.innerSlots`, `AI.personalSpace`; `moveBody` in `sim/enemies.ts`. The numbers are read from the code; that these two values are enough is a guess.
+   - **Done in round 9, in part:** 0.45 m of free space, and bodies that touch push harder. Six places instead of eight changed nothing that could be measured, so there are still eight. Half hidden bodies went from 23 to 19 % only. What is left is probably the camera, which sees one behind the other; not measured.
 
 5. **Close the holes of the crypt.**
    - Touches: the side aisles and outer rooms of crypt and halls; 3 of the 6 campaign crypt pictures.
