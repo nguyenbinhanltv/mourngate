@@ -52,6 +52,7 @@ function Roads(): ReactNode {
   const affixes = id === 'daily' ? dungeonAffixesOf(daily.afflictions) : id === 'dungeon' ? rolled : [];
   const reward = affixes.reduce((m, a) => m * (1 + a.reward), 1);
   const def = TIERS[tier]!;
+  const dead = id === 'daily' ? undefined : p.fallen[id];
   const start = (): void => {
     const opts: RunOptions = id === 'daily' ? { kind: 'dungeon', tier, daily: daily.day } : id === 'dungeon' ? { kind: id, tier, seed } : { kind: id, tier };
     void game.startRun(opts);
@@ -72,6 +73,7 @@ function Roads(): ReactNode {
           <p>{road.text}</p>
           {id === 'bossrush' && <p className="record">Best time <b>{p.bestBossRush > 0 ? clock(p.bestBossRush) : 'none yet'}</b></p>}
           {id === 'waves' && <p className="record">Longest vigil <b>{p.bestWave > 0 ? `wave ${p.bestWave}` : 'none yet'}</b></p>}
+          {dead && <p className="record"><span>Your own dead lies there since {id === 'waves' ? 'wave' : 'round'} {dead.wave}</span><span><b><Payment ash={dead.ash} sigils={0} /></b></span></p>}
           {id === 'daily' && <p className="record"><span>Best time today: <b>{daily.best > 0 ? clock(daily.best) : 'none yet'}</b></span><DayReward reward={daily.reward} /></p>}
           <Rule />
           <div className="tiers" role="radiogroup" aria-label="Difficulty">

@@ -123,6 +123,23 @@ export function* bakePoses(c: CharacterAsset, mesh: SkinnedMesh): Generator<void
   return { texture: boneTexture(data, bones.length, rows), first, frames };
 }
 
+/** The last pose of a clip in the space of the root, as one row: for a body that never moves again. */
+export function bakeEnd(c: CharacterAsset, mesh: SkinnedMesh, clip: ClipInfo): DataTexture {
+  const { bones, boneInverses } = mesh.skeleton;
+  const data = new Float32Array(bones.length * 12);
+  const mixer = new AnimationMixer(c.root);
+  const m = new Matrix4();
+  const action = mixer.clipAction(clip.clip).play();
+  action.time = clip.clip.duration;
+  mixer.update(0);
+  c.root.updateMatrixWorld(true);
+  bones.forEach((b, i) => writeRows(m.multiplyMatrices(b.matrixWorld, boneInverses[i]!).multiply(mesh.bindMatrix), data, i * 3));
+  action.stop();
+  mixer.uncacheRoot(c.root);
+  c.root.updateMatrixWorld(true);
+  return boneTexture(data, bones.length, 1);
+}
+
 const CHANNELS = ['x', 'y', 'z', 'w'] as const;
 
 /** The three matrix rows of this vertex' weighted bones in texture row `row`. */

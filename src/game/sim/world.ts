@@ -328,6 +328,20 @@ export interface BellSim {
 /** EnemyPool.group of the bodies of a contract: they count for no gate and wake nobody. */
 export const CONTRACT_GROUP = -3;
 
+/** The body that the hero left where he fell, owned by sim/fallen.ts. */
+export interface FallenSim {
+  /** FallenState. */
+  state: number;
+  x: number;
+  z: number;
+  yaw: number;
+  classId: number;
+  /** Wave or round of an earlier run on which he fell, 0 = he fell in this run. */
+  wave: number;
+  /** What it holds for him. */
+  ash: number;
+}
+
 /** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
 export interface ContractSim {
   /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope = rises. */
@@ -379,6 +393,7 @@ export interface World {
   director: import('./director').DirectorState;
   bells: BellSim;
   contract: ContractSim;
+  fallen: FallenSim;
   zone: number;
   /** Enemy index of the active boss, or -1. */
   boss: number;

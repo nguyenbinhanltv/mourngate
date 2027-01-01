@@ -82,7 +82,7 @@ function sampleRun(how: string, kind: RunKind, classId: number): RunSummary {
   return {
     kind, victory: won, time: how === 'none' ? 9 : 754, kills: how === 'none' ? 0 : 312, gold: 8421, items: 19, wave: kind === 'waves' ? 14 : 0, unlockedTier: how === 'win' ? 4 : -1, tier: 2,
     before: how === 'first' || how === 'none' ? { time: 0, wave: 0 } : { time: how === 'win' ? 795 : 702, wave: how === 'win' ? 11 : 17 },
-    record: how === 'win' || how === 'first', daily: q.get('daily') === '1' ? today : null,
+    record: how === 'win' || how === 'first', daily: q.get('daily') === '1' ? today : null, waits: kind === 'waves' ? 14 : kind === 'bossrush' && !won ? 2 : 0,
     detail: {
       damage, dealt: damage.reduce((sum, d) => sum + d.amount, 0) * 1.04, bestHit: damage[0] ? { source: damage[1]!.source, name: damage[1]!.name, amount: 128_402 } : { source: '', name: '', amount: 0 },
       taken: 48_210, eliteKills: 9, potions: 4, deaths: won ? 0 : 1, killer: won ? null : { name: 'Merewen the Unshriven', attack: 'Falling bell' },

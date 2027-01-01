@@ -640,6 +640,11 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     bell(c, 50, 54, 1.18);
     cut(c, () => { fill(c, 'M34 50 47 56 45 64 35 60Z M66 50 53 56 55 64 65 60Z'); line(c, 'M50 24 47 34 52 40', 2.4); });
   },
+  /** A headstone with a nail in it. */
+  fallen: (c) => {
+    fill(c, 'M24 90V40C24 8 76 8 76 40V90Z M12 88H88V97H12Z');
+    cut(c, () => { nail(c, 50, 52, 0, 54, 6); line(c, 'M36 42H64', 5); });
+  },
   coffin: (c) => {
     fill(c, 'M36 5H64L83 34 66 95H34L17 34Z');
     cut(c, () => {

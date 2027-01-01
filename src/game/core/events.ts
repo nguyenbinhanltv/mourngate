@@ -86,6 +86,8 @@ export const Ev = {
    * Fall: seconds of the clock, Rise: bodies, Silent: dead so far.
    */
   ContractBeat: 40,
+  /** The hero reached his own body. a = ClassId it fell with, b = wave of an earlier run or 0 for one that fell in this run, x/z = where, v = ash it held. */
+  Fallen: 41,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

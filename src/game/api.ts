@@ -63,6 +63,8 @@ export interface RunSummary {
   before: { time: number; wave: number };
   record: boolean;
   daily: string | null;
+  /** Ash that his own body keeps there for the next run, 0 = it holds none or he did not fall. */
+  waits: number;
 }
 
 /** The descent of today on one tier. Start it with `startRun({ kind: 'dungeon', tier, daily: day })`. */

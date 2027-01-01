@@ -12,6 +12,7 @@ import { GEAR_LOOKS } from '@/game/render/gear';
 import { BEAM_START, beamWidth, dropHeight, SETTLE } from '@/game/render/loot-view';
 import { U } from '@/game/render/uniforms';
 import { TRAIL_LIFE, WeaponTrail } from '@/game/render/weapon-trail';
+import { createFallen } from '@/game/sim/fallen';
 import { COMBAT, ENEMIES, LOOT, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
 import { createEnemyPool, createHeroSim, createLootPool, type World } from '@/game/sim/world';
 import { BASES } from '@/game/systems/item-gen';
@@ -276,7 +277,7 @@ function setup(): Setup {
   const { weapons } = assets;
   const w = {
     events: new EventQueue(), time: 0, tick: 0, hitstop: 0, timeScale: 1,
-    hero: createHeroSim(), stats: { maxHp: 100 }, enemies: createEnemyPool(), loot: createLootPool(), lootItems: new Map(),
+    hero: createHeroSim(), stats: { maxHp: 100 }, enemies: createEnemyPool(), fallen: createFallen(), loot: createLootPool(), lootItems: new Map(),
   } as unknown as World;
   const view = createActors({ layers, cam: { camera: new Mesh() } } as never, assets);
   return { w, view, layers, weapons, dispose: () => view.dispose() };

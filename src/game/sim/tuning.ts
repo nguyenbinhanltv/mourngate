@@ -944,6 +944,9 @@ export const BELL = {
   far: { radius: 3.2, amount: 2.5, least: 0.4, from: 5, full: 8.5, sameBlow: 0.3, knock: 1, delay: 0.1, every: 0.4 },
 } as const;
 
+/** The hero's own dead (sim/fallen.ts). `barrier`: share of his life, `blessing`: seconds of BuffId.Shrine. `ash`: most that a body of an earlier run holds, one per wave. */
+export const FALLEN = { reach: 1.3, barrier: 0.3, barrierSeconds: 8, blessing: 12, ash: 20 } as const;
+
 /**
  * Contracts of the ringers (sim/contracts.ts, docs/contracts.md), measured by tests/contracts-report.ts. Six numbers = by tier
  * 0 to 5, four = by nails gone, three = by Purse.

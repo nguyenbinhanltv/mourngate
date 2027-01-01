@@ -5,6 +5,7 @@ import { stepStatuses } from './combat';
 import { stepContract } from './contracts';
 import { stepDirector } from './director';
 import { stepEnemies } from './enemies';
+import { stepFallen } from './fallen';
 import { stepHazards } from './hazards';
 import { readInput, stepHero, stepHeroTimers } from './hero';
 import { stepLoot } from './loot';
@@ -28,6 +29,7 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   stepDirector(w, dt);
   stepBells(w, input, dt);
   stepContract(w, dt);
+  stepFallen(w);
   stepStatuses(w, dt);
 }
 

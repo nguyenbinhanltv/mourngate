@@ -15,6 +15,7 @@ export const SCENES = {
   core: 'the core skill at its blow, in a pack',
   ultimate: 'the ultimate at its blow, in a pack',
   nail: 'the Last Nail ends an elite in a pack; odd seeds the first hero, even ones the second',
+  fallen: 'the hero walks up to his own dead; odd seeds the first hero in the crypt, even ones the second in the snow',
 };
 
 export async function stageScenes() {
@@ -188,6 +189,16 @@ export async function stageScenes() {
       play(6);
       press(Slot.Basic);
       play(2);
+    }],
+    fallen: [() => CAMPAIGN, (s) => {
+      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      const at = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
+      visit(at.x, at.z);
+      Object.assign(w.fallen, { state: 2, x: h.x + 2.6, z: h.z + 1.2, yaw: s, classId: h.classId, wave: 0, ash: 0 });
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 2, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: true });
+      play(50);
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0.9, moveZ: 0.42, aimX: h.x + 2, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: false });
+      play(4);
     }],
   };
 

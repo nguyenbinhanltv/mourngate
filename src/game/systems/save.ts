@@ -1,7 +1,7 @@
 import { HISTORY_SIZE, type RunRecord } from '../api';
 import { clamp, clamp01 } from '../core/math';
 import { Rarity, type RarityT } from '../core/ids';
-import { DAILY } from '../sim/tuning';
+import { DAILY, FALLEN } from '../sim/tuning';
 import { CRAFT } from './crafting';
 import { isDay, type DailyBest } from './daily';
 import { affixOf, baseOf } from './item-gen';
@@ -128,6 +128,21 @@ function readDaily(v: unknown): DailyBest[] {
   return out;
 }
 
+/** Places lie within a kilometre of the origin; sim/fallen.ts looks for the nearest free ground. */
+const FAR = 1000;
+function readFallen(v: unknown): Profile['fallen'] {
+  const out: Profile['fallen'] = {};
+  for (const kind of RUN_KINDS) {
+    const f = isRaw(v) ? v[kind] : undefined;
+    if (!isRaw(f) || typeof f.x !== 'number' || typeof f.z !== 'number') continue;
+    out[kind] = {
+      x: num(f.x, 0, -FAR, FAR), z: num(f.z, 0, -FAR, FAR), yaw: num(f.yaw, 0, -Math.PI, Math.PI), classId: int(f.classId, 0, 0, CLASS_COUNT - 1),
+      wave: int(f.wave, 1, 1, MAX_AMOUNT), ash: int(f.ash, 0, 0, FALLEN.ash),
+    };
+  }
+  return out;
+}
+
 /** Builds a legal profile from untrusted data. Every field falls back to the fresh profile on its own. */
 function readProfile(raw: Raw): Profile {
   const p = createProfile();
@@ -180,6 +195,7 @@ function readProfile(raw: Raw): Profile {
   }
   p.history = readHistory(raw.history);
   p.daily = readDaily(raw.daily);
+  p.fallen = readFallen(raw.fallen);
   renumber(p, int(raw.nextUid, 1, 1, Number.MAX_SAFE_INTEGER));
   return p;
 }

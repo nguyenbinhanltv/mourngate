@@ -46,10 +46,11 @@ export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
           <dd>{killer ? killer.attack : 'You stood to the end'}</dd>
         </div>
       </dl>
-      {(opened || paid) && (
+      {(opened || paid || run.waits > 0) && (
         <p className="unlocked">
           {paid && <span><Glyph name="star" />First win today: <Payment {...dailyReward(run.tier)} /></span>}
           {opened && <span><Glyph name="skull" />New difficulty: <b>{opened.name}</b></span>}
+          {run.waits > 0 && <span>Your body waits in the ring: <Payment ash={run.waits} sigils={0} /></span>}
         </p>
       )}
       <Rule />

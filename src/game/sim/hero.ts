@@ -11,6 +11,7 @@ import {
   nailReady, pushTaken, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedWeapon,
 } from './combat';
 import { canOpenLid, openLid } from './contracts';
+import { riseFrom } from './fallen';
 import { freeHazard, hazardSpec, spawnHazard } from './hazards';
 import { powerSource } from './ledger';
 import { pickup, wanted } from './loot';
@@ -1492,6 +1493,7 @@ export function respawnHero(w: World): boolean {
   const h = w.hero;
   if (!h.dead || h.stateT < HERO.respawnTime) return false;
   h.dead = 0;
+  riseFrom(w);
   toIdle(h);
   placeHero(w, w.respawn.x, w.respawn.z, w.respawn.yaw);
   h.hp = w.stats.maxHp;

@@ -2,13 +2,12 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-01-10`. **Rounds on it:** 2 of 10.
+**Branch:** `feat/rounds-01-10`. **Rounds on it:** 3 of 10.
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 3 | Your own dead: where the hero fell last, his body lies with part of his ash | feature | a loss gives a reason to go back |
 | 4 | No flat slabs in the crypt: void, pillar tops, the block at the foot of a beam | look | the "areas without a shape" of every ballot |
 | 5 | Share the daily: one line to copy | feature | nobody can tell a friend about a run yet |
 | 6 | A large enemy in front no longer hides the hero | look | the worst thing on both sides for all three judges of round 2 |
@@ -23,7 +22,8 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 |---|---|---|
 | 1 | The Last Nail: one blow ends an elite who is nearly dead, or open and badly hurt | 19 tests of its own. Duel of the bot against one elite: Penitent 8.3 s to 7.6, Rimebinder 12.3 to 9.8, both inside the limits of `systems-balance.test.ts`. Filmed with both heroes: the nail first fell where he had stood and then stood there like a white sign, both repaired |
 | 2 | The blow of the core skill opens as a ring round the hero, and no longer as a white disc on top of him | 13 to 0, 2 the same (`votes.md`). Tried first: a soft tip for the arc of the swing, which none of three judges could see, so it is out |
+| 3 | Your own dead: a body of ash lies where the hero fell, and going back to it pays | 12 tests of its own, `verify.mjs fallen` plays a fall, the way back and a lost vigil. Filmed: its first embers were red-orange, which means danger here, so they are gold; the effect of a new level at the moment of taking was taken out, because nobody gains one |
 
 ## Ideas, not ordered
 
-A second set of rooms (ossuary, cistern, chandlery). Light that gathers in halls only. Rims, stronger. What a player asks for comes before all of this.
+The headstone of one's own dead in the legend of the large map. A second set of rooms (ossuary, cistern, chandlery). Light that gathers in halls only. Rims, stronger. What a player asks for comes before all of this.

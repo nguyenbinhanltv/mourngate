@@ -5,6 +5,7 @@ import type { HeroStats } from '../systems/stats';
 import { createBells } from './bells';
 import { createContract } from './contracts';
 import { createDirector } from './director';
+import { createFallen } from './fallen';
 import { placeHero, resetHero } from './hero';
 import { Source, SOURCE_COUNT } from './ledger';
 import { createNav } from './nav';
@@ -35,6 +36,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     director: createDirector(level),
     bells: createBells(level),
     contract: createContract(level),
+    fallen: createFallen(),
     zone: 0,
     boss: -1,
     tier: { index: 0, hp: 1, damage: 1, xp: 1, loot: 1, affixes: 0 },

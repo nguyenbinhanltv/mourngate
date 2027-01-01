@@ -7,6 +7,7 @@ import { SkillMod } from '../systems/skill-tree';
 import { DungeonAffix } from '../systems/tiers';
 import { bellHearsBlow, bellHearsDeath } from './bells';
 import { contractHearsDeath, firstFall, xpShare } from './contracts';
+import { fallHere } from './fallen';
 import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropLoot } from './loot';
@@ -728,5 +729,6 @@ function die(w: World): void {
   h.killStreak = 0;
   for (let id = 0; id < h.buffs.length; id++) endBuff(w, id);
   w.run.deaths++;
+  fallHere(w);
   w.events.push(Ev.HeroDeath, 0, 0, h.x, h.z);
 }

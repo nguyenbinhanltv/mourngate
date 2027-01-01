@@ -127,7 +127,7 @@ export function DeathScreen(): ReactNode {
     <div className="screen death" role="alertdialog" aria-labelledby="death-title" aria-describedby="death-text">
       <h2 id="death-title">You have fallen</h2>
       <Rule />
-      <p id="death-text">The gate remembers you. Nothing you carry is lost.</p>
+      <p id="death-text">The gate remembers you. Nothing you carry is lost. Your body stays where you fell: go back to it, and its ash lends you strength.</p>
       <div className="actions"><Btn kind="blood" className="btn-big" data-autofocus onClick={() => game.respawn()}>Rise again</Btn>{away && <Btn className="btn-big" onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}</div>
     </div>
   );

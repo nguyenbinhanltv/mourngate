@@ -35,7 +35,7 @@ export function createProfile(name = 'Pilgrim'): Profile {
       master: 0.8, sfx: 0.9, music: 0.6, ambience: 0.7, muted: false, shake: 1, quality: 'auto', wasd: true, damageNumbers: true,
       numberScale: 1, warnings: 'ember', flashes: 1,
     },
-    bests: createBests(), history: [], daily: [],
+    bests: createBests(), history: [], daily: [], fallen: {},
   };
   for (let c = 0; c < CLASS_COUNT; c++) {
     const gear = emptySlots(EQUIP_SLOT_COUNT);

@@ -256,6 +256,51 @@ const CHECKS = {
     ensure(!h.dead && h.hp > 0, 'the hero does not stand up again');
     note('respawned', h);
   },
+  /** The hero's own dead: strength where he rose again, ash where the run was over. */
+  async fallen(page, note) {
+    await enter(page);
+    /** Falls where he stands, by one blow, from the pack around him. */
+    const fall = () => page.evaluate(() => { const w = __game.world; w.hero.iframes = 0; __cmd.spawnPack(); w.hero.hp = 1; });
+    await page.evaluate(() => { const w = __game.world; const g = w.level.spawns[0]; __sim.placeHero(w, g.x, g.z, 0); });
+    await fall();
+    await until(page, '__game.panel === "death"', 20000);
+    await page.waitForTimeout(1100);
+    await shot(page, '06-fallen-words');
+    await page.getByRole('button', { name: 'Rise again' }).click();
+    await page.evaluate(() => { const w = __game.world; const f = w.fallen; __game.frozen = true; w.debug.god = true; __sim.placeHero(w, f.x - 3, f.z - 1, 1.2); });
+    await page.waitForTimeout(900);
+    const lies = await page.evaluate(() => __game.world.fallen.state);
+    ensure(lies === 2, `his body does not lie there: ${lies}`);
+    await shot(page, '06-fallen-lies');
+    await page.evaluate(() => { const w = __game.world; __sim.placeHero(w, w.fallen.x - 1, w.fallen.z, 1.5); });
+    await page.waitForTimeout(700);
+    await shot(page, '06-fallen-taken');
+    const own = await page.evaluate(() => { const { hero: h, fallen: f, stats } = __game.world; return { state: f.state, barrier: h.barrier / stats.maxHp, blessed: h.buffs[8] }; }); // BuffId.Shrine
+    note('strength', own);
+    ensure(own.state === 0 && own.barrier > 0.2 && own.blessed > 8, 'his own dead gives him nothing');
+
+    const vigil = { kind: 'waves', tier: 0, seed: 4 };
+    await page.evaluate(async (run) => { __game.frozen = false; await __game.startRun(run); __game.world.director.wave = 6; __sim.placeHero(__game.world, 3, 2, 0); }, vigil);
+    await page.waitForTimeout(300);
+    await fall();
+    await until(page, '__game.summary', 30000);
+    await page.waitForTimeout(1200);
+    await shot(page, '06-fallen-end');
+    const waits = await page.evaluate(() => __game.summary.waits);
+    ensure(waits >= 6, `the end of the run promises ${waits} ash`);
+    await page.evaluate(async (run) => { await __game.startRun(run); }, vigil);
+    await page.waitForTimeout(1500);
+    await shot(page, '06-fallen-waits');
+    const ash = await page.evaluate(() => { const w = __game.world; w.debug.god = true; const was = __game.profile.ash; __sim.placeHero(w, w.fallen.x, w.fallen.z, 0); return was; });
+    await until(page, `__game.profile.ash === ${ash + waits}`, 3000);
+    ensure(await page.evaluate(() => !__game.profile.fallen.waves), 'it would pay again');
+    note('ash', waits);
+    await page.evaluate(() => { __game.profile.fallen.waves = { x: 3, z: 2, yaw: 0, classId: 0, wave: 7, ash: 7 }; __game.openPanel('waypoint'); });
+    await page.waitForTimeout(500);
+    await page.getByRole('radio', { name: /Vigil/ }).first().click();
+    await page.waitForTimeout(400);
+    await shot(page, '06-fallen-roads');
+  },
   async save(page, note) {
     await enter(page);
     await page.evaluate(() => { __cmd.levelUp(); __cmd.dropLegendary(); });

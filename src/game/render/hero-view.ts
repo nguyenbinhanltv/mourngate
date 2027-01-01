@@ -5,12 +5,12 @@ import {
 } from 'three/webgpu';
 import { Fn, attribute, float, instanceIndex, int, mix, mrt, normalLocal, normalize, normalWorld, positionGeometry, positionLocal, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { bodyRange, DEFAULT_SHAPE, GEAR_HEROES, GEAR_SLOTS, pieceTriangles, type GearFile, type GearSlotId } from '@/contracts/gear';
-import { Anim, ANIM_COUNT, ClassId, DamageType, HeroState } from '../core/ids';
-import { angleDelta, clamp, clamp01, damp, lerp, lerpAngle } from '../core/math';
+import { Anim, ANIM_COUNT, ClassId, DamageType, FallenState, HeroState } from '../core/ids';
+import { angleDelta, clamp, clamp01, damp, dist2, lerp, lerpAngle } from '../core/math';
 import { runningStep, SKILLS } from '../sim/tuning';
-import type { HeroSim, World } from '../sim/world';
+import type { FallenSim, HeroSim, World } from '../sim/world';
 import { DEFAULT_WEAPON, disposeTree, type ActorAssets, type CharacterAsset, type ClipInfo, type WeaponAsset } from './character-loader';
-import { applyRows, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
+import { applyRows, bakeEnd, bodyNoise, boneRows, boneTexture, copyNormalMap, flashCurve, fresnel, instancedFrom, limited, stridePhase, surfaceBrightness, surfaceOf, warpStrike, writeRows } from './crowd';
 import { applyGear, gearUniforms, TAKES_DYE, type GearUniforms } from './gear';
 import { HeroShell, type Worn } from './hero-shell';
 import { fits, onlyMesh, pourPictures, pourVertices, type Drawn, type Pause } from './late';
@@ -196,6 +196,65 @@ class Afterimages {
   }
 }
 
+/* ---------------------------------------------------------------------------------------------------------- his dead */
+
+/** The embers are gold: red and orange on the ground mean danger. */
+const ASH = { dark: new Color(0x3a3633), light: new Color(0x8f8981), ember: new Color(0xffc070) } as const;
+/** Beyond this nobody sees him, in metres. */
+const REMAINS_SEEN = 26;
+
+/** The body that he left where he fell (sim/fallen.ts): himself in the last pose of his death, all ash, with embers in the cracks. One draw. */
+class Remains {
+  private readonly mesh: Mesh;
+  private readonly geometry: InstancedBufferGeometry;
+  private readonly material = new HeroMaterial();
+
+  constructor(shell: HeroShell, private readonly pose: DataTexture, parent: Object3D) {
+    this.geometry = instancedFrom(shell.geometry);
+    // The same object: he lies there in what he wears now.
+    this.geometry.drawRange = shell.geometry.drawRange;
+    this.geometry.instanceCount = 1;
+    const m = this.material;
+    m.name = 'remains';
+    m.positionNode = Fn(() => {
+      const r = boneRows(this.pose, int(0) as Node<'int'>);
+      const rows = [r[0].toVar(), r[1].toVar(), r[2].toVar()] as unknown as [V4, V4, V4];
+      const p = applyRows(rows, vec4(positionLocal, 1) as V4).toVar();
+      normalLocal.assign(normalize(applyRows(rows, vec4(normalLocal, 0) as V4)));
+      return p;
+    })();
+    const [grain, cloud] = [bodyNoise(0.35), bodyNoise(1.1)];
+    const pale = smoothstep(float(0.35), float(0.7), grain.r.mul(0.5).add(cloud.g.mul(0.5)));
+    m.colorNode = vec4(mix(vec3(ASH.dark.r, ASH.dark.g, ASH.dark.b), vec3(ASH.light.r, ASH.light.g, ASH.light.b), pale), 1);
+    m.roughnessNode = float(1);
+    m.metalnessNode = float(0);
+    // Only here and there, or the lines drown the body they lie on.
+    const crack = smoothstep(float(0.03), float(0), bodyNoise(1.3).r.sub(0.5).abs()).mul(smoothstep(float(0.5), float(0.62), cloud.b));
+    const breath = U.time.mul(1.3).add(cloud.b.mul(9)).sin().mul(0.3).add(0.7);
+    m.emissiveNode = vec3(ASH.ember.r, ASH.ember.g, ASH.ember.b).mul(crack.mul(breath).mul(1.1).add(fresnel(2.4).mul(0.09)));
+    this.mesh = new Mesh(this.geometry, m);
+    this.mesh.name = 'remains';
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.mesh.receiveShadow = true;
+    parent.add(this.mesh);
+  }
+
+  sync(f: FallenSim, here: boolean, x: number, z: number): void {
+    this.mesh.visible = here && f.state === FallenState.Lies && dist2(f.x, f.z, x, z) < REMAINS_SEEN ** 2;
+    if (!this.mesh.visible) return;
+    this.mesh.position.set(f.x, 0, f.z);
+    this.mesh.rotation.y = f.yaw;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.geometry.dispose();
+    this.material.dispose();
+    this.pose.dispose();
+  }
+}
+
 /* ---------------------------------------------------------------------------------------------------------- figure */
 
 /** Puts a view material on an asset mesh and gives the asset back unchanged: its own material keeps track of the textures. */
@@ -265,6 +324,7 @@ class Figure {
   readonly lower: BodyHalf;
   readonly upper: BodyHalf;
   readonly ghosts: Afterimages;
+  readonly remains: Remains;
   /** The shapes he shows now, by slot. */
   readonly worn: Record<GearSlotId, Look>;
   /** The items they stand for, whose colours are on him. Undefined before the first dressing. */
@@ -286,6 +346,7 @@ class Figure {
     const { root } = asset;
     const [body] = asset.meshes as [SkinnedMesh];
     this.clips = asset.clips;
+    const end = bakeEnd(asset, body, asset.clips[Anim.Death]!);
     this.mixer = new AnimationMixer(root);
     const isUpper = splitTracks(asset);
     this.lower = new BodyHalf(root, this.mixer, asset.clips, 'lower', (t) => !isUpper(t));
@@ -302,6 +363,7 @@ class Figure {
     this.behind = new Silhouette(this.shell, body, tint);
     this.ghosts = new Afterimages(this.shell, body, tint);
     fx.add(this.ghosts.mesh);
+    this.remains = new Remains(this.shell, end, parent);
     // Pieces are painted for the strength of relief that the body of their class has.
     const relief = (body.material as MeshStandardMaterial).normalScale.clone();
     for (const mesh of asset.meshes) {
@@ -410,6 +472,7 @@ class Figure {
     this.asset.root.removeFromParent();
     this.behind.dispose();
     this.ghosts.dispose();
+    this.remains.dispose();
     this.shell.dispose();
     for (const m of this.swaps) m.restore();
     for (const id of GEAR_SLOTS) this.slots[id].removeFromParent();
@@ -679,6 +742,7 @@ export class HeroView {
     f.flash.value = flashCurve(h.flash) * U.flashes.value;
     this.swing(h, f, phase, dt);
     this.ghost(h, f, dt);
+    this.figures.forEach((g, i) => g.remains.sync(w.fallen, i === w.fallen.classId, x, z));
     this.shell.update(h, w.stats.maxHp, x, at.y, z, dt);
   }
 
