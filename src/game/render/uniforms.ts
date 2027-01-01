@@ -38,8 +38,6 @@ export const U = {
   ambient: uniform(new Color(0.3, 0.4, 0.42)),
   /** Linear light (colour x intensity) that reaches the hero alone, from the side of the camera. */
   heroFront: uniform(new Color(1.6, 1.4, 1.2)),
-  /** 0..1 while enemies are close to the hero in a dark place: the light gathers round him. */
-  gather: uniform(0),
   /** Setting: strength of everything that flashes, 0.15 to 1. Warnings never read it. */
   flashes: uniform(1),
 };

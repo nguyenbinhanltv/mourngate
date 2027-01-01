@@ -14,7 +14,6 @@ import { clamp01, smoothstep as ramp } from '../core/math';
 import { createNav, findPath } from '../sim/nav';
 import { LIGHT_DEFAULTS } from './lights';
 import { limited } from './crowd';
-import { FAR_LAMPS } from './lights';
 import { look, U } from './uniforms';
 
 type F = Node<'float'>;
@@ -483,8 +482,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   const broad = fields.noiseAt(flat.mul(0.11) as V2);
   const mid = fields.noiseAt(flat.mul(0.53).add(vec2(seed.mul(3.7), seed.mul(5.1))) as V2);
   const mask = fields.maskAt(p.xz as V2);
-  const lamps = smoothstep(float(FAR_LAMPS.from), float(FAR_LAMPS.to), p.xz.sub(U.hero.xz).length()).mul(U.gather).mul(-FAR_LAMPS.share).add(1);
-  const baked = fields.glowAt(p.xz as V2).rgb.mul(lamps);
+  const baked = fields.glowAt(p.xz as V2).rgb;
   const st = uv() as V2;
   // The air takes fine detail before it takes light: from the hero to the top of the picture, textures blur and relief flattens.
   const far = smoothstep(float(1), float(7.5), U.hero.z.sub(p.z)) as F;

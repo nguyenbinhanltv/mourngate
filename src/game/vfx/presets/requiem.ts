@@ -1,6 +1,4 @@
 import { mix, normalize, select, vec2, vec3 } from 'three/tsl';
-import { LOOKS } from '../../core/looks';
-import { look } from '../../render/uniforms';
 import { LEAP } from '../../sim/tuning';
 import { E, R, type RingSpec } from '../particles';
 import { camLocal, decal, easeOut, emit, emitRing, GOLD, light, line, noise, preset, ramp, rgb, ribbon, ring, rotZ, span, sq, ss, TAU, type Ctx, type F, type FxInstance, type V2, type V3 } from '../shared';
@@ -25,9 +23,7 @@ const tollNow = (p: F, seconds: number): F => since(p, 0, seconds).add(since(p, 
 const strike = (i: F): F => select(i.lessThan(0.5), at(0), select(i.lessThan(4.5), at(1), at(2))) as unknown as F;
 const foot = (c: Ctx): V3 => {
   const outer = ss(4, 5, c.i);
-  // Counted from the side of the camera: a pillar that stands before the hero would hide him.
-  const clear = camLocal.x.atan(camLocal.z).add(c.seed.sub(0.5).mul(0.2)).add(mix(TAU / 8, TAU / 11, outer));
-  const a = c.i.mul(TAU / 4).add(mix(outer.mul(TAU / 8).add(c.seed.mul(TAU)), clear, look('tolls')));
+  const a = c.i.mul(TAU / 4).add(outer.mul(TAU / 8)).add(c.seed.mul(TAU));
   const r = mix(0.42, 0.72, outer).mul(c.radius);
   // The first one falls where he lands. It stands behind him as the camera sees it, so he is dark against it and not lost in it.
   const away = normalize(vec3(camLocal.x, 0, camLocal.z)).mul(-BEHIND);
@@ -49,7 +45,7 @@ function toll(n: number): (i: FxInstance) => void {
     const r = i.radius * TOLLS[n]![1];
     ring(R.shock, i.x, 0.05, i.z, r * 1.05, 0.5);
     // The blow has a white ring of its own; with a flash on top the first toll is a white disc that swallows him.
-    if (n > 0 && !LOOKS.tolls) ring(R.goldFlash, i.x, 0.04, i.z, r * 0.55, 0.2);
+    if (n > 0) ring(R.goldFlash, i.x, 0.04, i.z, r * 0.55, 0.2);
     emitRing(E.dust, i.x, 0.1, i.z, r * 0.6, 12, 1, 0.12, 1.4);
     emitRing(E.spark, i.x, 0.3, i.z, r * 0.7, 14, 1, 0.5, 1.1);
     emit(E.holyMote, i.x, 0.3, i.z, 10, 0, 1, 0, 1.4);
@@ -84,7 +80,7 @@ export default preset({
         let heat = ss(0, 1, g.p).mul(0) as F;
         for (let n = 0; n < TOLLS.length; n++) {
           const f = easeOut(g.p, at(n), at(n) + 0.17, 2).mul(TOLLS[n]![1]);
-          const fade = since(g.p, n, 0.62).mul(n > 0 ? mix(1, 0.62, look('tolls')) : 1);
+          const fade = since(g.p, n, 0.62);
           const crest = line(g.r, f as F, 0.016).mul(0.95).add(line(g.r, f.mul(0.94) as F, 0.05).mul(rag).mul(0.5));
           heat = heat.add(crest.mul(fade).mul(rag.mul(0.5).add(0.65))) as F;
         }
@@ -98,7 +94,7 @@ export default preset({
       look(c, x, y) {
         const s = strike(c.i);
         const k = c.p.sub(s).mul(DURATION);
-        const core = ss(-0.02, 0.01, k as F).mul(ss(mix(0.19, 0.12, look('tolls')) as F, mix(0.07, 0.03, look('tolls')) as F, k as F)) as F;
+        const core = ss(-0.02, 0.01, k as F).mul(ss(0.19, 0.07, k as F)) as F;
         const ghost = ss(0.06, 0.14, k as F).mul(ss(0.56, 0.2, k as F)) as F;
         const lit = pillar(x, y, c.t, c.seed.add(c.i.mul(0.217)) as F, core, ghost, GOLD);
         // Seen from above a pillar ends in the front half of a circle, not in a straight cut.

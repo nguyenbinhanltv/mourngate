@@ -87,8 +87,6 @@ export const MOODS: Readonly<Record<ZoneMood, Mood>> = {
 /** Share of the hero's distance behind him where the air begins to soften the picture and where it is at its `most` (grade-top-haze). */
 const HAZE = { from: 0.08, to: 0.28, most: 0.83 } as const;
 const COLOURS = ['key', 'fill', 'sky', 'ground', 'hero', 'fog', 'void', 'shadowTint', 'lightTint'] as const;
-/** How much stronger the light of the hero is in a fight in the dark. */
-const GATHER = 0.95;
 const SCALARS = ['keyI', 'fillI', 'hemiI', 'heroI', 'heroY', 'heroBack', 'frontI', 'lamps', 'fogD', 'fogStart', 'mist', 'wet', 'exposure', 'bloom', 'saturation', 'contrast', 'vignette', 'floor', 'rise'] as const;
 const ZONES = ['snow', 'crypt', 'boss'] as const;
 
@@ -584,7 +582,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     uRise.value = cur.rise;
     U.fogStart.value = uFocus.value + cur.fogStart;
     fitShadow();
-    heroLight.update(h.x, h.z, cur.heroY, cur.heroBack, cur.hero, cur.heroI * (1 + GATHER * U.gather.value));
+    heroLight.update(h.x, h.z, cur.heroY, cur.heroBack, cur.hero, cur.heroI);
     lights.update(h.x, h.z, time, dt);
     enrolCasters();
   };

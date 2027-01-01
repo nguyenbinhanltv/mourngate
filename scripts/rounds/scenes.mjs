@@ -25,9 +25,9 @@ export async function stageScenes() {
   const { stage, vfx, decals } = views;
   const { renderer, cam } = stage;
   renderer.setAnimationLoop(null);
-  stage.autoResolution = false;
-  stage.setQuality('high');
-  game.setSettings({ damageNumbers: true });
+  // In the settings and not on the stage: every change of a setting puts "auto" back, and then the long steps of this script
+  // look like a slow machine and the pictures get softer, the second one of a pair more than the first.
+  game.setSettings({ damageNumbers: true, quality: 'high' });
 
   const draw = stage.render.bind(stage);
   let owed = 0;
@@ -197,11 +197,16 @@ export async function stageScenes() {
     h.classId = ClassId.Penitent;
     reset(seed);
     go(seed);
+    views.actors.sync(w, 0);
+    // Another class, or other pieces, arrive from the network a moment later: without this the second picture shows another man.
+    await views.actors.ready(views.lacksFoe(w));
+    views.actors.sync(w, 0);
   };
 
   window.S = { LOOKS, ids, game, get w() { return w; }, play, still, render, async take({ scene, seed, looks, film, replay }) {
     const states = looks.length ? [['old', 0], ['new', 1]] : [['new', null]];
     const out = {};
+    const worn = new Set();
     for (const [k, [state, v]] of states.entries()) {
       if (v !== null) turn(looks, v);
       if (k === 0 || replay || film) await stageIt(scene, seed);
@@ -228,7 +233,10 @@ export async function stageScenes() {
         photo(c.getContext('2d', { willReadFrequently: true }), 0, 0, ...size);
         out[state] = await pack(c);
       }
+      worn.add(JSON.stringify([h.classId, views.actors.shown]));
+      if (stage.autoResolution || stage.resolution !== 1) throw new Error(`${scene}.${seed}: drawn at ${stage.resolution} of the full resolution`);
     }
+    if (worn.size > 1) throw new Error(`${scene}.${seed}: the hero changed his clothes between the pictures: ${[...worn].join(' and ')}`);
     turn(looks, 1);
     game.autopilot = null;
     return out;

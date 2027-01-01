@@ -11,7 +11,7 @@ import { bellCover, bellGlow, bellSign, bellThread, bellTone } from './bell-glyp
 import { contractGlow, nailedRing } from './contract-glyph';
 import { groundHolds, groundUnder } from './ground-field';
 import type { LevelFields } from './materials-env';
-import { look, U } from './uniforms';
+import { U } from './uniforms';
 import { pooledLight } from './weather';
 
 type F = Node<'float'>;
@@ -299,18 +299,11 @@ function shafts(list: readonly ShaftSpec[], fields: LevelFields, trash: { dispos
   const high = varying(k) as F, seed = varying(sA.w) as F, tone = varying(sB) as V3;
   const toEye = cameraPosition.sub(positionWorld);
   // The camera looks steeply along the shaft; 0.62 is the most that a side can face it.
-  const turned = normalize(side).dot(normalize(toEye)).max(0);
-  const facing = turned.div(0.62).min(1);
-  const soft = look('shafts');
+  const facing = normalize(side).dot(normalize(toEye)).max(0).div(0.62).min(1);
   const turn = side.x.mul(0.55).add(side.z.mul(0.3));
   const rays = fields.noiseAt(vec2(turn.add(seed), high.mul(0.05).add(U.time.mul(0.006))) as V2).r;
   const dust = fields.noiseAt(vec2(turn.mul(0.7).sub(U.time.mul(0.012)), high.mul(0.55).add(U.time.mul(0.016)).add(seed)) as V2).r;
-  const body = mix(
-    facing.pow(1.8).mul(smoothstep(float(0), float(0.12), high)).mul(smoothstep(float(1), float(0.3), high)),
-    // Without a flat middle its edge fades over the whole width.
-    turned.div(0.8).pow(2.6).mul(smoothstep(float(0), float(0.03), high)).mul(smoothstep(float(0.85), float(0), high)).mul(3),
-    soft,
-  );
+  const body = facing.pow(1.8).mul(smoothstep(float(0), float(0.12), high)).mul(smoothstep(float(1), float(0.3), high));
   const nearFade = smoothstep(float(3), float(8), toEye.length());
   // In front of a body the light thins out, or it would veil him: no limit in his own material can take that away.
   const here = cameraViewMatrix.mul(vec4(positionWorld, 1)).xyz.toVar();
@@ -322,7 +315,7 @@ function shafts(list: readonly ShaftSpec[], fields: LevelFields, trash: { dispos
   };
   const veil = veiled(vec3(U.hero.x, 1, U.hero.z) as V3, 0.7, 0.4, 1.3, 0.5, float(0.3) as F)
     .min(veiled(U.foe.xyz as V3, 0.85, 2, 4, 1.8, U.foe.w.mul(-0.8).add(1) as F));
-  additive(m, tone.mul(veil).mul(body).mul(mix(rays.pow(2).mul(1.9).add(0.15), rays.pow(3.5).mul(4.6).add(0.05), soft)).mul(dust.mul(0.6).add(0.62)).mul(nearFade).mul(0.34) as V3, 0.12);
+  additive(m, tone.mul(veil).mul(body).mul(rays.pow(2).mul(1.9).add(0.15)).mul(dust.mul(0.6).add(0.62)).mul(nearFade).mul(0.34) as V3, 0.12);
   return [geometry, m];
 }
 

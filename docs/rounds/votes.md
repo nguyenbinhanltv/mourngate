@@ -1,0 +1,61 @@
+# Votes
+
+What was asked, under which rule, and how it ended. The upper half of each entry is written before the first judge starts.
+
+## Vote 1, 2027-01-01
+
+Three judges who built nothing and were told nothing but `judge.md`. Same seeds and the same frozen moment on both sides.
+
+**Repairs** (a tie is enough, because each removes something a critic called broken):
+
+| Switch | What was broken |
+|---|---|
+| `puddles` | white patches on wet floor without a lamp to explain them |
+| `cold` | a net of blue points over every chilled enemy |
+| `bars` | life bars of common enemies lie on the hero and on each other |
+| `burning` | flames end in the straight edge of their card |
+| `ribbon` | a painted arc arrives before the blade |
+| `warnings` | the hero's own effects cover the danger on the ground |
+
+**Matters of taste** (more than two thirds of all votes, "same" counts against them): `shafts`, `tongues`, `rims`, `scorch`, `flinch`, `gather`, `tolls`.
+
+### First ballot: still pictures
+
+29 pairs and one identical pair, which all three judges called the same, surely. New to old, then the same.
+
+| Switch | Votes | Result |
+|---|---|---|
+| `tongues` | 9 to 0, 0 | **kept** |
+| `puddles` | 7 to 0, 5 | **kept** |
+| `shafts` | 0 to 11, 4 | dropped: "a solid pale tube with a hard edge", "a pale disc without a source" |
+| `gather` | 3 to 2, 7 | dropped: helps in the hall (3 to 0), flattens both boss arenas |
+| `rims` | 3 to 0, 12 | dropped: helps in the darkest scene (3 to 0), not visible in the three others |
+| `bars` | 1 to 2, 9 | dropped: hardly anybody saw it, and a bar at the legs looked wrong |
+| `cold` | 1 to 0, 8 | asked again, see below |
+
+`cold` also had `frost-fight.3` with 0 to 3. That pair is void, and no side gets its votes: the two pictures show the hero in
+different armour, because his pieces arrived from the network between them, and all three reasons are about his sword. The
+scene also had no chilled enemy in it. `shoot.mjs` now waits for the pieces and refuses such a pair. The second ballot asks
+with one pair for each of four scene types, each time the seed with the most clearly different pixels out of 1, 2, 5 and 6.
+
+### Second ballot: films, and `cold` again
+
+25 pairs and one identical pair, which all three judges called the same. Three other judges. One of them pointed out that the
+headlines of the last commits were in view when they started: they knew that changes existed, not which, nor on which side.
+
+| Switch | Votes | Result |
+|---|---|---|
+| `burning` | 9 to 0, 0 | **kept** |
+| `ribbon` | 9 to 1, 2 | **kept** |
+| `scorch` | 7 to 0, 2 | **kept** |
+| `warnings` | 6 to 0, 6 | **kept** |
+| `cold` | 8 to 3, 1 | dropped: calmer bodies in three scenes, but in the dark the strong blue edge is what shows the enemies (`frost-fight` 0 to 2) |
+| `tolls` | 5 to 4, 0 | dropped: two judges want the pillars gone sooner, one wants them to stand |
+| `flinch` | 0 to 0, 12 | dropped: nobody saw it from this height |
+
+What lost is in commit `ae6da67`, in case a stronger or narrower version is worth a try: `cold` with its edge kept in dark
+places, `rims` stronger, `gather` without the two arenas.
+
+**Defects the judges named on both sides**, which makes them the start of the next round: the white pool of the core skill
+swallows the hero for its first tenth of a second, the shock arc of the swing ends in a hard straight edge, flat slabs of `voidColor`
+and black pillar tops in the crypt, a flat orange block where a beam meets the floor.

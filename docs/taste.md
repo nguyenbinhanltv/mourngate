@@ -37,4 +37,8 @@ Both ways count against a picture.
 
 What won and what lost, with the votes, is in the record of each system in `rounds/`. What holds for all of them:
 
-* (nothing yet)
+* Taking away wins more often than adding. Six of thirteen changes won the first vote, and five of them remove or weaken something: fire without a body, a mirror on the floor, a second arc, soot, pale cards of flame.
+* A player does not see what happens to one body for a tenth of a second, nor a life bar that moved. The two changes together had one vote out of 24.
+* In a dark scene a strong edge on an enemy helps, even one that looks like noise in a bright scene.
+* One light for all places does not exist: what gathers the hall flattens an arena.
+* A shaft of light that has an outline is a tube.

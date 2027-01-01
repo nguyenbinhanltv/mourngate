@@ -52,8 +52,6 @@ const VIEW_X = 13.5;
 const VIEW_Z = 10;
 const VIEW_BIAS = -2;
 const RISE = 0.025;
-/** While the light gathers round the hero (U.gather), lamps lose this share of theirs: none within the first distance, all of it from the second on, metres. */
-export const FAR_LAMPS = { share: 0.5, from: 5, to: 9 } as const;
 
 interface Slot { light: PointLight; at: number; level: number }
 interface Flash { light: PointLight; t: number; life: number; peak: number }
@@ -168,8 +166,7 @@ export class PooledLights implements LightPool {
         const d = this.defs[s.at]!;
         const base = LIGHT_DEFAULTS[d.kind];
         const ease = s.level * s.level * (3 - 2 * s.level);
-        s.light.intensity = (d.intensity ?? base.intensity) * this.power * ease * flicker(time, s.at, base.flicker)
-          * (1 - FAR_LAMPS.share * U.gather.value * clamp01((Math.hypot(d.x - hx, d.z - hz) - FAR_LAMPS.from) / (FAR_LAMPS.to - FAR_LAMPS.from)));
+        s.light.intensity = (d.intensity ?? base.intensity) * this.power * ease * flicker(time, s.at, base.flicker);
         // A flame moves a little, which makes its highlights and long shadows live.
         s.light.position.x = d.x + Math.sin(time * 7.7 + s.at) * 0.03 * Math.sign(base.flicker);
         s.light.position.y = d.y + Math.sin(time * 11.3 + s.at * 2.1) * 0.04 * Math.sign(base.flicker);
