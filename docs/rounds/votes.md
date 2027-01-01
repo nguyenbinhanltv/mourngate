@@ -170,3 +170,36 @@ Six stills, one reviewer, one pair twice the same. Taken as an obvious fix: the 
 
 All three votes are of low confidence and name the large brute, whose "red rim makes him read as the one about to strike". On small enemies the reviewer
 hardly saw it. `tally` calls such a vote void, because it wants three judges: this is a reviewer's look and no more than that.
+
+## Round 10: the whole build against the one before round 1
+
+Sixteen stills of eight kinds of scene, three judges, one pair twice the same; the older side is `d0e7c27`. No switch hangs on this vote: it looks for a
+sum of small steps that made the game worse.
+
+| | Votes | Defect seen |
+|---|---|---|
+| ten rounds against none | 19 to 1, 28 the same | 31 times before, 13 after |
+
+The votes come from the blow of the core skill (6 to 0), the crypt on foot (6 to 0) and the cold fight in the crypt (5 to 0): the white disc over the hero and the
+black slabs are what the judges name on the old side. In the snow, in the halls and in a pack they see no difference. The one vote against is on Osmund,
+"cool boss separates better from the red warning".
+
+Named on both sides, and so the work of the next rounds: a black cloud without a shape over enemies and the edge of a warning (`hall-fight.8`); a white beam
+with a pile of numbers over the fight (`hall-fight.5`); the dotted net on walls and pillars that hide the hero, which looks broken; the hero nearly
+lost before Osmund (`cantor.8`).
+
+### The water of round 4, corrected
+
+`pnpm parity`, which had not been run since before round 4, missed four of the targets of the reference: the air beside the crypt and round the arena was too dark
+(luma 9 and 31, wanted from 14 and 44), the far edge of the arena had too much fine contrast (0.69, at most 0.65), and the floor of the crypt varied too
+much under the moon (0.226, at most 0.22). Three numbers changed: the water is brighter where the air is thick, the moon on the stones has 0.6 of its
+strength, and its beam thins out less. All four are back inside.
+
+Nine stills, three judges, one pair twice the same; a repair.
+
+| Compared with | Votes | Result |
+|---|---|---|
+| the water before the correction | 0 to 0, 27 the same | **kept** |
+| no water at all, the flat colour | 15 to 0, 12 | **kept** |
+
+Named by all three on both sides: the hero cannot be found before Osmund, worst under his hammer (`cantor.2`, `cantor.5`, `cantor.8`).

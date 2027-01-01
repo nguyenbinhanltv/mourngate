@@ -2,13 +2,17 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-01-10`. **Rounds on it:** 9 of 10.
+**Branch:** `feat/rounds-01-10`. **Rounds on it:** 10 of 10. The next ten go on `feat/rounds-11-20`.
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 10 | Whole build against the start: drift, speed, size, balance of the bot | check | small steps add up |
+| 11 | The hero can be found before Osmund, also under his hammer | look, repair | six judges in two votes of round 10, on both sides (`cantor`) |
+| 12 | The black cloud on the ground gets a shape, and never covers the edge of a warning | look, repair | all three judges of round 10, on both sides (`hall-fight.8`) |
+| 13 | Damage numbers keep off each other, and fewer of them in a big blow | feel | six judges in three votes, on both sides |
+| 14 | Walls and pillars before the hero give way without a dotted net | look, repair | three judges of round 10: "looks like a broken mesh" |
+| 15 | A feature, chosen after playing | feature | features and looks take turns |
 
 ## Done
 
@@ -23,7 +27,8 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 7 | Sets: a helm, an armour and a jewel of one story, rare or better, change one skill. Six of them, for both heroes | 18 tests of their own; `verify.mjs sets` puts one on, reads the cards with the mouse and checks that none leaves the screen. The bot played 432 dungeons and 320 vigils with and without: 5 to 16 % more damage in a fight that never stops, averaged over both heroes at levels 30 and 50, and dungeons between 7 % slower (within the noise) and 9 % faster. After the first count The Tallow Mass costs more life, The King's Nails also ready the ultimate, The Ringer's Toll strikes harder. Speed is not settled: `verify.mjs perf` failed at 33.4 ms while the desktop was busy, and so did the commit before, twice each in turn. Measure again before the pull request |
 | 8 | The ice round a frozen enemy, and all ice of the second hero, looks like ice. The second version of the cold bodies, which was the plan of this round, lost 0 to 28 and is out | `ice` 17 to 2 with 14 the same, counted as a repair; see `votes.md`. Two new scenes in `shoot.mjs`: `chilled` and `frost`. Speed is still open: `verify.mjs perf` stays at 33.4 ms with a busy desktop, like the commits before |
 | 9 | Enemies stand beside each other and not in each other; every drop can be taken; a chilled enemy about to strike has a red edge again | Waves, 50 seeds with both heroes: bodies closer than 0.8 m 21 to 8 %, half hidden ones 23 to 19 % (counted over ten of the seeds), no more restless than before, damage taken +2 %. Tried and left alone: six places round the hero instead of eight. Found on the way: one item in 35 fell where the hero does not fit (50 of 1756), and the bot walked to and fro before it for ever; now 1 of 1800, by a centimetre, and 160 of 160 dungeons are finished. Osmund alone fights as before to the last digit; with his escort he strikes 16.5 times a minute (17.0 and 16.5 before), so his trace is written anew. The red edge had one reviewer (`votes.md`). The clutter became a round of its own |
+| 10 | Whole build against the one before round 1 | Found and corrected: round 4 had moved four values of the reference out of their range, and nobody had looked; the correction is invisible to three judges (`votes.md`), and the comparison is now part of every round. `hit-flash` is at its limit of 7 frames and misses it by chance, two times of three before round 1 and one of three now. Otherwise nothing got worse. Pictures: 19 to 1 with 28 the same (`votes.md`); drift at most 7.4 % in one kind of scene (limit 15 %) and 2.5 % over all. Speed: with the lock at 60 Hz both builds the same, without it the median frame takes 16.5 to 18.7 ms now and 18.6 to 20.4 ms before, three runs each in turn; the slowest twentieth starts at 36.0 to 39.2 ms now and at 36.1 to 36.9 ms before, which is the noise of these runs or a little more. `verify.mjs perf` fails for both builds while the desktop is busy (33.3 to 33.4 ms at p95) and passes for the final one on a quiet desktop (16.8 ms, also the slowest frame), which settles the question of round 7. Code 1.4 % larger. Bot, 120 dungeons: 2 to 4 % faster, damage taken a second within 2.5 %, one death against none |
 
 ## Ideas, not ordered
 
-Damage numbers print over each other (three judges, on both sides). Clutter off the middle of a room: take litter that is not solid away within about 4.5 m of the middle of each group of enemies, after the level is made, so that seeds keep their rooms; a look, with a vote. The headstone of one's own dead in the legend of the large map. A second set of rooms (ossuary, cistern, chandlery). Light that gathers in halls only. Rims, stronger. What a player asks for comes before all of this.
+The white beam of the Penitent's ultimate buries the fight (`hall-fight.5`). The flash of a hit stays near white for 7 to 8 frames, where the reference wants 3. Clutter off the middle of a room: take litter that is not solid away within about 4.5 m of the middle of each group of enemies, after the level is made, so that seeds keep their rooms; a look, with a vote. The headstone of one's own dead in the legend of the large map. A second set of rooms (ossuary, cistern, chandlery). Light that gathers in halls only. Rims, stronger. What a player asks for comes before all of this.

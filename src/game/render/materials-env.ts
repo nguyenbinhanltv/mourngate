@@ -490,7 +490,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   const mask = fields.maskAt(p.xz as V2);
   const lit = fields.glowAt(p.xz as V2);
   // Where the moon falls in, its own colour is lifted to what a beam of that kind has to leave on the stones.
-  const baked = lit.rgb.mul(lit.a.mul(look('pools')).div(lit.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).max(0.05)).add(1)) as V3;
+  const baked = lit.rgb.mul(lit.a.mul(look('pools').mul(0.6)).div(lit.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).max(0.05)).add(1)) as V3;
   const st = uv() as V2;
   // The air takes fine detail before it takes light: from the hero to the top of the picture, textures blur and relief flattens.
   const far = smoothstep(float(1), float(7.5), U.hero.z.sub(p.z)) as F;

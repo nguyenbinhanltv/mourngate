@@ -32,7 +32,9 @@ export function deep(fields: LevelFields, p: V3): V3 {
   const wide = fields.noiseAt(g.mul(0.05).add(vec2(U.time.mul(0.0035), U.time.mul(0.002))) as V2).r;
   const fine = fields.noiseAt(g.mul(vec2(0.13, 0.19)).sub(vec2(U.time.mul(0.005), U.time.mul(-0.003))) as V2).r;
   const haze = smoothstep(float(0.34), float(0.72), wide.mul(0.58).add(fine.mul(0.42)));
-  return mix(U.voidColor, U.voidColor.mul(haze.mul(0.75).add(0.3)), U.snow.oneMinus().mul(look('depths'))) as V3;
+  // The thicker the air, the less is seen of the water: in the crypt it is dark, round the arena hardly darker than the air.
+  const air = smoothstep(float(0.026), float(0.055), U.voidColor.g);
+  return mix(U.voidColor, U.voidColor.mul(haze.mul(0.75).add(mix(float(0.57), float(0.82), air))), U.snow.oneMinus().mul(look('depths'))) as V3;
 }
 
 /** Height of the masonry `d` metres outside of the floor: a broken shoulder nearly level with it, which takes the ruler out of its edge, then the steep side. */

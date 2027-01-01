@@ -303,7 +303,7 @@ function shafts(list: readonly ShaftSpec[], fields: LevelFields, trash: { dispos
   const turn = side.x.mul(0.55).add(side.z.mul(0.3));
   const rays = fields.noiseAt(vec2(turn.add(seed), high.mul(0.05).add(U.time.mul(0.006))) as V2).r;
   const dust = fields.noiseAt(vec2(turn.mul(0.7).sub(U.time.mul(0.012)), high.mul(0.55).add(U.time.mul(0.016)).add(seed)) as V2).r;
-  const body = facing.pow(1.8).mul(smoothstep(float(0), mix(float(0.12), float(0.62), look('pools')), high)).mul(smoothstep(float(1), float(0.3), high));
+  const body = facing.pow(1.8).mul(smoothstep(float(0), mix(float(0.12), float(0.42), look('pools')), high)).mul(smoothstep(float(1), float(0.3), high));
   const nearFade = smoothstep(float(3), float(8), toEye.length());
   // In front of a body the light thins out, or it would veil him: no limit in his own material can take that away.
   const here = cameraViewMatrix.mul(vec4(positionWorld, 1)).xyz.toVar();
