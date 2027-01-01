@@ -348,7 +348,7 @@ def cuirass_bell(P, b):
 
     Under it he has a jack of dark leather. The bell stands still and his own sleeves do not: they came out between it and the pauldrons."""
     m = GP.Mats(.5)
-    m.of('jack', 'leather', base='#54382a', dark='#33221a', light='#70503c', edge='#a07c5e', edge_amount=.7, detail=1.2, streaks=.3)
+    m.of('jack', 'leather', base='#8c6852', dark='#5a4335', light='#ab8870', edge='#d2b096', edge_amount=.7, detail=1.2, streaks=.3)
     m.of('cuff', 'linen', base='#b9b2a0', dark='#8b8678', light='#d6d1c2', edge='#e8e4d8', edge_amount=.5, detail=1.0)
     for s, k in (('L', 1), ('R', -1)):
         own = b.copy([f'sleeve_{s}'])

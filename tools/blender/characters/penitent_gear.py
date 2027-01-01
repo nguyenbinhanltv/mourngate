@@ -538,10 +538,10 @@ PARTED = (*GP.FOLDS[:3], (-.03, -.01, .072, .025, .04, 1), (.13, .15, .022, .015
 
 def mantle_frost(P, b):
     m = GP.Mats(.5)
-    GP.frost_mats(m, (.30, .74))
+    GP.frost_mats(m, (.30, .74), 1.12, 1.25)                                   # as light as on the Rimebinder the highlight on him is 128, of 130
     # Lighter inside than on the Rimebinder: the edge light of the Penitent is orange (CLASS_TINT in hero-view.ts) and makes brown patches of a dark blue.
     dyed(m, 'lining', 'frostwool', base='#4a5f6b', dark='#384a55', light='#5e7682', edge='#a3bac3', edge_amount=.2, tint='#3f535f', tint_amount=.3, dirt='#1c272e', dirt_amount=.6, detail=.5, macro=3.2, pattern_scale=1.6, pattern_dark=.10, streaks=.26, streak_scale=9, bump=.10)
-    dyed(m, 'wool', 'wool', base='#4d4f57', dark='#33353b', light='#62656e', edge='#8d919a', edge_amount=.6, tint='#45424a', dirt='#131417', dirt_amount=.85, detail=.6, streaks=.2)
+    dyed(m, 'wool', 'wool', base='#5b5e67', dark='#3d4047', light='#747782', edge='#8d919a', edge_amount=.6, tint='#45424a', dirt='#131417', dirt_amount=.85, detail=.6, streaks=.2)
     m.of('ox', 'ox', base='#732c26', dark='#471b18', light='#8c3b33', edge='#a86b58', edge_amount=.35, grime='#8fa0a8', grime_amount=.55, grime_z=(.42, .62), detail=.8, streaks=.35)
     m.of('inner', 'wool', base='#231c19', dark='#151110', light='#322825', edge='#4a3c35', edge_amount=.3)
     a = np.linspace(0, TAU, 400, endpoint=False)
