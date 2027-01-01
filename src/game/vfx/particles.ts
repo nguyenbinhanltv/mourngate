@@ -105,6 +105,8 @@ export interface RingSpec { style: number; mid: Rgb; edge: Rgb; gain: number; fr
 const ringSpec = (style: number, mid: number, edge: number, gain: number, from: number): RingSpec => ({ style, mid: linear(mid), edge: linear(edge), gain, from });
 export const R = {
   gold: ringSpec(RingStyle.Impact, 0xffc684, 0xb48560, 1, 0.3),
+  /** Hollow from its first frame, for a blow with the hero in the middle of it: he wears white. */
+  goldOpen: ringSpec(RingStyle.Impact, 0xffc684, 0xb48560, 1, 0.6),
   frost: ringSpec(RingStyle.Impact, 0xa6d2ea, 0x4a708e, 0.9, 0.3),
   umbra: ringSpec(RingStyle.Impact, 0xb0a0dc, 0x4c4274, 0.9, 0.3),
   danger: ringSpec(RingStyle.Impact, 0xff4a14, 0x8a1206, 1, 0.3),
@@ -476,11 +478,13 @@ function ringMaterial(clock: F): MeshBasicNodeMaterial {
 
   const open = life.oneMinus().pow(2.4).oneMinus();
   const at0 = mix(from, float(1), open) as F;
-  const band = mix(float(0.34), float(0.055), ss(0, 0.6, life)) as F;
+  // A ring that starts at half its size or more is hollow from its first frame: whoever stands in it stays to be seen.
+  const hollow = ss(0.4, 0.5, from);
+  const band = mix(mix(float(0.34), float(0.13), hollow), float(0.055), ss(0, 0.6, life)) as F;
   const x = r.add(rough.mul(life)).sub(at0) as F;
   // Crisp towards the centre, long soft falloff outwards.
   const ringShape = select(x.lessThan(0), sq(x.div(band) as F).negate().exp(), x.div(band.mul(0.85)).negate().exp()) as F;
-  const disc = ss(at0.add(0.12), at0.sub(0.2), r).mul(ss(0.2, 0.06, life));
+  const disc = ss(at0.add(0.12), at0.sub(0.2), r).mul(ss(0.2, 0.06, life)).mul(hollow.oneMinus());
   const cool = life.oneMinus();
   const impact = ringShape.add(disc).mul(cool.pow(1.25)) as F;
   const outer = r.sub(at0).max(0).mul(-5.5).exp().mul(ss(1.65, 1, r)).mul(cool.pow(1.6)).mul(0.17) as F;

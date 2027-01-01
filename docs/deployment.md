@@ -23,6 +23,7 @@ Later releases. The owner decided that every finished piece of work goes to `mai
 | 2: standing bells, a start without a hitch (2026-12-25, 23:16) | 7 minutes | 412 of 412 files, 50.1 MB as sent, 22 s | title, combat, loot, panels, runs: 5 of 5 |
 | 3: gear on the body, bells that ask, contracts, a trodden first zone (2026-12-26, 07:14) | 8 minutes | 453 of 453 files, 55.1 MB as sent, 23.5 s | title, combat, boss, loot, panels, runs: 6 of 6 |
 | 4: a start of 20 MB instead of 43 (2026-12-26, 11:55) | 9 minutes | 453 of 453 files, 37.5 MB as sent | not noted |
+| 5: effects that won a blind vote, the tools for it (2027-01-01, 21:49) | 9 minutes | 453 of 453 files, 37.5 MB as sent | title, combat, boss, loot, panels, runs, perf: 7 of 7 |
 
 The first try of release 3 stopped before the image: a test that needs 29 s on GitHub's machine had a limit of 30 s, passed on the pull request and failed on `main`. The page kept the old version meanwhile. A test that takes long there gets at least three times its measured time.
 

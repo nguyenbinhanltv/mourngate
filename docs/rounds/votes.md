@@ -83,3 +83,17 @@ stays within the limits now; with the old tool it left them by 17.9 % in fine de
 
 Seven kept: `tongues`, `puddles`, `burning`, `ribbon`, `scorch`, `warnings`, `tolls`. Six taken out: `shafts`, `gather`, `rims`, `bars`,
 `cold`, `flinch`. Nine judges, 192 votes on changes.
+
+## Round 2: the arc of the swing, and the white of the core skill
+
+Films of four frames, three judges each, one pair twice the same in every ballot.
+
+| Switch | What | Votes | Result |
+|---|---|---|---|
+| `crescent` | the ribbon of a swing closes to a point where the steel left it | 0 to 0, 18 | dropped: a tie would do for a repair, but what nobody sees is not worth its code |
+| `hollow` | the blow of the core skill opens as a ring, without the white disc and the flash on the ground | 13 to 0, 2 | **kept** |
+
+After the vote the ring of `hollow` grew from 1.45 to 1.65 m. Its edge is thinner than that of the disc, so it measured 3.2 m across
+where `impact-ring-size` asks for 3.4 to 4; now it is 3.6. This size was looked at in films, not voted on.
+
+Named on both sides: a large enemy in front of the hero hides him, and the sparks on the bodies he hits are still white for a frame.

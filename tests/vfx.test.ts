@@ -202,11 +202,14 @@ describe('marks and rings on the ground', () => {
     play(w, vfx, hit - 2, Slot.Core);
     expect(ring).not.toHaveBeenCalled();
     play(w, vfx, 4);
-    const [, x, , z, radius, life] = ring.mock.calls.find((c) => c[0] === R.gold)!;
+    const [spec, x, , z, radius, life] = ring.mock.calls.find((c) => c[0] === R.goldOpen)!;
     expect(Math.hypot(x - w.hero.x, z - w.hero.z)).toBeLessThan(0.3);
-    // `radius` is the crest. In the picture of the blow its light falls to a quarter at 1.24 radii (rules.mjs, impact-ring-size).
-    expect(radius * 2 * 1.24).toBeGreaterThanOrEqual(size.min);
-    expect(radius * 2 * 1.24).toBeLessThanOrEqual(size.max);
+    // Nothing white lies under his feet: the ring starts hollow (ringMaterial: from 0.5 on), and no flash fills it.
+    expect(spec.from).toBeGreaterThanOrEqual(0.5);
+    expect(ring.mock.calls.filter((c) => c[0].style === RingStyle.Flash)).toEqual([]);
+    // `radius` is the crest. In the picture of the blow its light falls to a quarter at 1.1 radii (rules.mjs, impact-ring-size).
+    expect(radius * 2 * 1.1).toBeGreaterThanOrEqual(size.min);
+    expect(radius * 2 * 1.1).toBeLessThanOrEqual(size.max);
     expect(life).toBeGreaterThan(seconds.min);
     expect(life).toBeLessThan(seconds.max);
   });

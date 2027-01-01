@@ -20,5 +20,7 @@ export const LOOKS = {
   tolls: 1,
   /** Warnings lie above everything that the hero paints on the ground. */
   warnings: 1,
+  /** The blow of the core skill opens as a ring round the hero. It began as a white disc that swallowed him for a tenth of a second. */
+  hollow: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

@@ -20,6 +20,7 @@ export const SCENES = {
 export async function stageScenes() {
   const load = (m) => import(`/src/game/${m}.ts`);
   const [ids, enemies, nav, rng, bot, { LOOKS }, { U }] = await Promise.all(['core/ids', 'sim/enemies', 'sim/nav', 'core/rng', 'sim/bot', 'core/looks', 'render/uniforms'].map(load));
+  const { rng: chance } = await load('vfx/shared');
   const { EnemyType, EnemyState, Life, Slot, Tier, ClassId } = ids;
   const game = window.__game;
   const { views } = game;
@@ -69,6 +70,11 @@ export async function stageScenes() {
     w.events.clear();
     vfx.clear();
     decals.clear();
+    // Sparks and marks throw dice of their own. Left alone they fall differently in the two films of a pair.
+    chance.reseed(700 + seed);
+    decals.rng.reseed(900 + seed);
+    views.hud.text.clear();
+    views.hud.text.serial = 0;
     for (const f of stage.lights.flashes) { f.t = 1e6; f.peak = 0; }
     owed = 0;
     draw(-U.time.value);
