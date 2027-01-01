@@ -385,11 +385,13 @@ def bell(P, b, m, rows, front, back, cy, cracks, collar, shoulders, glow=1.15, s
 
     rows: (height, half width) from the neck to the lip; front, back: its depths as shares of that; cy: middle. cracks: (1 in front or -1 behind, [(x, height,
     half width of the gap), ...] from the lip upwards). glow: heat of the coals, 1 reaches yellow in spots. collar: (height, half width, depth) of the gorget. shoulders: as BIG, for his left side."""
-    m.of('bronze_', 'bronze', base='#7f6a3c', dark='#473a22', light='#a38b50', edge='#ecd693', edge_amount=.95, metal=.55, rough=.42, detail=.5,
-         patina='#4c7668', patina_amount=.70, patina_scale=5, streaks=.6, dirt='#1d1a12', dirt_amount=.8)
-    m.of('lip', 'bronze', base='#c0974f', dark='#7c5d30', light='#dcb56a', edge='#fae4a8', edge_amount=.9, metal=.55, rough=.38, detail=.5, patina_amount=.08)
-    steel = dict(metal=.60, rough=.42, detail=.6)
-    m.of('plate', 'steel_dk', base='#616a71', dark='#3b4248', light='#858d92', edge='#dcd8ca', edge_amount=.95, **steel)
+    # Lighter than in the bag, with less metal, which shows the dark sky of a crypt: in the tones of the icon the highlight on him was 123 and, on the
+    # Rimebinder, 109 of the 130 that part him from the floor. The green goes up with the brown, or old bronze turns into gold.
+    m.of('bronze_', 'bronze', base='#9a8452', dark='#5f5135', light='#bfa971', edge='#f3e2ae', edge_amount=.95, metal=.32, rough=.42, detail=.5,
+         patina='#6e9f8e', patina_amount=.76, patina_scale=5, streaks=.5, dirt='#2a2519', dirt_amount=.7)
+    m.of('lip', 'bronze', base='#c9a259', dark='#8a6a39', light='#e2be78', edge='#fae6b0', edge_amount=.9, metal=.42, rough=.38, detail=.5, patina_amount=.10)
+    steel = dict(metal=.36, rough=.42, detail=.6)
+    m.of('plate', 'steel_dk', base='#929ca3', dark='#5d666d', light='#bcc4c8', edge='#f2eee0', edge_amount=.95, **steel)
     m.of('trim', 'steel', base='#a7a99f', dark='#74766f', light='#c9c8ba', edge='#f4eede', **steel)
     m.of('strap', 'leather', base='#7a5236', dark='#4a3122', light='#9c6e48', edge='#c79c70', detail=1.2)
     m.c['coals'] = M.coals('coals', **m.N)
@@ -921,17 +923,22 @@ def icicles(name, points, lengths, m, r=.017):
     return mg.util.join(out, name)
 
 
-def frost_mats(m, grime_z=(.12, .60)):
-    """cloak, lining, rime, fur and silver of a mantle of frost in m. grime_z: where the rime grows up from the hem."""
+def pale(tone, k):
+    """'#rrggbb', k times as light."""
+    return '#' + ''.join(f'{min(255, round(int(tone[i:i + 2], 16) * k)):02x}' for i in (1, 3, 5))
+
+
+def frost_mats(m, grime_z=(.12, .60), up=1.0, fur=1.0):
+    """cloak, lining, rime, fur and silver of a mantle of frost in m. grime_z: where the rime grows up from the hem. up, fur: cloth and fur lighter by this."""
     # The wool of the icon, one step lighter: under the light of the crypt it has to part from his coat (#2e373e). Large quiet patches instead of
     # the marbling of the icon, which at this size is noise.
-    cloth = dict(base='#45606f', dark='#314652', light='#60808f', edge='#a3bac3', edge_amount=.46, tint='#394f5c', tint_amount=.35, var=.75, dirt='#121b21', dirt_amount=.75,
+    cloth = dict(base=pale('#45606f', up), dark=pale('#314652', up), light=pale('#60808f', up), edge='#a3bac3', edge_amount=.46, tint='#394f5c', tint_amount=.35, var=.75, dirt='#121b21', dirt_amount=.75,
                  detail=.5, macro=3.2, pattern_scale=1.6, pattern_dark=.10, streaks=.26, streak_scale=9, bump=.10)
     dyed(m, 'cloak', 'frostwool', **{**cloth, 'grime': '#829ca7', 'grime_amount': .62, 'grime_z': grime_z})
     dyed(m, 'lining', 'frostwool', **{**cloth, 'base': '#2c3d47', 'dark': '#202e36', 'light': '#3b515d', 'edge_amount': .2})
     dyed(m, 'rime', 'frostwool', base='#9db3bd', dark='#728a96', light='#c3d5dc', edge='#dfecf1', edge_amount=.55, tint='#86a0ad', tint_amount=.3, dirt='#33454f', dirt_amount=.55, detail=.5, macro=5, pattern_dark=.06, streaks=.12, bump=.12)
     # Greyer than in the bag: the fires of the crypt turn the cream of the icon into the brown of a lion.
-    dyed(m, 'fur', 'fur', base='#93928d', dark='#64635f', light='#b0afa9', tint='#84827c', edge='#dedcd5', edge_amount=.85, edge_lo=.18, edge_hi=.95, dirt='#2a2a2a', dirt_amount=.85, detail=.5, macro=7, tint_amount=.3, streaks=0, bump=.12)
+    dyed(m, 'fur', 'fur', base=pale('#93928d', fur), dark=pale('#64635f', fur), light=pale('#b0afa9', fur), tint='#84827c', edge='#dedcd5', edge_amount=.85, edge_lo=.18, edge_hi=.95, dirt='#2a2a2a', dirt_amount=.85, detail=.5, macro=7, tint_amount=.3, streaks=0, bump=.12)
     dyed(m, 'silver', 'silver', base='#9da7ad', dark='#5e686e', light='#c6ced1', edge='#f1f5f4', metal=.55)
 
 

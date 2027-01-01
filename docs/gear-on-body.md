@@ -136,7 +136,7 @@ Pictures (M): a weapon at 1024 carries 236 to 609 KB, the most where there are m
 As built (M): coif 0.42 MB, hauberk 0.93 MB, of it 0.29 and 0.57 for pictures: mail costs more than the 0.25 to 0.43 of a chest below. The hauberk is therefore written at quality 72 (`quality` in the `KIT`): 0.12 MB less, and the error of the pictures hardly grows (colour 4.1 to 4.9 of 255, normals 10.7 to 11.4; measured on its first, darker picture). The robe is plain cloth: 0.72 MB at quality 80 with 10,350 triangles, 0.40 of it pictures. hood_votive 0.28, crown_nails 0.36. Rimebinder: greathelm 0.29, crown_nails 0.33, plate_penitent 0.83 (0.50 pictures; its nails, rivets and lames cost what plain cloth saves), mantle_frost 0.80. All nine weigh 4.97 MB, with the doll layers (0.73) 5.70 of the 6.0 allowed.
 So the exporter packs from the first piece on (plain glTF, written by `mg/export.py`; the loader copies into its own buffers, so the format is free): geometry 1.6 MB, helm pictures 0.5 to 1.2, chest pictures 1.0 to 1.7, together **3.1 to 4.6 MB (E)**, with the doll layers at most 5.4. `assets:check` failed above 6,000,000 bytes for both together in the first milestone.
 
-**Second milestone (M).** Sent as files: sallet 0.22 and 0.23 MB, mask_wax 0.26 and 0.22, cuirass_bell 0.69 and 0.70, mantle_frost (Penitent) 0.90, hauberk (Rimebinder) 0.84. All 17 files weigh 8.69 MB, the 84 layers of the doll 1.70, together **10.39 MB**; before it was 5.4. `GEAR_DOWNLOAD` is 10,600,000 bytes. All of it is fetched after the title, so the first download has not grown. After an export run `node scripts/shrink-pictures.mjs`, or `tests/packed-glb.test.ts` fails.
+**Second milestone (M).** Sent as files: sallet 0.22 and 0.23 MB, mask_wax 0.26 and 0.22, cuirass_bell 0.69 and 0.70, mantle_frost (Penitent) 0.90, hauberk (Rimebinder) 0.84. All 17 files weigh 8.70 MB, the 84 layers of the doll 1.70, together **10.40 MB**; before it was 5.4. `GEAR_DOWNLOAD` is 10,600,000 bytes. All of it is fetched after the title, so the first download has not grown. After an export run `node scripts/shrink-pictures.mjs`, or `tests/packed-glb.test.ts` fails.
 
 ### 3.4 Loading
 | When | What | On screen |
@@ -223,6 +223,7 @@ On a screen of 720 lines a ring is 3.5 pixels, in a boss fight 2.3: the rings me
 **Brightness** (M). The two hero checks of section 7 are where a chest fails: the first hauberk and robe had highlights of 113 and 123 (at least 130) and a contrast to the floor of 1.64 and 1.70 (at least 1.8), and he sank into the floor of the crypt. The tones of the bag are therefore not the tones of the body. As built, with any helm: hauberk 132 to 134 and 1.87 to 1.94, robe 137 to 138 and 1.86 to 1.91, today's plate 136 to 140 and 1.88 to 1.95 (`parity/screen.mjs --only zones,worldLook`, WebGPU).
 * A mail ring is 3.4 pixels in that picture, so not its brightest line counts but how much of the wire shines. `mail_cloth(broad=1)` polishes the wire further down its sides and leaves shape and holes as they are. The mail also takes less metal (0.15): metal shows the dark sky of a crypt.
 * Mean of the colour map: hauberk 73/62/53 (was 58/49/40), robe 74/71/71 (was 60/56/58). Start the next chest there.
+* Second milestone: the bell in the tones of the bag gave 123 and 1.59, on the Rimebinder 109 and 1.49, the Penitent's mantle 128 and 1.57. Lighter tones and less metal (bronze .32 instead of .55, pauldrons .36 instead of .60), and the green of the bronze lightened along with the brown, or it turns into gold: 137, 133 and, with lighter fur, 136. The blue of the cloak went up by 12 % only. The bell is greener on him than in the bag.
 * On snow it is the other way round: there he is darker than the floor, and a lighter chest has less contrast. The check does not count snow; look at it.
 
 **Embers** (M). The crack of the bell was first lit by `M.ember`, one colour for every pixel: a flat pink patch on the doll and in the bag, a flat orange one in the game. `M.coals` follows a vertex attribute `heat`: crust, dark red, orange, yellow only in spots; hot in the middle of the crack, dull at its edges and its end. Use it for everything larger than a flame. The crack itself is left out of the grid before the sheet gets its thickness: Blender's exact boolean answers with an empty mesh for the dented shell.
@@ -285,10 +286,10 @@ On a screen of 720 lines a ring is 3.5 pixels, in a boss fight 2.3: the rings me
 | Rimebinder in his own look; main gives 152 and 1.56 | 153 | 1.55 (1.548 and 1.551 in two runs) |
 | hood_votive / crown_nails, mantle_frost | 132 / 131 | **1.42 / 1.34**, accepted as it is |
 | greathelm, plate_penitent | 145 | 1.89 |
-| Penitent: sallet, mantle_frost (this and the next three 2027-01-02) | **128** | 1.57 |
-| Penitent: mask_wax, cuirass_bell | **123** | 1.59 |
+| Penitent: sallet, mantle_frost (this and the next three 2027-01-02) | 136 | 1.62 |
+| Penitent: mask_wax, cuirass_bell | 137 | 1.78 |
 | Rimebinder: sallet, hauberk | 139 | 1.78 |
-| Rimebinder: mask_wax, cuirass_bell | **109** | **1.49** |
+| Rimebinder: mask_wax, cuirass_bell | 133 | 1.66 |
 
 These are single runs; a second one the same night differed by about 1 and 0.01. The moment of his idle clip moves the highlight by up to 6 and the contrast by up to 0.1 (six moments each, M, on earlier maps), so the coif with the hauberk, the mantle and the Rimebinder's own look lie on their limits and not clearly on one side. The first hauberk and robe had 110 to 123 and about 1.6; what made them lighter stands in 6.2.
 
@@ -308,6 +309,10 @@ To repeat it, put the clothes into `game.profile.equipped` in `--eval`, not only
 2. **P** hauberk, then coif: the greatest change of outline, and what drops most in the first levels. **R** mantle_frost. **E** slots, wardrobe and loader on the first of these files.
 3. **C** blind test with these three. A chest that is not named every time changes its shape before the next piece is built.
 4. **P** `nail_crown`, hood_votive, robe_mourner. **R** nail crown with it, greathelm, plate_penitent. Then **R** doll layers (done), **U** panel (done), **E** manifest and spec, **C** everything.
+
+## Open
+* The Rimebinder's mantle_frost of the first milestone keeps its contrast of 1.42 and 1.34, accepted by the lead.
+* On `gl=1` a change of class with both pieces takes up to 25.5 ms; `gear-measure.mjs --gl` says BROKEN. Accepted by the lead.
 
 ## Not verified
 * Second milestone: no blind test. The pictures in the bag were compared with the figures by eye only; the bell's was rendered again because of its flat crack.
