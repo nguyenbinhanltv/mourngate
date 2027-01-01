@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-01T21:50:48.325Z",
+  "generatedAt": "2027-01-01T22:16:57.983Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3048,8 +3048,8 @@
       "id": "rimebinder",
       "kind": "character",
       "path": "characters/rimebinder/rimebinder.glb",
-      "bytes": 3310728,
-      "sha256": "a89968d3e08ef24dc74593902057a43f1603842a3091c7afd1d510edbef3c7a7",
+      "bytes": 3310824,
+      "sha256": "69398285fdd9b903f29a4b196d2e6079baea323b118f98e4b55ed0d90e3b4422",
       "source": "blender",
       "licence": "project-made"
     },

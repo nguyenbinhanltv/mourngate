@@ -246,8 +246,8 @@ def body():
     c = []
     ready = {**STANCE, 'lw': 1.0}
     # evade: he falls forward and is carried by it, a dark arrow with the pale star at its point
-    d = dict(hips=(42, -14, 0), hips_pos=(0, .12, -.34), spine=(9, -6, 0), chest=(6, -8, 0), neck=(-14, 6, 0), head=(-20, 14, 0), foot_L=(.03, .52, 0, 0, 0), foot_R=(-.03, -.66, .06, -64, 8), sw=(-.30, .06, -.36, 176, 14, 90), lh=(.30, -.26, -.36, 176, -8, 90), open=1.0)
-    c.append(Act('evade', .35, [(0, {**mix(ready, d, .5), 'sw': (-.33, .16, -.38, -60, 40, 0)}), (.2, d, 'out'), (.55, {**d, 'hips_pos': (0, .15, -.37), 'foot_L': (.03, .46, .03, 6, 0), 'foot_R': (-.03, -.60, .11, -66, 8)}), (.8, {**d, 'hips': (28, -10, 0), 'hips_pos': (0, .06, -.24), 'foot_L': (.03, .34, 0, 0, 4), 'foot_R': (-.03, -.36, .03, -46, 14), 'sw': (-.33, .06, -.36, 178, 30, 90)}, 'inout'),
+    d = dict(hips=(42, -14, 0), hips_pos=(0, .12, -.34), spine=(9, -6, 0), chest=(6, -8, 0), neck=(-14, 6, 0), head=(-20, 14, 0), foot_L=(.03, .52, 0, 0, 0), foot_R=(-.03, -.66, .06, -64, 8), sw=(-.30, .06, -.36, -160, 14, 90), lh=(.30, -.26, -.36, 176, -8, 90), open=1.0)   # the star trails beside the cloak, not through it
+    c.append(Act('evade', .35, [(0, {**mix(ready, d, .5), 'sw': (-.33, .16, -.38, -60, 40, 0)}), (.2, d, 'out'), (.55, {**d, 'hips_pos': (0, .15, -.37), 'foot_L': (.03, .46, .03, 6, 0), 'foot_R': (-.03, -.60, .11, -66, 8)}), (.8, {**d, 'hips': (28, -10, 0), 'hips_pos': (0, .06, -.24), 'foot_L': (.03, .34, 0, 0, 4), 'foot_R': (-.03, -.36, .03, -46, 14), 'sw': (-.33, .06, -.36, -162, 30, 90)}, 'inout'),
                                 (1, {**mix(d, ready, .7), 'sw': (-.33, .16, -.38, -70, 62, -40)}, 'out')],
                  base=ready, overlap=.008, springs=springs(coat=dict(stiffness=150, damping=13, gravity=.25, inertia=.12, wind=(0, -2.0, 0), flutter=.15, floor=.10), spread=.12, sleeveL=dict(stiffness=120, damping=10, gravity=.3, wind=(0, -1.6, 0)), sleeveR=dict(stiffness=120, damping=10, gravity=.3, wind=(0, -1.6, 0))),
                  events=[cue(.0, 'hero.evade', SC), vfx(.05, 'evade'), step(.8)]))

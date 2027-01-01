@@ -15,7 +15,9 @@ if (!process.env.IN_SLOT) {
 const [path, out, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf(`--${k}`); return i < 0 ? d : rest[i + 1]; };
 const [width, height] = opt('size', '1280x720').split('x').map(Number);
-const server = await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: 'error', optimizeDeps: { noDiscovery: false } });
+// A cache of its own, filled from the page of the game alone, as shoot.mjs does. Without `entries` vite reads every page below this folder, working
+// copies under artifacts too, and then cut three.js into pieces in which the clustered lights found no function to write into: everything was black.
+const server = await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: 'error', cacheDir: 'node_modules/.vite/shot', optimizeDeps: { entries: ['index.html'] } });
 await server.listen();
 const { port } = server.httpServer.address();
 const browser = await launch();
