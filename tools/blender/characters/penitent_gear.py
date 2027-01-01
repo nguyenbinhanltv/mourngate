@@ -130,7 +130,7 @@ def hauberk(P, b):
     y = -.206
     st.append(S.tube('ring', [(np.sin(t) * .047, y, 1.148 + np.cos(t) * .044) for t in np.linspace(0, TAU, 28, endpoint=False)], .0135, seg=10, sub=44, closed=True, mat=m.bronze))
     st.append(S.nail('tongue', (-.050, y - .010, 1.150), (1, 0, 0), .105, .014, seed=3, mat=m.bronze))
-    st.append(GP.strap('end', [(.030, y + .004, 1.142), (.056, y - .020, 1.090), (.062, y - .030, .985), (.056, y - .034, .880)], .046, .012, m.strap, up=(1, 0, 0)))
+    st.append(GP.strap('end', [(.030, y + .004, 1.142), (.056, y - .020, 1.090), (.062, y - .030, .985), (.056, y - .034, .880)], .046, .012, m.strap, up=(0, -1, 0)))
     P.add('belt', st, 900, bone='hips', texel=1.1)
 
 
@@ -343,6 +343,21 @@ def crown_nails(P, b):
 def sallet(P, b):
     """The wheel behind his head ends the tail at y 0.17 and z 1.70, so it goes out to the sides instead."""
     GP.sallet(P, GP.Mats(.35), (.000, 1.775), .129, .143, (.052, .012, .050, .066), [(1.578, .100, .118, .108, 0, 0, 2.2), (1.615, .111, .128, .122, 0, 0, 2.2), (1.690, .114, .130, .130, 0, 0, 2.2), (1.750, .112, .126, .130, 0, 0, 2.15), (1.790, .100, .112, .115, 0, 0, 2.1), (1.800, .03, .03, .03, 0, 0, 2)])
+
+
+# --- mask_wax --------------------------------------------------------------------------------------------------------
+def mask_wax(P, b):
+    """Over a head wound in dark cloth, like that under his crown. The wheel stands close behind him: so his ribbons fly out to the sides, over the shoulders."""
+    m = GP.Mats(.35)
+    m.of('wrap', 'wool', base='#352e2b', dark='#241f1d', light='#463e39', edge='#5b5147', edge_amount=.8, edge_lo=.15, edge_hi=.6, tint='#2b201b', dirt='#0c0a09', dirt_amount=.95, detail=.5, pattern_scale=1.4, streaks=.2)
+    head = loft('head', HOOD, 96, 90, mat=m.wrap)
+    K.remesh(head, .0042)
+    S.deform(head, lambda p, n: p + n * (windings(p) - .003)[:, None])
+    S.deform(head, lambda p, n: p + np.array([0, 1, 0]) * np.maximum(0, -.088 - p[:, 1])[:, None])      # flat in front: there is the mask
+    K.displace(head, .0025, 9, 2, 71, vector=True)
+    K.finish(head)
+    P.add('head', head, 700, bone='head')
+    GP.wax_mask(P, m, (-.055, 1.762), (.365, .335, .305), 18, tree_of(head), (1.70, -.172), [(.012, .006, -.004), (.055, .030, .010), (.120, .070, .008), (.195, .100, -.022), (.270, .125, -.040), (.325, .135, -.065)])
 
 
 # --- robe_mourner ----------------------------------------------------------------------------------------------------
@@ -558,8 +573,8 @@ def mantle_frost(P, b):
 
 
 # --- cuirass_bell ----------------------------------------------------------------------------------------------------
-# Height, half width. It is wide enough at z 1.05 to hide his own belt; the lip ends where his thighs begin to move.
-BELL = ((1.594, .100), (1.584, .136), (1.548, .172), (1.470, .186), (1.330, .192), (1.170, .208), (1.040, .236), (.945, .274), (.915, .288))
+# Height, half width. It is wide enough at z 1.05 to hide his own belt and the chain on it; the lip ends where his thighs begin to move.
+BELL = ((1.594, .100), (1.584, .136), (1.548, .172), (1.470, .188), (1.330, .198), (1.200, .218), (1.100, .255), (1.020, .276), (.950, .296), (.915, .308))
 # From the lip upwards: place, height, half width of the gap. The one in front is that of the picture, the one behind is what the player sees.
 CRACKS = ((1, ((.085, .905, .038), (.045, 1.03, .028), (.095, 1.16, .022), (.035, 1.28, .016), (.072, 1.38, .004))), (-1, ((-.110, .905, .036), (-.060, 1.02, .026), (-.112, 1.14, .020), (-.062, 1.26, .005))))
 
@@ -569,7 +584,7 @@ def cuirass_bell(P, b):
     m.of('ox', 'ox', base='#732c26', dark='#471b18', light='#8c3b33', edge='#a86b58', edge_amount=.35, grime='#33241c', grime_amount=.65, grime_z=(.42, .74), detail=.8, streaks=.45)
     m.of('pad', 'linen', base='#c4b597', dark='#94866a', light='#ded1b4', edge='#ebdfc6', edge_amount=.6, dirt_amount=.8, detail=1.0, streaks=.3)
     m.of('inner', 'wool', base='#231c19', dark='#151110', light='#322825', edge='#4a3c35', edge_amount=.3)
-    GP.bell(P, b, m, BELL, .92, .87, .004, CRACKS, (1.590, .152, .142), ((np.array([.262, .010, 1.542]), (.172, .168, .160)), ((-38, 44, 1.0, 0), (30, 70, .96, .026), (54, 104, .92, .052))))
+    GP.bell(P, b, m, BELL, .94, .88, .004, CRACKS, (1.590, .152, .142), ((np.array([.262, .010, 1.542]), (.172, .168, .160)), ((-38, 44, 1.0, 0), (30, 70, .96, .026), (54, 104, .92, .052))))
     GP.clapper(P, m, (-.232, -.095, .945))
     # what hangs out below the lip: the colour of his class, torn into strips
     a = np.linspace(0, TAU, 400, endpoint=False)
@@ -608,6 +623,7 @@ KIT = dict(
     hood_votive=dict(fn=hood_votive, slot='helm', cut='helm', glow=True),
     crown_nails=dict(fn=crown_nails, slot='helm', cut='helm'),
     sallet=dict(fn=sallet, slot='helm', cut='helm'),
+    mask_wax=dict(fn=mask_wax, slot='helm', cut='helm'),
     coif=dict(fn=coif, slot='helm', cut='helm', tail=('cape', ['hauberk']), spread=4, even=.025,
               borrow=dict(cape=[('helm', nape), ('cowl', lambda p: collar(p) * (1 - nape(p))), ('gear:hauberk', lambda p: free(p) * lies(p)), (['cuirass', 'sleeve_L', 'sleeve_R'], lambda p: free(p) * (1 - lies(p)))])),
     # quality: mail fills its pictures with edges, at 80 they weigh 0.64 MB; at 72 it is 0.12 less, and nobody sees it

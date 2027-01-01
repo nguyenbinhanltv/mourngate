@@ -334,20 +334,36 @@ def hauberk(P, b):
     y = -.158
     st.append(S.tube('ring', [(.030 + np.sin(w) * .042, y, 1.140 + np.cos(w) * .040) for w in np.linspace(0, TAU, 28, endpoint=False)], .0125, seg=10, sub=44, closed=True, mat=m.bronze))
     st.append(S.nail('tongue', (-.014, y - .010, 1.142), (1, 0, 0), .094, .013, seed=3, mat=m.bronze))
-    st.append(GP.strap('end', [(.056, y + .004, 1.136), (.080, y - .012, 1.085), (.086, y - .020, .985), (.080, y - .026, .880)], .042, .012, m.strap, up=(1, 0, 0)))
+    st.append(GP.strap('end', [(.056, y + .004, 1.136), (.080, y - .012, 1.085), (.086, y - .020, .985), (.080, y - .026, .880)], .042, .012, m.strap, up=(0, -1, 0)))
     P.add('belt', st, 850, bone='hips', texel=1.1)
 
 
 # --- cuirass_bell ----------------------------------------------------------------------------------------------------
-BELL = ((1.548, .092), (1.538, .122), (1.505, .156), (1.440, .170), (1.320, .176), (1.180, .188), (1.080, .207), (.990, .238), (.960, .250))
+BELL = ((1.548, .110), (1.538, .146), (1.505, .190), (1.440, .206), (1.320, .206), (1.200, .210), (1.100, .228), (1.010, .262), (.960, .282))
 CRACKS = ((1, ((.078, .950, .034), (.040, 1.06, .026), (.084, 1.17, .020), (.032, 1.28, .014), (.060, 1.37, .004))), (-1, ((-.090, .950, .032), (-.046, 1.05, .024), (-.092, 1.16, .018), (-.05, 1.27, .005))))
 
 
 def cuirass_bell(P, b):
-    """Over his own coat, whose skirts hang out below the lip. Its embers are nearly out: warm light does not go with frost (render/gear.ts)."""
+    """Over his own coat, whose skirts hang out below the lip. Its embers are nearly out: warm light does not go with frost (render/gear.ts).
+
+    Under it he has a jack of dark leather. The bell stands still and his own sleeves do not: they came out between it and the pauldrons."""
     m = GP.Mats(.5)
-    GP.bell(P, b, m, BELL, 1.0, .92, .002, CRACKS, (1.560, .146, .136), ((np.array([.206, .008, 1.448]), (.150, .150, .138)), ((-40, 46, 1.0, 0), (32, 74, .955, .022), (54, 108, .90, .042))), glow=.5)
-    GP.clapper(P, m, (-.215, -.085, .985), .036, .12)
+    m.of('jack', 'leather', base='#54382a', dark='#33221a', light='#70503c', edge='#a07c5e', edge_amount=.7, detail=1.2, streaks=.3)
+    m.of('cuff', 'linen', base='#b9b2a0', dark='#8b8678', light='#d6d1c2', edge='#e8e4d8', edge_amount=.5, detail=1.0)
+    for s, k in (('L', 1), ('R', -1)):
+        own = b.copy([f'sleeve_{s}'])
+        end = co(own)[:, 2].min()
+        S.deform(own, lambda p, n: p + n * .019)
+        over = S.tube('yoke', [(k * .060, .004, 1.490), b.J(f'clavicle_{s}', .85), b.J(f'upperarm_{s}', .02), b.J(f'upperarm_{s}', .35)], [.078, .084, .080, .072], seg=24, sub=20)
+        arm = K.fuse([own, over], .0056, 'sleeve', 1, m.jack)
+        a, d = b.J(f'upperarm_{s}'), unit(b.J(f'forearm_{s}') - b.J(f'upperarm_{s}'))
+        S.deform(arm, lambda p, n: p + n * (.006 * np.abs(np.sin(((p - a) @ d) * np.pi / .046)) ** .6)[:, None])      # quilted in rolls across the arm
+        K.displace(arm, .003, 7, 3, 520)
+        K.finish(arm)
+        paint(arm, m.cuff, lambda p, n: p[:, 2] < end + .030 + .012 * noise.fbm(p, 20, 2, 521))
+        P.add(f'sleeve_{s}', arm, 1300)
+    GP.bell(P, b, m, BELL, .93, .85, .002, CRACKS, (1.560, .146, .136), ((np.array([.200, .008, 1.452]), (.154, .152, .140)), ((-40, 46, 1.0, 0), (32, 74, .955, .022), (54, 108, .90, .042))), glow=.5)
+    GP.clapper(P, m, (-.262, .020, .985), .036, .12)
 
 
 # --- greathelm -------------------------------------------------------------------------------------------------------
@@ -417,6 +433,12 @@ def sallet(P, b):
     GP.sallet(P, GP.Mats(.35), (.004, 1.745), .114, .128, (.030, .110, .060, .092), [(1.600, .098, .116, .108, 0, .004, 2.2), (1.660, .102, .118, .116, 0, .004, 2.2), (1.720, .100, .114, .116, 0, .004, 2.15), (1.760, .090, .100, .104, 0, .004, 2.1), (1.770, .03, .03, .03, 0, .004, 2)], low=-.128)
 
 
+# --- mask_wax --------------------------------------------------------------------------------------------------------
+def mask_wax(P, b):
+    """Over his own mask and his own hood, without the candles; the ribbons fall back over the shoulders. Its wax is warm where his is grey."""
+    GP.wax_mask(P, GP.Mats(.35), (-.055, 1.735), (.345, .310, .266), 16, b.tree(['hood', 'cap', 'mask']), (1.64, -.137), [(.012, .008, -.004), (.055, .050, .008), (.100, .120, -.010), (.130, .195, -.055), (.155, .265, -.085), (.180, .325, -.135)])
+
+
 up = lambda p: smoothstep(1.00, 1.10, p[:, 2])
 
 
@@ -444,7 +466,7 @@ KIT = dict(
                              tails=[('belt', lambda p: 5 * smoothstep(.98, 1.06, p[:, 2])), 'coat'], cuff_L=['sleeve_L'], cuff_R=['sleeve_R'])),
     mantle_frost=dict(fn=mantle_frost, slot='chest', cut='collar', borrow=dict(cloak=[('bodice', up), ('coat', lambda p: 1 - up(p))], fur=['cape', 'star'], ice=['cape', 'star'], clasp=['cape', 'star'], drips=['coat'])),
     cuirass_bell=dict(fn=cuirass_bell, slot='chest', cut='collar', glow=True,
-                      borrow=dict(bell=[('bodice', breast), ('belt', lambda p: 1 - breast(p))], embers=[('bodice', breast), ('belt', lambda p: 1 - breast(p))], clapper=['belt'])),
+                      borrow=dict(bell=[('bodice', breast), ('belt', lambda p: 1 - breast(p))], embers=[('bodice', breast), ('belt', lambda p: 1 - breast(p))], clapper=['belt'], sleeve_L=['sleeve_L'], sleeve_R=['sleeve_R'])),
     plate_penitent=dict(fn=plate_penitent, slot='chest', cut='collar',
                         borrow=dict(cuirass=['bodice'], fauld=[('robe', front), (['coat', 'robe'], lambda p: 1 - knees(p) - front(p)), (['thigh_L', 'thigh_R'], knees)],
                                     arm_L=['sleeve_L'], arm_R=['sleeve_R'],
@@ -452,6 +474,7 @@ KIT = dict(
     greathelm=dict(fn=greathelm, slot='helm', cut='head', sock=True),
     crown_nails=dict(fn=crown_nails, slot='helm', cut='crown'),
     sallet=dict(fn=sallet, slot='helm', cut='head', sock=True),
+    mask_wax=dict(fn=mask_wax, slot='helm', cut='crown'),
 )
 
 if __name__ == '__main__':

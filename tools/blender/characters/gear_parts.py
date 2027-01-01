@@ -225,10 +225,10 @@ def ring_path(c, rx, ry, n=36, dz=0.0, lean=0.0):
 
 
 def strap(name, pts, width, thick=.012, mat=None, up=(0, 0, 1), closed=False, amp=.002, seed=3):
-    """Flat band along a path; `up` points across it (a belt: z, a hanging end: x)."""
+    """Flat band along a path; `up` points out of its flat side. For a closed belt it may be z, then it stands on its edge like one."""
     pts = np.asarray(pts, float)
     ob = S.tube(name, pts, np.ones((len(pts), 2)), sub=max(24, len(pts) * 5), up=up, closed=closed, section=_BAND * (width, thick), mat=mat)
-    if np.ptp(co(ob)[:, 2]) < width * .6 and closed:                     # the frame of the path took `up` for the other direction
+    if np.ptp(co(ob)[:, 2]) - np.ptp(pts[:, 2]) < width * .6 and closed:                     # the frame of the path took `up` for the other direction
         mg.util.remove(ob)
         ob = S.tube(name, pts, np.ones((len(pts), 2)), sub=max(24, len(pts) * 5), up=up, closed=closed, section=_BAND * (thick, width), mat=mat)
     K.remesh(ob, max(.004, thick / 3))
@@ -246,7 +246,7 @@ def belt(name, c, rx, ry, m, width=.055, thick=.014, buckle=True, hang=.17, side
     if hang:
         a = front + (side, -.006, 0)
         q = [a + (0, 0, width * .2), a + (.006, -.012, -hang * .45), a + (.002, -.010, -hang)]
-        out.append(strap(name + '_end', q, width * .72, thick * .8, m.leather, up=(1, 0, 0)))
+        out.append(strap(name + '_end', q, width * .72, thick * .8, m.leather, up=(0, -1, 0)))
     if buckle:
         r, y = width * .72, front[1] - thick * .75
         out.append(S.tube(name + '_buckle', [(front[0] + x * r, y, front[2] + z * r) for x, z in ((1, .0), (.8, .8), (0, 1), (-.8, .8), (-1, 0), (-.8, -.8), (0, -1), (.8, -.8))], .0085, seg=8, sub=40, closed=True, mat=m.bronze))
@@ -385,8 +385,8 @@ def bell(P, b, m, rows, front, back, cy, cracks, collar, shoulders, glow=1.5, se
 
     rows: (height, half width) from the neck to the lip; front, back: its depths as shares of that; cy: middle. cracks: (1 in front or -1 behind, [(x, height,
     half width of the gap), ...] from the lip upwards). collar: (height, half width, depth) of the gorget. shoulders: as BIG, for his left side."""
-    dyed_ = dict(base='#96723c', dark='#573f22', light='#bd9450', edge='#f0d492', edge_amount=.95, metal=.55, rough=.42, detail=.5)
-    m.of('bronze_', 'bronze', **dyed_, patina='#4f7361', patina_amount=.40, patina_scale=4, streaks=.5, dirt='#1d1a12', dirt_amount=.8)
+    m.of('bronze_', 'bronze', base='#7f6a3c', dark='#473a22', light='#a38b50', edge='#ecd693', edge_amount=.95, metal=.55, rough=.42, detail=.5,
+         patina='#4c7668', patina_amount=.70, patina_scale=5, streaks=.6, dirt='#1d1a12', dirt_amount=.8)
     m.of('lip', 'bronze', base='#c0974f', dark='#7c5d30', light='#dcb56a', edge='#fae4a8', edge_amount=.9, metal=.55, rough=.38, detail=.5, patina_amount=.08)
     steel = dict(metal=.60, rough=.42, detail=.6)
     m.of('plate', 'steel_dk', base='#616a71', dark='#3b4248', light='#858d92', edge='#dcd8ca', edge_amount=.95, **steel)
@@ -402,29 +402,34 @@ def bell(P, b, m, rows, front, back, cy, cracks, collar, shoulders, glow=1.5, se
         """Point of its surface at x, in front (1) or behind (-1)."""
         w = half(z)
         return np.stack([x, cy - side * w * (front if side > 0 else back) * np.sqrt(np.clip(1 - (x / w) ** 2, .02, 1)) - side * out, z + 0 * x], -1)
-    ob = loft('bell', [(z, w, w * front, w * back, 0, cy, 2.05) for z, w in rows], 120, 120, caps=False, thick=.020)
+    # The cracks are left out of the sheet before it gets its thickness: for a boolean they are too thin and too crooked, it answered with nothing.
+    nu, nv = 420, 190
+    g, z = np.linspace(0, TAU, nu, endpoint=False), np.linspace(lip, top, nv)
+    rim_ = np.stack([np.sin(g) * np.ones((nv, 1)), -np.cos(g) * np.where(np.cos(g) > 0, front, back) * np.ones((nv, 1))], -1) * half(z)[:, None, None]
+    p = np.concatenate([rim_ + (0, cy), np.broadcast_to(z[:, None, None], (nv, nu, 1))], -1)
+    gone = np.zeros((nv, nu), bool)
+    for side, way in cracks:
+        x, h, w = np.array(way, float).T
+        rg = S.rng(seed + 2 + side)
+        teeth = np.linspace(h[0], h[-1], 24)                             # straight from corner to corner with teeth in it: metal breaks, it does not wave
+        mid = np.interp(z, h, x) + np.interp(z, teeth, rg.uniform(-.008, .008, 24))
+        wide = np.where(z < h[-1], np.interp(z, h, w) * np.interp(z, teeth, rg.uniform(.75, 1.25, 24)), 0)
+        gone |= (np.abs(p[..., 0] - mid[:, None]) < wide[:, None]) & (-np.cos(g) * side < 0)
+    f = np.array([(j * nu + i, j * nu + (i + 1) % nu, (j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu) if not gone[j, i]])
+    used, f = np.unique(f, return_inverse=True)
+    ob = S.solidify(mg.util.new_obj('bell', p.reshape(-1, 3)[used], f.reshape(-1, 4).tolist()), .020, -1)
     K.remesh(ob, .0058)
     tall = top - lip
     for at, w in ((.062, .0085), (.125, .0060), (.64, .0060), (.70, .0060), (.90, .0065)):      # the rings of the picture
         S.deform(ob, lambda p, n, z=lip + at * tall, w=w: p + n * (np.exp(-((p[:, 2] - z) / w) ** 2) * .0085 * (np.einsum('ij,ij->i', p[:, :2] - (0, cy), n[:, :2]) > 0))[:, None])
     K.dent(ob, 12, (.035, .07), .09, seed)
     K.displace(ob, .0016, 14, 3, seed + 1)
-    holes = []
-    for side, way in cracks:
-        x, z, w = np.array(way, float).T
-        q = on(x, z, side)
-        q[0, 2] -= .03
-        cut = S.tube('crack', q, np.column_stack([w, 0 * w + .075]), up=(0, 1, 0), seg=8, sub=30)
-        K.displace(cut, .014, 14, 2, seed + 2 + side, vector=True)
-        holes.append(cut)
-    K.boolean(ob, holes)
     mg.set_mat(ob, m.bronze_)
     K.remesh(ob, .0058)
     K.finish(ob)
     paint(ob, m.void, lambda p, n: (np.einsum('ij,ij->i', p[:, :2] - (0, cy), n[:, :2]) < 0) & (p[:, 2] < top - .05))      # inside it is black
     a = np.linspace(0, TAU, 72, endpoint=False)
     w = half(lip + .004)
-    gap = lambda side, x: np.where(np.cos(a) * side > 0, np.abs(w * np.sin(a) - x), 9)
     edge = np.stack([np.sin(a) * w, cy - np.cos(a) * w * np.where(np.cos(a) > 0, front, back), 0 * a + lip + .004], 1)
     edge = S.tube('lip', edge, .0125, seg=10, sub=150, closed=True)
     K.boolean(edge, [S.box('gap', on(np.array([way[0][0]]), np.array([lip]), side)[0], (way[0][2] * 1.9, .16, .08)) for side, way in cracks])
@@ -453,7 +458,7 @@ def bell(P, b, m, rows, front, back, cy, cracks, collar, shoulders, glow=1.5, se
         h = top - tall * np.array([.02, .085, .17, .27])
         q = on(x, h, 1, .010)
         q = np.vstack([[x[0] * .96, cy - ry * .55, z - .018], q])
-        bands.append(strap('strap', q, .042, .013, m.strap, up=(1, 0, 0)))
+        bands.append(strap('strap', q, .042, .013, m.strap, up=(0, -1, .5)))
         bands.append(S.nail('nail', q[-1] + (0, -.018, .016), (0, 1, 0), .05, .020, seed=2 + s, mat=m.iron))
     P.add('straps', bands, 420, bone='chest', texel=1.1)
     (c, rad), tiers = shoulders
@@ -468,6 +473,70 @@ def clapper(P, m, at, r=.040, drop=.13):
     out = [S.chain('chain', [at, at - (0, -.004, drop * .6), low + (0, 0, r * 1.5)], .036, .0078, seed=8, mat=m.iron),
            S.lathe('tongue', [(.001, r * 1.9), (r * .32, r * 1.8), (r * .36, r * 1.1), (r * .95, r * .15), (r * .98, -r * .35), (r * .5, -r * .95), (.001, -r)], 20, .0015, 3, loc=tuple(low), mat=m.iron)]
     P.add('clapper', out, 330)
+
+
+# --- mask of wax -----------------------------------------------------------------------------------------------------
+def wax_mask(P, m, at, size, lean, skin, throat, ribbon, seed=4):
+    """The mask of the picture: a pale weeping face, nailed on at the brow, with two ribbons. Adds the parts mask, band, nails and ribbons to P.
+
+    The face is made in the measures of props_items.mask_wax and then laid on the head: at = (y, z) of its middle, size = scale (x, y, z), lean = degrees that
+    it looks up, towards the camera. skin: BVHTree of the head, for the band around it. throat: (z, y), what hangs below z stays behind y: there the collars of
+    the chests stand. ribbon: the way of the left one, from the nail."""
+    m.of('wax_', 'wax', base='#d3c6a0', dark='#a08e68', light='#efe6c8', edge='#fbf5df', edge_amount=.5, dirt='#4b3724', dirt_amount=.8, detail=.6)
+    m.of('silk', 'ox', base='#8a2f28', dark='#551c19', light='#a8443a', edge='#cf8069', edge_amount=.6, detail=.6, streaks=.2)
+    k, c, s_ = np.asarray(size, float), np.cos(np.radians(lean)), np.sin(np.radians(lean))
+
+    def lay(p):
+        q = np.array(p, float)
+        q[..., 2] = np.where(q[..., 2] > .2, .2 + (q[..., 2] - .2) * .85, q[..., 2])        # a lower brow than in the bag: seen from above it was a bald head
+        q = q * k
+        return np.stack([q[..., 0], q[..., 1] * c + q[..., 2] * s_ + at[0], q[..., 2] * c - q[..., 1] * s_ + at[1]], -1)
+    b = K.fuse([S.ball('f', (0, .02, .06), (.345, .25, .50), seg=48), S.ball('ch', (0, -.10, -.34), (.17, .15, .16)), S.ball('c1', (.17, -.10, -.08), (.13, .12, .13)), S.ball('c2', (-.17, -.10, -.08), (.13, .12, .13)),
+                S.tube('br', [(-.27, -.10, .17), (-.14, -.215, .20), (0, -.225, .17), (.14, -.215, .20), (.27, -.10, .17)], [.04, .056, .048, .056, .04], sub=40), S.tube('no', [(0, -.21, .16), (0, -.275, .02), (0, -.315, -.065)], [.036, .046, .058]),
+                S.tube('l1', [(-.10, -.20, -.205), (0, -.248, -.195), (.10, -.20, -.205)], [.014, .032, .014], sub=24), S.tube('l2', [(-.09, -.19, -.25), (0, -.24, -.258), (.09, -.19, -.25)], [.014, .034, .014], sub=24)], .0095, 'mask', 1)
+    # the hollows of the eyes and the mouth are larger than in the bag: there they are 10 pixels, here 2
+    K.boolean(b, [S.ball('e', (s * .135, -.260, .080), (.092, .095, .062), (0, s * 8, 0)) for s in (-1, 1)] + [S.ball('m', (0, -.27, -.228), (.090, .060, .018)), S.ball('bk', (0, .30, 0), (.6, .22, .8))])
+    drips = [(-.24, -.13, -.10), (-.18, -.17, -.26), (.27, -.10, -.02), (.21, -.15, -.20), (.10, -.19, -.38), (-.06, -.20, -.40), (.30, -.04, .25), (-.30, -.05, .14)]
+    b = K.fuse([b, S.wax_drips('d', drips, (.14, .27), (.026, .040), 6), S.tube('cry', [(-.14, -.225, .06), (-.155, -.235, -.05), (-.15, -.23, -.17)], [.014, .020, .030]), S.tube('cry', [(.15, -.22, .05), (.165, -.23, -.03)], [.014, .028])], .0085, 'mask', 1, m.wax_)
+    K.displace(b, .006, 6, 3, seed)
+    S.deform(b, lambda p, n: lay(p))
+    low = co(b)[:, 2] < throat[0]
+    if low.any():
+        back = max(0, throat[1] - co(b)[low, 1].min())
+        S.deform(b, lambda p, n: p + np.outer(back * smoothstep(throat[0] + .05, throat[0], p[:, 2]), (0, 1, 0)))
+    K.finish(b)
+    eye = lambda p: np.minimum(*[np.hypot((p[:, 0] - s * .135 * k[0]) / (.092 * k[0]), (p[:, 2] - lay((0, -.22, .076))[2]) / (.058 * k[2])) for s in (-1, 1)])
+    mouth = lambda p: np.hypot(p[:, 0] / (.085 * k[0]), (p[:, 2] - lay((0, -.24, -.228))[2]) / (.026 * k[2]))
+    paint(b, m.void, lambda p, n: (np.minimum(eye(p), mouth(p)) < 1) & (p[:, 1] < at[0]))
+    P.add('mask', b, 1700, bone='head', texel=1.5)
+    pin = lay((.285, -.155, .33))
+    a = np.linspace(0, TAU, 48, endpoint=False)
+    ring = np.stack([np.sin(a) * .4, -np.cos(a) * .4, pin[2] - .012 - .022 * (1 - np.cos(a)) / 2], 1)
+    ring = np.array([on_surface(skin, q, (-q[0], -q[1], 0)) for q in ring])
+    ring += np.column_stack([np.sin(a), -np.cos(a), 0 * a]) * (.006 - .034 * smoothstep(.45, .75, np.cos(a)))[:, None]      # in front it goes under the mask
+    P.add('band', strap('band', ring, .036, .011, m.silk, closed=True), 200, bone='head')
+    P.add('nails', [S.nail('nail', lay((s * .285, -.155, .33)), (-s * .45, 1, -.1), .05, .026, seed=seed + s, mat=m.iron) for s in (-1, 1)], 160, bone='head')
+    out = []
+    for s in (-1, 1):
+        way = S.spline((pin + np.asarray(ribbon, float)) * (s, 1, 1) + np.array([(0, 0, .006 * s * j) for j in range(len(ribbon))]), 60)
+        along = unit(np.gradient(way, axis=0))
+
+        def fly(U, W, way=way, along=along, s=s):
+            """Upright at the nail, flat at its end, so that the camera above sees its whole width; cut in a swallow's tail."""
+            j = np.clip(W * (1 - .16 * (1 - np.abs(2 * U - 1))), 0, 1) * (len(way) - 1)
+            p, t = (np.stack([np.interp(j, np.arange(len(way)), q[:, a]) for a in range(3)], -1) for q in (way, along))
+            turn_ = smoothstep(0, .45, W)[..., None]
+            wide = np.array([0, 0, 1.0]) * (1 - turn_) + np.array([-.2 * s, 1.0, .25]) * turn_
+            wide = unit(wide - (wide * t).sum(-1, keepdims=True) * t)
+            nrm = np.cross(wide, t)
+            half = .020 + .012 * smoothstep(0, .5, W)
+            return p + wide * ((2 * U - 1) * half)[..., None] + nrm * (.010 * np.sin(W * 11 + s) * smoothstep(.1, .5, W) + .004 * np.cos((2 * U - 1) * 2.2))[..., None]
+        ob = sheet('ribbon', fly, 16, 90, .009, m.silk)
+        K.remesh(ob, .0032)
+        K.displace(ob, .0022, 16, 3, seed + 7 + s, 'ridged')
+        K.finish(ob)
+        out.append(ob)
+    P.add('ribbons', out, 560, bone='head', texel=1.0)
 
 
 # --- sallet ----------------------------------------------------------------------------------------------------------
