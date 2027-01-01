@@ -66,6 +66,11 @@ export async function stageScenes() {
     game.openPanel(null);
     w = game.world; h = w.hero; e = w.enemies; level = w.level;
   };
+  /** This hero, and in his own clothes: the class alone leaves him in those of the other, as no player ever sees him. */
+  const be = (classId) => {
+    h.classId = game.profile.classId = classId;
+    views.wear(game.profile.equipped[classId]);
+  };
   /** Everything as if the page had just opened: the clock at 0, no lights of old blows, no marks, nobody there. */
   const reset = (seed) => {
     dice(seed);
@@ -183,7 +188,7 @@ export async function stageScenes() {
     'crypt-fight': [() => CAMPAIGN, (s) => brawl(pickOf(fights('crypt'), s), s)],
     'hall-walk': [hall, (s) => { const at = inHall(s); visit(at.x, at.z); walk(s); }],
     'hall-fight': [hall, (s) => brawl(inHall(s), s)],
-    'frost-fight': [() => CAMPAIGN, (s) => { h.classId = ClassId.Rimebinder; brawl(pickOf(fights('crypt'), s + 3), s); }],
+    'frost-fight': [() => CAMPAIGN, (s) => { be(ClassId.Rimebinder); brawl(pickOf(fights('crypt'), s + 3), s); }],
     arena: [() => CAMPAIGN, (s) => { const { boss } = level; visit(boss.x + Math.sin(s * 2) * 4, boss.z + Math.cos(s * 2) * 4); walk(s); }],
     cantor: [() => ({ kind: 'bossrush', tier: 0, seed: 11 }), (s) => great(EnemyType.Boss, s)],
     wright: [() => ({ kind: 'bossrush', tier: 0, seed: 11 }), (s) => great(EnemyType.Wright, s)],
@@ -191,7 +196,7 @@ export async function stageScenes() {
     core: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Core); play(16); }],
     ultimate: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Ultimate); play(40); }],
     nail: [() => CAMPAIGN, (s) => {
-      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
       ring(s);
       const i = foe(EnemyType.Oathbound, 1.3, 1.7, Tier.Elite);
       e.hp[i] = e.maxHp[i] * 0.08;
@@ -201,7 +206,7 @@ export async function stageScenes() {
       play(2);
     }],
     answer: [() => CAMPAIGN, (s) => {
-      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
       ring(s);
       for (let k = 0; k < 4; k++) foe(EnemyType.Husk, 3.4 + (k % 2) * 0.9, 4.2 + k * 0.5);
       w.debug.god = false;
@@ -217,13 +222,13 @@ export async function stageScenes() {
       };
     }],
     frost: [() => CAMPAIGN, (s) => {
-      h.classId = ClassId.Rimebinder;
+      be(ClassId.Rimebinder);
       ring(s);
       press(s % 2 ? Slot.Tactical : Slot.Guard);
       play(s % 2 ? 42 : 34);
     }],
     flight: [() => CAMPAIGN, (s) => {
-      h.classId = ClassId.Rimebinder;
+      be(ClassId.Rimebinder);
       const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
       visit(spot.x, spot.z, 0.6);
       for (let k = 0; k < 6; k++) foe([0, 3, 0, 1, 0, 3][k], (s > 2 && s < 5 ? 7 : 4.5) + Math.sin(k * 1.05 + s) * 1.6, (s > 2 && s < 5 ? 9.3 : 6) + Math.cos(k * 1.05 + s) * 1.4);
@@ -247,7 +252,7 @@ export async function stageScenes() {
       play(Math.min(30, hit) + [9, 18, 30][(s * 2) % 3]);
     }],
     chilled: [() => CAMPAIGN, (s) => {
-      h.classId = s < 3 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s < 3 ? ClassId.Penitent : ClassId.Rimebinder);
       const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
       visit(spot.x, spot.z, 0.6);
       const kinds = [EnemyType.Husk, EnemyType.Oathbound, EnemyType.Votary, EnemyType.Hauler];
@@ -267,7 +272,7 @@ export async function stageScenes() {
     hidden: [(s) => (s === 5 || s === 6 ? { kind: 'bossrush', tier: 0, seed: 11 } : CAMPAIGN), (s) => {
       const man = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
       if (s > 6) {
-        h.classId = man;
+        be(man);
         const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s - 6);
         visit(spot.x - 1.8, spot.z, 1.5);
         const i = foe(EnemyType.Hauler, 1.8, 1.5);
@@ -279,10 +284,10 @@ export async function stageScenes() {
       }
       if (s > 4) {
         great(s === 5 ? EnemyType.Boss : EnemyType.Wright, 0);
-        h.classId = man;
+        be(man);
         cam.snap(h.x, h.z);
       } else {
-        h.classId = man;
+        be(man);
         const spot = pickOf(s < 3 ? fights('crypt') : fights('snow'), s);
         visit(spot.x, spot.z, 0.2);
         foe(EnemyType.Hauler, s % 2 ? 0.35 : -0.4, 1.35, s === 4 ? Tier.Elite : Tier.Normal);
@@ -302,7 +307,7 @@ export async function stageScenes() {
       }
     }],
     hands: [() => CAMPAIGN, (s) => {
-      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
       const at = pickOf(fights('snow'), 1 + (s % 3));
       cam.wantZoom = 0.3;
       visit(at.x, at.z, 0.5);
@@ -315,7 +320,7 @@ export async function stageScenes() {
       else play(60);
     }],
     fallen: [() => CAMPAIGN, (s) => {
-      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
       const at = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
       visit(at.x, at.z);
       Object.assign(w.fallen, { state: 2, x: h.x + 2.6, z: h.z + 1.2, yaw: s, classId: h.classId, wave: 0, ash: 0 });
@@ -349,13 +354,13 @@ export async function stageScenes() {
     await enter(run(seed), seed);
     // The second hero comes from the network when he is first asked for. A blow that began before that had no ribbon, and only in the first film.
     if (!met) for (const one of [ClassId.Rimebinder, ClassId.Penitent]) {
-      h.classId = one;
+      be(one);
       views.actors.sync(w, 0);
       await views.actors.ready(views.lacksFoe(w));
       views.actors.sync(w, 0);
     }
     met = true;
-    h.classId = ClassId.Penitent;
+    be(ClassId.Penitent);
     reset(seed);
     go(seed);
     views.actors.sync(w, 0);

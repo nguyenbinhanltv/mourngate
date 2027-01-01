@@ -365,6 +365,32 @@ No vote, but the one reviewer whom the rules ask for an obvious fault: a judge o
 
 Of the old side: "a flat pale square on the floor that looks broken" (`crypt-walk.12`, sure), "glaring flat tile below the hero pulls the eye" (`arena.6`, sure), "a bright flat tile near the bottom that distracts" (`arena.5`). Both identical pairs were called the same.
 
+## Round 23: the free left hand of the Rimebinder
+
+No vote, but one reviewer for an obvious fault, as in round 21, and another for each version: strips of seven frames, 1/30 s apart, with the camera on the left forearm; eleven moves and
+one pair twice the same. The cause was measured before. The palm was written as +90 when it looks up and as -90 when it looks down, so the way between them led past 0: the thumb down and
+outward, where no arm turns. There the twist of the forearm jumped by a whole turn.
+
+| Most in one frame of 1/30 s | Before | Now |
+|---|---|---|
+| forearm | 177° (`hit`), 175° (`tactical`), 174° (`death`), 172° (`guard`) | 72° (`attack3`) |
+| hand | 164° (`hit`), 137° (`attack1`), 135° (`attack2`) | 97° (`attack3`: the blow itself, both fists on the staff) |
+| free hand against its forearm | past 180° | 36° |
+
+| Version | New, old, the same | Defect seen | Result |
+|---|---|---|---|
+| first: the natural way round, at most 45° in a frame | 6, 4, 1 | 0 before, 0 after | changed: in `attack3` and `death` the palm turned over and back again, and `evade` did it all in three frames |
+| in the game: at most 36°, and a place for the free hand in those poses | 6, 2, 3 | 2 before, 0 after | **kept**, as a repair |
+
+Of the old side, both sure: "forearm and hand flip at frames 5-6; sleeve end crumples" (`guard`) and "hand flips palm-up between frames 1-2, then rolls back" (`death`). For the old side,
+neither sure: `evade`, in both versions, because the hand still swings from behind him to the front in the last third, and `tactical`, where the fist opens while it turns. The identical pairs were
+called the same.
+
+Found on the way, in the tool and not in the game: every scene with the second hero (`frost-fight`, `frost`, `flight`, `chilled`, `hands`, `hidden` and others) showed him in the helm and the
+plate of the first and with a greatsword in his hand, because it changed his class and not his clothes. In the game one does not go without the other. `be` in `scenes.mjs` does both now. The earlier votes
+on ice, bolts and stars stand, since both sides of a pair had the same wrong clothes; but no judge of those scenes has seen him in his robe with the staff, and that holds for his half of `hands`
+in round 16, too. How he holds the staff was measured there, and looked at in Blender only.
+
 ## Dark halls, the beam of the ultimate, litter (beside the rounds)
 
 Sixteen stills, three judges, one pair twice the same (nobody was fooled); the older side is `ae2832e`. Each change has a switch of its own.
