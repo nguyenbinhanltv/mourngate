@@ -36,7 +36,7 @@ An entry is shipped when it is *played* and the gates below hold. The gates run 
 |---|---|---|
 | Reactions | tested | Shatter, Thermal shock, Hemorrhage, Detonation: two ailments on one enemy do more than their sum. Rewards swapping between the two vows. |
 | Second vow: Rimebinder | tested, played | Frost and shadow caster on the same character, with a body and three weapons of her own. X swaps in the middle of a fight and grants a short bonus. |
-| Gear on the body | tested, played | Weapon, helm and chest are the ones that are worn (`gear-on-body.md`): four helms and three chests on both classes, cut into the body without a gap, in the game and in the character panel. A piece is fetched when it is first needed. Open: dyes in the panel, icons that match the figure, mail that still reads at 720p. |
+| Gear on the body | tested, played | Weapon, helm and chest are the ones that are worn (`gear-on-body.md`): six helms and five chests on both classes, so that every base looks like its icon; only the rags of the saint are the mourner's robe in a dye of their own, in the panel too. Cut into the body without a gap, in the game and in the character panel. A piece is fetched when it is first needed. Every second row of mail is duller, because two rows are what 720 lines can still show. |
 
 ## Wave D: craft and feel
 
