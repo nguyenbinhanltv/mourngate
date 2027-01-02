@@ -67,6 +67,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/lights.ts` | `LightPool` fixed number of point lights; `flash(x, y, z, color, intensity, radius, life)`, `setStatic(lights: LightDef[])` |
 | `render/level-view.ts` | `createLevelView(stage, level, kit): LevelView` instanced kit, floor, fog cards, occluder fade, gates, breakables, water in the moat and in `LevelDef.pools`, the coffin of a contract; its ring is drawn by `contract-glyph.ts`. The kit loads `vault.glb` (`LATE_KIT`) only for a level that stands pieces of it, or once the first frame is drawn |
 | `render/terrain.ts` | `createTerrain(level, fields, layers, rock): Terrain` snow ground of the yards with its lips, drifts and footprints; `heightAt`, `seat` (see engine-notes) |
+| `render/snow-cover.ts` | `snowCover(fields, p, up, rise): Cover`, `snowLeft`, `trodden`: how deep the snow lies and what the feet have left of it, one rule for the ground and for the carpets on it |
 | `render/brink.ts` | outline of snow that ends over a drop, cut from what carries it |
 | `render/actors.ts` | `createActors(stage, assets): Actors` with `sync(w, alpha, dt)`; crowd (one draw per type), hero, sockets, weapon trails, afterimages |
 | `render/late.ts` | the great enemies and the weapons nobody wears come after the title. Until then a shell with the same shaders stands in their place; `LateModels` fetches them one by one (`Actors.prefetch`), or at once when somebody needs one (`Actors.ready(true)`). `Actors.lacks(type)` makes the game wait behind the loading screen (see engine-notes) |

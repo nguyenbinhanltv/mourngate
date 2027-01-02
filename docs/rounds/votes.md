@@ -490,3 +490,15 @@ one pair twice the same; the older side is `7d285e7`. No switch hangs on this vo
 The judges have 4, 8 and 4 to 0. The votes come from Wystan in his yard (5 to 0), the fights in the snow, in the crypt and in the undervaults (3 to 0 each), the empty arena and Osmund (1 to 0
 each). What they name on the old side is the black web of a heavy blow (round 25), by all three and mostly sure, and single pale slabs in the floor (round 21). On foot, in the halls and with the
 second hero they see no difference, and nobody names a fault on the new side or on both.
+
+## Round 31: a carpet in the snow
+
+Somebody who had built nothing of it looked through twenty-four pictures and eight pages of the game and ranked what is weakest (the list stands in `queue.md`). First came a
+pale band of torn paper across the halls. It was the long carpet: the ground beside it is worn by the feet, and the carpet on the same way lay under fresh snow. All of 60
+descents that were tried have one. Twelve moments with such a carpet in the picture, seven walks and five fights; three judges, one pair twice the same, which nobody took for different.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `carpet` | 36 to 0 | 12 times before ("a missing texture"), none after | **kept** |
+
+One judge added that dark bodies and blood are a little harder to see on dark red cloth than on white. That is so on every carpet of the crypt too.

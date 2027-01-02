@@ -341,7 +341,7 @@ const CHECKS = {
     await shot(page, '19d-keys-hud');
     await page.evaluate(() => __game.save());
     await page.reload();
-    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
     const flat = (o) => JSON.stringify(Object.entries(o).sort());
     const kept = await own();
     ensure(flat(kept) === flat(map), `after a reload: ${JSON.stringify(kept)}`);
@@ -437,7 +437,7 @@ const CHECKS = {
 
     await page.evaluate(() => __game.save());
     await page.reload();
-    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
     ensure(flat(await own()) === flat(map), `after a reload: ${JSON.stringify(await own())}`);
     await page.evaluate(() => __game.openPanel('help'));
     await page.waitForTimeout(400);
@@ -511,7 +511,7 @@ const CHECKS = {
     ensure(shown && !(await names()), 'Alt does not show the names and hide them again');
     await page.evaluate(() => __game.save());
     await page.reload();
-    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
     ensure(await page.evaluate('__game.profile.settings.attackStays && __game.profile.settings.namesStay'), 'the settings are lost after a reload');
     note('walked', +walked.toFixed(2));
     note('damage', Math.round(dealt));

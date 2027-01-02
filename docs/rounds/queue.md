@@ -2,14 +2,20 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-21-30`. **Rounds on it:** 10 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7) and 11 to 20 (pull request 9).
+**Branch:** `feat/rounds-31-40`. **Rounds on it:** 1 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7), 11 to 20 (pull request 9) and 21 to 30 (pull request 10).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 31 | A new critique: somebody who built nothing of it plays through the pictures and ranks five faults | look | the list of the last one is worked off, and round 30 names no fault on the new side |
 | 32 | The names of the buttons as they are printed on the gamepad in the hand | feature | left over from round 29: every gamepad is shown with A, B, X, Y |
+| 33 | What is spilled sits in the floor: blood and wax with broken edges, soaked in, instead of flat stickers | look | fourth of the critique, sure: `snow-fight.21`, `snow-fight.22`, `hall-fight.22`, and the cream-white wax in `crypt-fight.22` |
+| 34 | The mouse buttons, each on the action the player wants | feature | the last of the three devices; keys and gamepad are done |
+| 35 | The globe of life reads as something to take, not as a red warning on the floor | look | fifth of the critique, fairly sure; red on the ground is to mean danger and nothing else |
+| 36 | A new thing to play, chosen after looking at what the others of the genre do | feature | three rounds of comfort in a row are enough |
+| 37 | The hero before a great enemy: the body behind him is calmer and darker where he stands | look | second of the critique, sure for Osmund, fairly sure for Wystan; round 11 draws him in front, and he is still small and pale in a busy body |
+| 39 | The light of a great blow stays bright where it strikes and leaves the bodies inside it their shape | look | third of the critique, fairly sure. The white of a few frames is decided in `taste.md`; what is questioned is its area |
+| 40 | Whole build against the one before round 31 | look | the last round of every ten |
 
 ## Done
 
@@ -45,6 +51,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 28 | A warning shows through the great enemy who stands before it | 34 to 0, 2 the same (`votes.md`). The hero was found already: since rounds 6 and 11 he is drawn in front of Osmund and Wystan, also before the hanging bells. What was missing lay on the floor: half of a cone, or the far side of the ring the hero stood in. Great enemies are drawn first now; while they alone are in the depth buffer every warning is drawn once more, only where something is nearer, so the line lies on them to the pixel and never on the hero, a small enemy or a wall. Where nothing is hidden not one pixel changes. Ground that stays on fire does not show through him: its cracks would be lost among the glowing cracks of his own body |
 | 29 | Buttons of one's own: every action of the gamepad on the button the player wants, the names of loot on RT, and every sign on the screen shows the button while he plays with it | A feature of rules and words, so tests and a played check, no vote. The rules are those of the keys (round 22), from the same functions: two actions never share a button, the page says who had it, only what differs is saved, and Start is the way out as Esc is. While the page asks for a button, the next one is the answer and nothing else, also B, which closes a panel everywhere else. The roadmap had claimed since the beginning that the last device decides which signs are shown; now it is true: action bar, map, places, panels and hints change with the hand, and the mouse or a key brings the keys back. To paint the bar for that took 20 ms, more than a frame; its iron is kept now and the change takes 0.2 ms. Eight tests and the check `pad` of `verify.mjs` on WebGPU and WebGL 2; six rules broken on purpose, each was caught. HUD 49 of 49. The walks through every panel: 0 problems with both; with the gamepad only after the walk itself puts the buttons back, as it did for the keys: it had changed them on the page of controls and then pressed the old ones |
 | 30 | Whole build against the one before round 21 | 16 to 0 with 56 the same, at twenty-four places and moments that no round had looked at; defect seen 11 times before, none after (`votes.md`). Nothing got worse and nothing had to be corrected. Bot, 120 dungeons of the same seeds: the same to the last digit, so who switches nothing on plays by the rules of before. Speed in turn, three runs each, locked at 60 Hz: the slowest frame takes 16.8 ms with both. Code 0.7 % larger. Brightness, contrast, fine detail and edges are inside their limits, at most 2.9 % over all. Reference: pictures 86 of 86, rules 101 of 101, HUD 49 of 49; `light-pillar` passes this time. All 21 browser checks pass on WebGPU and on WebGL 2, and the walks through every panel with keys and with the gamepad find no problem |
+| 31 | The long carpet in the snow lies there as cloth that many feet have crossed | 36 to 0, defect seen 12 times before, none after (`votes.md`). First of a new critique by somebody who built nothing of it. Ground and carpet now ask one rule how much snow the feet have left (`snow-cover.ts`); cloth lets go of it a little sooner than stone, and what stays is pressed into the weave. Found on the way: three of the browser checks (`keys`, `pad`, `stays`) could not run on the live site, because they waited in a way its security policy forbids. Repaired, and all three pass there |
 
 ## Open for the owner
 
@@ -52,7 +59,7 @@ Round 14 lowers what hides the hero. "Decided" in `taste.md` has a pale net of h
 
 ## Ideas, not ordered
 
-The mouse buttons cannot be changed yet. The buttons of the gamepad have the names of one maker (A, B, X, Y) for every gamepad. The line of a warning on the body of a great enemy looks a bit like a wire laid on him (all three judges of round 28, none as a defect; the flickering line of the floor made no difference). Rubble on the floor can cut the line of a warning (`cantor.14`). The glowing cracks are faint beside the filled red circles (two judges of round 11). The fists of the enemies are still modelled without a handle in them (`grip.py` can close them). In a pack a life bar still runs through the number of the body beside it (one judge of round 17, `pack.1` to `pack.3`). The end of the Rimebinder's staff passes through his back in the first basic attack and in the ultimate, in any chest (seen by the other session). What a player asks for comes before all of this.
+In the snow a tomb slab between the stones is a clean white rectangle (`hall-walk.54`), as the carpet was. The mouse buttons cannot be changed yet. The buttons of the gamepad have the names of one maker (A, B, X, Y) for every gamepad. The line of a warning on the body of a great enemy looks a bit like a wire laid on him (all three judges of round 28, none as a defect; the flickering line of the floor made no difference). Rubble on the floor can cut the line of a warning (`cantor.14`). The glowing cracks are faint beside the filled red circles (two judges of round 11). The fists of the enemies are still modelled without a handle in them (`grip.py` can close them). In a pack a life bar still runs through the number of the body beside it (one judge of round 17, `pack.1` to `pack.3`). The end of the Rimebinder's staff passes through his back in the first basic attack and in the ultimate, in any chest (seen by the other session). What a player asks for comes before all of this.
 
 ## Done beside the rounds
 

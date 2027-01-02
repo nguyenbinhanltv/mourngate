@@ -14,6 +14,7 @@ import { clamp01, smoothstep as ramp } from '../core/math';
 import { createNav, findPath } from '../sim/nav';
 import { LIGHT_DEFAULTS } from './lights';
 import { limited } from './crowd';
+import { snowCover, trodden } from './snow-cover';
 import { look, U } from './uniforms';
 
 type F = Node<'float'>;
@@ -557,8 +558,19 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   const lie = up.add(mid.r.sub(0.5).mul(0.62)).add(mid.b.sub(0.5).mul(0.2));
   // What moves has shaken most of it off.
   const rest = role === 'clip' ? float(0.25) : role === 'occluder' ? varying(iC.w.fract().mul(2)) : varying(iC.w);
-  const snow = smoothstep(float(0.42), float(0.86), lie).mul(mask.r).mul(role === 'floor' ? mask.b.mul(0.85).oneMinus() : rest) as F;
-  albedo = mix(albedo, snowTone(broad.r as F, mid.r as F).mul(mid.b.mul(0.16).add(0.86)), snow) as V3;
+  let snow = smoothstep(float(0.42), float(0.86), lie).mul(mask.r).mul(role === 'floor' ? mask.b.mul(0.85).oneMinus() : rest) as F;
+  let white = snowTone(broad.r as F, mid.r as F).mul(mid.b.mul(0.16).add(0.86)) as V3;
+  if (role === 'cloth') {
+    // A carpet lies on the way, and the feet have worn its snow as they wore that of the ground beside it. Cloth gives under
+    // them and lets go of it sooner than stone does.
+    const { broad: wide, mid: near, fine, depth, tread, slush } = snowCover(fields, p, float(1) as F, float(0) as F);
+    const on = look('carpet');
+    // What is left is pressed into the weave: patches as wide as a step, thin at their rims.
+    const left = smoothstep(float(0.08), float(0.66), depth.sub(0.17).add(near.r.sub(0.5).mul(0.55)).add(fine.r.sub(0.5).mul(0.3)));
+    snow = mix(snow, left.mul(0.94).mul(mask.r), on) as F;
+    white = mix(white, trodden(snowTone(wide.r as F, near.r as F), tread, slush).mul(fine.b.mul(0.3).add(0.68)), on) as V3;
+  }
+  albedo = mix(albedo, white, snow) as V3;
   if (role !== 'cloth' && role !== 'clip') {
     // Wind-blown frost on the sides, so that stone in the open is grey and not a black cut-out.
     const frost = smoothstep(float(0.3), float(0.68), mid.r.mul(0.6).add(broad.r.mul(0.45))).mul(0.56).mul(mask.r).mul(rest).mul(metal.oneMinus());

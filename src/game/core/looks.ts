@@ -56,5 +56,7 @@ export const LOOKS = {
   cracked: 1,
   /** Where a great enemy stands before a warning, its line shows through him. He covered a third of his own cone. */
   through: 1,
+  /** The feet have worn the snow on a long carpet as on the ground beside it, and its red cloth shows. It lay there as a white band with torn edges. */
+  carpet: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;
