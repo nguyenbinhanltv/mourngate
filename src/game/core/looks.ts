@@ -58,5 +58,7 @@ export const LOOKS = {
   through: 1,
   /** The feet have worn the snow on a long carpet as on the ground beside it, and its red cloth shows. It lay there as a white band with torn edges. */
   carpet: 1,
+  /** Blood soaks into the stone: thin at its ragged rim, where the joints show through, dark where it stands. Wax has set in folds. Both were flat patches of one colour. */
+  soaked: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

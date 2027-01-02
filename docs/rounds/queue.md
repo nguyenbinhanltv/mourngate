@@ -2,13 +2,12 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-31-40`. **Rounds on it:** 2 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7), 11 to 20 (pull request 9) and 21 to 30 (pull request 10).
+**Branch:** `feat/rounds-31-40`. **Rounds on it:** 3 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7), 11 to 20 (pull request 9) and 21 to 30 (pull request 10).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 33 | What is spilled sits in the floor: blood and wax with broken edges, soaked in, instead of flat stickers | look | fourth of the critique, sure: `snow-fight.21`, `snow-fight.22`, `hall-fight.22`, and the cream-white wax in `crypt-fight.22` |
 | 34 | The mouse buttons, each on the action the player wants | feature | the last of the three devices; keys and gamepad are done |
 | 35 | The globe of life reads as something to take, not as a red warning on the floor | look | fifth of the critique, fairly sure; red on the ground is to mean danger and nothing else |
 | 36 | A new thing to play, chosen after looking at what the others of the genre do | feature | three rounds of comfort in a row are enough |
@@ -53,6 +52,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 30 | Whole build against the one before round 21 | 16 to 0 with 56 the same, at twenty-four places and moments that no round had looked at; defect seen 11 times before, none after (`votes.md`). Nothing got worse and nothing had to be corrected. Bot, 120 dungeons of the same seeds: the same to the last digit, so who switches nothing on plays by the rules of before. Speed in turn, three runs each, locked at 60 Hz: the slowest frame takes 16.8 ms with both. Code 0.7 % larger. Brightness, contrast, fine detail and edges are inside their limits, at most 2.9 % over all. Reference: pictures 86 of 86, rules 101 of 101, HUD 49 of 49; `light-pillar` passes this time. All 21 browser checks pass on WebGPU and on WebGL 2, and the walks through every panel with keys and with the gamepad find no problem |
 | 31 | The long carpet in the snow lies there as cloth that many feet have crossed | 36 to 0, defect seen 12 times before, none after (`votes.md`). First of a new critique by somebody who built nothing of it. Ground and carpet now ask one rule how much snow the feet have left (`snow-cover.ts`); cloth lets go of it a little sooner than stone, and what stays is pressed into the weave. Found on the way: three of the browser checks (`keys`, `pad`, `stays`) could not run on the live site, because they waited in a way its security policy forbids. Repaired, and all three pass there |
 | 32 | The buttons of the gamepad have the names and signs that are printed on it: Xbox, PlayStation or Nintendo | A feature of words, so tests and a played check, no vote. Worst was Nintendo: the browser counts places (read in the source of Chromium, `nintendo_controller.cc`), and its lowest button is B, so a sign that said A sent the thumb to the button that closes. The browser tells the maker in the name of the gamepad; whoever has one that pretends to be another sets it in Settings. A single Joy-Con, which lies on its side, and a gamepad without the standard order keep the Xbox names. Checked with the names that browsers write, with simulated gamepads; no real one of these makers was at hand. New check `print`. Found on the way: the game and its panels asked for the gamepad in two ways, and the game saw only the first two places; now there is one |
+| 33 | What is spilled sits in the floor: blood is thin at a ragged rim, where the joints of the paving show through, and dark where it stands; wax has set with a thick rim | 30 to 0, 6 the same; defect seen 22 times before, none after (`votes.md`). Cause: every mark was one colour at 94 % with a clean edge, and the picture of it was full at once, so nothing could tell a film from a pool. Now the picture keeps the depth: 36 to 42 % of a stain is film (13 before), and its outline is half as long again. Old blood turns brown. The comparison with the reference passes, 86 of 86. Two tests; painting the pictures at the start takes 150 ms, 120 before (measured in Node, without a browser) |
 
 ## Open for the owner
 

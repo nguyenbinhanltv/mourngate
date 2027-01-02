@@ -502,3 +502,15 @@ descents that were tried have one. Twelve moments with such a carpet in the pict
 | `carpet` | 36 to 0 | 12 times before ("a missing texture"), none after | **kept** |
 
 One judge added that dark bodies and blood are a little harder to see on dark red cloth than on white. That is so on every carpet of the crypt too.
+
+## Round 33: what is spilled sits in the floor
+
+Fourth of the critique: blood like a cut-out hand in one flat red, and wax like spilled paint. Eighteen moments were taken; six in which fewer than 800 pixels changed went out
+before the vote. Twelve were left: five fights in the crypt, three each in the halls and in the snow, one of the second hero. Three judges, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `soaked` | 30 to 0, 6 the same | 22 times before ("stickers", "spilled paint"), none after | **kept** |
+
+Not voted on: two earlier versions, seen by nobody but the builder. In the first the blood was so dark that it read as dirt; in the second the wax had lost its thick rim and looked like sand.
+The shapes were drawn as a picture of their own before any browser ran, and that is where the drops with frayed ends were found.

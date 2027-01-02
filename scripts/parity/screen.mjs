@@ -2,6 +2,7 @@
 // node scripts/parity/screen.mjs [--all] [--gl] [--only zones,dangers] [--json artifacts/parity/screen.json] [--pictures <dir>] [--eval js]
 //   --all       also prints the details that pass
 //   --only      runs these parts (PARTS below) and judges only what they measure
+//               (a miss counts only when the whole run has it too: worldLook alone finds about 105 motes, after the other parts 70)
 //   --pictures  keeps the measured pictures as JPEG, to look at a miss
 //   --eval      runs in the page before anything is measured (P = helpers, P.stage, P.w ...): break the game in memory and
 //               see whether the check notices

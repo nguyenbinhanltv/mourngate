@@ -25,25 +25,28 @@ interface Look {
   roughness: number;
   /** Half width of the edge in mask units: small = a crisp rim, large = dust. */
   soft: number;
-  /** Embers for the first second. */
+  /** 1: embers for the first second. */
   glow: number;
+  /** What it is where that matters for how it lies on the floor. */
+  kind?: number;
 }
+const Lies = { Blood: 1, Wax: 2 } as const;
 const LOOKS: Readonly<Record<DecalKind, Look>> = {
-  blood: { cells: [0, 1, 2, 3], color: 0x62100c, alpha: 0.94, roughness: 0.2, soft: 0.05, glow: 0 },
-  streak: { cells: [4, 5], color: 0x62100c, alpha: 0.94, roughness: 0.22, soft: 0.05, glow: 0 },
+  blood: { cells: [0, 1, 2, 3], color: 0x62100c, alpha: 0.94, roughness: 0.2, soft: 0.05, glow: 0, kind: Lies.Blood },
+  streak: { cells: [4, 5], color: 0x62100c, alpha: 0.94, roughness: 0.22, soft: 0.05, glow: 0, kind: Lies.Blood },
   scorch: { cells: [6, 7], color: 0x0c0a09, alpha: 0.88, roughness: 0.95, soft: 0.36, glow: 1 },
   frost: { cells: [8, 9], color: 0xb9cfd8, alpha: 0.72, roughness: 0.3, soft: 0.3, glow: 0 },
   crack: { cells: [10, 11], color: 0x070605, alpha: 0.88, roughness: 1, soft: 0.16, glow: 0 },
   ash: { cells: [12, 13], color: 0x8b857c, alpha: 0.8, roughness: 1, soft: 0.34, glow: 0 },
   slime: { cells: [14, 15], color: 0x3c4218, alpha: 0.9, roughness: 0.12, soft: 0.05, glow: 0 },
-  wax: { cells: [14, 15], color: 0xcdbd95, alpha: 0.96, roughness: 0.42, soft: 0.05, glow: 0 },
+  wax: { cells: [14, 15], color: 0xcdbd95, alpha: 0.96, roughness: 0.42, soft: 0.05, glow: 0, kind: Lies.Wax },
 };
 
 // ------------------------------------------------------------------------------------------------------------- atlas
 
 const GRID = 4;
-/** The last row holds the cracks of the switch `cracked`; those before it are in cells 10 and 11. */
-const ROWS = 5;
+/** The fifth row holds the cracks of the switch `cracked`, the last one the blood and the wax of `soaked`; those before them are in cells 10 and 11, and 0 to 3. */
+const ROWS = 6;
 const CELL = 256;
 /** Content stays inside this radius, so mip levels of neighbours never meet. */
 const EDGE = 0.93;
@@ -194,6 +197,45 @@ function fracture(c: Canvas, rng: Rng): void {
 }
 
 type Painter = (c: Canvas, rng: Rng) => void;
+/** Blood that a blow threw: a small ragged pool, rows of long drops where it flew, and a fine rain around. */
+function spatter(c: Canvas, rng: Rng): void {
+  const turn = rng.range(-0.25, 0.25);
+  for (let i = 0; i < 11; i++) c.blob(-0.22 + rng.range(-0.2, 0.3), rng.range(-0.2, 0.2), rng.range(0.08, 0.25), rng.range(1, 1.9), turn + rng.range(-0.9, 0.9));
+  for (let k = 0; k < 17; k++) {
+    const a = turn + (rng.next() + rng.next() - 1) * (k < 13 ? 1.1 : 3);
+    const reach = rng.range(0.45, k < 13 ? 1.08 : 0.6);
+    const size = rng.range(0.018, 0.05);
+    for (let t = rng.range(0.16, 0.34); t < reach;) {
+      const long = rng.range(1.4, 3.4);
+      c.blob(-0.2 + Math.cos(a) * t, Math.sin(a) * t * 0.92, size * (1.2 - t * 0.7) * rng.range(0.7, 1.2), long, a + rng.range(-0.08, 0.08));
+      t += size * long * rng.range(0.7, 2.6);
+    }
+  }
+  for (let k = 0; k < 150; k++) {
+    const a = turn + (rng.next() + rng.next() - 1) * (rng.chance(0.75) ? 1.3 : 3.1);
+    const d = 0.25 + 0.72 * Math.sqrt(rng.next());
+    c.blob(Math.cos(a) * d - 0.12, Math.sin(a) * d * 0.95, rng.range(0.012, 0.03) * (1.2 - d * 0.5), 1 + d * rng.range(0.2, 2.2), a);
+  }
+  // Nothing that soaks into stone keeps a round edge.
+  const still = c.mask.slice();
+  const [ox, oy] = [rng.next(), rng.next()];
+  const was = (x: number, y: number): number => {
+    const [u, v] = [Math.min(CELL - 2, Math.max(0, ((x + 1) / 2) * CELL - 0.5)), Math.min(CELL - 2, Math.max(0, ((y + 1) / 2) * CELL - 0.5))];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const at = j * CELL + i;
+    const top = still[at]! + (still[at + 1]! - still[at]!) * (u - i);
+    const low = still[at + CELL]! + (still[at + CELL + 1]! - still[at + CELL]!) * (u - i);
+    return top + (low - top) * (v - j);
+  };
+  const push = (x: number, y: number, at: number, channel: number, by: number): number => (noise(x * at + ox, y * at + oy, channel) - 0.5) * by;
+  c.each(0, 0, 1, (i, x, y) => {
+    const [dx, dy] = [push(x, y, 0.5, 0, 0.2) + push(x, y, 1.1, 2, 0.03), push(x, y, 0.45, 2, 0.18) + push(x, y, 1.2, 0, 0.03)];
+    c.mask[i] = was(x + dx, y + dy) * ease(EDGE + 0.06, EDGE - 0.03, Math.hypot(x, y));
+  });
+  liquid(c);
+  // The mask ends at 1. Here it has to tell a thin film from a pool.
+  c.each(0, 0, 1, (i) => { const over = c.mask[i]! - 0.5; if (over > 0) c.mask[i] = 1 - 0.5 * Math.exp(-over * 1.1); });
+}
 const wobble = (c: Canvas, rng: Rng, amount: number): void => {
   const [ox, oy] = [rng.next(), rng.next()];
   c.each(0, 0, 1, (i, x, y) => { c.mask[i]! *= 1 + (noise(x * 0.55 + ox, y * 0.55 + oy, 0) - 0.5) * amount + (noise(x * 0.5 + oy, y * 0.5 + ox, 2) - 0.5) * amount; });
@@ -205,8 +247,9 @@ const liquid = (c: Canvas): void => c.each(0, 0, 1, (i) => {
   c.tone[i] = 0.72 - deep * 0.32;
 });
 
-const PAINT: Readonly<Record<'blood' | 'streak' | 'scorch' | 'frost' | 'crack' | 'ash' | 'slime' | 'fracture', Painter>> = {
+const PAINT: Readonly<Record<'blood' | 'streak' | 'scorch' | 'frost' | 'crack' | 'ash' | 'slime' | 'fracture' | 'spatter', Painter>> = {
   fracture,
+  spatter,
   blood(c, rng) {
     const turn = rng.range(-0.3, 0.3);
     for (let i = 0; i < 7; i++) c.blob(-0.14 + rng.range(-0.2, 0.22), rng.range(-0.19, 0.19), rng.range(0.16, 0.33));
@@ -357,7 +400,7 @@ const PAINT: Readonly<Record<'blood' | 'streak' | 'scorch' | 'frost' | 'crack' |
     liquid(c);
   },
 };
-const ORDER: readonly (keyof typeof PAINT)[] = ['blood', 'blood', 'blood', 'blood', 'streak', 'streak', 'scorch', 'scorch', 'frost', 'frost', 'crack', 'crack', 'ash', 'ash', 'slime', 'slime', 'fracture', 'fracture', 'fracture', 'fracture'];
+const ORDER: readonly (keyof typeof PAINT)[] = ['blood', 'blood', 'blood', 'blood', 'streak', 'streak', 'scorch', 'scorch', 'frost', 'frost', 'crack', 'crack', 'ash', 'ash', 'slime', 'slime', 'fracture', 'fracture', 'fracture', 'fracture', 'spatter', 'spatter', 'spatter', 'spatter'];
 
 /** Corners of the outline of a picture; the element after them is its middle. */
 const SIDES = 12;
@@ -485,11 +528,20 @@ export class DecalRing {
     // Cell axes on the floor: x along the yaw, y to its left, so that x cross y points up.
     const along = place.zw;
     const across = vec2(along.y, along.x.negate());
+    // `z` is 1 for what burns, and below 0 for what lies on the floor in its own way.
+    const given = attribute<'vec4'>('dLook', 'vec4');
+    const kind = given.z.negate();
+    // Two more pictures than the two cells of a kind.
+    const other = given.w.greaterThan(0.5).select(2, 0);
+    const isBlood = kind.sub(Lies.Blood).abs().lessThan(0.5).select(1, 0).mul(on('soaked'));
+    const isWax = kind.sub(Lies.Wax).abs().lessThan(0.5).select(1, 0).mul(on('soaked'));
     // Cells 10 and 11 stand for the four cracks of the last row; which one it is hangs on the chance number of the mark.
     const isCrack = clock.y.mul(GRID).add(clock.x).sub(10.5).abs().lessThan(0.75).select(1, 0).mul(on('cracked'));
-    const spot = mix(clock.xy, vec2(clock.x.sub(attribute<'vec4'>('dLook', 'vec4').w.greaterThan(0.5).select(2, 0)), ROWS - 1), isCrack);
+    const spot = mix(mix(clock.xy, vec2(clock.x.sub(other), ROWS - 2), isCrack), vec2(mix(clock.x, clock.x.mod(2).add(other), isWax), ROWS - 1), isBlood.max(isWax));
     const cell = spot.y.mul(GRID).add(spot.x);
     const broken = varying(isCrack);
+    const blood = varying(isBlood), wax = varying(isWax);
+    const burns = look.z.max(0);
     const outline = uniformArray<'vec2'>(outlines, 'vec2'), first = cell.mul(SIDES + 1).add(0.5);
     const corner = mix(outline.element(int(first.add(SIDES))), outline.element(int(first.add(positionGeometry.x))), positionGeometry.y).toVar();
     // A mark that has faded stays in the ring until its slot is used again. Without an area it costs nothing.
@@ -508,10 +560,12 @@ export class DecalRing {
     const show = varying(U.time.sub(clock.z).add(FADE_IN * 0.5).div(FADE_IN).clamp());
 
     const grain = texture(NOISE, positionWorld.xz.mul(0.47).add(look.w)).toVar();
+    const fine = texture(NOISE, positionWorld.xz.mul(1.7)).toVar();
     const spread = smoothstep(float(0), float(0.22), age).oneMinus().mul(0.12);
     // Marks dry up from their edge. A crack only fades: stone does not heal.
     const dries = mix(float(0.25), float(0.03), broken);
-    const mask = t.r.add(grain.b.sub(0.5).mul(mix(look.y.mul(0.5).add(0.05), float(CHIP.rough), broken))).sub(spread).sub(left.oneMinus().mul(dries)).toVar();
+    const ragged = grain.b.sub(0.5).mul(blood.mul(0.2).add(wax.mul(0.1))).add(fine.b.sub(0.5).mul(blood.mul(0.3).add(wax.mul(0.05))));
+    const mask = t.r.add(grain.b.sub(0.5).mul(mix(look.y.mul(0.5).add(0.05), float(CHIP.rough), broken))).add(ragged).sub(spread).sub(left.oneMinus().mul(dries)).toVar();
     const w = max(mix(look.y, float(0.03), broken), fwidth(mask).mul(0.75));
     const ink = smoothstep(w.negate(), w, mask.sub(0.5)).mul(smoothstep(float(0.02), float(0.12), t.r)).toVar();
     // On one side of a crack the edge is chipped and pale, the plate on the other lies lower and in the shade, and there is dust where the blow fell.
@@ -524,16 +578,27 @@ export class DecalRing {
     const cover = mix(ink, ink.oneMinus().mul(around.oneMinus()).oneMinus(), broken).toVar();
     const stone = vec3(...new Color(CHIP.stone).toArray()).mul(pale).mul(ink.oneMinus()).div(cover.max(1e-3));
     // Only burn marks have embers, so `z` tells them from the rest: dark while it burns, then a stain on the stones.
-    const thin = mix(float(1), mix(float(0.72), float(0.48), smoothstep(float(0.2), float(1.2), age)), look.z.mul(on('scorch')));
-    const opacity = cover.mul(look.x).mul(thin).mul(show).mul(left).mul(groundHolds(positionWorld.xz)).toVar();
+    const thin = mix(float(1), mix(float(0.72), float(0.48), smoothstep(float(0.2), float(1.2), age)), burns.mul(on('scorch')));
+    // How thick it stands. Thin blood is a stain that shows every joint of the floor, and its rim dries first and darkest.
+    const stands = smoothstep(float(0.56), float(1.02), mask.add(grain.r.sub(0.5).mul(0.35))).toVar();
+    const rim = smoothstep(float(0.66), float(0.52), mask).mul(0.3);
+    const soaks = mix(float(1), mix(float(0.52), float(0.9), stands).add(rim), blood).toVar();
+    const opacity = cover.mul(look.x).mul(thin).mul(soaks).mul(show).mul(left).mul(groundHolds(positionWorld.xz)).toVar();
     material.opacityNode = opacity;
     // Half of a fan lies outside of its mark: leave before the shadows and the lighting.
     material.maskNode = opacity.greaterThan(0.004);
-    material.colorNode = mix(paint.rgb.mul(t.a.mul(1.5).add(0.25)), paint.rgb.mul(0.4).add(stone), broken).mul(grain.r.mul(0.5).add(0.75));
-    material.roughnessNode = mix(paint.w, float(0.75), smoothstep(float(2), float(9), age).mul(0.55).mul(look.z.oneMinus()));
+    // Old blood is brown. Wax sets in folds round what ran last, yellow where it is thin and grey with the dirt of the floor.
+    const dry = smoothstep(float(1.5), float(14), age);
+    const bled = mix(paint.rgb.mul(vec3(1.9, 1.3, 1.15)), paint.rgb.mul(vec3(0.95, 0.5, 0.55)), stands).mul(mix(vec3(1), vec3(0.72, 0.86, 0.8), dry));
+    const fold = mask.mul(34).add(grain.r.mul(7)).sin().mul(0.5).add(0.5).pow(2);
+    const body = mix(vec3(0.36, 0.25, 0.115), paint.rgb.mul(vec3(0.64, 0.62, 0.57)), smoothstep(float(0.54), float(0.8), mask));
+    const set = body.mul(fold.mul(smoothstep(float(0.98), float(0.7), mask)).mul(-0.42).add(1)).mul(smoothstep(float(0.44), float(0.58), mask).mul(0.75).add(0.25)).mul(fine.b.mul(0.35).add(0.82));
+    const own = mix(mix(paint.rgb.mul(t.a.mul(1.5).add(0.25)), bled, blood), set, wax);
+    material.colorNode = mix(own, paint.rgb.mul(0.4).add(stone), broken).mul(grain.r.mul(0.5).add(0.75));
+    material.roughnessNode = mix(paint.w, float(0.75), smoothstep(float(2), float(9), age).mul(0.55).mul(burns.oneMinus())).add(blood.mul(stands.oneMinus()).mul(0.35)).min(1);
     material.metalnessNode = float(0);
     const axis = varying(place.zw.normalize());
-    const slope = t.gb.sub(0.5).mul(1.4);
+    const slope = t.gb.sub(0.5).mul(wax.mul(2.2).add(1.4));
     const n = vec3(axis.x.mul(slope.x).add(axis.y.mul(slope.y)), 1, axis.y.mul(slope.x).sub(axis.x.mul(slope.y)));
     material.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
     // Marks can cover the whole screen a second time. The dozen point lights reach them through the vertices; only the
@@ -542,8 +607,8 @@ export class DecalRing {
     material.lightsNode = lights(main);
     material.lightMapNode = varying(pooledFloorLight(positionLocal));
     // Embers glow on for a moment in the burnt ring.
-    const ember = smoothstep(float(0.62), float(0.74), grain.b.mul(0.35).add(texture(NOISE, positionWorld.xz.mul(1.7)).b.mul(0.65)))
-      .mul(cover).mul(smoothstep(float(0.95), float(0.6), t.r)).mul(age.mul(-2.8).exp()).mul(look.z);
+    const ember = smoothstep(float(0.62), float(0.74), grain.b.mul(0.35).add(fine.b.mul(0.65)))
+      .mul(cover).mul(smoothstep(float(0.95), float(0.6), t.r)).mul(age.mul(-2.8).exp()).mul(burns);
     const glow = mix(vec3(0.7, 0.05, 0.01), vec3(1, 0.42, 0.1), ember).mul(ember.mul(5));
     material.emissiveNode = glow;
     material.mrtNode = mrt({ normal: vec4(0), emissive: vec4(glow, opacity) });
@@ -570,7 +635,7 @@ export class DecalRing {
     this.place.setXYZW(at, x, z, Math.sin(yaw) * size, Math.cos(yaw) * size);
     this.clock.setXYZW(at, cell % GRID, Math.floor(cell / GRID), now, life);
     this.paint.setXYZW(at, this.tint.r * tone, this.tint.g * tone, this.tint.b * tone, l.roughness);
-    this.look.setXYZW(at, l.alpha, l.soft, l.glow, this.rng.next());
+    this.look.setXYZW(at, l.alpha, l.soft, l.kind ? -l.kind : l.glow, this.rng.next());
     this.place.needsUpdate = this.clock.needsUpdate = this.paint.needsUpdate = this.look.needsUpdate = true;
     this.geometry.instanceCount = Math.max(this.geometry.instanceCount, at + 1);
     this.end = Math.max(this.end, now + life);
