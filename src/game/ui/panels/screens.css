@@ -204,7 +204,7 @@
 .title-nav p { color: #a39d92; }
 .title-nav .mark { display: flex; align-items: center; gap: calc(0.9 * var(--u)); color: #f2cf84; }
 .by-hand { display: grid; gap: calc(0.5 * var(--u)); color: #a39d92; font-size: calc(1.9 * var(--u)); }
-.by-hand input { width: calc(44 * var(--u)); padding: calc(0.7 * var(--u)) calc(1 * var(--u)); border: 1px solid #4a4438; color: #e0d8cb; background: #0a0c0d; font: inherit; user-select: text; -webkit-user-select: text; }
+.by-hand textarea { resize: none; overflow: hidden; width: calc(44 * var(--u)); padding: 0 calc(1 * var(--u)); border: 1px solid #4a4438; color: #e0d8cb; background: #0a0c0d; font: inherit; line-height: calc(3.9 * var(--u)); user-select: text; -webkit-user-select: text; }
 .btn-big.btn-blood { min-width: calc(34 * var(--u)); min-height: calc(6 * var(--u)); font-family: var(--f-title); font-size: calc(2.8 * var(--u)) !important; }
 .btn-big.btn-blood > span { padding-top: 0.16em; }
 .menu .btn-blood { font-family: inherit; }

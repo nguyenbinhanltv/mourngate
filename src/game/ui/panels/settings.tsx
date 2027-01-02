@@ -4,6 +4,7 @@ import { Rarity, RARITY_NAMES } from '../../core/ids';
 import { ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, PAD_ACTIONS, type Action, type KeyMap } from '../../core/keys';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rail } from './art';
+import { Counted } from './counted';
 import { HelpGroup } from './help-group';
 import { Preview } from './preview';
 import { SavedGame } from './saved-game';
@@ -28,6 +29,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Slider label="Surroundings" value={s.ambience} disabled={s.muted} onChange={(ambience) => set({ ambience })} />
         <Toggle label="Mute" value={s.muted} onChange={(muted) => set({ muted })} />
         <HelpGroup settings={s} set={set} />
+        <Counted />
         <SavedGame />
       </div>
       <div className="form-col">

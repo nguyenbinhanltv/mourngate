@@ -22,7 +22,7 @@ Signatures are fixed; add helpers freely inside your own files.
 
 | File | Exports |
 |---|---|
-| `core/asset-url.ts` | `assetUrl(path)`: address of a file below `assets/`, null when the build has no such file. `LISTED`, `DOWNLOAD`. The build writes the table of names into `index.html` |
+| `core/asset-url.ts` | `assetUrl(path)`: address of a file below `assets/`, null when the build has no such file. `LISTED`, `DOWNLOAD`, `BUILD` (the release, or `local`). The build writes the table of names into `index.html` |
 | `core/asset-file.ts` | `readAsset(path, read, tries?)` asks again after a failure and throws `LostFile` when a file of the build stays away. `glbBytes`, `json`, `picture` read an answer, and give null when it is not the file |
 | `core/model-file.ts`, `core/unpack.worker.ts`, `core/packed-glb.ts` | `readModel(path)`: a model as plain GLB. `pnpm build` packs every model (`scripts/pack-glb.ts`), and one worker unpacks them; if it fails, the page does. `public/` and the dev server have the plain files |
 | `core/keys.ts` | `actionOf(map, key)`, `keyFor(map, action)`, `bind(map, action, key)`: which key does what. The save keeps only what differs from the game's own keys. `keyName(key)`: what is printed on it. Whoever shows a key asks here, or `look.cap(action)` in the HUD; no key stands in a text. `bindButton`, `buttonFor` and `actionOfButton` are the same for the gamepad, and both answer with a button while `onPad` of the game is set |
@@ -60,6 +60,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
 | `systems/mark.ts` | `readMark`, `markHash`: the time of a friend in the part of the address behind the `#`. Anybody can write one, so it is only shown and never reaches the save |
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
+| `word.ts`, `ui/panels/word.tsx` | "Tell the ringer": `factsOf(game)` is everything a message may say about a run, `factLines` shows it to the player, `sendWord` sends it. `WordPage` stands in front of the page it was opened from, which keeps its state; what was typed outlives a closed page |
+| `count.ts` | `Count`: each step of the list in `contracts/server.ts` at most once per visit. `main.tsx` makes it, `Game.count` is null where nobody is counted (`isVisit`). It reads the world after every frame, like a view. Whoever adds a step adds it to the list, to `public/privacy.md` and to the line in `ui/panels/counted.tsx` |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
 | `systems/levels/bells.ts` | `placeBells(level, plan, seed)`: one or two standing bells in a finished undervault, with dice of its own, so that no seed changes its halls |
 | `systems/levels/contracts.ts` | `placeContract(level, plan, seed, tier, force?)`: the one contract of a finished undervault, after the bells and like them with dice of its own |
@@ -74,6 +76,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/late.ts` | the great enemies and the weapons nobody wears come after the title. Until then a shell with the same shaders stands in their place; `LateModels` fetches them one by one (`Actors.prefetch`), or at once when somebody needs one (`Actors.ready(true)`). `Actors.lacks(type)` makes the game wait behind the loading screen (see engine-notes) |
 | `render/hero-view.ts` | the heroes: poses, class change, weapon, afterimages. `setEquipment` only notes the three bases; the next `sync` dresses him, so it may come before the class is known. `ready()` waits for the pieces he wears |
 | `render/ahead.ts` | `covered`, `coveredByLimbs`, `forward`, `pullOf`: who hides the hero from the camera, and how far his depth moves to bring him in front |
+| `contracts/server.ts` | what a page may send to the small server, and the limits of it: `Word` with its `Facts`, `Count` with its `STEPS`. It imports nothing, because the server reads the same file |
+| `server/*.ts` | the small server itself, outside `src/` and no part of the game: `service.ts` (the door), `validate.ts`, `limits.ts`, `store.ts`, `read.ts` for the owner. Node runs the files as they are, so only what can be stripped: no enums, no parameter properties, `.ts` in every import. See `docs/deployment.md`, section 8 |
 | `contracts/gear.ts` | `gear.json`, which base has which shape (`GEAR_SHAPES`), how large a piece may be (`GEAR_ROOM`), `bodyRange` and `pieceTriangles`: what is drawn of the body and of a piece |
 | `render/wardrobe.ts`, `render/gear-loader.ts` | `Wardrobe`: one `GearSlot` each for helm and chest, made once and overwritten at every change (see engine-notes); `look(classId, slot, base)` is null while a piece is on its way. `prefetch` fetches the files of all pieces after the loading screen of every level, also those that were lost before |
 | `render/hero-shell.ts` | `HeroShell`: body, helm and chest in one mesh, for his outline behind walls, his shadows and his afterimages |

@@ -3,6 +3,7 @@ import { localDay } from '../../run-rules';
 import type { Profile } from '../../systems/items';
 import { readSaveFile, saveFileName, saveFileText, type Refusal } from '../../systems/save-file';
 import { useGame } from '../use-game';
+import { Papers } from './counted';
 import { Btn, Confirm } from './ui';
 
 const BACKEND = { webgpu: 'WebGPU', webgl2: 'WebGL 2', pending: 'starting' } as const;
@@ -56,7 +57,7 @@ export function SavedGame(): ReactNode {
         <Btn onClick={choose}>Load a file</Btn>
         <Btn onClick={() => setAsking(true)}>Erase</Btn>
         <small role="status">{found ? '' : word}</small>
-        {!word && <small>Renderer: {BACKEND[game.backend]} · <a href="/licenses.md" target="_blank" rel="noopener" title="Opens in a new tab">Licences</a></small>}
+        {!word && <small>Renderer: {BACKEND[game.backend]} · <Papers /></small>}
         {/* The same file may be chosen again after a refusal: without the empty value the browser reports no change. */}
         <input ref={picker} type="file" accept=".json,application/json" hidden onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ''; }} />
       </div>

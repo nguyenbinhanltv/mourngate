@@ -108,6 +108,8 @@ export interface GameSettings {
   gameSpeed: number; damageTaken: number;
   /** A potion drinks itself when life runs low; a blow that would meet nobody turns to the foe nearest to the aim. */
   selfPotion: boolean; aimLeans: boolean;
+  /** He may be counted (count.ts). */
+  count: boolean;
 }
 
 /**
@@ -129,6 +131,8 @@ export interface GameApi {
   readonly mark: Mark | null;
   readonly loading: number;
   readonly backend: 'webgpu' | 'webgl2' | 'pending';
+  /** Frames a second over the last seconds of play. */
+  readonly fps: number;
 
   openPanel(id: PanelId | null): void;
   togglePanel(id: PanelId): void;

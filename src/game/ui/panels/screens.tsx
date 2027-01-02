@@ -8,6 +8,7 @@ import { Effigy } from './item-art';
 import { markNews } from './run-text';
 import { skillOf } from './skill-text';
 import { Btn, CLASSES, CUE, cx, Strip, useKeyName } from './ui';
+import { WordPage } from './word';
 
 const HINTS = [
   'An evade passes through any blow, if it starts in time. Strike back before the ring at your feet runs out, and you strike with full force.',
@@ -109,6 +110,7 @@ export function TitleScreen(): ReactNode {
 export function PauseMenu({ onClose }: { onClose: () => void }): ReactNode {
   const game = useGame();
   const away = game.run !== null && game.run.kind !== 'campaign';
+  const [telling, setTelling] = useState(false);
   return (
     <div className="veil">
       <section className="dialog menu" role="dialog" aria-modal="true" aria-labelledby="pause-title">
@@ -118,23 +120,29 @@ export function PauseMenu({ onClose }: { onClose: () => void }): ReactNode {
           <Btn kind="blood" data-autofocus onClick={onClose}>Continue</Btn>
           <Btn onClick={() => game.openPanel('settings')}>Settings</Btn>
           <Btn onClick={() => game.openPanel('help')}>Controls</Btn>
+          <Btn onClick={() => setTelling(true)}>Tell the ringer</Btn>
           {away && <Btn onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}
           <Btn onClick={() => game.openPanel('title')}>Leave to title</Btn>
         </nav>
       </section>
+      {telling && <WordPage onClose={() => setTelling(false)} />}
     </div>
   );
 }
 
 export function DeathScreen(): ReactNode {
   const game = useGame();
+  const [telling, setTelling] = useState(false);
   const away = game.run !== null && game.run.kind !== 'campaign';
   return (
-    <div className="screen death" role="alertdialog" aria-labelledby="death-title" aria-describedby="death-text">
-      <h2 id="death-title">You have fallen</h2>
-      <Rule />
-      <p id="death-text">The gate remembers you. Nothing you carry is lost. Your body stays where you fell: go back to it, and its ash lends you strength.</p>
-      <div className="actions"><Btn kind="blood" className="btn-big" data-autofocus onClick={() => game.respawn()}>Rise again</Btn>{away && <Btn className="btn-big" onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}</div>
-    </div>
+    <>
+      <div className="screen death" role="alertdialog" aria-labelledby="death-title" aria-describedby="death-text">
+        <h2 id="death-title">You have fallen</h2>
+        <Rule />
+        <p id="death-text">The gate remembers you. Nothing you carry is lost. Your body stays where you fell: go back to it, and its ash lends you strength.</p>
+        <div className="actions"><Btn kind="blood" className="btn-big" data-autofocus onClick={() => game.respawn()}>Rise again</Btn>{away && <Btn className="btn-big" onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}<Btn className="btn-big" onClick={() => setTelling(true)}>Tell the ringer</Btn></div>
+      </div>
+      {telling && <WordPage onClose={() => setTelling(false)} />}
+    </>
   );
 }

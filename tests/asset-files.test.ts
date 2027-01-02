@@ -12,9 +12,9 @@ import { assetNames, hashedName } from '../vite.config';
 const TABLE = { 'characters/husk/husk.glb': 'characters/husk/husk.1a2b3c4d.glb', 'audio/audio-manifest.json': 'audio/audio-manifest.5e6f7a8b.json' };
 type Core = typeof Urls & typeof Files;
 /** The modules as a page sees them: with the table that a build wrote into index.html, or without one. */
-async function load(table?: Record<string, string>): Promise<Core> {
+async function load(table?: Record<string, string>, build?: string): Promise<Core> {
   vi.resetModules();
-  if (table) vi.stubGlobal('document', { getElementById: (id: string) => (id === 'asset-table' ? { textContent: JSON.stringify(table), dataset: { mb: '45' } } : null) });
+  if (table) vi.stubGlobal('document', { getElementById: (id: string) => (id === 'asset-table' ? { textContent: JSON.stringify(table), dataset: { mb: '45', build } } : null) });
   return { ...(await import('@/game/core/asset-url')), ...(await import('@/game/core/asset-file')) };
 }
 /** Answers with these, one after the other, and then with the last one again. */
@@ -117,6 +117,15 @@ describe('a file of a build', () => {
   });
 });
 
+describe('the release', () => {
+  it('is the one that the build wrote into the page, and none where nobody did', async () => {
+    expect((await load(TABLE, '1a2b3c4')).BUILD).toBe('1a2b3c4');
+    for (const odd of [undefined, '', 'main', '1a2b3c4d']) expect((await load(TABLE, odd)).BUILD).toBe('local');
+    vi.unstubAllGlobals();
+    expect((await load()).BUILD).toBe('local');
+  });
+});
+
 describe('without a table', () => {
   it('a file that does not come is one that nobody has made yet', async () => {
     const { readAsset, glbBytes, json } = await load();
@@ -173,6 +182,20 @@ describe('the build', () => {
     expect(assets.find((x) => x.path === 'env/arch.glb')!.bytes).toBe(sent.byteLength);
     expect(unpackGlb(sent).byteLength).toBeGreaterThan(sent.byteLength);
     expect(unpackGlb(own)).toBe(own);
+  });
+
+  it('writes the release into the page and into nothing else', async () => {
+    const before = await make();
+    const own = before.read('index.html');
+    expect(own).not.toContain('data-build');
+    vi.stubEnv('COMMIT', '1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d');
+    await build({ root, configFile: false, logLevel: 'silent', plugins: [assetNames()] }).finally(vi.unstubAllEnvs);
+    const page = readFileSync(join(root, 'dist/index.html'), 'utf8');
+    expect(page).toContain('data-mb="5" data-build="1a2b3c4">');
+    // scripts/check-http.sh knows the page of an image again by the same build without a release.
+    const [, pattern = ''] = /replace\(\/(.+?)\/, ''\)/.exec(readFileSync(join(import.meta.dirname, '../scripts/check-http.sh'), 'utf8')) ?? [];
+    expect(page.replace(new RegExp(pattern), '')).toBe(own);
+    expect(readdirSync(join(root, 'dist'), { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(root, 'dist', f)).isFile()).sort()).toEqual(before.files);
   });
 
   it('gives one new name when one sound changes, and leaves the scripts alone', async () => {

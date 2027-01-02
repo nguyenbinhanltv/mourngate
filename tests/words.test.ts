@@ -98,7 +98,7 @@ describe('the words of the game are its own', () => {
   });
 
   it('everywhere else in the source, where a single small word is an id', () => {
-    const rest = [...sources('src', (t) => !isId(t)), { file: 'index.html', texts: [readFileSync(join(ROOT, 'index.html'), 'utf8')] }];
+    const rest = [...sources('src', (t) => !isId(t)), ...['index.html', 'public/privacy.md'].map((file) => ({ file, texts: [readFileSync(join(ROOT, file), 'utf8')] }))];
     expect(rest.length).toBeGreaterThan(80);
     for (const { file, texts } of rest) expect(banned(texts), file).toEqual([]);
   });

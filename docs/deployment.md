@@ -48,6 +48,8 @@ push to main -> Actions: types, tests, assets, build -> image, tried the way the
              -> ghcr.io/nguyenbinhanltv/mourngate:<commit> -> branch deploy -> Argo CD -> pod (nginx) -> Ingress -> Cloudflare
 ```
 
+Beside the site runs a small server for messages and counts, out of the same package: section 8.
+
 ## 2. What is special about this game: its size
 
 A first visit loads about 300 files, **51 MB, 39 MB as sent**; 35 of the 39 MB are models. Cloudflare neither caches nor compresses `.glb` by default ([cache](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/), [compression](https://developers.cloudflare.com/speed/optimization/content/compression/)), so every model would come from the cluster for every new player. A 0.4 MB model of another game arrived at 0.2 to 0.45 MB/s (two samples, only a hint). At that speed a first visit takes one and a half to more than three minutes.
@@ -68,11 +70,13 @@ Since release 4 the numbers above are history. A first visit loads 70 files and 
 | File | What it is |
 |---|---|
 | `Dockerfile`, `.dockerignore` | Stage 1: node 24, `pnpm install --frozen-lockfile`, `pnpm build`, gzip, and a list of the hashed names of this release (`/srv/own-assets.txt`, not served). Stage 2 takes from the release before what is on its list and not in the new build, so nothing is handed on twice; the build argument `PREVIOUS` names that image and is empty the first time. Stage 3: `nginx-unprivileged`, uid 101, port 8080, the site in `/srv/www`. 108 MB to pull, plus what changed since the release before. |
-| `deploy/nginx.conf` | The whole configuration, because `worker_shutdown_timeout` has no place in a part of it. `/healthz`. Names that match `.<8 hex digits>.ext`, and Vite's own, are `public, max-age=31536000, immutable`; `manifest.json` and `licenses.md` are `no-cache`, the page is `no-cache, no-transform`. Every 404 is `no-store`, or Cloudflare keeps it for three minutes. Types for `glb`, `ogg`, `webp`, and `text/plain; charset=utf-8` for `licenses.md`, which the settings link to. Only GET and HEAD, no body above 1 KB. |
+| `deploy/nginx.conf` | The whole configuration, because `worker_shutdown_timeout` has no place in a part of it. `/healthz`. Names that match `.<8 hex digits>.ext`, and Vite's own, are `public, max-age=31536000, immutable`; `manifest.json`, `licenses.md` and `privacy.md` are `no-cache`, the page is `no-cache, no-transform`. Every 404 is `no-store`, or Cloudflare keeps it for three minutes. Types for `glb`, `ogg`, `webp`, and `text/plain; charset=utf-8` for the last two, which the settings link to. Only GET and HEAD, no body above 1 KB. |
 | `k8s/{deployment,service,ingress,kustomization}.yaml` | One replica, the new pod before the old one stops. `terminationGracePeriodSeconds: 120`: 5 s until the ingress has dropped the pod, then nginx has 110 s to end the running downloads (one of 99 s survived a stop). While both pods get requests, the ingress asks the other one for a file that the first does not have (`proxy-next-upstream` with `http_404`). Read-only root, no capabilities, no service account token; requests 10m CPU and 32 Mi, limit 128 Mi (20 downloads of the largest model at once peaked at 56 MB) |
+| `k8s/server.yaml`, `server/Dockerfile` | The small server: section 8 |
 | `deploy/argocd-application.yaml` | Application `mourngate`, branch `deploy`, automated with prune and self-heal |
-| `.github/workflows/release.yml` | Actions pinned by commit. The release job runs only for `refs/heads/main`. `PREVIOUS` is the last image on the branch `deploy` that is not of the same commit; if GHCR no longer has it, the release goes on without it and says so. The image that was tried is the one that is pushed, not a second build. A commit that is released twice leaves the branch as it is. The tests run one file at a time, so that none runs out of time because of its neighbours; the 200-dungeon test counts processor time and has a limit of two minutes. `sim-perf.test.ts` measures time itself, so it runs in a step of its own that cannot stop a release. `slot.test.ts` is left out: it checks the job queue of a developer's desktop. `cantor-trace.test.ts` skips itself on Linux: it compares the exact bits of doubles recorded on a Mac, and Math gives other last bits there. |
-| `scripts/check-http.sh` | Health, page, headers, two missing files, and every file of the table in `index.html` by its hashed name, with its size, compression and cache header; four at a time, 180 s per file. The sizes come from `dist/` if the server has that same build, otherwise from the server's `manifest.json`; the last lines say which. |
+| `.github/workflows/release.yml` | Actions pinned by commit. The release job runs only for `refs/heads/main`. `PREVIOUS` is the last image on the branch `deploy` that is not of the same commit; if GHCR no longer has it, the release goes on without it and says so. Two images are built, the site and the small server (tag `<commit>-server`); the release before is looked up by the image of the site. The images that were tried are the ones that are pushed, not a second build; `tests/release.test.ts` runs the two `sed` commands. A commit that is released twice leaves the branch as it is. The tests run one file at a time, so that none runs out of time because of its neighbours; the 200-dungeon test counts processor time and has a limit of two minutes. `sim-perf.test.ts` measures time itself, so it runs in a step of its own that cannot stop a release. `slot.test.ts` is left out: it checks the job queue of a developer's desktop. `cantor-trace.test.ts` skips itself on Linux: it compares the exact bits of doubles recorded on a Mac, and Math gives other last bits there. |
+| `scripts/check-http.sh` | Health, page, headers, two missing files, and every file of the table in `index.html` by its hashed name, with its size, compression and cache header; four at a time, 180 s per file. The sizes come from `dist/` if the server has that same build, otherwise from the server's `manifest.json`; the last lines say which. Where there is the small server it has to say that it is well; where `/api` answers 404 there is none, and that is no fault. |
+| `scripts/check-server.sh <image>` | The small server alone: a message and a count go in, strangers are turned away, and both outlive the container |
 | `scripts/verify.mjs --url <address>` | The browser checks against a container or the live site |
 | `licenses.md` in the build, `LICENSE`, `NOTICE` | Vite writes the texts for three, react, react-dom and scheduler (`build.license`). `LICENSE`: Apache 2.0 for the source code. `NOTICE`: all rights reserved for models, pictures, sounds and texts. |
 
@@ -135,3 +139,55 @@ Without the finalizer the game would go on running, unmanaged. `argocd app delet
 * **Terms for our own work:** Apache 2.0 for the source code. All rights reserved for models, pictures, sounds and texts, because Apache 2.0 for the whole repository would give them away as well.
 
 **Good to know: Cloudflare's terms.** The free plan [reserves the right to limit](https://www.cloudflare.com/service-specific-terms-application-services/) sites that serve mostly large files, and a limit would touch the other sites of the account too. Fine for a small audience; with many players, move `/assets/` to object storage.
+
+## 8. The small server
+
+The owner allowed it on 2027-01-02. It takes two things from a page of the game, a message of a player (`POST /api/word`) and counts (`POST /api/count`), and says at `GET /api/healthz` whether it is well. Nothing else answers, and nothing it keeps can be read from outside. The game does not need it: without it a message cannot be sent, which the page says, and nobody is counted.
+
+| | |
+|---|---|
+| Code | `server/`: Node 24 with `node:http` and `node:sqlite`, nothing installed, TypeScript as it is. `src/contracts/server.ts` is the list of everything that may be sent, and the page reads the same list |
+| Image | `ghcr.io/nguyenbinhanltv/mourngate:<commit>-server`. The same package as the site, because a new package would be private at first |
+| In the cluster | `k8s/server.yaml`: one pod, a volume of 1 Gi (`longhorn`), an Ingress of its own for `/api` on the same host, and a network policy that lets the pod open no connection at all |
+
+**Reading what came**
+
+```bash
+kubectl --context alandev -n indie-game-libraries exec deploy/mourngate-server -- node server/read.ts words --since 7d
+```
+
+```bash
+kubectl --context alandev -n indie-game-libraries exec deploy/mourngate-server -- node server/read.ts counts --since 30d --by build
+```
+
+Without `--since` they show everything, however much it is: the command holds only a few messages at a time, because it shares the 128 MB of the pod with the service. `--by day` and `--by build` give each day or release a column. The days are those of UTC.
+
+**What is kept**
+
+* Of a message: the day, one of three kinds, the words, and the facts the player saw and left switched on. Deleted after 180 days, overwritten in the file.
+* Of the counts: one sum for each day, release, step and value. No row belongs to a visit, so nobody can tell which steps were made by the same person.
+* No address, no name, no browser, no cookie, no identifier, and no time but the day. The log has a line when the service starts and stops, and at most one a minute when it could not answer.
+* The servers in front see an address, or they could not answer, and their logs of the site itself hold it; `public/privacy.md` says so. The log of the ingress is switched off for `/api`, so that the time of a message cannot be looked up there; only when somebody runs into its request limit may its error log name him. Cloudflare has logs of its own.
+
+**What it refuses**
+
+| | Limit |
+|---|---|
+| Size | 8 KB, by the announced length and again while reading |
+| Time | 5 s for the head, 10 s for the whole request |
+| Fields | Every field once, none that is not on the list, no control characters in a text |
+| One address | 6 messages and 120 bundles of counts an hour, 10 requests a second at the ingress. The server knows an address only as a hash, in memory, for that hour, and the salt is thrown away every day |
+| Everybody together | 40 messages and 6,000 bundles an hour |
+| Disk | The database stops at 256 MB, messages at three quarters of that, and a day at 2,000 different sums |
+
+**What only looks like protection.** The server takes a POST only when `Origin` names its own host and `Sec-Fetch-Site`, where the browser sends it, says `same-origin`. That keeps other sites from using the browsers of their visitors. It does not stop a program that writes the same two lines itself: anybody can send made-up messages and counts within the limits above. A flood from many addresses can also use up the 40 messages of an hour, and then nobody else gets through. One address alone can fill the 2,000 sums of a day with releases that never were, and what has no sum yet is then not counted until midnight UTC. So counts are a hint and no proof, and nothing in the game may ever depend on them. The address comes from the line that Cloudflare writes; whoever reaches the ingress without Cloudflare can write his own there, and is held by the limits for everybody.
+
+**A release** stops the old pod before the new one starts, because only one may write. The old one gives running requests 2 s and ends by itself. For some seconds `/api` answers 503 and the game goes on. There is no copy of the volume: when it is lost, messages and sums are lost. Going back to a release without the server (section 6) leaves the volume where it is, because Argo CD may not prune it. Deleting the whole application, as at the end of section 6, deletes the volume with it, so read the messages before.
+
+**Trying it here**
+
+```bash
+docker build -f server/Dockerfile -t mourngate-server-local . && bash scripts/check-server.sh mourngate-server-local
+```
+
+`PORT=8081 DATA=artifacts/server node server/main.ts` beside `pnpm dev` or `pnpm preview` takes the messages of the page there; counts are never sent from localhost.

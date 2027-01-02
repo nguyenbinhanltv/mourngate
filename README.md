@@ -33,6 +33,7 @@ Every key can be changed on the page Controls in the game (H). So can every butt
 | `src/game/systems` | items, skill trees, the Litany board, crafting, tiers, saves, level builders |
 | `src/game/render`, `vfx`, `audio`, `ui` | read the simulation and its events, never write to it |
 | `src/game/game.ts` | wires all of it together and implements the commands of the panels |
+| `server` | the small server that takes messages and counts of players; [`docs/deployment.md`](docs/deployment.md), section 8 |
 | `tools/blender` | scripts that build every model; `docs/blender-export-spec.md` lists sizes, sockets and budgets |
 
 `docs/architecture.md` has the rules, `docs/reference-manifest.json` the measured targets, `docs/expansion-roadmap.md` what has been added beyond them.
@@ -52,7 +53,7 @@ pnpm verify --url http://localhost:8080    # the same against a container or the
 
 ## Release
 
-A push to `main` runs [`release.yml`](.github/workflows/release.yml): types, tests, assets and build; then the image, tried the way the cluster runs it, published as `ghcr.io/nguyenbinhanltv/mourngate:<commit>`; then the branch `deploy` gets the manifest rendered from `k8s/`, and Argo CD puts it into the cluster. The image also carries the assets of the release before, for tabs that are still open.
+A push to `main` runs [`release.yml`](.github/workflows/release.yml): types, tests, assets and build; then the image, tried the way the cluster runs it, published as `ghcr.io/nguyenbinhanltv/mourngate:<commit>`, and beside it the small server for messages and counts as `<commit>-server`; then the branch `deploy` gets the manifest rendered from `k8s/`, and Argo CD puts it into the cluster. The image also carries the assets of the release before, for tabs that are still open.
 
 To try the image here, without publishing anything:
 

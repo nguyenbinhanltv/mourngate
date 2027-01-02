@@ -190,6 +190,7 @@ function readProfile(raw: Raw): Profile {
     numberScale: num(s.numberScale, d.numberScale, 0.7, 1.6), warnings: s.warnings === 'clear' ? 'clear' : 'ember', flashes: num(s.flashes, d.flashes, 0.15, 1), keys: readKeys(s.keys), pad: readButtons(s.pad),
     attackStays: bool(s.attackStays, d.attackStays), namesStay: bool(s.namesStay, d.namesStay), blood: bool(s.blood, d.blood),
     gameSpeed: num(s.gameSpeed, d.gameSpeed, 0.7, 1), damageTaken: num(s.damageTaken, d.damageTaken, 0.4, 1), selfPotion: bool(s.selfPotion, d.selfPotion), aimLeans: bool(s.aimLeans, d.aimLeans),
+    count: bool(s.count, d.count),
   };
   const bests = isRaw(raw.bests) ? raw.bests : {};
   for (const kind of RUN_KINDS) {
@@ -200,6 +201,7 @@ function readProfile(raw: Raw): Profile {
   p.history = readHistory(raw.history);
   p.daily = readDaily(raw.daily);
   p.fallen = readFallen(raw.fallen);
+  p.visits = int(raw.visits, 0, 0, 2);
   renumber(p, int(raw.nextUid, 1, 1, Number.MAX_SAFE_INTEGER));
   return p;
 }

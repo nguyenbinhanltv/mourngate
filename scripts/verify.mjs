@@ -531,6 +531,58 @@ const CHECKS = {
     ensure(!h.dead && h.hp > 0, 'the hero does not stand up again');
     note('respawned', h);
   },
+  /** "Tell the ringer": what is typed reaches the page and not the fight, and the words outlive a bad line. */
+  async word(page, note) {
+    const sent = [];
+    /** Any other answer than 204 is none of the small server: some networks answer everything with a page of their own. */
+    let status = 200;
+    await page.route('**/api/word', (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ status }); });
+    await enter(page);
+    const sheet = page.getByRole('dialog', { name: 'Tell the ringer' });
+    const box = page.getByRole('textbox', { name: 'Your words' });
+    const tell = () => page.getByRole('button', { name: 'Tell the ringer' }).click();
+    const panel = () => page.evaluate('__game.panel');
+    const words = 'I, C, K, P and M: every one of them opens a panel. 1 2 3 4';
+    await page.keyboard.press('Escape');
+    await tell();
+    ensure(await box.evaluate((e) => e === document.activeElement), 'he has to look for the place to write');
+    await page.keyboard.type(words);
+    await sheet.getByRole('radio', { name: 'unfair' }).click();
+    // The focus is on a button now, and a click lands beside the page: these letters are still not meant for the game.
+    await page.keyboard.press('KeyM');
+    await page.mouse.click(8, 8);
+    await page.keyboard.press('KeyC');
+    ensure((await panel()) === 'pause' && (await box.inputValue()) === words, 'a letter has reached the game, or not the page');
+    await page.keyboard.press('Escape');
+    ensure((await sheet.count()) === 0 && (await panel()) === 'pause', 'Esc does not close this page alone');
+    await tell();
+    ensure((await box.inputValue()) === words, 'the words are gone after the page was closed');
+    await shot(page, '24-word');
+    const send = (name) => sheet.getByRole('button', { name, exact: true }).click();
+    await send('Send');
+    await sheet.getByText('It did not get through.').waitFor();
+    ensure((await box.inputValue()) === words && (await sheet.getByRole('button', { name: 'Copy' }).count()) === 1, 'words that did not get through cannot be copied');
+    await shot(page, '24b-word-lost');
+    status = 204;
+    await sheet.getByRole('switch', { name: 'Send these facts along' }).click();
+    await send('Send again');
+    await sheet.getByText('The ringer has heard you.').waitFor();
+    await shot(page, '24c-word-sent');
+    ensure(sent.length === 2 && sent[0].facts?.hero === 'penitent' && sent[1].facts === null && sent[1].about === 'unfair' && sent[1].words === words, `sent: ${JSON.stringify(sent)}`);
+
+    // With a gamepad B closes the page, and then the menu behind it.
+    await page.evaluate(() => {
+      window.__pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+      navigator.getGamepads = () => [window.__pad];
+    });
+    const b = async () => { for (const on of [true, false]) { await page.evaluate((on) => { __pad.buttons[1].pressed = on; }, on); await page.waitForTimeout(120); } };
+    await page.waitForTimeout(120);
+    await b();
+    ensure((await sheet.count()) === 0 && (await panel()) === 'pause', 'B does not close this page alone');
+    await b();
+    ensure((await panel()) === null, 'B does not go back to the fight');
+    note('facts', sent[0].facts);
+  },
   /** The hero's own dead: strength where he rose again, ash where the run was over. */
   async fallen(page, note) {
     await enter(page);
