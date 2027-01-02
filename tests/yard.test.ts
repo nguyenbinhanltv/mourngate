@@ -104,7 +104,10 @@ describe('a trial', () => {
     expect(advice(Tally.Runs, 32, 31)).toBe('');
     // Two equal trials of a few seconds differ by more than most rings do.
     for (const before of [0, 9]) expect(advice(Tally.Runs, 12, before)).toMatch(/0:30.*luck/);
-    expect(advice(Tally.Runs, 30, 9)).toBe('');
+    // However long he goes on, the last trial was short.
+    expect(advice(Tally.Runs, 40, 9, true)).toMatch(/0:09.*luck/);
+    expect(advice(Tally.Rests, 40, 9, true)).toMatch(/rest.*0:09.*luck/);
+    expect(advice(Tally.Runs, 40, 31, true)).toMatch(/0:31.*ended/);
     expect(companyWords(0)).not.toBe(companyWords(1));
   });
 });
@@ -183,7 +186,12 @@ describe('the tally on the screen', () => {
     // Green is a promise, and six seconds cannot give it.
     const line = el.find((e) => e.text.startsWith('before'))!;
     expect(line.marks.has('is-more')).toBe(false);
-    for (let k = 0; k < 4; k++) trial(600);
+    for (let k = 0; k < 5; k++) trial(340);
+    // Nor can a long trial beside a short one: the two are compared where the short one ended.
+    expect([line.text, line.marks.has('is-more')]).toEqual(['before 478, now 526, +10.0 %', false]);
+    expect(el.text).toMatch(/Compared at 0:0\d, so luck decides/);
+    el.button('Begin anew')!.clicks[0]!();
+    for (let k = 0; k < 6; k++) trial(600);
     expect([line.text.includes('+'), line.marks.has('is-more')]).toEqual([true, true]);
   });
 

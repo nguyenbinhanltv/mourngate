@@ -61,6 +61,8 @@ export function createYard() {
     before: new Float64Array(2), beforeT: new Float64Array(2),
     /** Damage per second since the first blow at the end of every second of this trial, and of those two. */
     course: new Float64Array(YARD.course), past: new Float64Array(YARD.course * 2),
+    /** The same when this trial was as old as the last one became. */
+    met: 0,
     /** The build of this trial, and HeroStats.written when it was noted. */
     build: new Float64Array(BUILD_SIZE), written: -1,
   };
@@ -103,8 +105,9 @@ export function lately(w: World): number {
 /** Long enough to be compared with another one. */
 export const counts = (w: World): boolean => endOf(w.yard).steps * FIXED_DT >= YARD.least;
 /**
- * `sinceFirst` of the last finished trial when it was as old as this one is now, 0 = there was none. A trial begins with
- * every skill ready, so its first seconds are its strongest: a short one beside the whole of a long one would always look better.
+ * A trial begins with every skill ready, so its first seconds are its strongest: a short one beside the whole of a long one
+ * would always look better. Two trials are compared when both are as old as the shorter one.
+ * This is `sinceFirst` of the last finished trial when it was as old as this one is now, 0 = there was none.
  */
 export function beforeThen(w: World): number {
   const y = w.yard;
@@ -114,6 +117,10 @@ export function beforeThen(w: World): number {
   const at = y.group * YARD.course + k;
   return lerp(y.past[at - 1]!, y.past[at]!, t - k);
 }
+/** True when this trial has become older than the last one. */
+export const outgrew = (w: World): boolean => w.yard.beforeT[w.yard.group]! > 0 && w.yard.steps > stepsOf(w.yard.beforeT[w.yard.group]!);
+/** `sinceFirst` of this trial, or what it was when the trial was as old as the last one became. */
+export const nowThen = (w: World): number => (outgrew(w) ? w.yard.met : sinceFirst(w));
 
 /** After everything else of a step. */
 export function stepYard(w: World): void {
@@ -139,6 +146,7 @@ export function stepYard(w: World): void {
       mark(w, y.blow);
       if (strikes) mark(w, y.stroke);
     }
+    if (y.steps === stepsOf(y.beforeT[y.group]!)) y.met = sinceFirst(w);
     if (y.steps % SECOND === 0 && y.steps / SECOND <= YARD.course) y.course[y.steps / SECOND - 1] = sinceFirst(w);
   }
   if (y.idle >= REST) {

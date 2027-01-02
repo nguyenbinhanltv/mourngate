@@ -11,7 +11,7 @@ import { Source } from '@/game/sim/ledger';
 import { stepWorld } from '@/game/sim/step';
 import { YARD } from '@/game/sim/tuning';
 import { createInput, type HeroInput, type World } from '@/game/sim/world';
-import { beforeThen, counts, lately, openYard, sinceFirst, Tally, trialSeconds } from '@/game/sim/yard';
+import { beforeThen, counts, lately, openYard, nowThen, outgrew, sinceFirst, Tally, trialSeconds } from '@/game/sim/yard';
 import { EquipSlot, type Profile } from '@/game/systems/items';
 import { buildYard } from '@/game/systems/levels/yard';
 import { createProfile } from '@/game/systems/profile';
@@ -302,6 +302,27 @@ describe('the tally', () => {
     play(v, 31);
     expect(sinceFirst(v.w) / beforeThen(v.w)).toBeGreaterThan(0.96);
     expect(sinceFirst(v.w) / beforeThen(v.w)).toBeLessThan(1.04);
+  });
+
+  // The first seconds are the strongest: after a short trial the same build looked up to 40 % weaker in a long one.
+  it.each([ClassId.Penitent, ClassId.Rimebinder])('compares a long trial with a short one where the short one ended: class %i', (classId) => {
+    const v = near(visit(typicalHero(50, classId, 2, 1).profile, { tier: 2 }));
+    const apart: number[] = [];
+    const each = (w: World): void => void (outgrew(w) && apart.push(nowThen(w) / beforeThen(w)));
+    play(v, 10);
+    begin(v);
+    play(v, 40, { each });
+    expect(sinceFirst(v.w) / beforeThen(v.w)).toBeLessThan(0.9);
+    expect(apart.length).toBeGreaterThan(29 / FIXED_DT);
+    for (const ratio of [Math.min(...apart), Math.max(...apart)]) expect(ratio).toBeCloseTo(1, 6);
+    // And a weapon that is a tenth better reads a tenth better.
+    begin(v);
+    play(v, 10);
+    v.stats.damageMin *= 1.1;
+    v.stats.damageMax *= 1.1;
+    begin(v);
+    play(v, 40);
+    expect(nowThen(v.w) / beforeThen(v.w)).toBeCloseTo(1.1, 1);
   });
 
   it('says the same when he stops to read it', () => {
