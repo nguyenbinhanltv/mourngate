@@ -59,6 +59,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/mark.ts` | `readMark`, `markHash`: the time of a friend in the part of the address behind the `#`. Anybody can write one, so it is only shown and never reaches the save |
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
 | `word.ts`, `ui/panels/word.tsx` | "Tell the ringer": `factsOf(game)` is everything a message may say about a run, `factLines` shows it to the player, `sendWord` sends it. `WordPage` stands in front of the page it was opened from, which keeps its state; what was typed outlives a closed page |
+| `count.ts` | `Count`: each step of the list in `contracts/server.ts` at most once per visit. `main.tsx` makes it, `Game.count` is null where nobody is counted (`isVisit`). It reads the world after every frame, like a view. Whoever adds a step adds it to the list, to `public/privacy.md` and to the line in `ui/panels/counted.tsx` |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
 | `systems/levels/bells.ts` | `placeBells(level, plan, seed)`: one or two standing bells in a finished undervault, with dice of its own, so that no seed changes its halls |
 | `systems/levels/contracts.ts` | `placeContract(level, plan, seed, tier, force?)`: the one contract of a finished undervault, after the bells and like them with dice of its own |

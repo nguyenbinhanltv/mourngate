@@ -5,6 +5,7 @@ import { Loop } from './core/loop';
 import { nextFrame } from './core/next-frame';
 import { Rng } from './core/rng';
 import { createWorld } from './sim/create';
+import type { Count } from './count';
 import { createDirector } from './sim/director';
 import { changeClass, resetHero, respawnHero } from './sim/hero';
 import { layDown } from './sim/loot';
@@ -74,6 +75,8 @@ export class Game implements GameApi {
   autopilot: Autopilot | null = null;
   /** Milliseconds the fixed steps of the last frame took. */
   simMs = 0;
+  /** Counts what a visit reaches; null where nobody is counted. */
+  count: Count | null = null;
   /** Runs after every frame: debug overlay, browser checks. */
   onFrame: ((dt: number) => void) | null = null;
   /** The graphics device is gone, and the game stands still for good: only a new page brings the picture back. */
@@ -228,6 +231,7 @@ export class Game implements GameApi {
     this.watchRun(w, rules, dt);
     this.views.frame(w, alpha, dt, w.timeScale, this.atTitle);
     rules.sweep();
+    if (!this.atTitle) this.count?.frame(w, this.blocked ? 0 : dt);
     w.events.clear();
     if (this.dirty && (this.saveT -= dt) <= 0) this.save();
     this.onFrame?.(dt);

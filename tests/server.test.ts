@@ -320,7 +320,9 @@ describe('a flood', () => {
     expect(kept).toBeGreaterThan(20);
     expect(logged.at(-1)).toBe('could not answer: Full');
     expect((await ask('GET', '/api/healthz')).status).toBe(200);
-    expect(await fresh('count', COUNT)).toBe(204);
+    // For weeks: sixty releases with a sum for every letter do not fit into what messages would have left over by chance.
+    const letters = Array.from({ length: 26 }, (_, i) => ['language', `a${String.fromCharCode(97 + i)}`]);
+    for (let i = 0; i < 60; i++) expect(await fresh('count', { build: String(1_000_000 + i), steps: letters }), `release ${i}`).toBe(204);
     // One line in a minute, however many come.
     const lines = logged.length;
     for (let i = 0; i < 20; i++) await fresh('word', long);

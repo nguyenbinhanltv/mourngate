@@ -102,6 +102,8 @@ export interface GameSettings {
   pad: KeyMap;
   /** One press starts the basic skill or shows the names of loot and the next one ends it, for whoever cannot hold a key down. */
   attackStays: boolean; namesStay: boolean;
+  /** He may be counted (count.ts). */
+  count: boolean;
 }
 
 /**

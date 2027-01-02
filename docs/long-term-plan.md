@@ -52,7 +52,7 @@ The sizes are those of what "done" asks for, not of every feature in the tables 
 | A7 | **Help of one's own choice** | Speed of the game 70 to 100 %, damage taken, potions that drink themselves, aim that leans to the nearest foe. Each on its own, at any time, without losing rewards; not in the daily descent | S |
 | A8 | **Practice yard** | A puppet that shows damage per second, by skill and by stat. Players can answer "is this ring better" themselves | S |
 | A9 | **A page to show** | Film of 40 seconds, ten pictures, a text for the press, made by script from the running game | S |
-| A10 | **Counting without spying** | How many start, reach the first undervault, and leave where. Needs a small server and a word in the game: the owner decides | M |
+| A10 | **Counting without spying** | How many start, reach the first undervault, and leave where. Built: sums of each day on the small server, a switch in the settings, and `public/privacy.md` | M |
 
 ## 4. A world (stage 2)
 

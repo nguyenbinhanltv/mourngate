@@ -32,9 +32,11 @@ want / 200 content-type 'text/html; charset=utf-8'
 want / 200 content-encoding gzip
 want /assets/manifest.json 200 cache-control no-cache
 want /assets/manifest.json 200 content-type application/json
-want /licenses.md 200 cache-control no-cache
-want /licenses.md 200 content-type 'text/plain; charset=utf-8'
-for path in / /licenses.md /assets/manifest.json; do want "$path" 200 x-content-type-options nosniff; done
+for path in /licenses.md /privacy.md; do
+  want "$path" 200 cache-control no-cache
+  want "$path" 200 content-type 'text/plain; charset=utf-8'
+done
+for path in / /licenses.md /privacy.md /assets/manifest.json; do want "$path" 200 x-content-type-options nosniff; done
 # One name as the build makes them, one without a hash.
 for path in /assets/no-such-file.00000000.glb /assets/no-such-file.glb; do want "$path" 404 cache-control no-store; done
 
