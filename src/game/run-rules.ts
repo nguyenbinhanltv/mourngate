@@ -92,6 +92,10 @@ export class RunRules {
         changed |= Changed.Stats;
       }
     }
+    if (w.hero.skills !== p.strength) {
+      p.strength = w.hero.skills;
+      changed |= Changed.Profile;
+    }
     if (w.director.victory && this.wonAt < 0) {
       this.win();
       changed |= Changed.Profile;

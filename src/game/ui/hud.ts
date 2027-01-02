@@ -8,9 +8,11 @@ import type { Action } from '../core/keys';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { canPay } from '../sim/combat';
+import { Denied } from '../sim/hero';
 import { BELL, SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { xpForLevel } from '../systems/stats-compute';
+import { FULL } from '../systems/strength';
 import { BELL_RGB, BELL_WORDS } from './bell-words';
 import { CombatText } from './combat-text';
 import { Cursor } from './cursor';
@@ -103,6 +105,8 @@ const CALM = 0.6;
 /** Metres around the anvil and the reliquary that count as the camp, unless an enemy is this close. */
 const CAMP = 9;
 const DANGER = 14;
+/** What he is told about a skill that he lacks, on the bar and in the tree. */
+export const NOT_BACK = 'It has not come back yet';
 const SMALL = Array.from({ length: 100 }, (_, i) => String(i));
 
 /** The hero stands by the anvil or the reliquary, and no enemy is close. */
@@ -354,6 +358,8 @@ const Mode = { Ready: 0, Cooling: 1, Charging: 2, Grey: 3 } as const;
 /** Steps of a full turn of the cooldown wedge. */
 const WEDGE = 180;
 const FLASH_STEPS = 20;
+/** In place of the state of a skill that the hero lacks. */
+const BARE = -2;
 
 /** Every look of one skill square, painted once per class and size. */
 interface Tile {
@@ -408,6 +414,10 @@ class ActionBar {
   private readonly proc = document.createElement('div');
   private readonly buttons: HTMLButtonElement[] = [];
   private readonly tiles: Tile[] = [];
+  /** The square of a skill that he lacks. */
+  private bare: HTMLCanvasElement | null = null;
+  /** The skills whose squares and caps are painted, one bit per SkillSlot. */
+  private skills = FULL;
   private disc: HTMLCanvasElement | null = null;
   /** Light around a square, a round button and their keys, when a bell asks for them. */
   private halos: { slots: Readonly<Record<number, { square: HTMLCanvasElement; key: HTMLCanvasElement }>>; round: HTMLCanvasElement; space: HTMLCanvasElement } | null = null;
@@ -474,6 +484,7 @@ class ActionBar {
       b.style.top = `${f.height - (100 - r.y + ROUND / 2) * f.u}px`;
     });
     this.disc = paintDisc(f.d);
+    this.bare = paintBare(f.d);
     this.paintIron();
     this.relabel();
     this.classId = -1;
@@ -507,7 +518,8 @@ class ActionBar {
     this.pressed[slot] = PRESS;
   }
   deny(slot: number, reason: number, classId: number): void {
-    this.say(reason === 1 ? `Not enough ${RESOURCE_NAMES[classId as keyof typeof RESOURCE_NAMES]}` : slot === Slot.Potion ? 'No draught to drink' : 'Not ready yet');
+    if (reason === Denied.Unlearned) return this.say(NOT_BACK);
+    this.say(reason === Denied.Resource ? `Not enough ${RESOURCE_NAMES[classId as keyof typeof RESOURCE_NAMES]}` : slot === Slot.Potion ? 'No draught to drink' : 'Not ready yet');
   }
   say(text: string): void {
     if (this.proc.textContent !== text) this.proc.textContent = text;
@@ -525,6 +537,7 @@ class ActionBar {
     this.resourceMeter.update(dt, h.resource, s.maxResource);
     if (this.procT > 0 && (this.procT -= dt) <= 0) this.proc.classList.remove('is-on');
     if (h.classId !== this.classId) this.setClass(h.classId);
+    if (h.skills !== this.skills) this.setSkills(h.skills, dt > 0);
     for (let i = 0; i < ORDER.length; i++) this.drawSlot(w, i, dt, camp);
     for (let i = 0; i < ROUNDS.length; i++) this.drawRound(w, i, dt);
     this.drawBuffs(w);
@@ -538,6 +551,12 @@ class ActionBar {
     this.tiles.length = 0;
     for (const slot of ORDER) this.tiles.push(paintTile(SKILLS[classId]![slot]!.id, this.d));
     this.repaint();
+  }
+  /** What came back while he plays rings like a skill that is ready again. */
+  private setSkills(skills: number, playing: boolean): void {
+    for (const slot of ORDER) if (playing && skills & ~this.skills & (1 << slot)) this.ready[slot] = 0;
+    this.skills = skills;
+    this.paintCaps();
   }
   /** Everything that moves is drawn again in the next frame. */
   private repaint(): void {
@@ -589,6 +608,11 @@ class ActionBar {
   private drawSlot(w: World, i: number, dt: number, camp: boolean): void {
     const slot = ORDER[i]!;
     const h = w.hero;
+    if (!(h.skills & (1 << slot))) {
+      if (this.keys[i] !== BARE) this.live.drawImage(this.bare!, Math.round(this.x((i - 2.5) * SLOT.pitch - SLOT.w / 2)), Math.round(this.y(SLOT.cy - SLOT.h / 2)));
+      this.keys[i] = BARE;
+      return;
+    }
     const usable = !camp && !h.dead && canPay(w, slot);
     const kept = slot === Slot.Basic && this.kept;
     const call = kept ? BREATH.steps : usable ? this.call(w, slot) : 0;
@@ -813,6 +837,7 @@ class ActionBar {
     for (let i = 0; i < KEYS.length; i++) {
       const cx = x((i - 2.5) * SLOT.pitch);
       const k = KEYS[i]!;
+      if (!(this.skills & (1 << ORDER[i]!))) continue;
       if (this.onMouse(k)) paintMouse(c, cx, y(KEY.cy), k === 'basic' ? 'left' : 'right', d);
       else if (this.look.cap(k)) cap(c, this.look.cap(k).toUpperCase(), cx, y(KEY.cy), this.keyWidth(k) * d, KEY.h * d, d);
     }
@@ -970,6 +995,20 @@ function paintTile(id: string, d: number): Tile {
     grey: variant((l, _edge, o, p) => put(o, p, 6 + l * 0.52, 7 + l * 0.52, 8 + l * 0.53)),
     light,
   };
+}
+
+/** Iron with nothing in it, for a skill that the hero lacks: no picture that he could take for one that only rests. */
+function paintBare(d: number): HTMLCanvasElement {
+  const w = Math.round(SLOT.w * d);
+  const h = Math.round(SLOT.h * d);
+  const c = makeCanvas(w, h);
+  const g = c.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h / 2, w * 0.72);
+  g.addColorStop(0, '#151c1e');
+  g.addColorStop(1, '#070a0b');
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, h);
+  bevel(c, 0, 0, w, h, Math.max(1.5, 0.26 * d), [18, 24, 26], [38, 48, 52], [66, 80, 85]);
+  return c.canvas;
 }
 
 /** Metal frame lit from the upper left. */

@@ -1,4 +1,5 @@
 import { Life } from '../core/ids';
+import { FULL } from '../systems/strength';
 import { stepBells } from './bells';
 import { stepBreakables } from './breakables';
 import { stepStatuses } from './combat';
@@ -10,6 +11,7 @@ import { stepHazards } from './hazards';
 import { readInput, stepHero, stepHeroTimers } from './hero';
 import { stepLoot } from './loot';
 import { stepProjectiles } from './projectiles';
+import { stepWaking } from './waking';
 import type { HeroInput, World } from './world';
 import { stepYard } from './yard';
 
@@ -28,6 +30,7 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   stepLoot(w, dt);
   stepBreakables(w, dt);
   stepDirector(w, dt);
+  if (w.hero.skills !== FULL) stepWaking(w, dt);
   stepBells(w, input, dt);
   stepContract(w, dt);
   stepFallen(w);

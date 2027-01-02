@@ -60,6 +60,7 @@ export class Play {
     const w = (this.w = createWorld(this.level, this.stats, seed));
     if (kind !== 'campaign') w.director = createDirector(this.level, kind);
     w.hero.classId = classId;
+    w.hero.skills = profile.strength;
     applyDifficulty(w.tier, tier, profile.level, kind === 'dungeon' ? rollDungeonAffixes(new Rng(seed), tier) : 0);
     resetHero(w);
     this.rules = new RunRules(w, profile, { kind, tier });

@@ -716,6 +716,10 @@ class Engine implements AudioEngine {
       case Ev.HeroRespawn:
         this.emit(Q.respawn, x, z);
         break;
+      case Ev.SkillBack:
+        // What he heard when he rose, lighter and quicker. It is there when the skill is.
+        this.emit(Q.respawn, x, z, 0.6, 1.2);
+        break;
       case Ev.Evade:
         this.emit(Q.evade, x, z);
         break;

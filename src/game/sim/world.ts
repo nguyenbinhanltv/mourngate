@@ -4,6 +4,7 @@ import { EventQueue } from '../core/events';
 import { SLOT_COUNT } from '../core/ids';
 import { Rng } from '../core/rng';
 import type { HeroStats } from '../systems/stats';
+import { FULL } from '../systems/strength';
 import type { Help } from './help';
 
 /**
@@ -194,6 +195,8 @@ export type BreakablePool = ReturnType<typeof createBreakablePool>;
 
 export interface HeroSim {
   classId: number;
+  /** One bit per SkillSlot he may use (systems/strength.ts). The game sets it for a new world, sim/waking.ts fills it up. */
+  skills: number;
   x: number; z: number; yaw: number;
   px: number; pz: number; pyaw: number;
   /** Height of the body over its ground anchor (x, z), above 0 only during a leap, and the same one step ago. */
@@ -409,6 +412,8 @@ export interface World {
   bells: BellSim;
   contract: ContractSim;
   fallen: FallenSim;
+  /** What a new hero still waits for, owned by sim/waking.ts. */
+  waking: import('./waking').WakingState;
   /** The practice yard, owned by sim/yard.ts. */
   yard: import('./yard').YardSim;
   zone: number;
@@ -431,7 +436,7 @@ export interface World {
 
 export function createHeroSim(): HeroSim {
   return {
-    classId: 0,
+    classId: 0, skills: FULL,
     x: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, y: 0, py: 0, vx: 0, vz: 0, kx: 0, kz: 0,
     radius: 0.42, hp: 1, barrier: 0, resource: 0,
     state: 0, stateT: 0, stateDur: 0, slot: -1, combo: 0, comboT: 0, fired: 0, nail: -1, leans: -1, anim: 0, animT: 0, aimX: 0, aimZ: 1,

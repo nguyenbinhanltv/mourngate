@@ -8,16 +8,18 @@ import { ringBell } from '@/game/sim/bells';
 import { createBot } from '@/game/sim/bot';
 import { openLid, stepContract } from '@/game/sim/contracts';
 import { createWorld } from '@/game/sim/create';
-import { findSpot } from '@/game/sim/director';
+import { findSpot, GroupState } from '@/game/sim/director';
 import { spawnEnemy } from '@/game/sim/enemies';
 import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
 import { resetHero } from '@/game/sim/hero';
 import { Source } from '@/game/sim/ledger';
 import { projectileSpec, spawnProjectile } from '@/game/sim/projectiles';
 import { stepWorld } from '@/game/sim/step';
+import { stepWaking } from '@/game/sim/waking';
 import { createInput } from '@/game/sim/world';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { createStats } from '@/game/systems/stats';
+import { FULL, WAKING } from '@/game/systems/strength';
 
 export interface PerfReport {
   /** Milliseconds per step: each entry is the mean of WINDOW steps. */
@@ -33,6 +35,8 @@ export interface PerfReport {
   /** By ContractKind: how often it was kept, and milliseconds stepContract takes while it runs. */
   kept: number[];
   contractMs: number[];
+  /** How often a new hero got all his skills back. */
+  wakings: number;
   dropped: number;
 }
 
@@ -114,12 +118,27 @@ function timeContract(): void {
   t.n += AT_ONCE;
 }
 
+/** The five skills of a new hero come back again and again: a flight of 0.6 s, 6 s of waiting, and from the start. */
+const fresh = createWorld(level, createStats(), SEED);
+fresh.director.groupState.fill(GroupState.Awake);
+function wake(): void {
+  if (fresh.hero.skills === FULL) {
+    fresh.hero.skills = WAKING;
+    wakings++;
+  }
+  fresh.time += FIXED_DT;
+  stepWaking(fresh, FIXED_DT);
+  fresh.events.clear();
+}
+let wakings = 0;
+
 function play(steps: number, windows: number[] | null, load: PerfReport['load']): void {
   let spent = 0;
   for (let k = 1; k <= steps; k++) {
     refill();
     ringNext();
     contractNext();
+    wake();
     load.enemies += enemies.alive / steps;
     load.projectiles += projectiles.used / steps;
     load.hazards += hazards.used / steps;
@@ -149,4 +168,4 @@ const heapBefore = collect();
 play(STEPS, windows, load);
 const heapAfter = collect();
 const tolled = bells.map(({ rule }) => w.run.bySource[Source.Bell + rule]!);
-console.log(JSON.stringify({ windows, heapBefore, heapAfter, load, kills: w.run.kills, tolled, kept, contractMs: timed.map(({ ms, n }) => ms / n), dropped: events.dropped } satisfies PerfReport));
+console.log(JSON.stringify({ windows, heapBefore, heapAfter, load, kills: w.run.kills, tolled, kept, contractMs: timed.map(({ ms, n }) => ms / n), wakings, dropped: events.dropped } satisfies PerfReport));

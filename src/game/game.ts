@@ -312,6 +312,7 @@ export class Game implements GameApi {
     const w = createWorld(level, this.stats, seed);
     if (opts.kind !== 'campaign') w.director = createDirector(level, opts.kind);
     w.hero.classId = p.classId;
+    w.hero.skills = p.strength;
     applyDifficulty(w.tier, opts.tier, p.level, affixes);
     resetHero(w);
     if (opts.kind === 'yard') openYard(w);

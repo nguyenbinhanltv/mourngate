@@ -1,13 +1,16 @@
 import type { VfxParams, VfxPreset } from '@/contracts/vfx-preset';
 import { Ev, HitFlag, type GameEvent } from '../core/events';
 import { BellEnd, BellRule, BreakableKind, BuffId, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, FallenState, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import { clamp01, lerp } from '../core/math';
 import { BELL_LIGHT, isToll, tollRule, tollStrength } from '../render/bell-look';
 import type { Stage, Vfx } from '../render/types';
 import { staysInWeb } from '../render/web';
 import { U } from '../render/uniforms';
 import { BossMode, SCRIPTS, Web } from '../sim/boss';
-import { ANSWER, BELL, BOSS, ENEMIES, LEAP, NAIL, SKILLS, WRIGHT_AI } from '../sim/tuning';
+import { GroupState } from '../sim/director';
+import { ANSWER, BELL, BOSS, ENEMIES, LEAP, NAIL, SKILLS, WAKE, WRIGHT_AI } from '../sim/tuning';
 import { CONTRACT_GROUP, type World } from '../sim/world';
+import { FULL } from '../systems/strength';
 import { E, Particles, R } from './particles';
 import { PRESETS } from './presets';
 import { STORM_FADE } from './presets/starlesswinter';
@@ -43,6 +46,10 @@ const ALL_THERE = { radius: 3.2, seconds: 0.45 } as const;
 const RISE_SIZE = 0.85;
 /** Reach of the candlelight that leaves the nailed coffin, metres. */
 const COFFIN_LIGHT = 2.6;
+/** The flame of a skill that waits: tongues per second and every how many of them a mote, metres above the ground, how near he must be for it to burn, and seconds between two breaths of its light. */
+const FLAME = { rate: 22, mote: 3, height: 0.8, seen: 24, breath: 0.7 } as const;
+/** And its flight to him: tongues per second, and metres that the middle of its way is higher than both ends. */
+const FLIGHT = { rate: 150, arc: 1.4 } as const;
 /** Bursts of sparks per second under his maul while he runs along the cords, and how far ahead of him, metres. */
 const GRIND = { rate: 45, ahead: 1.9 } as const;
 
@@ -575,6 +582,60 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     stage.lights.flash(x, 1.2, z, 0xffb060, 26 * U.flashes.value, 7, 0.9);
   };
 
+  /** SkillSlot that was on its way to him a frame ago, or -1; tongues that are still due over each flame, and along the flight; seconds to the next breath of light. */
+  let coming = -1;
+  let owedFlame = 0;
+  let owedTrail = 0;
+  let breath = 0;
+  /** A small flame burns where a skill waits that the hero lacks, and when its pack wakes it flies to him on a high arc. */
+  const watchSkills = (w: World, dt: number): void => {
+    const h = w.hero;
+    const { slot, x, z, t, flames } = w.waking;
+    if (coming >= 0 && slot < 0 && h.skills & (1 << coming)) skillComes(h.x, h.z);
+    coming = slot;
+    if (h.skills === FULL) return;
+    owedFlame += dt * FLAME.rate;
+    const tongues = Math.floor(owedFlame);
+    owedFlame -= tongues;
+    breath -= dt;
+    let near: number = FLAME.seen;
+    let lit = -1;
+    for (let i = 0; i < flames.length; i++) {
+      const at = w.level.spawns[flames[i]!]!;
+      const far = Math.hypot(at.x - h.x, at.z - h.z);
+      const of = w.level.embers![i]!.slot;
+      if (far >= FLAME.seen || h.skills & (1 << of) || of === slot || w.director.groupState[flames[i]!] === GroupState.Dead) continue;
+      burn(at.x, FLAME.height, at.z, tongues);
+      if (far >= near) continue;
+      near = far;
+      lit = flames[i]!;
+    }
+    // Two breaths overlap, and only the nearest flame has light of its own: the lights are few, and blows need them.
+    if (lit >= 0 && breath <= 0) {
+      breath = FLAME.breath;
+      stage.lights.flash(w.level.spawns[lit]!.x, 1, w.level.spawns[lit]!.z, 0xffcb8c, 8, 5, FLAME.breath * 2);
+    }
+    if (slot < 0 || h.dead) return;
+    owedTrail += dt * FLIGHT.rate;
+    const trail = Math.floor(owedTrail);
+    owedTrail -= trail;
+    for (let i = 0; i < trail; i++) {
+      // Spread over the way of this frame, or a slow machine would show beads.
+      const p = clamp01((t - (dt * i) / trail) / WAKE.flight);
+      burn(lerp(x, h.x, p), FLAME.height + FLIGHT.arc * 4 * p * (1 - p), lerp(z, h.z, p), 1);
+    }
+  };
+  let burnt = 0;
+  const burn = (x: number, y: number, z: number, tongues: number): void => {
+    particles.emit(E.ownFlame, x, y, z, tongues, 0, 1, 0, 1);
+    for (let i = 0; i < tongues; i++) if (++burnt % FLAME.mote === 0) particles.emit(E.ownMote, x, y, z, 1, 0, 1, 0, 1);
+  };
+  const skillComes = (x: number, z: number): void => {
+    particles.ring(R.gold, x, 0.05, z, 1.5, 0.5, 0, 0.6);
+    particles.emit(E.holyMote, x, 0.9, z, 26, 0, 1, 0, 1);
+    stage.lights.flash(x, 1.4, z, 0xffd894, 15, 6, 0.7);
+  };
+
   const onHero = (id: string, radius: number, w: World): void => {
     const s = start(id, fill(w.hero.x, w.hero.z, 0, 1, radius));
     if (s) s.follow = Follow.Hero;
@@ -819,6 +880,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       watchWright(w, dt);
       watchDead(w);
       watchFallen(w, dt);
+      watchSkills(w, dt);
       for (let i = running.length - 1; i >= 0; i--) {
         const s = running[i]!;
         place(w, s);
@@ -854,7 +916,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       coil = null;
       torn = grind = 0;
       agape = false;
-      corpse = -1;
+      corpse = coming = -1;
       particles.clear();
     },
     async warmup() {

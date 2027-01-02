@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HISTORY_SIZE, type RunKind, type RunOptions, type RunSummary } from '@/game/api';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { BuffId, ClassId, EnemyType, LootKind, Rarity, Tier } from '@/game/core/ids';
+import { BuffId, ClassId, EnemyType, LootKind, Rarity, Slot, Tier } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import { Changed, localDay, RunRules } from '@/game/run-rules';
 import { createWorld } from '@/game/sim/create';
@@ -19,6 +19,7 @@ import { createProfile, selectClass } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
 import { createStats } from '@/game/systems/stats';
 import { xpForLevel } from '@/game/systems/stats-compute';
+import { WAKING } from '@/game/systems/strength';
 import { Toast } from '@/game/ui/toasts';
 
 const start = (kind: RunKind = 'campaign', p = createProfile(), more: Partial<RunOptions> = {}) => {
@@ -51,6 +52,16 @@ describe('RunRules', () => {
     expect(w.lootItems.has(9)).toBe(true);
     rules.sweep();
     expect(w.lootItems.has(9)).toBe(false);
+  });
+
+  it('writes down which skills he has, in the frame in which one comes back', () => {
+    const { p, w, rules } = start();
+    expect(rules.settle() & Changed.Profile).toBeFalsy();
+    p.strength = w.hero.skills = WAKING;
+    rules.settle();
+    w.hero.skills |= 1 << Slot.Core;
+    expect(rules.settle() & Changed.Profile).toBeTruthy();
+    expect(p.strength).toBe(WAKING | (1 << Slot.Core));
   });
 
   it('tells the sim when the last slot is taken', () => {

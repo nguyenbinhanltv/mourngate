@@ -12,6 +12,7 @@ import { validateParagon } from './paragon';
 import { CLASS_COUNT, PROFILE_VERSION, RUN_KINDS, canEquip, createProfile } from './profile';
 import { totalSkillPoints, validateSkills } from './skill-tree';
 import { LEVEL_CAP, xpForLevel } from './stats-compute';
+import { readStrength } from './strength';
 import { TIER_COUNT } from './tiers';
 
 /** The part of the Web Storage API the save needs. */
@@ -201,6 +202,7 @@ function readProfile(raw: Raw): Profile {
   p.history = readHistory(raw.history);
   p.daily = readDaily(raw.daily);
   p.fallen = readFallen(raw.fallen);
+  p.strength = readStrength(raw.strength, p.level > 1 || p.history.length > 0);
   p.visits = int(raw.visits, 0, 0, 2);
   renumber(p, int(raw.nextUid, 1, 1, Number.MAX_SAFE_INTEGER));
   return p;

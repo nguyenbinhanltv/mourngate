@@ -30,8 +30,8 @@ import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /** What the held left button does: decided on the press, kept until it is released. */
 export const LmbMode = { None: 0, Walk: 1, Attack: 2, Fetch: 3 } as const;
-/** Ev.SkillDenied reasons. */
-export const Denied = { No: 0, Resource: 1, Cooldown: 2 } as const;
+/** Ev.SkillDenied reasons. Unlearned: he woke without this skill and it has not come back yet. */
+export const Denied = { No: 0, Resource: 1, Cooldown: 2, Unlearned: 3 } as const;
 
 const EPS = 1e-6;
 /** Metres his step forward adds to the reach of the Last Nail. */
@@ -103,6 +103,7 @@ function stepCharges(w: World, dt: number): void {
 /** Why a skill cannot be used now. A cooldown that ends within `grace` seconds does not count. */
 function denial(w: World, slot: number, grace: number): number {
   const h = w.hero;
+  if (!(h.skills & (1 << slot))) return Denied.Unlearned;
   if (w.debug.noCooldown) return Denied.No;
   if (h.chargesMax[slot]! > 0 && h.charges[slot] === 0 && h.cooldown[slot]! > grace) return Denied.Cooldown;
   return canPay(w, slot) ? Denied.No : Denied.Resource;

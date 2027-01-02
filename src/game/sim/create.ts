@@ -13,6 +13,7 @@ import { createNav } from './nav';
 import {
   createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World,
 } from './world';
+import { createWaking } from './waking';
 import { createYard } from './yard';
 
 /**
@@ -39,6 +40,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     bells: createBells(level),
     contract: createContract(level),
     fallen: createFallen(),
+    waking: createWaking(level),
     yard: createYard(),
     zone: 0,
     boss: -1,

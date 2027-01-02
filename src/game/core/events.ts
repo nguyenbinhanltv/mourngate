@@ -90,6 +90,9 @@ export const Ev = {
   Fallen: 41,
   /** A blow went through his evade, or he answers it. a = SkillSlot of the answer or -1, b = 0 it may be given now / 1 it is given, x/z = hero, dx/dz = where he goes or strikes, v = seconds to give it. */
   Answer: 42,
+  // 60 is kept for the bell of the night before the first door (docs/first-ten-minutes.md).
+  /** A skill is on its way back to a hero who woke without it. a = SkillSlot, x/z = middle of the pack that brings it, v = seconds of its flight. */
+  SkillBack: 61,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 
