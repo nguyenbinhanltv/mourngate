@@ -15,7 +15,7 @@ import footring, { RING_SIZE } from './presets/footring';
 import { createAfflictions } from './presets/live-afflictions';
 import { createProjectileView } from './presets/live-projectiles';
 import { SHELL_END } from './presets/looks';
-import { FxInstance, owned, setFxHost, type FxDecalKind } from './shared';
+import { emitRing, FxInstance, owned, setFxHost, type FxDecalKind } from './shared';
 
 /** Heavy effects have their own meshes. Hits, deaths and debris are particles and rings only, and are not counted. */
 export const HEAVY_BUDGET = 12;
@@ -379,6 +379,8 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     p.y = ENEMIES[e.b]!.height * 0.45;
     p.power = 0.85 + e.v * 0.5 + (e.w >= Tier.Elite ? 0.4 : 0) + (e.b === EnemyType.Hauler ? 0.5 : 0);
     if (e.b === EnemyType.Taperling) p.power *= 0.6;
+    // Its fire went out long ago.
+    if (e.b === EnemyType.Clot) p.variant = 2;
     start(e.b === EnemyType.Votary || e.b === EnemyType.Taperling || e.b === EnemyType.Clot ? 'waxsplash' : e.b === EnemyType.Husk ? 'bloodburst' : 'boneburst', p);
     if (w.enemies.tier[e.a]! < Tier.Elite && !(e.flags & HitFlag.Crit)) return;
     p.y = 0;
@@ -581,11 +583,27 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   /** What the floor says for itself is in render/wax-view.ts. Here is what flies. */
   const waxTurns = (e: GameEvent): void => {
     const { x, z } = e;
-    if (e.a === WaxBeat.Out) particles.emit(E.soot, x, WICK_HEIGHT, z, 2, 0, 1, 0, 0.5);
-    else if (e.a === WaxBeat.Off) {
-      particles.emit(E.bone, x, 0.15, z, 12, 0, 1, 0, 1.1);
+    const byHero = (e.flags & WaxFlag.ByHero) !== 0;
+    if (e.a === WaxBeat.Out) {
+      // Its last sparks, and a small dark cloud that stays over what is done.
+      particles.emit(E.ember, x, WICK_HEIGHT, z, 4, 0, 1, 0, 0.55);
+      particles.emit(E.soot, x, WICK_HEIGHT, z, 3, 0, 1, 0, 0.5);
+    } else if (e.a === WaxBeat.Off) {
+      particles.emit(E.bone, x, 0.15, z, 16, 0, 1, 0, 1.15);
       particles.emit(E.dust, x, 0.1, z, 2, 0, 1, 0, 0.5);
-    } else if (e.a === WaxBeat.Set && e.flags & WaxFlag.ByHero) particles.emit(E.mist, x, 0.12, z, e.b ? 1 : 4, 0, 0.3, 0, e.v * 0.6);
+    } else if (e.a === WaxBeat.Soft && e.flags & WaxFlag.Poured) {
+      // A heap that comes down in it throws it outwards. What a Taperling leaves has a splash of its own.
+      if (!e.b) emitRing(E.wax, x, 0.12, z, e.v * 0.5, Math.round(e.v * 7), 1, 0.75, 0.9);
+    } else if (e.a === WaxBeat.Soft && byHero) {
+      particles.emit(E.smoke, x, 0.1, z, e.b ? 2 : 4, 0, 0.8, 0, e.v * 0.4);
+      particles.emit(E.ember, x, 0.15, z, 5, 0, 1, 0, 0.7);
+    } else if (e.a === WaxBeat.Set && byHero) {
+      particles.emit(E.mist, x, 0.12, z, e.b ? 1 : 4, 0, 0.3, 0, e.v * 0.6);
+      emitRing(E.frostMote, x, 0.1, z, e.v * 0.8, e.b ? 6 : 12, -1, 0.5);
+    } else if (e.a === WaxBeat.Merge) {
+      // It boils where they meet: drops that run inwards. The heap breaks out of them (Ev.EnemySpawn).
+      emitRing(E.wax, x, 0.1, z, 1.1, 14, -0.6, 1.1, 0.8);
+    }
   };
 
   const onHero = (id: string, radius: number, w: World): void => {
@@ -622,6 +640,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         } else if (e.b === EnemyType.Clot) {
           const p = fill(e.x, e.z, 0, 0, 1);
           p.power = 1.5;
+          p.variant = 2;
           start('waxsplash', p);
         } else if (e.v > 0) {
           start('gravespawn', fill(e.x, e.z, e.dx, e.dz, 0.9));
