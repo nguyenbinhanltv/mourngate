@@ -70,7 +70,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       containers:
-      - image: ghcr.io/nguyenbinhanltv/mourngate:2efea56b75dc65bb811195282593043bec09539d
+      - image: ghcr.io/nguyenbinhanltv/mourngate:5d3cbe152dfd012919175d832de76517161bbdc8
         lifecycle:
           preStop:
             exec:
@@ -143,7 +143,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       containers:
-      - image: ghcr.io/nguyenbinhanltv/mourngate:2efea56b75dc65bb811195282593043bec09539d-server
+      - image: ghcr.io/nguyenbinhanltv/mourngate:5d3cbe152dfd012919175d832de76517161bbdc8-server
         livenessProbe:
           httpGet:
             path: /api/healthz
