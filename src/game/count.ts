@@ -83,7 +83,8 @@ export class Count {
   frame(w: World, dt: number): void {
     this.played += dt;
     const { director: { mode, victory }, events } = w;
-    if (w.run.damage > 0) this.note('fight');
+    // A puppet is no fight.
+    if (w.run.damage > 0 && mode !== 'yard') this.note('fight');
     if (w.hero.dead) this.note('fall');
     if (mode === 'campaign') this.note('zone', w.level.zones[w.zone]?.id);
     if (mode === 'dungeon') this.note('undervault', victory ? 'finished' : 'begun');

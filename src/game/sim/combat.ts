@@ -1,6 +1,6 @@
 import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
-import { Affix, Anim, BuffId, ClassId, DamageType, EnemyState, HeroState, Life, Reaction, Slot, Status, Tier } from '../core/ids';
+import { Affix, Anim, BuffId, ClassId, DamageType, EnemyState, EnemyType, HeroState, Life, Reaction, Slot, Status, Tier } from '../core/ids';
 import { clamp, clamp01 } from '../core/math';
 import { SetId } from '../systems/item-sets';
 import { LegendaryPower } from '../systems/items-powers';
@@ -245,10 +245,12 @@ export function damageEnemy(w: World, i: number, amount: number, dtype: number, 
 
   const absorbed = Math.min(e.shield[i]!, amount);
   e.shield[i] = e.shield[i]! - absorbed;
-  const taken = Math.min(amount - absorbed, e.hp[i]!);
+  // A practice puppet never runs out: all of the blow counts, and none of it stays.
+  const endless = e.type[i] === EnemyType.Puppet;
+  const taken = endless ? amount - absorbed : Math.min(amount - absorbed, e.hp[i]!);
   if (taken <= 0) flags |= HitFlag.Blocked;
   const over = amount - absorbed - taken;
-  e.hp[i] = e.hp[i]! - taken;
+  if (!endless) e.hp[i] = e.hp[i]! - taken;
   const killed = e.hp[i]! <= 0;
   if (killed) flags |= HitFlag.Kill;
   if (!dot) e.flash[i] = 1;

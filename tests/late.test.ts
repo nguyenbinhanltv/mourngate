@@ -92,7 +92,8 @@ describe('the crowd', () => {
       expect(m.geometry.getAttribute('position')).toBe(real.meshes[0]!.geometry.getAttribute('position'));
       expect(m.geometry.getAttribute('skinIndex').array).toBeInstanceOf(Uint32Array);
       expect(m.geometry.getAttribute('skinIndex')).toBe(after[0]!.geometry.getAttribute('skinIndex'));
-      expect(m.geometry.index!.count).toBeGreaterThan(20_000);
+      // The puppet is a small file.
+      expect(m.geometry.index!.count).toBeGreaterThan(id === 'puppet' ? 6000 : 20_000);
       expect(m.geometry.getAttribute('iPose')).toBeDefined();
     }
     expect((s.assets[type]!.meshes[0]!.material as MeshStandardMaterial).map).toBe(map);

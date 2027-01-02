@@ -5,7 +5,7 @@ import { factsOf, fits, plainWords, sendWord, type Fate } from '../../word';
 import { useGame } from '../use-game';
 import { Rail } from './art';
 import { CopyLine } from './copy-line';
-import { ROAD_NAMES } from './run-text';
+import { ROAD_NAMES, YARD_NAME } from './run-text';
 import { Btn, Choice, CLASSES, CloseBtn, int, Strip, Toggle, useEscape, useFocusScope } from './ui';
 
 const KINDS = [['broken', 'broken'], ['unfair', 'unfair'], ['good', 'good']] as const;
@@ -15,7 +15,7 @@ const RENDERERS: Readonly<Record<Facts['renderer'], string>> = { webgpu: 'WebGPU
 export function factLines(f: Facts): readonly (readonly [name: string, text: string])[] {
   const minutes = f.minutes === 0 ? 'less than a minute' : f.minutes === 1 ? '1 minute' : `${int(f.minutes)} minutes`;
   return [
-    ['Run', `${ROAD_NAMES[f.run]}, ${TIERS[f.tier]?.name}, ${minutes}`],
+    ['Run', `${f.run === 'yard' ? YARD_NAME : ROAD_NAMES[f.run]}, ${TIERS[f.tier]?.name}, ${minutes}`],
     ['Hero', `${CLASSES.find((c) => c.name.toLowerCase() === f.hero)?.name}, level ${f.level}`],
     ['Struck down by', f.killer || 'nobody'],
     ['Picture', `${RENDERERS[f.renderer]}, ${f.screen}, ${f.fps} frames a second`],

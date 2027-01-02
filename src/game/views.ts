@@ -1,5 +1,5 @@
 import type { LevelDef } from '@/contracts/level';
-import type { GameApi, GameSettings, RunKind } from './api';
+import type { GameApi, GameSettings, Place } from './api';
 import { createAudio, type AudioEngine } from './audio/engine';
 import { Ev } from './core/events';
 import { ENEMY_ASSET, EnemyType, Life, Tier } from './core/ids';
@@ -34,7 +34,7 @@ const COMMON = [EnemyType.Husk, EnemyType.Votary, EnemyType.Oathbound, EnemyType
  * Types of enemy whose models a run waits for before it begins. In front of the gate nobody waits: there they come while he
  * reads the title and walks. Everywhere else they stand close to him at once.
  */
-export const CAST: Readonly<Record<RunKind, readonly number[]>> = { campaign: [], dungeon: COMMON, waves: COMMON, bossrush: [...COMMON, EnemyType.Boss, EnemyType.Wright] };
+export const CAST: Readonly<Record<Place, readonly number[]>> = { campaign: [], dungeon: COMMON, waves: COMMON, bossrush: [...COMMON, EnemyType.Boss, EnemyType.Wright], yard: [EnemyType.Puppet] };
 
 /**
  * Everything the player sees and hears, in one place: creation, the order of one frame, and the change of a level.

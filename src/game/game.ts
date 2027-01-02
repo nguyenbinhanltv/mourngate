@@ -13,6 +13,7 @@ import { layDown } from './sim/loot';
 import { idleWorld, stepWorld } from './sim/step';
 import { HERO } from './sim/tuning';
 import { createInput, type HeroInput, type World } from './sim/world';
+import { openYard } from './sim/yard';
 import * as craft from './systems/crafting';
 import { afflictionsOf, dailyBest, dailyReward, dailySeed } from './systems/daily';
 import type { Mark } from './systems/mark';
@@ -20,6 +21,7 @@ import { generateDungeon } from './systems/dungeon-gen';
 import type { EquipSlotT, Item, Profile } from './systems/items';
 import { buildArena } from './systems/levels/arena';
 import { buildMourngate } from './systems/levels/mourngate';
+import { buildYard } from './systems/levels/yard';
 import * as paragon from './systems/paragon';
 import * as prof from './systems/profile';
 import { clearSave, loadProfile, saveProfile } from './systems/save';
@@ -312,6 +314,7 @@ export class Game implements GameApi {
     w.hero.classId = p.classId;
     applyDifficulty(w.tier, opts.tier, p.level, affixes);
     resetHero(w);
+    if (opts.kind === 'yard') openYard(w);
     this.world = w;
     this.run = opts;
     this.rules = new RunRules(w, p, opts);
@@ -344,6 +347,7 @@ export class Game implements GameApi {
       case 'dungeon': return generateDungeon(seed, opts.tier);
       case 'bossrush': return buildArena('boss', { boss: true, seed });
       case 'waves': return buildArena(seed % 2 ? 'snow' : 'crypt', { seed });
+      case 'yard': return buildYard();
     }
   }
 
@@ -367,6 +371,13 @@ export class Game implements GameApi {
 
   leaveRun(): void {
     void this.startRun({ kind: 'campaign', tier: this.run?.tier ?? this.profile.tier });
+  }
+
+  beginTrial(seven?: boolean): void {
+    const y = this.world?.yard;
+    if (!y?.open) return;
+    if (seven !== undefined) y.wanted = seven ? 1 : 0;
+    y.due = 1;
   }
 
   // ---------------------------------------------------------------------------------------------------------- panels

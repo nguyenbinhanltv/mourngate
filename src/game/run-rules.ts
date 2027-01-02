@@ -1,4 +1,4 @@
-import { HISTORY_SIZE, type RunOptions, type RunRecord, type RunSummary } from './api';
+import { HISTORY_SIZE, type RunKind, type RunOptions, type RunRecord, type RunSummary } from './api';
 import { Ev } from './core/events';
 import { BuffId, LootKind, Rarity, Slot, Tier } from './core/ids';
 import { grantBuff } from './sim/combat';
@@ -41,6 +41,8 @@ export class RunRules {
   private endT = 0;
   /** Run time of the victory, -1 before it; what is left to loot afterwards does not count. */
   private wonAt = -1;
+  /** The road under which this run is written down, or null: the practice yard leaves no trace. */
+  private readonly road: RunKind | null;
   /** Best of the same kind of run before this one. */
   private readonly before: RunBest;
   /** The line of this run in the history. */
@@ -51,9 +53,10 @@ export class RunRules {
   constructor(readonly w: World, private readonly p: Profile, readonly opts: RunOptions) {
     this.spent = new Uint8Array(w.level.stations.length);
     const { kind, tier, daily } = opts;
-    this.before = daily ? { time: dailyBest(p, daily, tier), wave: 0 } : { ...p.bests[kind][tier]! };
+    this.road = kind === 'yard' ? null : kind;
+    this.before = daily ? { time: dailyBest(p, daily, tier), wave: 0 } : this.road ? { ...p.bests[this.road][tier]! } : { time: 0, wave: 0 };
     this.refreshBag();
-    const was = p.fallen[kind];
+    const was = this.road && p.fallen[this.road];
     if (!was) return;
     layFallen(w, was);
     w.events.push(Ev.Toast, Toast.FallenWaits, was.wave, w.hero.x, w.hero.z);
@@ -79,7 +82,7 @@ export class RunRules {
       if (e.type === Ev.LootPickup) changed |= this.take(e.b, e.w, e.v);
       else if (e.type === Ev.HeroDeath) changed |= this.fell();
       else if (e.type === Ev.Fallen) {
-        delete p.fallen[this.opts.kind];
+        if (this.road) delete p.fallen[this.road];
         changed |= Changed.Profile;
       }
       else if (e.type === Ev.EnemyDeath) {
@@ -120,13 +123,12 @@ export class RunRules {
 
   /** Where a fall ends the run the body waits for the next one. What an older one still held it holds too. */
   private fell(): number {
-    const { w, p } = this;
-    const { kind } = this.opts;
-    const { wave, mode } = w.director;
-    if (mode !== 'waves' && mode !== 'bossrush') return Changed.None;
+    const { w, p, road } = this;
+    const { wave } = w.director;
+    if (road !== 'waves' && road !== 'bossrush') return Changed.None;
     const { x, z, yaw, classId } = w.fallen;
-    this.waits = Math.max(p.fallen[kind]?.ash ?? 0, Math.min(FALLEN.ash, wave));
-    p.fallen[kind] = { x, z, yaw, classId, wave: Math.max(1, wave), ash: this.waits };
+    this.waits = Math.max(p.fallen[road]?.ash ?? 0, Math.min(FALLEN.ash, wave));
+    p.fallen[road] = { x, z, yaw, classId, wave: Math.max(1, wave), ash: this.waits };
     return Changed.Profile;
   }
   /** Ash that his body keeps for the next run. */
@@ -204,13 +206,13 @@ export class RunRules {
 
   /** The hero turns to another run or closes the page. A run without a kill leaves no trace. */
   leave(): void {
-    if (this.w.run.kills > 0) this.note();
+    if (this.road && this.w.run.kills > 0) this.note(this.road);
   }
 
   /** Writes the run into history and bests. When it goes on afterwards, the next call brings its own line up to date. */
-  private note(): void {
+  private note(kind: RunKind): void {
     const { w, p, record } = this;
-    const { kind, tier, daily } = this.opts;
+    const { tier, daily } = this.opts;
     const { wave, victory } = w.director;
     const line: RunRecord = {
       day: daily ?? localDay(), kind, tier, classId: this.fighter, victory: victory > 0, time: this.time, kills: w.run.kills, wave, bestHit: w.run.maxHit, daily: daily !== undefined,
@@ -232,10 +234,12 @@ export class RunRules {
     return this.foughtAs < 0 ? this.w.hero.classId : this.foughtAs;
   }
 
-  private summary(): RunSummary {
-    const { w, record } = this;
-    const { kind, tier, daily = null } = this.opts;
-    this.note();
+  /** Only a road comes to an end: nobody wins or falls in the yard. */
+  private summary(): RunSummary | null {
+    const { w, record, road: kind } = this;
+    if (!kind) return null;
+    const { tier, daily = null } = this.opts;
+    this.note(kind);
     return {
       kind, tier, daily, classId: this.fighter, victory: kind === 'waves' ? record : w.director.victory > 0, time: this.time, kills: w.run.kills, gold: Math.round(w.run.gold), items: this.items,
       wave: w.director.wave, unlockedTier: this.unlockedTier, detail: runDetail(w), before: this.before, record, waits: this.waits,

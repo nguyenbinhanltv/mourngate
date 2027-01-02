@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FACTS, HEROES, LOCAL, WORDS, type Facts } from '@/contracts/server';
-import type { GameApi } from '@/game/api';
+import type { GameApi, Place } from '@/game/api';
 import { ClassId } from '@/game/core/ids';
 import { createWorld } from '@/game/sim/create';
 import { spawnEnemy } from '@/game/sim/enemies';
@@ -63,6 +63,11 @@ describe('the facts', () => {
     expect(skills.split(', ').sort()).toEqual([one.name, `${many.name} 3`].sort());
   });
 
+  it('are taken from every place a hero can be in', () => {
+    const places: Record<Place, true> = { campaign: true, dungeon: true, bossrush: true, waves: true, yard: true };
+    for (const kind of Object.keys(places) as Place[]) expect(passes({ ...factsOf(game(0)), run: kind }), kind).not.toBeNull();
+  });
+
   it('fit in for a hero who has learned everything and plays for days', () => {
     for (const classId of [ClassId.Penitent, ClassId.Rimebinder]) {
       const g = game(classId);
@@ -80,6 +85,7 @@ describe('the facts', () => {
     const said: Record<keyof Facts, string> = { build: '1a2b3c4', run: 'Trial of Bells', tier: 'Contrition', level: 'level 31', hero: 'Penitent', skills: 'Requiem 2', minutes: '17 minutes', killer: 'Osmund: Falling bell', renderer: 'WebGL 2', screen: '1920x1080', fps: '44 frames a second' };
     for (const [fact, text] of Object.entries(said)) expect(shown, fact).toContain(text);
     expect(Object.keys(said).sort()).toEqual(Object.keys(factsOf(game(0))).sort());
+    expect(factLines({ ...facts, run: 'yard' })[0]![1]).toMatch(/^The Practice Yard, /);
     for (const hero of HEROES) expect(factLines({ ...facts, hero })[1]![1].toLowerCase()).toContain(hero);
   });
 });

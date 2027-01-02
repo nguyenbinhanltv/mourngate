@@ -8,7 +8,7 @@ export const COUNT_PATH = '/api/count';
 /** Bytes of one request. The longest message with all its facts fits in, whatever letters it is written in. */
 export const MAX_BODY = 8192;
 
-const RUNS = ['campaign', 'dungeon', 'bossrush', 'waves'] as const;
+const RUNS = ['campaign', 'dungeon', 'bossrush', 'waves', 'yard'] as const;
 const RENDERERS = ['webgpu', 'webgl2'] as const;
 
 // ---------------------------------------------------------------------------------------------------------------- words

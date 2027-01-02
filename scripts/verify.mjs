@@ -773,6 +773,50 @@ const CHECKS = {
     note('history', rows);
     ensure(rows.length === 1 && rows[0].includes('Today') && rows[0].includes('The Long Vigil'), 'the run is not in the history');
   },
+  /** The practice yard as a player walks it: in by the crossroads, a trial, a second one beside it, seven puppets, and home with nothing. */
+  async yard(page, note) {
+    await enter(page);
+    const owned = () => page.evaluate(() => { const p = __game.profile; return JSON.stringify([p.level, p.xp, p.gold, p.ash, p.sigils, p.inventory, p.history, p.bests, p.fallen]); });
+    const tally = () => page.evaluate(() => document.querySelector('.hud-tally').innerText.replace(/\s+/g, ' '));
+    const before = await owned();
+    await page.evaluate(() => __game.openPanel('waypoint'));
+    await page.getByRole('radio', { name: /The Practice Yard/ }).click();
+    await page.getByRole('button', { name: 'Set out' }).click();
+    await until(page, 'window.__game.run?.kind === "yard" && window.__game.loading >= 1 && window.__game.panel === null', 30000);
+    await page.evaluate(() => __sim.placeHero(__game.world, 0.2, 1.7, Math.PI));
+    const trial = async () => {
+      await page.waitForTimeout(600);
+      await page.mouse.move(...await page.evaluate(() => { const o = {}; __game.views.stage.cam.worldToScreen(0, 1.2, 0, o); return [o.x, o.y]; }));
+      await page.mouse.down();
+      await page.waitForTimeout(6500);
+      await page.mouse.up();
+      return tally();
+    };
+    const first = await trial();
+    await shot(page, '21-yard');
+    ensure(/damage per second Since the first blow [1-9]/.test(first) && /Penance \d+ %/.test(first), `the tally says: ${first}`);
+    await page.keyboard.press('KeyG');
+    const second = await trial();
+    note('tally', second);
+    ensure(/before \S+, now \S+, [+−]\d+\.\d %/.test(second), `two trials are not compared: ${second}`);
+    await page.locator('.hud-tally').getByRole('button', { name: 'Hang seven puppets' }).click();
+    await until(page, 'window.__game.world.enemies.alive === 7');
+    await page.mouse.move(width / 2, height / 2);
+    await page.waitForTimeout(600);
+    await shot(page, '22-yard-seven');
+    // On the way home the crossroads have one button more than at home.
+    await page.evaluate(() => __game.openPanel('waypoint'));
+    await page.waitForTimeout(500);
+    await shot(page, '22-yard-roads');
+    const gap = await page.evaluate(() => document.querySelector('.roads-in + .actions .btn').getBoundingClientRect().top - document.querySelector('.roads-list > .btn').getBoundingClientRect().bottom);
+    ensure(gap >= 0, `the way home reaches ${-gap} px under the button below it`);
+    await page.evaluate(() => __game.openPanel(null));
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Return to Mourngate' }).click();
+    await until(page, 'window.__game.run?.kind === "campaign" && window.__game.loading >= 1', 30000);
+    ensure(await page.evaluate(() => document.querySelector('.hud-tally').hidden), 'the tally stays on the screen at home');
+    ensure(await owned() === before, 'the yard has changed what he owns');
+  },
   /** The descent of the day keeps its promises: afflictions, best time and one reward. */
   async daily(page, note) {
     await enter(page);

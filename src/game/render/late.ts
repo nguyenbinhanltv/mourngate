@@ -7,10 +7,11 @@ import type { CharacterAsset, WeaponAsset } from './character-loader';
 import { pictureSlot } from './wardrobe';
 
 /*
- * Models that the first visit does not wait for: every enemy but the husks, who stand where the hero sets out, and weapons
- * that nobody carries yet. They begin as a shell: one triangle without an area, pictures of one pixel, and the constants that
- * the shaders are built with. So every pipeline is compiled behind the loading screen, as if the model were there. When its
- * file has come, only the contents of buffers and pictures change, one picture per frame, and no frame is late.
+ * Models that the first visit does not wait for: every enemy but the husks, who stand where the hero sets out, the puppet of
+ * the practice yard, and weapons that nobody carries yet. They begin as a shell: one triangle without an area, pictures of one
+ * pixel, and the constants that the shaders are built with. So every pipeline is compiled behind the loading screen, as if the
+ * model were there. When its file has come, only the contents of buffers and pictures change, one picture per frame, and no
+ * frame is late.
  */
 
 /**
@@ -20,6 +21,8 @@ import { pictureSlot } from './wardrobe';
  */
 export const LATE_FOES = {
   votary: { height: 2.297, glow: 1.15 }, oathbound: { height: 1.926, glow: 0 }, hauler: { height: 2.726, glow: 0 }, cantor: { height: 7.094, glow: 0.32 }, wright: { height: 4.59, glow: 2.6 },
+  // Nobody meets it on a road: whoever goes to the yard waits for it there.
+  puppet: { height: 1.729, glow: 0 },
 } as const;
 export const isLateFoe = (id: string): id is keyof typeof LATE_FOES => id in LATE_FOES;
 /** Weapons with something on them that glows. */

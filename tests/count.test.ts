@@ -42,7 +42,7 @@ const sent = async (): Promise<string[][]> => {
   }));
   return all;
 };
-const world = (mode: 'campaign' | 'dungeon' = 'campaign'): World => {
+const world = (mode: 'campaign' | 'dungeon' | 'yard' = 'campaign'): World => {
   const stats = createStats();
   computeStats(profile, stats);
   const w = createWorld(buildMourngate(), stats, 5);
@@ -132,6 +132,15 @@ describe('what goes out', () => {
     c.frame(w, 1);
     c.end('touch');
     expect(await sent()).toEqual([['undervault begun', 'undervault finished', 'minutes under 1', 'hands touch']]);
+  });
+
+  it('takes blows at the puppet of the practice yard for no fight', async () => {
+    const c = visit();
+    const w = world('yard');
+    w.run.damage = 12;
+    c.frame(w, 1);
+    vi.runAllTimers();
+    expect(await sent()).toEqual([]);
   });
 
   it('is the same visit after the page was loaded again in the same tab', async () => {

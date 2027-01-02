@@ -50,7 +50,7 @@ The sizes are those of what "done" asks for, not of every feature in the tables 
 | A5 | **Less blood** | Built (`expansion-roadmap.md`). A switch that turns blood into ash and wax. CrazyGames asks for PEGI 12 (S2) | S |
 | A6 | **Builds for portals** | **Built on 2027-01-02, nothing uploaded**: `portals.md` has the rules, the texts and the steps of the owner. itch.io first, then CrazyGames (over 50 million players a month, S4), where "less blood" (A5) has to be on from the start and small texts larger. Their front page for phones takes 20 MB in all, and the game is not for phones. Their rules forbid links to a version that can be played elsewhere. Poki later if at all: it blocks requests to other servers, and its blog wants every game to work upright (S3) | M |
 | A7 | **Help of one's own choice** | Built (`expansion-roadmap.md`). Speed of the game 70 to 100 %, damage taken, potions that drink themselves, aim that leans to the nearest foe. Each on its own, at any time, without losing rewards; not in the daily descent | S |
-| A8 | **Practice yard** | A puppet that shows damage per second, by skill and by stat. Players can answer "is this ring better" themselves | S |
+| A8 | **Practice yard** | A puppet that shows damage per second, by skill and by stat. Players can answer "is this ring better" themselves. Built, see `expansion-roadmap.md` | S |
 | A9 | **A page to show** | Film of 40 seconds, ten pictures, a text for the press, made by script from the running game | S |
 | A10 | **Counting without spying** | How many start, reach the first undervault, and leave where. Built: sums of each day on the small server, a switch in the settings, and `public/privacy.md` | M |
 

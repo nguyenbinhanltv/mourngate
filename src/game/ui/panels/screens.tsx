@@ -4,6 +4,7 @@ import { localDay } from '../../run-rules';
 import { keepsSaves } from '../../systems/save';
 import { TIERS } from '../../systems/tiers';
 import { getIcon } from '../icons';
+import { companyWords } from '../tally';
 import { useGame } from '../use-game';
 import { Glyph, Logo, Rail, Rule } from './art';
 import { Effigy } from './item-art';
@@ -113,6 +114,7 @@ export function TitleScreen(): ReactNode {
 
 export function PauseMenu({ onClose }: { onClose: () => void }): ReactNode {
   const game = useGame();
+  const yard = game.world?.yard;
   const away = game.run !== null && game.run.kind !== 'campaign';
   const [telling, setTelling] = useState(false);
   return (
@@ -124,6 +126,7 @@ export function PauseMenu({ onClose }: { onClose: () => void }): ReactNode {
           <Btn kind="blood" data-autofocus onClick={onClose}>Continue</Btn>
           <Btn onClick={() => game.openPanel('settings')}>Settings</Btn>
           <Btn onClick={() => game.openPanel('help')}>Controls</Btn>
+          {yard?.open === 1 && <Btn onClick={() => { game.beginTrial(!yard.wanted); onClose(); }}>{companyWords(yard.wanted)}</Btn>}
           {OWN_SERVER && <Btn onClick={() => setTelling(true)}>Tell the ringer</Btn>}
           {away && <Btn onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}
           <Btn onClick={() => game.openPanel('title')}>Leave to title</Btn>

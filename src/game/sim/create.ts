@@ -13,6 +13,7 @@ import { createNav } from './nav';
 import {
   createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World,
 } from './world';
+import { createYard } from './yard';
 
 /**
  * Builds the whole sim state of one level. `stats` is kept by reference: recompute it in place when gear changes. Set
@@ -38,6 +39,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     bells: createBells(level),
     contract: createContract(level),
     fallen: createFallen(),
+    yard: createYard(),
     zone: 0,
     boss: -1,
     tier: { index: 0, hp: 1, damage: 1, xp: 1, loot: 1, affixes: 0 },
