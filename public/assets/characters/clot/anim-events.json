@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "character": "clot",
+  "height": 2.316,
+  "triangles": 8552,
+  "clips": {
+    "idle": {
+      "duration": 3.2,
+      "loop": true,
+      "events": []
+    },
+    "walk": {
+      "duration": 0.6667,
+      "loop": true,
+      "stride": 1.7,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack2": {
+      "duration": 2.0,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.clot.windup",
+          "socket": "Socket_Chest"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.475
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.475,
+          "id": "enemy.clot.attack",
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.55
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.8,
+          "end": 1
+        }
+      ]
+    },
+    "stun": {
+      "duration": 1.4,
+      "loop": true,
+      "events": []
+    },
+    "death": {
+      "duration": 0.9,
+      "loop": false,
+      "events": []
+    },
+    "spawn": {
+      "duration": 1.0,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.0,
+          "id": "wax.merge",
+          "socket": "Socket_Ground"
+        }
+      ]
+    }
+  }
+}

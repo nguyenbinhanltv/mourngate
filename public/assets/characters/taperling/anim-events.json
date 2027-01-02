@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "character": "taperling",
+  "height": 1.056,
+  "triangles": 4604,
+  "clips": {
+    "idle": {
+      "duration": 3.2,
+      "loop": true,
+      "events": []
+    },
+    "walk": {
+      "duration": 0.7,
+      "loop": true,
+      "stride": 0.7,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "run": {
+      "duration": 0.4,
+      "loop": true,
+      "stride": 1.5,
+      "events": [
+        {
+          "type": "footstep",
+          "t": 0.0,
+          "socket": "Socket_Ground"
+        },
+        {
+          "type": "footstep",
+          "t": 0.5,
+          "socket": "Socket_Ground"
+        }
+      ]
+    },
+    "attack1": {
+      "duration": 1.0333,
+      "loop": false,
+      "events": [
+        {
+          "type": "sfx_cue",
+          "t": 0.02,
+          "id": "enemy.taperling.windup",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "hit_start",
+          "t": 0.412
+        },
+        {
+          "type": "sfx_cue",
+          "t": 0.412,
+          "id": "enemy.taperling.attack",
+          "socket": "Socket_Head"
+        },
+        {
+          "type": "hit_end",
+          "t": 0.51
+        },
+        {
+          "type": "cancel_window",
+          "t": 0.74,
+          "end": 1
+        }
+      ]
+    },
+    "hit": {
+      "duration": 0.3,
+      "loop": false,
+      "events": []
+    },
+    "stun": {
+      "duration": 1.4,
+      "loop": true,
+      "events": []
+    },
+    "death": {
+      "duration": 0.7333,
+      "loop": false,
+      "events": []
+    },
+    "death2": {
+      "duration": 0.7333,
+      "loop": false,
+      "events": []
+    },
+    "spawn": {
+      "duration": 0.9,
+      "loop": false,
+      "events": []
+    }
+  }
+}

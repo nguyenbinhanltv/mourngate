@@ -933,6 +933,14 @@ function drowned(r: Rng, sec: number, f0: (t: number) => number, path: VowelPath
   t.each((c) => shape(c, (x) => 1 + 0.35 * gurgle(x)));
   return t.add(bubbles(r, sec, floor(26 * sec), [170, 700], env), 0.12);
 }
+/** The Clot: three throats that were never one, and wax in all of them. Nothing above the throat gets out. */
+function mouths(r: Rng, sec: number, f0: (t: number) => number, path: VowelPath, env: (t: number) => number): Buf {
+  const t = new Take(sec);
+  [1, 1.41, 0.76].forEach((k, i) => t.add(growl(r, { sec, f0: (x) => f0(x) * k * r.range(0.985, 1.015), tract: 0.56 + i * 0.09, path, env, sub: 0.5, rough: 0.6, breath: 0.6, jitter: 0.05, hard: 2.2 }), [1, 0.55, 0.7][i]!, i * 0.035));
+  t.add(whisper(r, sec, path, 0.6, env), 0.5);
+  const clog = wander(r, 13);
+  return unit(shape(filt(t.ch[0]!, 'lp', 1150, 0.7), (x) => 0.72 + 0.28 * clog(x)));
+}
 /** The bronze bell in the Cantor's chest. */
 const TOLL = 73.4;
 /** Dry wood or cord under load: slow stick-slip in short resonances. */
@@ -1060,6 +1068,15 @@ const RECIPES: Record<string, Recipe> = {
   'step.snow': step('snow'),
   'step.stone': step('stone'),
   'step.wet': step('wet'),
+  // A boot in soft wax: no stone, no buckle. It sinks in dull, and comes out with a short suck.
+  'step.wax': (r) => {
+    const t = new Take(0.46);
+    t.add(thump(0.12, 150, 68, 0.014, 0.022), 0.7).add(unit(shape(filt(noise(r, 0.16, 'pink'), 'lp', drop(1500, 420, 0.04)), swell(0.018, 0.012, 0.035))), 0.7);
+    t.add(bubbles(r, 0.2, 3, [260, 760], pluck(0.01, 0.1)), 0.4, 0.03);
+    const lift = r.range(0.19, 0.24);
+    t.add(unit(shape(filt(noise(r, 0.16, 'pink'), 'bp', line([0, 320], [0.11, 1250]), 2.6), (x) => (x / 0.11) ** 1.6 * min(1, max(0, 0.125 - x) / 0.015))), 0.42, lift).add(bubbles(r, 0.06, 1, [700, 1000], () => 1), 0.3, lift + 0.11);
+    return t.reverb('cell', 0.1);
+  },
 
   // --- Penitent skills ------------------------------------------------------------------------------------------------
   'skill.cindercleave.cast': (r, v) => inhale(0.34, 'fire')(r, v).take(swing(0.4, 0.23, 200, 1000, 0.5, 4)(r, v), 0.7),
@@ -1243,6 +1260,13 @@ const RECIPES: Record<string, Recipe> = {
     t.add(fire(r, 0.65, (x) => min(1, x / 0.02) * exp(-x / 0.13), 1.1), 0.7, 0.01);
     return t.reverb('cell', 0.16);
   },
+  // A blow into cold tallow: a heap with no flame in it. Dull, wet, nothing rings.
+  'impact.tallow': (r) => {
+    const t = new Take(0.4);
+    t.add(thump(0.28, 150 * r.range(0.92, 1.1), 54, 0.02, 0.05, 2.2), 0.9).add(unit(shape(filt(noise(r, 0.2, 'pink'), 'lp', drop(2100, 340, 0.04)), pluck(0.0015, 0.03))), 1.1);
+    t.add(unit(debris(r, 0.3, { count: 14, spread: 0.05, f: [220, 900], t: [0.006, 0.02], tone: 0.3 })), 0.7, 0.01).add(bubbles(r, 0.25, 5, [240, 780], pluck(0.02, 0.08)), 0.3, 0.02);
+    return t.reverb('cell', 0.13);
+  },
   'impact.crit': (r) => {
     const t = new Take(0.8);
     t.add(thump(0.5, 210, 48, 0.026, 0.085, 2.8), 0.9).add(snap(r, 0.004, 1400, 16000), 1.1);
@@ -1352,6 +1376,107 @@ const RECIPES: Record<string, Recipe> = {
     t.add(thump(1, 90, 32, 0.05, 0.22, 2.6), 1.15, 0.52).take(stone(r, v), 0.5, 0.52);
     for (let k = 0; k < 9; k++) t.take(bone(r, v), 0.55 * r.range(0.4, 1), 0.54 + r.next() ** 1.5 * 0.8);
     return t.add(unit(debris(r, 1.5, { count: 90, spread: 0.28, f: [600, 3300], t: [0.002, 0.012], tone: 0.7 })), 0.4, 0.55).reverb('crypt', 0.2);
+  },
+
+  // --- Wax of the undervaults -------------------------------------------------------------------------------------------
+  // No bell, no plank: dripping, and the dull pieces of something that was soft a moment ago.
+  'wax.set': (r) => {
+    const t = new Take(0.62);
+    // It tightens from the rim inwards: small cracks that come faster and then stop.
+    t.add(unit(filt(shape(reversed(debris(r, 0.34, { count: 60, spread: 0.11, f: [700, 3600], t: [0.001, 0.005], tone: 0.6 })), (x) => 0.3 + x * 2), 'lp', 5200)), 0.8);
+    t.add(unit(shards(r, 0.3, { count: 7, spread: 0.05, f: [520, 1500], t60: [0.03, 0.09] })), 0.6, 0.3).add(thump(0.16, 170, 92, 0.014, 0.03, 1.8), 0.55, 0.3);
+    return t.add(unit(shape(filt(noise(r, 0.4), 'hp', 3800), swell(0.3, 0.14, 0.05))), 0.16).reverb('cell', 0.16);
+  },
+  'wax.thaw': (r) => {
+    const t = new Take(0.75);
+    const warm = swell(0.3, 0.16, 0.24);
+    t.add(unit(shape(filt(noise(r, 0.75, 'pink'), 'lp', line([0, 400], [0.35, 1500], [0.7, 500])), warm)), 0.6).add(bubbles(r, 0.7, 22, [220, 760], warm), 0.8);
+    return t.add(fire(r, 0.6, swell(0.1, 0.06, 0.16), 1.1), 0.35).reverb('cell', 0.16);
+  },
+  'wax.shatter': (r) => {
+    const t = new Take(0.66);
+    t.add(thump(0.2, 165, 74, 0.014, 0.03, 2), 0.7).add(snap(r, 0.004, 500, 4200), 0.9);
+    // Pieces of a candle, not of a jug: low, short, no ring.
+    t.add(unit(shards(r, 0.5, { count: 20, spread: 0.07, f: [380, 1700], t60: [0.018, 0.06] })), 1, 0.004);
+    return t.add(unit(debris(r, 0.5, { count: 34, spread: 0.11, f: [500, 2600], t: [0.002, 0.009], tone: 0.4 })), 0.5, 0.05).reverb('cell', 0.18);
+  },
+  // Somebody has put a light out between two fingers.
+  'wax.out': (r) => {
+    const t = new Take(0.5);
+    t.add(snap(r, 0.0025, 900, 7000), 0.7).add(thump(0.12, 250, 110, 0.018, 0.022, 1.6), 0.6);
+    t.add(unit(shape(filt(noise(r, 0.45), 'hp', drop(2300, 4600, 0.12)), pluck(0.006, 0.075))), 0.6, 0.012);
+    return t.add(bubbles(r, 0.2, 2, [520, 900], () => 1), 0.25, r.range(0.16, 0.22)).reverb('crypt', 0.16);
+  },
+  // Three candles run together behind the hero's back. Nothing else in the game boils, so he knows it without looking.
+  'wax.merge': (r) => {
+    const t = new Take(1.55);
+    const swellUp = (x: number): number => min(1, x / 0.9) ** 1.3 * min(1, max(0, 1.1 - x) / 0.12);
+    t.add(unit(bubbles(r, 1.15, 74, [140, 620], swellUp)), 0.9).add(unit(bubbles(r, 1.1, 60, [520, 1700], swellUp)), 0.75);
+    t.add(unit(shape(filt(noise(r, 1.15, 'pink'), 'bp', line([0, 170], [1, 620]), 1.5), swellUp)), 0.65);
+    t.add(unit(shape(filt(noise(r, 1.15, 'brown'), 'lp', 140), swellUp)), 0.5);
+    return t.add(thump(0.55, 96, 40, 0.05, 0.13, 2.6), 1.1, 0.98).add(unit(shape(filt(noise(r, 0.3, 'pink'), 'lp', drop(1800, 300, 0.06)), pluck(0.003, 0.05))), 0.8, 0.98).reverb('crypt', 0.2);
+  },
+  // The heap gets up. Many mouths, and every one of them is full.
+  'wax.rise': (r) => {
+    const t = new Take(1.45);
+    t.add(mouths(r, 1.25, line([0, 40], [0.5, 66], [1.15, 48]), [[0, 'u'], [0.45, 'o'], [1.1, 'u']], swell(0.5, 0.26, 0.36)));
+    t.add(unit(shape(filt(noise(r, 0.8, 'pink'), 'bp', line([0, 220], [0.5, 900]), 2.2), (x) => (x / 0.5) ** 1.4 * min(1, max(0, 0.58 - x) / 0.06))), 0.45);
+    return t.add(bubbles(r, 1.2, 20, [150, 620], swell(0.45, 0.2, 0.4)), 0.3).reverb('crypt', 0.2);
+  },
+
+  // --- Taperling: an old candle on two cords. It has no voice, only a wick that spits ------------------------------------
+  'enemy.taperling.windup': (r) => {
+    const t = new Take(0.5);
+    const up = (x: number): number => (x / 0.4) ** 1.7 * min(1, max(0, 0.44 - x) / 0.04);
+    t.add(fire(r, 0.46, up, 1.3), 0.9).add(unit(shape(filt(noise(r, 0.46), 'bp', line([0, 900], [0.42, 3200]), 1.3), up)), 0.55);
+    return t.add(unit(creak(r, 0.4, line([0, 26], [0.4, 60]), 1.5, up)), 0.22).reverb('cell', 0.15);
+  },
+  'enemy.taperling.attack': (r) => {
+    const t = new Take(0.5);
+    t.add(whoosh(r, { sec: 0.22, apex: 0.05, lo: 500, hi: 1900, body: 0.25, edge: 0.1 }), 0.55);
+    t.add(unit(shape(filt(noise(r, 0.2, 'pink'), 'lp', drop(3000, 620, 0.03)), pluck(0.002, 0.022))), 0.7, 0.06).add(bubbles(r, 0.2, 5, [520, 1500], pluck(0.01, 0.06)), 0.3, 0.07);
+    return t.add(unit(shape(filt(noise(r, 0.4), 'hp', 2900), pluck(0.012, 0.09))), 0.4, 0.07).reverb('cell', 0.15);
+  },
+  'enemy.taperling.voice': (r) => {
+    const t = new Take(1);
+    const spit = wander(r, 9);
+    const env = (x: number): number => swell(0.4, 0.22, 0.3)(x) * (0.55 + 0.45 * spit(x));
+    t.add(fire(r, 1, env, 0.9), 0.8).add(whisper(r, 0.95, [[0, 'u'], [0.5, 'o'], [0.9, 'u']], 1.1, swell(0.45, 0.2, 0.25)), 0.35);
+    return t.add(bubbles(r, 0.2, 1, [640, 980], () => 1), 0.3, r.range(0.5, 0.75)).reverb('cell', 0.18);
+  },
+  'enemy.taperling.death': (r) => {
+    const t = new Take(0.72);
+    t.add(snap(r, 0.003, 700, 5200), 0.75).add(unit(shards(r, 0.2, { count: 5, spread: 0.025, f: [700, 1700], t60: [0.02, 0.05] })), 0.5);
+    t.add(unit(shape(filt(noise(r, 0.35, 'pink'), 'lp', drop(2400, 400, 0.07)), swell(0.03, 0.02, 0.06))), 0.7, 0.03).add(thump(0.14, 180, 84, 0.018, 0.028), 0.5, 0.05);
+    // What is left of it drips.
+    for (const at of [0.3, 0.3 + r.range(0.12, 0.2)]) t.add(bubbles(r, 0.1, 1, [480, 900], () => 1), 0.32, at);
+    return t.reverb('cell', 0.2);
+  },
+
+  // --- Clot: a heap of half-molten bodies --------------------------------------------------------------------------------
+  'enemy.clot.windup': (r) => {
+    const t = new Take(1.15);
+    const heave = (x: number): number => (x / 0.85) ** 1.2 * min(1, max(0, 1 - x) / 0.1);
+    t.add(mouths(r, 1.02, line([0, 44], [0.85, 92]), [[0, 'u'], [0.5, 'o'], [0.85, 'a']], heave));
+    return t.add(unit(shape(filt(noise(r, 1, 'pink'), 'bp', line([0, 200], [0.9, 820]), 2), heave)), 0.5).add(bubbles(r, 0.95, 26, [160, 700], heave), 0.35).reverb('crypt', 0.16);
+  },
+  'enemy.clot.attack': (r) => {
+    const t = new Take(1.35);
+    t.add(thump(1, 104, 30, 0.05, 0.2, 3), 1.25).add(unit(shape(filt(noise(r, 0.6, 'pink'), 'lp', drop(4200, 420, 0.11)), pluck(0.002, 0.1))), 1.6);
+    t.add(unit(debris(r, 1, { count: 60, spread: 0.17, f: [240, 1300], t: [0.005, 0.02], tone: 0.3 })), 0.65, 0.04).add(bubbles(r, 0.9, 30, [180, 900], pluck(0.05, 0.25)), 0.4, 0.08);
+    return t.each((c) => drive(unit(c), 1.7)).reverb('crypt', 0.18);
+  },
+  'enemy.clot.voice': (r) => {
+    const t = new Take(1.6);
+    t.add(mouths(r, 1.5, line([0, 42], [0.6, 54], [1.4, 38]), [[0, 'u'], [0.7, 'o'], [1.4, 'u']], swell(0.55, 0.3, 0.42)));
+    return t.add(bubbles(r, 1.4, 12, [170, 620], swell(0.6, 0.3, 0.4)), 0.35).reverb('crypt', 0.2);
+  },
+  'enemy.clot.death': (r) => {
+    const t = new Take(1.8);
+    t.add(mouths(r, 1, drop(96, 38, 0.35), [[0, 'a'], [0.4, 'o'], [0.9, 'u']], pluck(0.04, 0.32)), 0.85);
+    // It falls in on itself and runs out over the floor.
+    t.add(thump(0.7, 92, 34, 0.05, 0.15, 2.4), 1, 0.3).add(unit(shape(filt(noise(r, 1.3, 'pink'), 'lp', drop(2200, 340, 0.3)), swell(0.35, 0.1, 0.32))), 0.9);
+    return t.add(bubbles(r, 1.5, 60, [140, 760], swell(0.5, 0.2, 0.42)), 0.55, 0.1).reverb('crypt', 0.2);
   },
 
   // --- Oathbound: hollow iron -----------------------------------------------------------------------------------------
@@ -2211,7 +2336,8 @@ function ffmpeg(args: string[], input?: Buffer): Buffer {
 }
 /** Opus at 48 kHz; mono effects stay transparent at 56 kbit/s, beds have no highs to protect. */
 export function encode(ch: readonly Buf[], def: CueDef, file: string): void {
-  const rate = def.loop ? (def.category === 'music' ? 64 : 48) : def.channels === 2 ? 80 : def.category === 'voice' ? 40 : 56;
+  // Wax has no highs to lose either.
+  const rate = def.loop ? (def.category === 'music' ? 64 : 48) : def.channels === 2 ? 80 : def.category === 'voice' || def.group === 'wax' ? 40 : 56;
   ffmpeg(['-f', 'wav', '-i', 'pipe:0', '-c:a', 'libopus', '-b:a', `${rate}k`, '-vbr', 'on', '-compression_level', '10', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', file], wav(ch));
 }
 /** Any audio file to 48 kHz channels. */

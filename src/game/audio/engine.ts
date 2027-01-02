@@ -7,11 +7,12 @@ import { BellEnd, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, Cont
 import { clamp, clamp01, lerp } from '../core/math';
 import { Rng } from '../core/rng';
 import { BELL, NAIL } from '../sim/tuning';
+import { inSoft } from '../sim/wax';
 import type { World } from '../sim/world';
 import { isToll, tollRule, tollStrength } from '../render/bell-look';
 import { staysInWeb } from '../render/web';
 import {
-  ALL_THERE, ATTACK, BREAK, CAST, CONTRACT_GAIN, CONTRACT_SOUNDS, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, LAST_GAIN, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, OWN_NAIL, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SUMMONS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
+  ALL_THERE, ATTACK, BREAK, CAST, CONTRACT_GAIN, CONTRACT_SOUNDS, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, LAST_GAIN, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, OWN_NAIL, PICKUP, Q, REACTION, RISE_AFTER, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SUMMONS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
   TOLL_RATE, VOICE, VOICES, WAX_SOUND, WINDUP,
 } from './cues';
 import { closeLoop, type LoopSource, Music } from './music';
@@ -651,6 +652,7 @@ class Engine implements AudioEngine {
     if (key === this.warmed) return;
     this.warmed = key;
     void this.warmup(classId, boss);
+    if (w.level.wax) for (let i = 0; i < CUES.length; i++) if (CUES[i]!.group === 'wax') this.bank.request(i);
     if (w.level.contract) for (const cue of CONTRACT_SOUNDS[w.level.contract.kind]!) this.bank.request(cue);
   }
 
@@ -695,7 +697,8 @@ class Engine implements AudioEngine {
         }
         break;
       case Ev.EnemySpawn:
-        if (w.enemies.state[e.a] === EnemyState.Spawn) this.emit(Q.emerge, x, z);
+        // A Clot has told of itself already: it comes out of wax, not out of the ground.
+        if (w.enemies.state[e.a] === EnemyState.Spawn && e.b !== EnemyType.Clot) this.emit(Q.emerge, x, z);
         if (w.enemies.tier[e.a] === Tier.Elite && e.b !== EnemyType.Puppet && levelAt(x - this.lx, z - this.lz) > 0.35) this.emit(Q.elite, x, z);
         break;
       case Ev.EnemyAttack:
@@ -806,12 +809,13 @@ class Engine implements AudioEngine {
         break;
       case Ev.Wax:
         if (e.flags & WaxFlag.ByHero || e.a === WaxBeat.Merge) this.emit(WAX_SOUND[e.a] ?? -1, x, z);
+        if (e.a === WaxBeat.Merge) this.later(w, Q.waxRise, x, z, RISE_AFTER);
         break;
       case Ev.Gate:
         this.emit(e.b ? Q.gateOpen : Q.gateClose, x, z);
         break;
       case Ev.Footstep:
-        this.emit(MOODS[mood].step, x, z);
+        this.emit(inSoft(w, x, z) ? Q.stepWax : MOODS[mood].step, x, z);
         break;
       case Ev.Reaction:
         this.emit(REACTION[e.b] ?? -1, x, z);

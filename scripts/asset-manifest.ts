@@ -25,7 +25,7 @@ export const ASSETS_DIR = fileURLToPath(new URL('../public/assets', import.meta.
 export const LOCK_FILE = 'studio-lock.json';
 
 /** Enemies whose model is still being made: the game draws the figure of character-loader.ts. Whoever adds the file takes its name out of here. */
-export const UNMADE: readonly string[] = ['taperling', 'clot'];
+export const UNMADE: readonly string[] = [];
 /** Folders under characters/. */
 export const CHARACTERS: readonly string[] = [...HERO_ASSET, ...ENEMY_ASSET.filter((id) => !UNMADE.includes(id))];
 
@@ -46,6 +46,8 @@ export const CHARACTER_BUDGET: Readonly<Record<string, Budget>> = {
   oathbound: { triangles: 14_000, joints: 40, materials: 1, texture: 1024 },
   cantor: { triangles: 80_000, joints: 80, materials: 3, texture: 2048 },
   wright: { triangles: 60_000, joints: 80, materials: 1, texture: 2048 },
+  taperling: { triangles: 6_000, joints: 30, materials: 1, texture: 1024 },
+  clot: { triangles: 12_000, joints: 30, materials: 1, texture: 1024 },
   puppet: { triangles: 3_000, joints: 12, materials: 1, texture: 512 },
 };
 

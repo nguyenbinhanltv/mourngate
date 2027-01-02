@@ -21,8 +21,8 @@ import { pictureSlot } from './wardrobe';
  */
 export const LATE_FOES = {
   votary: { height: 2.297, glow: 1.15 }, oathbound: { height: 1.926, glow: 0 }, hauler: { height: 2.726, glow: 0 }, cantor: { height: 7.094, glow: 0.32 }, wright: { height: 4.59, glow: 2.6 },
-  // Only in the wax works of an undervault. Neither has a file yet: until then each is the figure of character-loader.ts, and these are the numbers planned for it.
-  taperling: { height: 1.05, glow: 2.4 }, clot: { height: 2.2, glow: 0 },
+  // Only in the wax works of an undervault.
+  taperling: { height: 1.056, glow: 2.2 }, clot: { height: 2.316, glow: 0 },
   // Nobody meets it on a road: whoever goes to the yard waits for it there.
   puppet: { height: 1.729, glow: 0 },
 } as const;

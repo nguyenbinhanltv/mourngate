@@ -75,6 +75,8 @@ Metres. "Height" is the highest point in the rest pose and goes into `anim-event
 | `cantor` | Osmund, the Drowned Cantor | 7 | arm span 8.5 | 7 | 1.8 | 80,000 | 80 | 3 | 2048 |
 | `wright` | Wystan, the Blind Coffinwright | 4.9 | maul to elbow 3.4 | 5 | 1.35 | 60,000 | 80 | 1 | 2048 |
 | `puppet` | Practice Puppet | 1.73 | beam of its frame 1.2 | 1.6 | 0.34 | 3,000 | 12 | 1 | 512 |
+| `taperling` | Taperling | 1.05 | skirt 0.3 | 1.05 | 0.3 | 6,000 | 30 | 1 | 1024 |
+| `clot` | Clot | 2.2 | as wide as high | 2.2 | 0.72 | 12,000 | 30 | 1 | 1024 |
 <!-- /table:characters -->
 
 * `oathbound` is both the soldier and the elite: the game scales champions by 1.12 and elites by 1.28 and adds the rim light. Model the soldier.
@@ -258,6 +260,33 @@ Lengths are for attack speed 1. Times are shares of the clip, seconds in bracket
 | `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
 | `hit` | flinch | 0.6 |  |  |  |  |  | `idle` |
 | `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
+
+### `taperling`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 0.5 | yes |  |  |  | 0.7 | `run` |
+| `run` | fast way | 0.33 | yes |  |  |  | 1.5 | `walk` |
+| `attack1` | scald | 1.02 |  | 0.412 (0.42 s) | 0.51 (0.52 s) |  |  | must exist |
+| `hit` | flinch | 0.3 |  |  |  |  |  | `idle` |
+| `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+| `spawn` | entering | 0.9 |  |  |  |  |  | `idle` |
+| `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
+
+### `clot`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `walk` | slow way | 0.86 | yes |  |  |  | 1.2 | `run` |
+| `run` | fast way | 0.38 | yes |  |  |  | 1.7 | `walk` |
+| `attack2` | slump | 2 |  | 0.475 (0.95 s) | 0.55 (1.1 s) |  |  | `attack1` |
+| `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
+| `death` | dying, stays on the ground | 0.75 |  |  |  |  |  | `stun` |
+| `spawn` | entering | 0.9 |  |  |  |  |  | `idle` |
+| `death2` | second way to die | 0.75 |  |  |  |  |  | `death` |
 <!-- /table:clips -->
 
 #### The leap: `ultimate` of the `penitent`
@@ -592,6 +621,8 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `cantor` | 8.53 x 5.29 x 7.1 | 47,634 | 65 | attack1 1.73 s strike 0.49, attack2 2.27 s strike 0.51, attack3 1.87 s strike 0.51, death 3.6 s, hit 0.37 s, idle 3.2 s, roar 2.2 s strike 0.5, run 0.97 s, spawn 3.2 s, special1 3.8 s strike 0.34, special2 4.1 s strike 0.22, special3 3 s strike 0.33, stun 1.4 s, walk 1.2 s |
 | `wright` | 3.47 x 6.03 x 4.6 | 49,905 | 53 | attack1 1.8 s strike 0.53, attack2 1.5 s strike 0.23, attack3 3.07 s strike 0.38, death 4 s, idle 3.2 s, roar 2.4 s, run 0.5 s, spawn 1.97 s, special1 3.1 s strike 0.65, special2 2 s strike 0.55, special3 1.8 s strike 0.61, stun 1.4 s, walk 1 s |
 | `puppet` | 1.19 x 0.68 x 1.73 | 2,425 | 7 | hit 0.6 s, idle 4 s, stun 2 s |
+| `taperling` | 0.29 x 0.29 x 1.06 | 4,604 | 14 | attack1 1.03 s strike 0.41, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.4 s, spawn 0.9 s, stun 1.4 s, walk 0.7 s |
+| `clot` | 2.06 x 2.29 x 2.32 | 8,552 | 15 | attack2 2 s strike 0.48, death 0.9 s, idle 3.2 s, spawn 1 s, stun 1.4 s, walk 0.67 s |
 | `weapon-greatsword` | 0.42 x 0.08 x 1.72 | 2,970 |  |  |
 | `weapon-flail_censer` | 0.34 x 0.35 x 1.22 | 2,700 |  |  |
 | `weapon-warhammer` | 0.46 x 0.29 x 1.52 | 2,586 |  |  |
