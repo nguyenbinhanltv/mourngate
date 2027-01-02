@@ -8,6 +8,7 @@ import { areaScale, damageEnemy, damageHero, feedback, gainResource, hasMod, pus
 import { skillSource, Source } from './ledger';
 import { lineOfSight, queryEnemies } from './nav';
 import { FROST, MODS, SKILLS } from './tuning';
+import { waxHears } from './wax';
 import { HIT_WORDS, NO_SLOT, type World } from './world';
 
 export interface ProjectileSpec {
@@ -252,7 +253,9 @@ function hitEnemies(w: World, i: number, ax: number, az: number, bx: number, bz:
   const e = w.enemies;
   const radius = p.radius[i]!;
   breakAlong(w, ax, az, bx, bz, radius);
-  const n = queryEnemies(w, (ax + bx) / 2, (az + bz) / 2, radius + Math.hypot(bx - ax, bz - az) / 2, near);
+  const reach = radius + Math.hypot(bx - ax, bz - az) / 2;
+  waxHears(w, (ax + bx) / 2, (az + bz) / 2, 0, reach, Math.PI, p.dtype[i]!, p.dtype[i] === DamageType.Frost);
+  const n = queryEnemies(w, (ax + bx) / 2, (az + bz) / 2, reach, near);
   for (;;) {
     let target = -1;
     let first = 2;

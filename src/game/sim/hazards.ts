@@ -8,6 +8,7 @@ import { applyStatus, areaScale, damageEnemy, damageHero, debuffHero, feedback, 
 import { skillSource, Source } from './ledger';
 import { lineOfSight, queryEnemies } from './nav';
 import { HAZARD, MODS, SKILLS } from './tuning';
+import { waxHearsArea } from './wax';
 import { HIT_WORDS, NO_SLOT, type HazardPool, type World } from './world';
 
 /**
@@ -276,6 +277,7 @@ function strikeEnemies(w: World, i: number): void {
   const e = w.enemies;
   if (h.kind[i] === HazardKind.HeroSanctuary) healInside(w, i);
   if (h.damage[i] === 0 && h.status[i] === 0) return;
+  waxHearsArea(w, i);
   const x = h.x[i]!;
   const z = h.z[i]!;
   const once = h.tickEvery[i] === 0;

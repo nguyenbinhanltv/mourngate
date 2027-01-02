@@ -12,7 +12,7 @@ Written on 2027-01-02. The owner has chosen groups A, B and C, in this order, al
 
 | | Today (M) |
 |---|---|
-| Common enemies | 4 |
+| Common enemies | 4, and the two of wax since B1 was begun |
 | Great enemies | 2 |
 | Regions | 3 moods, one hand-made road, one kind of undervault |
 | People to talk to, story, tasks that last longer than a run | none |
@@ -60,11 +60,11 @@ The four materials of the art bible give four regions. Each has its own rule in 
 
 | | Feature | What it is, and why | Size |
 |---|---|---|---|
-| B1 | **The Chandlers' Ward** (wax) | A quarter that melts. Fire opens walls of wax and leaves ground that slows; frost makes it hard to walk on again | L |
+| B1 | **The Chandlers' Ward** (wax) | A quarter that melts. Fire opens walls of wax and leaves ground that slows; frost makes it hard to walk on again. **Begun**: the rule and the first two enemies are in the undervaults, the quarter itself is not (`wax.md`) | L |
 | B2 | **The Nailworks** (nails) | Foundries with hammers that fall in time. Who knows the beat lets them strike the enemy | L |
 | B3 | **The Undertow** (water) | Halls where the tide comes and goes. At high water one fights on the biers and the pews | L |
 | B4 | **The Field of Bells** (bells) | A snowfield where the fallen bells of the abbey lie. Loud skills wake what sleeps beneath | L |
-| B5 | **Eight more families** | *Taperlings*: small, many, run together into a big one when they melt. *Bell divers*: safe beneath their bell until it is knocked off. *Coopers*: shut a fallen foe in a barrel and roll it at you. *Ferriers*: pull you along with a wave. *Bellhounds*: hunt the loudest skill. *Ash moths*: eat the light round the hero. *Sextons*: carry the dead to one another. *The Hollow Choir*: sing your own last skill back | M each pair |
+| B5 | **Eight more families** | *Taperlings*: small, many, run together into a big one when they melt (built, `wax.md`). *Bell divers*: safe beneath their bell until it is knocked off. *Coopers*: shut a fallen foe in a barrel and roll it at you. *Ferriers*: pull you along with a wave. *Bellhounds*: hunt the loudest skill. *Ash moths*: eat the light round the hero. *Sextons*: carry the dead to one another. *The Hollow Choir*: sing your own last skill back | M each pair |
 | B6 | **Four great enemies** | *The Chandler*, whose arena melts away. *The Nailsmith*, who forges the weapon he strikes with next before your eyes. *The Ferryman*, who fights on a sinking boat. *The Abbess Below*, seen only in the water until the last third | L each |
 | B7 | **Twenty with a name** | Elites with a name, one rule of their own and one item only they leave | M |
 | B8 | **The Ringers' Rest** | A place with people instead of an anvil at the road: smith, chandler, ferrywoman, a child who counts the bells. It fills up as the hero frees them | L |

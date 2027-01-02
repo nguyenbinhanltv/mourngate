@@ -34,6 +34,14 @@ describe('the sim under full load', () => {
     for (const ms of report.contractMs) expect(ms).toBeLessThan(0.02);
   });
 
+  it('does the same on a floor full of wax, and asks for it in less than 0.05 ms', () => {
+    const { windows, heapBefore, heapAfter, ms, clots } = report.wax;
+    expect(ms).toBeLessThan(0.05);
+    expect(windows.reduce((a, b) => a + b, 0) / windows.length).toBeLessThan(0.6);
+    expect(clots).toBeGreaterThan(0);
+    expect(heapAfter - heapBefore).toBeLessThan(1_000_000);
+  });
+
   it('keeps nothing: the heap does not grow over 20000 steps', () => {
     // The ground fills up with items and the engine compiles a little more: about half a megabyte. 50 bytes a step would show.
     expect(report.heapAfter - report.heapBefore).toBeLessThan(1_000_000);

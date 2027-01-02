@@ -1,4 +1,4 @@
-import { EnemyType, Life, Rarity, Slot, Tier, type RarityT } from './core/ids';
+import { DamageType, EnemyType, Life, Rarity, Slot, Tier, type RarityT } from './core/ids';
 import type { Game } from './game';
 import { rollAffixes } from './sim/affixes';
 import { damageEnemy } from './sim/combat';
@@ -7,7 +7,8 @@ import { spawnEnemy } from './sim/enemies';
 import { placeHero } from './sim/hero';
 import { dropItem } from './sim/loot';
 import { nearestOpen, type Vec2 } from './sim/nav';
-import { ENEMIES } from './sim/tuning';
+import { ENEMIES, WAX } from './sim/tuning';
+import { clearWax, pour, waxHears } from './sim/wax';
 import type { World } from './sim/world';
 import { generateItem } from './systems/item-gen';
 import { xpForLevel } from './systems/stats-compute';
@@ -38,6 +39,27 @@ export function createDebugCommands(game: Game, toggleBot: () => boolean): Debug
     spawnElite() {
       const w = world();
       spawnNear(w, w.rng.chance(0.5) ? EnemyType.Oathbound : EnemyType.Hauler, Tier.Elite, rollAffixes(w.rng, Tier.Elite, 2), 5, 8);
+    },
+    spawnWax() {
+      const w = world();
+      // The command works in every place. Only those with wax works have it by themselves.
+      w.wax.on = true;
+      for (let i = 0; i < 6; i++) spawnNear(w, EnemyType.Taperling, Tier.Normal, 0, 3, 6);
+      spawnNear(w, EnemyType.Clot, Tier.Normal, 0, 6, 9);
+    },
+    pourWax() {
+      const w = world();
+      w.wax.on = true;
+      pour(w, w.hero.x, w.hero.z, WAX.slump.r, WAX.slump.seconds);
+    },
+    touchWax(frost) {
+      const { x, z } = world().hero;
+      waxHears(world(), x, z, 0, 6, Math.PI, frost ? DamageType.Frost : DamageType.Fire, false);
+    },
+    toggleWax() {
+      const { wax } = world();
+      if (wax.on) clearWax(world());
+      return (wax.on = !wax.on);
     },
     async spawnBoss(type = EnemyType.Boss) {
       const { boss, enemies, level } = world();

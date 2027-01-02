@@ -11,6 +11,7 @@ import { freeHazard } from './hazards';
 import { dropGlobe, dropLoot, dropMaterial, dropPotion } from './loot';
 import { isOpen, lineOfSight, nearestOpen, sampleFlow, setGate, walkLine, type Vec2 } from './nav';
 import { AI, BOSS_RUSH, DIRECTOR, ENEMIES, WAVES } from './tuning';
+import { clearWax } from './wax';
 import { CONTRACT_GROUP, type World } from './world';
 
 /**
@@ -475,6 +476,7 @@ function resetEncounter(w: World): void {
   freeEnemy(w, w.boss);
   w.boss = -1;
   clearWeb(w.director.boss);
+  clearWax(w);
   for (let i = 0; i < e.cap; i++) if (e.life[i] === Life.Alive && e.group[i]! < 0) freeEnemy(w, i);
   for (let k = 0; k < w.hazards.cap; k++) if (w.hazards.active[k] && w.hazards.team[k] === 1) freeHazard(w, k);
   turnTo(w.director, Encounter.Waiting);

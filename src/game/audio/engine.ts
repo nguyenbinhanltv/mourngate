@@ -3,7 +3,7 @@ import type { ZoneMood } from '@/contracts/level';
 import type { GameSettings } from '../api';
 import { json, readAsset } from '../core/asset-file';
 import { Ev, type GameEvent, HitFlag } from '../core/events';
-import { BellEnd, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
+import { BellEnd, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, Rarity, Slot, Tier, WaxBeat, WaxFlag } from '../core/ids';
 import { clamp, clamp01, lerp } from '../core/math';
 import { Rng } from '../core/rng';
 import { BELL, NAIL } from '../sim/tuning';
@@ -12,7 +12,7 @@ import { isToll, tollRule, tollStrength } from '../render/bell-look';
 import { staysInWeb } from '../render/web';
 import {
   ALL_THERE, ATTACK, BREAK, CAST, CONTRACT_GAIN, CONTRACT_SOUNDS, type CueGroup, CUES, cueIndex, DEATH, DROP, ELEMENT, HAZARD, LAND, LAST_GAIN, LAST_RATE, MATERIAL, MAX_ATTACKS, MOODS, OWN_NAIL, PICKUP, Q, REACTION, type Scene, SCENES, SHOT, SHOT_HIT, STORM_SECONDS, SUMMONS, SWING, TAIL, TAIL_DELAY, TOLL_GAIN,
-  TOLL_RATE, VOICE, VOICES, WINDUP,
+  TOLL_RATE, VOICE, VOICES, WAX_SOUND, WINDUP,
 } from './cues';
 import { closeLoop, type LoopSource, Music } from './music';
 import { synthesize, synthRate } from './synth';
@@ -803,6 +803,9 @@ class Engine implements AudioEngine {
         this.emit(Q.bound, x, z);
         if (!this.wasBound) this.later(w, VOICES[w.enemies.type[e.a]!]!.bound, x, z, 0.5);
         this.wasBound = true;
+        break;
+      case Ev.Wax:
+        if (e.flags & WaxFlag.ByHero || e.a === WaxBeat.Merge) this.emit(WAX_SOUND[e.a] ?? -1, x, z);
         break;
       case Ev.Gate:
         this.emit(e.b ? Q.gateOpen : Q.gateClose, x, z);

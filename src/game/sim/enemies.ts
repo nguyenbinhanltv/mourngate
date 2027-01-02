@@ -14,8 +14,9 @@ import { attackCause, blame } from './ledger';
 import { castCircle, hashEnemy, isOpen, lineOfSight, moveCircle, nearestOpen, queryEnemies, rebuildHash, sampleFlow, syncBreakables, updateFlow, walkLine, type Vec2 } from './nav';
 import { projectileSpec, spawnProjectile } from './projectiles';
 import { inSight, roomFor } from './sight';
-import { AI, COMBAT, DUNGEON, ELITE_RING, ENEMIES, HAZARD, MODS, NAV, SIGHT, STATUS, TIER_SCALE, type EnemyAttack, type EnemyDef } from './tuning';
+import { AI, COMBAT, DUNGEON, ELITE_RING, ENEMIES, HAZARD, MODS, NAV, SIGHT, STATUS, TIER_SCALE, WAX, type EnemyAttack, type EnemyDef } from './tuning';
 import { AFFIX_SLOTS, ATTACK_SLOTS, REACTION_COUNT, type EnemyPool, type World } from './world';
+import { pour, tallowFalls, waxPace } from './wax';
 import { stepPuppet } from './yard';
 
 /**
@@ -42,6 +43,8 @@ export const LOCO: Record<number, Loco> = {
   [EnemyType.Boss]: { walk: 4.5, run: 7, idle: 0.25, runFrom: 5.5 },
   [EnemyType.Wright]: { walk: 3, run: 6, idle: 0.31, runFrom: 5.5 },
   [EnemyType.Puppet]: { walk: 1, run: 1, idle: 1, runFrom: 1 },
+  [EnemyType.Taperling]: { walk: 1, run: 2, idle: 0.6, runFrom: 2 },
+  [EnemyType.Clot]: { walk: 1.7, run: 3, idle: 0.3, runFrom: 3 },
 };
 
 interface Tokens {
@@ -314,7 +317,9 @@ const swift = (w: World): boolean => (w.tier.affixes & DungeonAffix.swiftDead) !
 export function paceOf(w: World, i: number, def: EnemyDef): number {
   const e = w.enemies;
   let v = def.speed * (1 + (e.seed[i]! * 2 - 1) * AI.speedSpread) * paceShare(w, i);
-  if (e.chill[i]! > 0) v *= 1 - STATUS.chillSlow;
+  const chilled = e.chill[i]! > 0 ? 1 - STATUS.chillSlow : 1;
+  // A great enemy wades through it.
+  v *= e.tier[i] === Tier.Boss ? chilled : waxPace(w, e.x[i]!, e.z[i]!, chilled);
   if (has(w, i, Affix.Hasted)) v *= FRENZIED.speed;
   if (swift(w)) v *= DUNGEON.swiftDead.speed;
   return v;
@@ -524,10 +529,12 @@ function strike(w: World, i: number, atk: EnemyAttack, style: number, dt: number
   } else if (style === Style.Mortar) {
     x = e.aimX[i]!;
     z = e.aimZ[i]!;
+    if (e.type[i] === EnemyType.Votary) tallowFalls(w, x, z);
   } else if (style === Style.Slam) {
     x += Math.sin(yaw) * atk.p.ahead! * e.scale[i]!;
     z += Math.cos(yaw) * atk.p.ahead! * e.scale[i]!;
     w.events.push(Ev.Shake, 0, 0, x, z, 0, 0, COMBAT.trauma.heavy);
+    if (e.type[i] === EnemyType.Clot) pour(w, x, z, WAX.slump.r, WAX.slump.seconds);
   }
   enter(e, i, EnemyState.Active, active);
   // A leap lands at its end.

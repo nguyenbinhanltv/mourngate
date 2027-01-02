@@ -21,6 +21,7 @@ import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, sy
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
 import { sightTo } from './sight';
 import { AI, BELL, COMBAT, ENEMIES, FROST, HELP, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SETS, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { waxHears, waxPace } from './wax';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /**
@@ -832,6 +833,8 @@ function gallowsChains(w: World, def: SkillDef, step: SkillStep): void {
   groundTarget(w, def.range);
   const x = at.x;
   const z = at.z;
+  // They seize their victims one by one and leave no field, so nothing else tells the floor of them.
+  waxHears(w, x, z, 0, r, Math.PI, def.dtype, false);
   const n = catchAround(w, x, z, r);
   const total = hasPower(w, LegendaryPower.shackledSaint) ? catchMore(w, x, z, n) : n;
   const gatherX = drag ? h.x + h.dirX * def.p.feet! : x;
@@ -1366,7 +1369,7 @@ function walk(w: World, input: HeroInput, dt: number): void {
     chooseWay(w, input);
     if (h.state === HeroState.Attack) pace *= skillOf(h, h.slot).moveWhile;
   }
-  if (h.buffs[BuffId.Chilled]! > 0) pace *= 1 - HERO.chilledSlow;
+  pace *= waxPace(w, h.x, h.z, h.buffs[BuffId.Chilled]! > 0 ? 1 - HERO.chilledSlow : 1);
   if (h.buffs[BuffId.Aegis]! > 0 && h.classId === ClassId.Penitent && hasMod(w, Slot.Guard, SkillMod.cleansing)) pace *= 1 + MODS.cleansing.move;
   h.moveX = want.x;
   h.moveZ = want.z;

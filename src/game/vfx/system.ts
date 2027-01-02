@@ -1,6 +1,6 @@
 import type { VfxParams, VfxPreset } from '@/contracts/vfx-preset';
 import { Ev, HitFlag, type GameEvent } from '../core/events';
-import { BellEnd, BellRule, BreakableKind, BuffId, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, FallenState, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import { BellEnd, BellRule, BreakableKind, BuffId, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, FallenState, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier, WaxBeat, WaxFlag } from '../core/ids';
 import { BELL_LIGHT, isToll, tollRule, tollStrength } from '../render/bell-look';
 import type { Stage, Vfx } from '../render/types';
 import { staysInWeb } from '../render/web';
@@ -31,6 +31,8 @@ const HOLD = 1e-4;
 const STAR_CAST = 3;
 /** Metres above the floor where missiles burst. */
 const SHOT_HEIGHT = 1.05;
+/** Of a lump on the floor. */
+const WICK_HEIGHT = 0.3;
 /** Reach of the ring that a leaping hero leaves behind, metres. */
 const LIFTOFF = 2.1;
 /** Seconds after his death when Wystan closes the lid over himself. */
@@ -376,7 +378,8 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     }
     p.y = ENEMIES[e.b]!.height * 0.45;
     p.power = 0.85 + e.v * 0.5 + (e.w >= Tier.Elite ? 0.4 : 0) + (e.b === EnemyType.Hauler ? 0.5 : 0);
-    start(e.b === EnemyType.Votary ? 'waxsplash' : e.b === EnemyType.Husk ? 'bloodburst' : 'boneburst', p);
+    if (e.b === EnemyType.Taperling) p.power *= 0.6;
+    start(e.b === EnemyType.Votary || e.b === EnemyType.Taperling || e.b === EnemyType.Clot ? 'waxsplash' : e.b === EnemyType.Husk ? 'bloodburst' : 'boneburst', p);
     if (w.enemies.tier[e.a]! < Tier.Elite && !(e.flags & HitFlag.Crit)) return;
     p.y = 0;
     start('emberdeath', p);
@@ -575,6 +578,16 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     stage.lights.flash(x, 1.2, z, 0xffb060, 26 * U.flashes.value, 7, 0.9);
   };
 
+  /** What the floor says for itself is in render/wax-view.ts. Here is what flies. */
+  const waxTurns = (e: GameEvent): void => {
+    const { x, z } = e;
+    if (e.a === WaxBeat.Out) particles.emit(E.soot, x, WICK_HEIGHT, z, 2, 0, 1, 0, 0.5);
+    else if (e.a === WaxBeat.Off) {
+      particles.emit(E.bone, x, 0.15, z, 12, 0, 1, 0, 1.1);
+      particles.emit(E.dust, x, 0.1, z, 2, 0, 1, 0, 0.5);
+    } else if (e.a === WaxBeat.Set && e.flags & WaxFlag.ByHero) particles.emit(E.mist, x, 0.12, z, e.b ? 1 : 4, 0, 0.3, 0, e.v * 0.6);
+  };
+
   const onHero = (id: string, radius: number, w: World): void => {
     const s = start(id, fill(w.hero.x, w.hero.z, 0, 1, radius));
     if (s) s.follow = Follow.Hero;
@@ -606,6 +619,10 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
           p.variant = e.b === EnemyType.Wright && w.director.mode !== 'bossrush' ? 0 : 1;
           p.duration = BOSS.introSeconds * SCRIPTS[e.b]!.ai.riseShare;
           start('gravespawn', p);
+        } else if (e.b === EnemyType.Clot) {
+          const p = fill(e.x, e.z, 0, 0, 1);
+          p.power = 1.5;
+          start('waxsplash', p);
         } else if (e.v > 0) {
           start('gravespawn', fill(e.x, e.z, e.dx, e.dz, 0.9));
           if (w.level.contract?.kind === ContractKind.Rope && w.enemies.group[e.a] === CONTRACT_GROUP) pulledUp(w, e);
@@ -671,6 +688,8 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       case Ev.BellOver:
         if (e.v !== BellEnd.HeroFell) bellRing(e.x, e.z, e.b, CALL_REACH.over, 0);
         return;
+      case Ev.Wax:
+        return waxTurns(e);
       case Ev.Contract:
         if (e.a === ContractKind.Grave ? e.b === ContractState.Kept : e.a === ContractKind.Lid && (e.b === ContractState.Running || (e.b === ContractState.Lost && e.v === ContractEnd.HeroFell))) lidMoves(w);
         return;

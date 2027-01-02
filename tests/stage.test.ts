@@ -321,7 +321,7 @@ describe('Views', () => {
     const cam = { setFraming: (v: number) => framing.push(v), update() {}, shake() {}, snap() {}, setShakeScale() {} };
     const stage = { cam, backend: 'webgpu', quality: 'high', render() {}, setHurt: (v: number) => hurt.push(v), setWarnings: (s: string) => edges.push(s), setDeath() {}, setMood() {}, setQuality() {} };
     const make = Views as unknown as new (...parts: unknown[]) => Views;
-    return { views: new make(stage, null, null, quiet, quiet, quiet, quiet, quiet, quiet, quiet), framing, sets, hurt, edges, cleared: () => cleared };
+    return { views: new make(stage, null, null, quiet, quiet, quiet, quiet, quiet, quiet, quiet, quiet), framing, sets, hurt, edges, cleared: () => cleared };
   };
 
   it('steps back for the boss in the frame in which he appears, and comes closer when he is gone', () => {

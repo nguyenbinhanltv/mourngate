@@ -10,6 +10,7 @@ import { stepHazards } from './hazards';
 import { readInput, stepHero, stepHeroTimers } from './hero';
 import { stepLoot } from './loot';
 import { stepProjectiles } from './projectiles';
+import { stepWax } from './wax';
 import type { HeroInput, World } from './world';
 import { stepYard } from './yard';
 
@@ -25,6 +26,7 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   stepEnemies(w, dt);
   stepProjectiles(w, dt);
   stepHazards(w, dt);
+  stepWax(w, dt);
   stepLoot(w, dt);
   stepBreakables(w, dt);
   stepDirector(w, dt);

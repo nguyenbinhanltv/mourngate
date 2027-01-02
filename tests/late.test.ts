@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three/webgpu';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ import { buildArena } from '@/game/systems/levels/arena';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { createStats } from '@/game/systems/stats';
 import { CAST, Views } from '@/game/views';
+import { UNMADE } from '../scripts/asset-manifest';
 
 const ASSETS = join(import.meta.dirname, '../public/assets');
 /** Serves public/assets. Pictures are only their size: node cannot decode them. */
@@ -33,9 +34,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const FOES = Object.keys(LATE_FOES) as (keyof typeof LATE_FOES)[];
+/** Those who have a model. */
+const MADE = FOES.filter((id) => !UNMADE.includes(id));
 
 describe('a shell', () => {
-  it.each(FOES)('has the shaders of the file: %s', async (id) => {
+  it('is there for everybody but the husks, and has a file, unless the list of the unmade says so', () => {
+    expect(new Set<string>([...FOES, 'husk'])).toEqual(new Set(ENEMY_ASSET));
+    for (const id of FOES) expect(existsSync(join(ASSETS, `characters/${id}/${id}.glb`)), id).toBe(!UNMADE.includes(id));
+  });
+
+  it.each(MADE)('has the shaders of the file: %s', async (id) => {
     const [shell, real] = [shellCharacter(id), await loadCharacter(id)];
     expect(real.standIn).toBe(false);
     expect(real.meshes).toHaveLength(1);
@@ -77,7 +85,7 @@ describe('the crowd', () => {
     expect(parent.children.length).toBeGreaterThan(first.length);
   });
 
-  it.each(FOES)('takes a model in without a new mesh, material or picture: %s', async (id) => {
+  it.each(MADE)('takes a model in without a new mesh, material or picture: %s', async (id) => {
     const s = crowd();
     const type = ENEMY_ASSET.indexOf(id);
     const before = draws(s.parent, id);

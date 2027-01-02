@@ -11,7 +11,7 @@ import { placeHero, resetHero } from './hero';
 import { Source, SOURCE_COUNT } from './ledger';
 import { createNav } from './nav';
 import {
-  createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World,
+  createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, createWaxPool, type World,
 } from './world';
 import { createYard } from './yard';
 
@@ -39,6 +39,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     bells: createBells(level),
     contract: createContract(level),
     fallen: createFallen(),
+    wax: createWaxPool(!!level.wax?.length),
     yard: createYard(),
     zone: 0,
     boss: -1,

@@ -7,6 +7,14 @@ import type { World } from '../sim/world';
 export interface DebugCommands {
   spawnPack(): void;
   spawnElite(): void;
+  /** Six Taperlings and a Clot, and wax that stays on the floor of this level. */
+  spawnWax(): void;
+  /** A pool under the hero. */
+  pourWax(): void;
+  /** Frost, or fire, over all wax within 6 m. */
+  touchWax(frost: boolean): void;
+  /** Wax on the floor of this level, or none. */
+  toggleWax(): boolean;
   /** Takes the hero to a great enemy, by default Osmund: in this level if it has an arena, else, and from the title, in a new Trial. */
   spawnBoss(type?: number): Promise<void>;
   killAll(): void;
@@ -33,6 +41,11 @@ export interface StressReport {
 const BUTTONS: readonly (readonly [string, (c: DebugCommands, el: HTMLButtonElement) => void])[] = [
   ['Pack', (c) => c.spawnPack()],
   ['Elite', (c) => c.spawnElite()],
+  ['Waxen', (c) => c.spawnWax()],
+  ['Pour wax', (c) => c.pourWax()],
+  ['Melt', (c) => c.touchWax(false)],
+  ['Set', (c) => c.touchWax(true)],
+  ['Wax', (c, el) => mark(el, c.toggleWax())],
   ['Osmund', (c) => void c.spawnBoss()],
   ['Wystan', (c) => void c.spawnBoss(EnemyType.Wright)],
   ['Kill all', (c) => c.killAll()],

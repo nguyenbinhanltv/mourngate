@@ -14,6 +14,7 @@ import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropHeirloom, dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
 import { AFFIX, ANSWER, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE, type SkillDef } from './tuning';
+import { waxHears, waxHearsDeath } from './wax';
 import { REACTION_COUNT, type HeroSim, type World } from './world';
 
 /**
@@ -185,6 +186,7 @@ export function strikeCircle(w: World, x: number, z: number, r: number, b: Blow,
  * several areas can share one swing.
  */
 export function strikeWedge(w: World, x: number, z: number, yaw: number, r: number, half: number, b: Blow, mask: Uint32Array | null = null): number {
+  waxHears(w, x, z, yaw, r, half, b.dtype, false);
   const e = w.enemies;
   const n = queryEnemies(w, x, z, r, near);
   let hits = 0;
@@ -257,7 +259,7 @@ export function damageEnemy(w: World, i: number, amount: number, dtype: number, 
   if (knock !== 0) push(w, i, dx, dz, killed ? knock * KILL_KNOCK : knock);
   if (source !== Source.None) credit(w, source, taken, dot);
   w.events.push(Ev.EnemyHit, i, dtype, e.x[i]!, e.z[i]!, dx, dz, amount, 0, flags);
-  if (killed) kill(w, i, dx, dz, clamp01(over / e.maxHp[i]!), flags, source);
+  if (killed) kill(w, i, dx, dz, clamp01(over / e.maxHp[i]!), dtype, flags, source);
   return taken;
 }
 function credit(w: World, source: number, taken: number, dot: boolean): void {
@@ -314,7 +316,7 @@ function interrupt(w: World, i: number): void {
   if (kind >= 0) cancelHazards(w, i, kind);
 }
 
-function kill(w: World, i: number, dx: number, dz: number, overkill: number, flags: number, source: number): void {
+function kill(w: World, i: number, dx: number, dz: number, overkill: number, dtype: number, flags: number, source: number): void {
   const e = w.enemies;
   const x = e.x[i]!;
   const z = e.z[i]!;
@@ -332,6 +334,7 @@ function kill(w: World, i: number, dx: number, dz: number, overkill: number, fla
   clearStatuses(w, i);
   cancelHazards(w, i);
   w.events.push(Ev.EnemyDeath, i, type, x, z, dx, dz, overkill, tier, flags);
+  waxHearsDeath(w, i, dtype);
 
   const run = w.run;
   run.kills++;

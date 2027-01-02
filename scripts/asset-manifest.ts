@@ -24,8 +24,10 @@ export const ASSETS_DIR = fileURLToPath(new URL('../public/assets', import.meta.
 /** Written by the sync next to the manifest: where each imported file came from and what it looked like then. */
 export const LOCK_FILE = 'studio-lock.json';
 
+/** Enemies whose model is still being made: the game draws the figure of character-loader.ts. Whoever adds the file takes its name out of here. */
+export const UNMADE: readonly string[] = ['taperling', 'clot'];
 /** Folders under characters/. */
-export const CHARACTERS: readonly string[] = [...HERO_ASSET, ...ENEMY_ASSET];
+export const CHARACTERS: readonly string[] = [...HERO_ASSET, ...ENEMY_ASSET.filter((id) => !UNMADE.includes(id))];
 
 export interface Budget {
   triangles: number;

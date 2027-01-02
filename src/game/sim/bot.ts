@@ -13,6 +13,7 @@ import { pointInHazard } from './hazards';
 import { LmbMode } from './hero';
 import { findPath, isOpen, lineOfSight, nearestOpen, queryEnemies, walkLine } from './nav';
 import { BOT, CONTRACT, HERO, NAV, SKILLS } from './tuning';
+import { inSoft } from './wax';
 import { CONTRACT_GROUP, type HeroInput, type World } from './world';
 
 /** What the bot needs of the game to look after its gear. A Game fits. Without it, it plays with what it wears. */
@@ -879,6 +880,7 @@ function chooseStep(w: World, foe: number, hurried: boolean): void {
       if (cost >= best) continue;
       cost += c.missile * missilesAt(w, x, z);
       const blow = blowAt(w, x, z);
+      if (cost < best && inSoft(w, x, z)) cost += c.warm;
       if (blow < Infinity) cost += c.blow - Math.min(blow, 2) * c.soon + (blow < r / HERO.moveSpeed ? c.late : 0);
       if (cost < best && crossesBlow(w, ux, uz, r)) cost += c.crossing;
       if (cost < best && (r === 0 || walkLine(w.nav, h.x, h.z, x, z, h.radius - 0.02))) {

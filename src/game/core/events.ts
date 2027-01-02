@@ -90,6 +90,11 @@ export const Ev = {
   Fallen: 41,
   /** A blow went through his evade, or he answers it. a = SkillSlot of the answer or -1, b = 0 it may be given now / 1 it is given, x/z = hero, dx/dz = where he goes or strikes, v = seconds to give it. */
   Answer: 42,
+  /**
+   * Wax on the floor changed (sim/wax.ts). a = WaxBeat, b = 1 for the lump of a Taperling, x/z = its middle, v = radius, w = lumps
+   * that flow together when a = Merge, flags = WaxFlag bits.
+   */
+  Wax: 62,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

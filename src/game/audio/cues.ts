@@ -1,6 +1,6 @@
 import type { AudioCategory, AudioCue } from '@/contracts/audio-manifest';
 import type { ZoneMood } from '@/contracts/level';
-import { BreakableKind, ClassId, DamageType, ENEMY_TYPE_COUNT, EnemyType, HazardKind, LootKind, ProjectileKind, Reaction, Slot } from '../core/ids';
+import { BreakableKind, ClassId, DamageType, ENEMY_TYPE_COUNT, EnemyType, HazardKind, LootKind, ProjectileKind, Reaction, Slot, WaxBeat } from '../core/ids';
 import { ENEMIES, WRIGHT_AI } from '../sim/tuning';
 
 /**
@@ -352,7 +352,7 @@ export const STORM_SECONDS = 6;
 
 export const MATERIAL = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'impact.flesh'], [EnemyType.Votary, 'impact.flesh'], [EnemyType.Hauler, 'impact.bone'], [EnemyType.Oathbound, 'impact.metal'], [EnemyType.Boss, 'impact.metal'],
-  [EnemyType.Wright, 'impact.bone'], [EnemyType.Puppet, 'impact.flesh'],
+  [EnemyType.Wright, 'impact.bone'], [EnemyType.Puppet, 'impact.flesh'], [EnemyType.Taperling, 'impact.wax'], [EnemyType.Clot, 'impact.wax'],
 ]);
 export const ELEMENT = table(8, [
   [DamageType.Holy, 'impact.holy'], [DamageType.Fire, 'impact.fire'], [DamageType.Frost, 'impact.frost'], [DamageType.Shadow, 'impact.shadow'],
@@ -360,10 +360,15 @@ export const ELEMENT = table(8, [
 export const DEATH = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'enemy.husk.death'], [EnemyType.Votary, 'enemy.votary.death'], [EnemyType.Hauler, 'enemy.hauler.death'],
   [EnemyType.Oathbound, 'enemy.oathbound.death'], [EnemyType.Boss, 'boss.death'], [EnemyType.Wright, 'wright.bound'],
+  // Borrowed, like every sound of the wax, until it has its own (docs/wax.md).
+  [EnemyType.Taperling, 'impact.wax'], [EnemyType.Clot, 'enemy.hauler.death'],
 ]);
 export const VOICE = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'enemy.husk.voice'], [EnemyType.Votary, 'enemy.votary.voice'], [EnemyType.Hauler, 'enemy.hauler.voice'], [EnemyType.Oathbound, 'enemy.oathbound.voice'],
+  [EnemyType.Taperling, 'enemy.votary.voice'], [EnemyType.Clot, 'enemy.hauler.voice'],
 ]);
+/** By WaxBeat. What the floor does by itself is silent, but for the heap that rises: that one has to be heard from behind. */
+export const WAX_SOUND = table(5, [[WaxBeat.Off, 'break.urn'], [WaxBeat.Set, 'impact.frost'], [WaxBeat.Merge, 'enemy.hauler.voice']]);
 
 /** `type.attack` ids of sim/tuning.ts to [wind-up, landing]. Attacks without a row use the first two sounds of the type. */
 const ATTACKS: Readonly<Record<string, readonly [string, string]>> = {
@@ -376,6 +381,8 @@ const ATTACKS: Readonly<Record<string, readonly [string, string]>> = {
   'cantor.mourners': ['boss.roar', 'enemy.emerge'],
   'cantor.cinderrain': ['boss.roar', 'boss.cinder'],
   'cantor.charge': ['boss.windup', 'boss.charge'],
+  'taperling.scald': ['enemy.husk.windup', 'impact.wax'],
+  'clot.slump': ['enemy.hauler.windup', 'enemy.hauler.sweep'],
   'wright.nail': ['wright.windup', 'enemy.hauler.sweep'],
   'wright.cord': ['wright.reel', 'wright.pull'],
   'wright.maul': ['wright.windup', 'boss.sweep'],

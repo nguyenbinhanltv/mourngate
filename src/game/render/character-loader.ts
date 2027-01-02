@@ -362,6 +362,12 @@ const LUNGE: Pose = { ...STANCE, spine: [36, 0, 0], chest: [22, 0, 0], head: [-4
 const REEL: Pose = { ...STANCE, spine: [-16, 14, 6], chest: [-20, 18, 8], head: [-22, 10, 10], upperarm_R: [30, 0, -56], upperarm_L: [26, 0, 52], thigh_R: [28, 0, -6], move: [0, -0.06, -0.1] };
 const LIE_BACK: Pose = { hips: [-88, 14, 0], spine: [-6, 0, 6], chest: [-4, 0, -8], head: [-20, 30, 0], upperarm_R: [-20, 0, -104], forearm_R: [-34, 0, 0], upperarm_L: [-24, 0, 82], forearm_L: [-62, 0, 0], thigh_L: [-34, 0, 14], shin_L: [58, 0, 0], thigh_R: [4, 0, -16], shin_R: [12, 0, 0], drop: [0, 1, 0] };
 const LIE_FRONT: Pose = { hips: [86, -20, 0], spine: [4, 0, 8], chest: [2, 0, 6], head: [-14, -50, 0], upperarm_R: [-140, 0, -30], forearm_R: [-40, 0, 0], upperarm_L: [-20, 0, 70], forearm_L: [-70, 0, 0], thigh_L: [6, 0, 18], shin_L: [30, 0, 0], thigh_R: [-20, 0, -10], shin_R: [50, 0, 0], drop: [0, 1, 0] };
+/** A candle strikes with its tip: it leans back and bows over whoever stands there. */
+const LEAN: Pose = { ...STANCE, spine: [-26, 0, 0], chest: [-24, 0, 0], head: [-12, 0, 0], upperarm_R: [-30, 0, -50], upperarm_L: [-30, 0, 50], move: [0, 0.02, -0.08] };
+const BOW: Pose = { ...STANCE, spine: [48, 0, 0], chest: [44, 0, 0], head: [30, 0, 0], upperarm_R: [46, 0, -34], upperarm_L: [46, 0, 34], thigh_L: [-40, 0, 4], shin_L: [34, 0, 0], thigh_R: [24, 0, -6], move: [0, -0.08, 0.2] };
+/** Whoever is made of wax does not fall over. He goes soft and sinks through the floor, until only his top looks out of his own pool. */
+const SOFT: Pose = { ...STANCE, spine: [16, 0, 8], chest: [18, 0, 10], head: [10, 0, 8], upperarm_R: [6, 0, -40], upperarm_L: [6, 0, 40], thigh_L: [-50, 0, 22], shin_L: [64, 0, 0], thigh_R: [-50, 0, -22], shin_R: [64, 0, 0], move: [0, -0.5, 0] };
+const SUNK: Pose = { ...SOFT, spine: [6, 0, 6], chest: [4, 0, 6], head: [0, 0, 6], move: [0, -2, 0] };
 const KNEEL: Pose = { ...STANCE, spine: [18, 0, 0], chest: [20, 0, 0], head: [26, 0, 0], thigh_L: [-78, 0, 6], shin_L: [92, 0, 0], thigh_R: [4, 0, -6], shin_R: [96, 0, 0], move: [0, -0.42, 0] };
 
 const strike = (wind: Pose, hit: Pose): Keys => [[-1, STANCE], [-0.45, wind], [-0.12, wind], [0.04, hit], [0.35, hit], [1, STANCE]];
@@ -371,6 +377,7 @@ const ONE_SHOT: Readonly<Record<string, Keys>> = {
   evade: [[0, LUNGE], [0.7, LUNGE], [1, STANCE]], hit: [[0, REEL], [0.35, REEL], [1, STANCE]],
   death: [[0, REEL], [0.25, KNEEL], [0.62, LIE_BACK], [1, LIE_BACK]], death2: [[0, REEL], [0.3, KNEEL], [0.66, LIE_FRONT], [1, LIE_FRONT]],
   spawn: [[0, CROUCH], [0.5, CROUCH], [0.8, OPEN], [1, STANCE]], special1: strike(CROUCH, LUNGE), special2: strike(GATHER, RELEASE), special3: strike(CROUCH, LUNGE), roar: strike(CROUCH, OPEN),
+  bow: strike(LEAN, BOW), sink: [[0, REEL], [0.3, SOFT], [1, SUNK]],
   cast: strike(GATHER, RELEASE), thrust: strike(DRAW_BACK, THRUST), slam: strike(HIGH, SLAM),
 };
 
@@ -518,6 +525,41 @@ const FIGURES: Readonly<Record<string, FigureDef>> = {
         for (const z of [1, -1]) k.add('root', 2, tube(0.036, 0.036, 1.5, 8), [0.43 * m, 0.74, 0.15 * z], [-11 * z, 0, 0]);
       }
       k.add('root', 2, tube(0.05, 0.05, 1.08, 8), [0, 1.47, 0], [0, 0, 90]);
+    },
+  },
+  // A candle with legs: thin, old and sooty, with a bent pale tip and one small light.
+  taperling: {
+    height: 1.05, body: { thigh: 0.19, shin: 0.19, torso: 0.16, chest: 0.2, neck: 0.04, shoulder: 0.1, upper: 0.19, fore: 0.19, hip: 0.05 }, walk: 0.7, run: 1.5, moves: { attack1: 'bow', death: 'sink', death2: 'sink' },
+    swatches: [{ c: 0x2b2119, r: 0.85 }, { c: 0x40301f, r: 0.5 }, { c: 0xd9cba6, r: 0.45 }, { c: 0xfce4a7, r: 0.5, e: 0xfce4a7 }],
+    dress(k, b) {
+      limbs(k, b, 0.017, 0.026, 0, 0);
+      k.add('hips', 1, tube(0.086, 0.098, 0.2, 10), [0, 0.05, 0]).add('spine', 1, tube(0.08, 0.088, 0.2, 10), [0, 0.06, 0]).add('chest', 1, tube(0.072, 0.082, 0.24, 10), [0, 0.11, 0]);
+      k.add('head', 2, tube(0.052, 0.074, 0.13, 10), [0, 0.03, 0]).add('head', 2, tube(0.02, 0.05, 0.08, 8), [0.016, 0.12, 0.008], [6, 0, -24]).add('head', 3, spike(0.019, 0.07), [0.04, 0.195, 0.014], [4, 0, -14]);
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.9;
+        k.add(i % 3 ? 'chest' : 'hips', i % 2 ? 2 : 1, cap(0.013, 0.05 + (i % 3) * 0.035), [Math.sin(a) * 0.078, (i % 3 ? 0.15 : 0.08) - (i % 2) * 0.03, Math.cos(a) * 0.078]);
+      }
+    },
+  },
+  // What rises from the lumps of three and more: as broad as high, and the wicks that stick out of it are dead.
+  clot: {
+    height: 2.2, body: { thigh: 0.34, shin: 0.3, torso: 0.4, chest: 0.5, neck: 0.05, shoulder: 0.62, upper: 0.5, fore: 0.5, hip: 0.3 }, walk: 1.2, run: 1.7, moves: { attack2: 'slam', death: 'sink', death2: 'sink' },
+    swatches: [{ c: 0x7d6743, r: 0.42 }, { c: 0x4a3924, r: 0.55 }, { c: 0xcdbb90, r: 0.42 }, { c: 0x0d0b0a, r: 1 }],
+    base: { spine: [12, 0, 0], chest: [10, 0, 0], upperarm_R: [-8, 0, -16], upperarm_L: [-8, 0, 16] },
+    dress(k, b) {
+      limbs(k, b, 0.17, 0.21, 0, 1);
+      k.add('hips', 0, ball(0.6), [0, 0.05, 0], ZERO, [1.15, 0.85, 1]).add('chest', 0, ball(0.72), [0, 0.12, 0], ZERO, [1.15, 0.92, 1]).add('hips', 1, tube(0.52, 0.8, 0.55, 14, true), [0, -0.4, 0]);
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.3;
+        k.add(i % 2 ? 'chest' : 'hips', i % 3 ? 0 : 1, ball(0.2 + (i % 4) * 0.045), [Math.sin(a) * 0.62, -0.1 + (i % 5) * 0.12, Math.cos(a) * 0.52], [i * 40, i * 70, 0], [1, 0.8, 1]);
+        k.add('chest', 2, cap(0.035, 0.16 + (i % 3) * 0.1), [Math.sin(a + 1) * 0.7, 0.22 - (i % 3) * 0.12, Math.cos(a + 1) * 0.62]);
+      }
+      // Those it is made of: each stands out at an angle of its own.
+      for (const [x, y, z, rx, rz, h] of [[0, 0.72, 0.1, 14, 6, 0.5], [0.42, 0.62, -0.1, -12, -38, 0.44], [-0.46, 0.55, 0.05, 20, 46, 0.5], [0.2, 0.6, -0.45, -52, -14, 0.4], [-0.2, 0.5, 0.5, 58, 10, 0.36]] as const) {
+        k.add('chest', 2, tube(0.06, 0.085, h, 9), [x, y, z], [rx, 0, rz]);
+        const up = new Vector3(0, h / 2 + 0.05, 0).applyEuler(new Euler(rx * RAD, 0, rz * RAD));
+        k.add('chest', 3, tube(0.009, 0.012, 0.12, 5), [x + up.x, y + up.y, z + up.z], [rx + 20, 0, rz]);
+      }
     },
   },
   penitent: {
