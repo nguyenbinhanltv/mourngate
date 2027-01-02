@@ -30,8 +30,10 @@ ASSETS = ROOT / 'public/assets/characters'
 OUT = ROOT / 'public/assets/ui/heroes'
 W, H = 600, 1170
 # weapon, clip, part of the clip (0..1), turn of the body, colour of the rim light
+# The frame takes in the weapon. At a turn of 20 the sword points to the side: the frame is 2.81 m high and the Penitent a quarter smaller than at 39, where
+# it is 2.12 m. Below 37 the picture cuts a corner off the skirt of his robe.
 HEROES = {
-    'penitent': ('greatsword', 'idle', 0.0, 20, '#ff9a4a'),
+    'penitent': ('greatsword', 'idle', 0.0, 39, '#ff9a4a'),
     'rimebinder': ('staff_rime', 'idle', 0.0, 20, '#8fd4ff'),
 }
 # Helm and chest that are part of the body itself, DEFAULT_SHAPE in src/contracts/gear.ts.
