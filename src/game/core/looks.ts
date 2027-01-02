@@ -60,5 +60,7 @@ export const LOOKS = {
   carpet: 1,
   /** Blood soaks into the stone: thin at its ragged rim, where the joints show through, dark where it stands. Wax has set in folds. Both were flat patches of one colour. */
   soaked: 1,
+  /** A globe of life is a ball of dark glass in a brass band, and sparks rise from it; the vial is glass too. Both were flat red, and the globe wore a red ring like a warning. */
+  vessel: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

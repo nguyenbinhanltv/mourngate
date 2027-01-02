@@ -24,6 +24,7 @@ export const SCENES = {
   hands: 'the hero nearer than the game ever shows him, for what his hands do; odd seeds the first hero, even ones the second: 1 and 2 he stands, 3 and 4 he runs, 5 and 6 the basic attack, 7 and 8 the core skill, 9 to 15 he stands with each of the other weapons',
   warned: 'an enemy has announced a blow, halfway to it: 1 and 2 the cone of Osmund, 3 and 4 that of Wystan, 5 and 6 that of a hauler on snow, 7 and 8 in the crypt; 9 a circle and 10 a lane of Osmund, 11 a lane of Wystan, to compare',
   cracks: 'the floor a moment after a heavy blow: 1 and 2 the bell of Osmund in his choir, 3 and 4 his chains, 5 and 6 the lid of Wystan; 7 the bell on snow, 8 in the crypt, 9 and 10 the nails of the first hero; 11 the bell in the crypt from its first moment on (film it)',
+  life: 'globes of life and a flask lie in a pack: odd seeds in the crypt, even ones in the snow; 3 and 4 with a red warning beside them, 5 and 6 near enough to see what they are, 7 and 8 the hero is hurt and they come to him (film it); from 9 on as 1 and 2',
   hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
@@ -33,6 +34,7 @@ export async function stageScenes() {
   const { rng: chance } = await load('vfx/shared');
   const { hazardSpec, spawnHazard } = await load('sim/hazards');
   const { damageHero } = await load('sim/combat');
+  const { dropGlobe, dropPotion } = await load('sim/loot');
   const { EnemyType, EnemyState, Life, Slot, Tier, ClassId } = ids;
   const game = window.__game;
   const { views } = game;
@@ -301,6 +303,25 @@ export async function stageScenes() {
         }
         play(1);
       }
+    }],
+    life: [() => CAMPAIGN, (s) => {
+      const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
+      const [near, hurt] = [s === 5 || s === 6, s === 7 || s === 8];
+      if (near) cam.wantZoom = 0.35;
+      visit(spot.x, spot.z, 0.6);
+      const far = hurt ? 3.4 : near ? 1.1 : 2.1;
+      for (let k = 0; k < 4; k++) (k === 3 ? dropPotion : dropGlobe)(w, h.x + Math.sin(k * 1.5 + s) * (far + k * 0.3), h.z + Math.cos(k * 1.5 + s) * (far + k * 0.3));
+      if (!near && !hurt) for (let k = 0; k < 5; k++) foe([0, 3, 0, 1, 0][k], Math.sin(k * 1.25 + s + 0.6) * (2 + (k % 3) * 0.9), Math.cos(k * 1.25 + s + 0.6) * (2 + (k % 3) * 0.9));
+      for (let i = 0; i < e.cap; i++) if (e.life[i]) e.maxHp[i] = e.hp[i] = 1e5;
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 1, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      play(50);
+      if (s === 3 || s === 4) spawnHazard(w, Object.assign(hazardSpec(ids.HazardKind.MortarRed, ids.HazardShape.Circle, 1, h.x + 1.2, h.z + 1.4, 2), { windup: 1.6 }));
+      play(40);
+      if (!hurt) return;
+      h.hp = w.stats.maxHp * 0.4;
+      w.debug.god = false;
+      // He walks up to the first of them.
+      game.autopilot = (_, out) => Object.assign(out, { moveX: Math.sin(s), moveZ: Math.cos(s), aimX: h.x + Math.sin(s), aimZ: h.z + Math.cos(s), held: 0, pressed: 0, clickMove: false, stand: false, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
     }],
     hidden: [(s) => (s === 5 || s === 6 ? { kind: 'bossrush', tier: 0, seed: 11 } : CAMPAIGN), (s) => {
       const man = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;

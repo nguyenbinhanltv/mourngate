@@ -514,3 +514,17 @@ before the vote. Twelve were left: five fights in the crypt, three each in the h
 
 Not voted on: two earlier versions, seen by nobody but the builder. In the first the blood was so dark that it read as dirt; in the second the wax had lost its thick rim and looked like sand.
 The shapes were drawn as a picture of their own before any browser ran, and that is where the drops with frayed ends were found.
+
+## Round 35: the globe of life is something to take
+
+Fifth of the critique: the globe was a flat red dot in a red ring, "like a marker of a debugger", and a red ring on the floor is what this game warns with. The new scene `life`
+lays three globes and a vial among a pack. Twelve moments: seven of that scene (six of them nobody had looked at before the vote) and five fights in which a globe lay about by itself.
+Three judges, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `vessel` | 34 to 0, 2 the same | none before, none after | **kept** |
+
+All three said unasked that the old discs read as danger and the new flasks as loot. Both votes for "the same" fell on one fight in the crypt, where the globe lies at the edge.
+Not voted on: a first version with a pale glow before the glass. Near the camera it was pretty; from where one plays it was one candle among many. The glow now lies round the glass and
+leaves it its red, and the ball is a quarter larger.

@@ -3,11 +3,12 @@ import {
   InterleavedBufferAttribute, LatheGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3,
   type BufferGeometry, type Node, type NodeMaterial, type Object3D,
 } from 'three/webgpu';
-import { Fn, attribute, cross, float, mix, mrt, normalLocal, normalize, positionLocal, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cross, float, mix, mrt, normalLocal, normalView, normalize, positionLocal, positionViewDirection, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAP, FIXED_DT, TAU } from '../core/constants';
 import { Ev } from '../core/events';
 import { LootKind, Rarity } from '../core/ids';
+import { LOOKS } from '../core/looks';
 import { clamp01, lerp, smoothstep as smooth } from '../core/math';
 import { LOOT } from '../sim/tuning';
 import type { World } from '../sim/world';
@@ -65,6 +66,8 @@ const RARITY: readonly RarityLook[] = [
 ];
 const GOLD = new Color(0xffd27a);
 const LIFE = new Color(0xff2a24);
+/** Red on the ground warns. What gives life shines like a candle. */
+const BALM = new Color(0xffa27a);
 const FLASH = new Color(0xfffaea);
 const WHITE = new Color(1, 1, 1);
 
@@ -81,6 +84,9 @@ const gold: Look = { c: 0xe0a844, r: 0.28, m: 1, e: 0.05 };
 const gem: Look = { c: 0xcfe0f0, r: 0.12, m: 0, e: 0.5 };
 const blood: Look = { c: 0xc0100c, r: 0.16, m: 0, e: 1.5 };
 const wax: Look = { c: 0xd9cba6, r: 0.6, m: 0 };
+const gilt: Look = { c: 0xc99a4e, r: 0.36, m: 0.7, e: 0.5 };
+/** Below 0 the metalness says glass with blood in it: `solidMaterial` paints its depth, its rim and the lights on it. */
+const glass: Look = { c: 0x1c0304, r: 0.12, m: -1 };
 
 /** A coloured part, placed in the pose the finished thing has when it lies on the ground. */
 function part(g: BufferGeometry, l: Look, at: Triple, rot: Triple = [0, 0, 0], scale: Triple = [1, 1, 1]): BufferGeometry {
@@ -113,7 +119,7 @@ function coins(): BufferGeometry[] {
   return out;
 }
 
-const Model = { Gold: 0, Globe: 1, Blade: 2, Mace: 3, Staff: 4, Orb: 5, Helm: 6, Chest: 7, Ring: 8, Amulet: 9, Ash: 10, Sigil: 11, Flask: 12 } as const;
+const Model = { Gold: 0, Globe: 1, Blade: 2, Mace: 3, Staff: 4, Orb: 5, Helm: 6, Chest: 7, Ring: 8, Amulet: 9, Ash: 10, Sigil: 11, Flask: 12, Vessel: 13, Vial: 14 } as const;
 const MODELS: readonly (() => BufferGeometry[])[] = [
   coins,
   () => [part(new SphereGeometry(0.17, 20, 14), blood, [0, 0, 0])],
@@ -147,6 +153,15 @@ const MODELS: readonly (() => BufferGeometry[])[] = [
     part(new LatheGeometry([[0.001, 0], [0.085, 0.01], [0.1, 0.08], [0.075, 0.15], [0.03, 0.19], [0.03, 0.24]].map(([x, y]) => new Vector2(x, y)), 14), blood, [0, 0, 0]),
     part(rod(0.032, 0.026, 0.05), wood, [0, 0.25, 0]), part(torus(0.034, 0.009), brass, [0, 0.21, 0], [90, 0, 0]),
   ],
+  () => [
+    part(new SphereGeometry(0.175, 24, 16), glass, [0, 0, 0]), part(torus(0.183, 0.021), gilt, [0, 0, 0], [90, 0, 0]),
+    ...[0, 1, 2, 3].map((k) => part(new ConeGeometry(0.03, 0.07, 5), gilt, [Math.sin(k * TAU / 4) * 0.22, 0, Math.cos(k * TAU / 4) * 0.22], [90, k * 90, 0])),
+    part(rod(0.03, 0.06, 0.04, 10), gilt, [0, 0.183, 0]), part(torus(0.036, 0.011), gilt, [0, 0.232, 0]),
+  ],
+  () => [
+    part(new LatheGeometry([[0.001, 0], [0.085, 0.01], [0.105, 0.08], [0.078, 0.15], [0.032, 0.19], [0.032, 0.24]].map(([x, y]) => new Vector2(x, y)), 18), glass, [0, 0, 0]),
+    part(rod(0.036, 0.028, 0.06), wood, [0, 0.265, 0]), part(torus(0.038, 0.013), gilt, [0, 0.215, 0], [90, 0, 0]), part(torus(0.086, 0.013), gilt, [0, 0.012, 0], [90, 0, 0]),
+  ],
 ];
 
 const WEAPON_MODEL: Readonly<Record<string, number>> = {
@@ -155,8 +170,8 @@ const WEAPON_MODEL: Readonly<Record<string, number>> = {
 const SLOT_MODEL: Readonly<Record<number, number>> = { [EquipSlot.Helm]: Model.Helm, [EquipSlot.Armor]: Model.Chest, [EquipSlot.Ring]: Model.Ring, [EquipSlot.Amulet]: Model.Amulet };
 function modelOf(kind: number, rarityId: number, item: Item | undefined): number {
   if (kind === LootKind.Gold) return Model.Gold;
-  if (kind === LootKind.HealthGlobe) return Model.Globe;
-  if (kind === LootKind.Potion) return Model.Flask;
+  if (kind === LootKind.HealthGlobe) return LOOKS.vessel ? Model.Vessel : Model.Globe;
+  if (kind === LootKind.Potion) return LOOKS.vessel ? Model.Vial : Model.Flask;
   if (kind === LootKind.Material) return rarityId >= Rarity.Legendary ? Model.Sigil : Model.Ash;
   return (item && (SLOT_MODEL[item.slot] ?? WEAPON_MODEL[item.base])) ?? Model.Blade;
 }
@@ -227,10 +242,17 @@ function solidMaterial(): MeshStandardNodeMaterial {
   })();
   m.colorNode = vec4(col.rgb, 1);
   m.roughnessNode = surf.x;
-  m.metalnessNode = surf.y.mul(0.6);
+  m.metalnessNode = surf.y.max(0).mul(0.6);
   const edge = fresnel(2);
   // Small dark things on a dark floor: rarity rims them so they are found without the label.
-  m.emissiveNode = col.rgb.mul(col.w.mul(edge.mul(0.9).add(0.35)).add(0.05)).add(c.rgb.mul(edge.mul(0.8).add(0.08)).mul(b.z));
+  const lit = col.rgb.mul(col.w.mul(edge.mul(0.9).add(0.35)).add(0.05)).add(c.rgb.mul(edge.mul(0.8).add(0.08)).mul(b.z));
+  // Glass: dark where one looks into it, red where the light gathers on the far side, a pale rim, and a window's light on its shoulder.
+  const n = normalView;
+  const gathered = smoothstep(float(0.38), float(1), n.dot(normalize(vec3(0.32, -0.5, 0.8))));
+  const rim = float(1).sub(n.dot(positionViewDirection).clamp(0, 1)).pow(2.4);
+  const shine = smoothstep(float(0.955), float(0.985), n.dot(normalize(vec3(-0.42, 0.52, 0.74))));
+  const filled = mix(vec3(0.06, 0.001, 0.003), vec3(0.72, 0.016, 0.012), gathered).add(vec3(0.9, 0.2, 0.14).mul(rim).mul(0.5)).add(vec3(1.1, 0.95, 0.85).mul(shine));
+  m.emissiveNode = surf.y.lessThan(0).select(filled, lit);
   return m;
 }
 
@@ -250,7 +272,7 @@ const gauss = (d: F, w: F | number): F => {
 };
 const band = (at: number, w: number, r: F): F => smoothstep(float(w), float(0), r.sub(at).abs()) as F;
 
-const FlareMode = { Ground: 0, Flash: 1, Globe: 2, Glint: 3 } as const;
+const FlareMode = { Ground: 0, Flash: 1, Globe: 2, Glint: 3, Rise: 4 } as const;
 /** Quads that lie on the ground or face the camera. iA position + size, iB colour + FlareMode, iC strength, seed, age 0..1, turn. */
 function flareMaterial(right: V3, up: V3, back: V3): MeshBasicNodeMaterial {
   const [a, b, c] = slots();
@@ -269,7 +291,15 @@ function flareMaterial(right: V3, up: V3, back: V3): MeshBasicNodeMaterial {
   const globe = band(0.58, 0.035, r as F).mul(broken.mul(0.7).add(0.3)).mul(0.9).add(gauss(r as F, 0.36).mul(0.34));
   const arm = (x: F, y: F): F => gauss(x, 0.03).mul(gauss(y, 0.36)) as F;
   const glint = arm(q.x as F, q.y as F).add(arm(q.y as F, q.x as F).mul(0.7)).add(gauss(r as F, 0.1));
-  const shape = b.w.lessThan(0.5).select(ground, b.w.lessThan(1.5).select(flash, b.w.lessThan(2.5).select(globe, glint)));
+  // Four sparks that climb, one after the other, and go out. The glow lies round the glass and leaves it its colour.
+  const around = q.sub(vec2(0, -0.36)).length().toVar() as F;
+  const rise = [0, 1, 2, 3].map((k) => {
+    const up = U.time.mul(0.42).add(c.y).add(k / 4).fract();
+    const sway = up.mul(5).add(k * 2.1).add(c.y.mul(40)).sin();
+    const dot = q.sub(vec2(sway.mul(0.1).add(Math.sin(k * 2.4) * 0.26), up.mul(1.15).sub(0.2))).length();
+    return gauss(dot as F, 0.036).mul(smoothstep(float(0), float(0.15), up)).mul(float(1).sub(up));
+  }).reduce((sum, one) => sum.add(one) as F).add(gauss(around, 0.34).mul(smoothstep(float(0.1), float(0.3), around)).mul(0.2));
+  const shape = b.w.lessThan(0.5).select(ground, b.w.lessThan(1.5).select(flash, b.w.lessThan(2.5).select(globe, b.w.lessThan(3.5).select(glint, rise))));
   setGlow(m, b.rgb.mul(shape).mul(fade).mul(c.x).toVar() as V3, 0.45);
   return m;
 }
@@ -417,7 +447,7 @@ export class LootView {
     const model = modelOf(kind, l.rarity[i]!, item);
     const air = 1 - p;
     const yaw = seed * TAU + air * 3;
-    if (model === Model.Globe) this.globe(x, y, z, t, seed, w.time, l.magnet[i] === 1);
+    if (kind === LootKind.HealthGlobe) this.globe(x, y, z, t, seed, w.time, l.magnet[i] === 1);
     else {
       const size = model === Model.Gold ? 0.85 + 0.12 * Math.log10(1 + l.amount[i]!) : 1.2;
       this.models[model]!.push(x, y, z, yaw, air * air * -9.4, size, kind === LootKind.Item ? look.ground * 0.9 : 0, seed, look.glow.r, look.glow.g, look.glow.b, 0);
@@ -438,6 +468,12 @@ export class LootView {
     const at = y + float;
     const beat = 1 + 0.06 * Math.sin(time * 5 + seed * TAU);
     const on = smooth(0, 0.25, t);
+    if (LOOKS.vessel) {
+      this.models[Model.Vessel]!.push(x, at, z, time * 0.9 + seed * TAU, 0.16, beat * 1.25, 0, seed, 0, 0, 0, 0);
+      this.flares.push(x, at + 0.44, z, 2, BALM.r, BALM.g, BALM.b, FlareMode.Rise, on * 1.3, seed, 0, 0);
+      if (!pulled) this.flares.push(x, 0, z, 1.5, BALM.r, BALM.g, BALM.b, FlareMode.Ground, on * 0.14, seed, 0, 0);
+      return;
+    }
     this.models[Model.Globe]!.push(x, at, z, 0, 0, beat, 0, seed, 0, 0, 0, 0);
     this.flares.push(x, at, z, 1.15, LIFE.r, LIFE.g, LIFE.b, FlareMode.Globe, on * 0.9, seed, 0, 0);
     if (!pulled) this.flares.push(x, 0, z, 1.5, LIFE.r, LIFE.g, LIFE.b, FlareMode.Ground, on * 0.28, seed, 0, 0);

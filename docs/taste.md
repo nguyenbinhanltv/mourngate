@@ -24,6 +24,7 @@ These are settled. A critic who argues against them is overruled.
 | The impact of a blow is near white for two or three frames, then cools through gold to dusty rose | `art-bible.md`, 5 |
 | Enemies are darker than the lit floor. Glow on a body means "about to act" or "elite" | `art-bible.md`, 3 |
 | Warnings are never dimmed, covered or made prettier at the cost of being read | `art-bible.md`, 5 |
+| Red light on the floor is a warning and nothing else. What is to be taken glows in another colour, and has the shape of a thing | `votes.md`, round 35 |
 | Blue outlines show bodies behind things; a pale net of holes opens a pillar in front of the hero (open since round 14, which lowers the pillar instead: `rounds/queue.md`) | `expansion-roadmap.md` |
 
 ## How to fail

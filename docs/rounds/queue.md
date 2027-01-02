@@ -2,13 +2,12 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-31-40`. **Rounds on it:** 4 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7), 11 to 20 (pull request 9) and 21 to 30 (pull request 10).
+**Branch:** `feat/rounds-31-40`. **Rounds on it:** 5 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7), 11 to 20 (pull request 9) and 21 to 30 (pull request 10).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 35 | The globe of life reads as something to take, not as a red warning on the floor | look | fifth of the critique, fairly sure; red on the ground is to mean danger and nothing else |
 | 36 | A new thing to play, chosen after looking at what the others of the genre do | feature | three rounds of comfort in a row are enough |
 | 37 | The hero before a great enemy: the body behind him is calmer and darker where he stands | look | second of the critique, sure for Osmund, fairly sure for Wystan; round 11 draws him in front, and he is still small and pale in a busy body |
 | 38 | The second of the new things found in round 36 | feature | so that features and looks go on taking turns |
@@ -53,6 +52,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 32 | The buttons of the gamepad have the names and signs that are printed on it: Xbox, PlayStation or Nintendo | A feature of words, so tests and a played check, no vote. Worst was Nintendo: the browser counts places (read in the source of Chromium, `nintendo_controller.cc`), and its lowest button is B, so a sign that said A sent the thumb to the button that closes. The browser tells the maker in the name of the gamepad; whoever has one that pretends to be another sets it in Settings. A single Joy-Con, which lies on its side, and a gamepad without the standard order keep the Xbox names. Checked with the names that browsers write, with simulated gamepads; no real one of these makers was at hand. New check `print`. Found on the way: the game and its panels asked for the gamepad in two ways, and the game saw only the first two places; now there is one |
 | 33 | What is spilled sits in the floor: blood is thin at a ragged rim, where the joints of the paving show through, and dark where it stands; wax has set with a thick rim | 30 to 0, 6 the same; defect seen 22 times before, none after (`votes.md`). Cause: every mark was one colour at 94 % with a clean edge, and the picture of it was full at once, so nothing could tell a film from a pool. Now the picture keeps the depth: 36 to 42 % of a stain is film (13 before), and its outline is half as long again. Old blood turns brown. The comparison with the reference passes, 86 of 86. Two tests; painting the pictures at the start takes 150 ms, 120 before (measured in Node, without a browser) |
 | 34 | Buttons of the mouse of one's own: left, right, the wheel and the two under the thumb, each on the action the player wants | A feature of rules and words, so tests and a played check, no vote. The third device with the rules of the other two (rounds 22 and 29): no two actions on one button, the page says who had it, only what differs is saved. The choice of a key takes a button of the mouse as well, so the page has grown by nothing. Without W A S D the hero walks with the button of the basic skill, so that one can be moved and not taken away. Nine tests, and the check `mouse`: choose, swap, strike with all five, walk, refuse, reload. Found on the way, and older than this round: a press of the thumb turned the browser back to the page before and ended the fight; while somebody plays it no longer does. The check itself found that after one answer every later click was swallowed |
+| 35 | The globe of life is a ball of dark glass in a gilt band, and sparks rise from it; the vial is glass too. Both were one flat red, and the globe wore a red ring | 34 to 0, 2 the same. A test holds the rule: nothing that is to be taken glows in the red of a warning. A first version was too pale and passed for a candle from far away, a second one glowed too much |
 
 ## Open for the owner
 
