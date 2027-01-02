@@ -17,7 +17,7 @@ const ROADS: readonly { id: Road; name: string; glyph: GlyphName; line: string; 
   { id: 'daily', name: DAILY_NAME, glyph: 'moon', line: 'The same for everyone until midnight', text: 'The same halls, dead and afflictions all day, however often you go. Your first win on each difficulty pays extra.' },
   { id: 'bossrush', name: ROAD_NAMES.bossrush, glyph: 'bell', line: 'Every great enemy, one after another', text: 'No halls and no rest: the great ones step into the ring in turn. Your time is carved into the gate.' },
   { id: 'waves', name: ROAD_NAMES.waves, glyph: 'hourglass', line: 'Hold the ring until you fall', text: 'Wave after wave, each stronger than the one before. The vigil ends when you do.' },
-  { id: 'yard', name: YARD_NAME, glyph: 'aim', line: 'Measure a weapon, a ring or a skill', text: 'A puppet of wax and sackcloth hangs behind the house of the ringers. It never falls and never strikes, and a tally counts what you do to it. Nothing is won or lost here, and your blows count the same on every difficulty.' },
+  { id: 'yard', name: YARD_NAME, glyph: 'aim', line: 'Measure a weapon, a ring or a skill', text: 'A puppet of wax and sackcloth hangs behind the house of the ringers. It never falls and never strikes, and a tally counts what you do to it. Nothing is won or lost here. Your blows count the same on every difficulty, and what needs a dying foe does nothing.' },
 ];
 const AFFLICTION_GLYPH: Readonly<Record<DungeonAffixId, GlyphName>> = {
   coldFloors: 'flake', volatileDead: 'flame', huntingStorm: 'aim', thinVeil: 'bones', famine: 'heart', heavyTithe: 'hourglass', swiftDead: 'boot', ironRanks: 'shield', bloodPrice: 'blood', longShadow: 'moon', swollenRanks: 'skull', whettedBlades: 'swords',

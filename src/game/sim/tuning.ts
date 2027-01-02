@@ -709,6 +709,8 @@ export const YARD = {
   outlasts: 10,
   /** A trial shorter than this is not compared with another one, seconds. */
   least: 5,
+  /** Until then luck decides more than a ring, seconds. With other dice the same build is off by up to 9 % after 10 s, 5 % after 30 s and 3 % after 60 s (standard deviation). */
+  sure: 30,
   /** A trial is compared second by second with the one before for this long, seconds. Afterwards luck and the order of the skills have evened out. */
   course: 180,
   /** A single blow counts as if it had taken this long, seconds. */

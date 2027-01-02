@@ -2,6 +2,7 @@ import './tally.css';
 import type { GameApi } from '../api';
 import { FIXED_DT } from '../core/constants';
 import { runDetail } from '../run-detail';
+import { YARD } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { beforeThen, counts, lately, sinceFirst, Tally, trialSeconds } from '../sim/yard';
 import { formatNumber } from './combat-text';
@@ -29,9 +30,11 @@ export function versus(before: number, now: number, ready: boolean): string {
 /** What the player should know before he believes the number. */
 export function advice(state: number, seconds: number, before: number): string {
   if (state === Tally.Ready || state === Tally.Drawn) return 'The first blow starts the clock.';
-  if (state === Tally.Rests) return 'At rest: clock and skills wait.';
-  if (before > seconds) return `Fight for ${clock(before)}, as the last time.`;
-  return '';
+  const luck = `Until ${clock(YARD.sure)}, luck decides.`;
+  // He stops to read, so this is where he has to learn it.
+  if (state === Tally.Rests) return seconds < YARD.sure ? `At rest. ${luck}` : 'At rest: clock and skills wait.';
+  if (seconds >= Math.max(before, YARD.sure)) return '';
+  return before > YARD.sure ? `Fight for ${clock(before)}, as the last time.` : luck;
 }
 
 /** Writes only what has changed. */
@@ -122,7 +125,7 @@ export class TallyPanel {
     this.bestBy.set(bestHit.name ? `Best hit, ${bestHit.name}` : 'Best hit');
     this.shares.forEach((s, i) => s.set(damage[i]?.name ?? '', (damage[i]?.amount ?? 0) / dealt, damage[0] ? damage[0].amount / dealt : 1));
     this.versus.set(versus(before, sinceFirst(w), counts(w)));
-    this.versus.el.classList.toggle('is-more', counts(w) && sinceFirst(w) > before);
+    this.versus.el.classList.toggle('is-more', trialSeconds(w) >= YARD.sure && sinceFirst(w) > before);
     this.advice.set(advice(y.state, y.steps * FIXED_DT, y.beforeT[y.group]!));
     const key = this.look.cap('interact');
     this.cap.set(key);

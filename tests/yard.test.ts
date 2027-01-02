@@ -98,9 +98,13 @@ describe('a trial', () => {
 
   it('says how long to fight, and that a break costs nothing', () => {
     expect(advice(Tally.Ready, 0, 0)).toMatch(/first blow/);
-    expect(advice(Tally.Rests, 12, 31)).toMatch(/rest/);
+    expect(advice(Tally.Rests, 40, 31)).toMatch(/rest.*wait/);
+    expect(advice(Tally.Rests, 12, 31)).toMatch(/rest.*0:30.*luck/);
     expect(advice(Tally.Runs, 12, 31)).toContain('0:31');
     expect(advice(Tally.Runs, 32, 31)).toBe('');
+    // Two equal trials of a few seconds differ by more than most rings do.
+    for (const before of [0, 9]) expect(advice(Tally.Runs, 12, before)).toMatch(/0:30.*luck/);
+    expect(advice(Tally.Runs, 30, 9)).toBe('');
     expect(companyWords(0)).not.toBe(companyWords(1));
   });
 });
@@ -121,13 +125,16 @@ class El {
   blur(): void {}
   /** What is to be read, in its order, without what is hidden. */
   get text(): string { return this.hidden ? '' : this.kids.map((k) => (typeof k === 'string' ? k : k.text)).filter(Boolean).join(' '); }
-  button(word: string): El | undefined {
-    if (this.clicks.length && this.text.includes(word)) return this;
+  /** The innermost element that fits. */
+  find(fits: (e: El) => boolean): El | undefined {
     for (const k of this.kids) {
-      const found = typeof k === 'string' ? undefined : k.button(word);
+      const found = typeof k === 'string' ? undefined : k.find(fits);
       if (found) return found;
     }
-    return undefined;
+    return fits(this) ? this : undefined;
+  }
+  button(word: string): El | undefined {
+    return this.find((e) => e.clicks.length > 0 && e.text.includes(word));
   }
 }
 
@@ -173,6 +180,11 @@ describe('the tally on the screen', () => {
     expect(el.text).toContain('before 478');
     trial(340);
     expect(el.text).toContain('before 478, now 526, +10.0 %');
+    // Green is a promise, and six seconds cannot give it.
+    const line = el.find((e) => e.text.startsWith('before'))!;
+    expect(line.marks.has('is-more')).toBe(false);
+    for (let k = 0; k < 4; k++) trial(600);
+    expect([line.text.includes('+'), line.marks.has('is-more')]).toEqual([true, true]);
   });
 
   it('hangs seven puppets and one again with its button', async () => {
