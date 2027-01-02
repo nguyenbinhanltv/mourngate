@@ -280,3 +280,50 @@ describe('who pours it', () => {
   });
 });
 
+
+describe('the way out of a blow, on foot and through wax', () => {
+  const blowOf = (type: number, id: string): number => ENEMIES[type]!.attacks.findIndex((a) => a.id === id);
+  /** Somebody who stands `d` metres before the hero strikes with blow `k`. True when the hero was struck who set off `wait` seconds after the warning. */
+  function struck(type: number, k: number, d: number, r: number, wait: number, yaw: number): boolean {
+    const w = waxed({ ai: true });
+    pour(w, 0, 0, r, 999);
+    const e = w.enemies;
+    const i = dummy(w, 0, d, { type });
+    const rests = e.attackCds.length / e.cap;
+    let hit = false;
+    for (let s = 0, warned = -1; s < seconds(12); s++) {
+      // Only the blow in question: the others rest.
+      for (let a = 0; a < rests; a++) if (a !== k) e.attackCds[i * rests + a] = 9;
+      w.hero.hp = w.stats.maxHp;
+      const log = run(w, input(warned >= 0 && s - warned >= seconds(wait) ? { moveX: Math.sin(yaw), moveZ: Math.cos(yaw) } : {}), 1);
+      if (warned < 0 && only(log, Ev.EnemyAttack, i).some((a) => a.b === k)) warned = s;
+      hit ||= only(log, Ev.HeroHit).length > 0;
+      if (warned >= 0 && s - warned > seconds(ENEMIES[type]!.attacks[k]!.windup + 0.4)) return hit;
+    }
+    throw new Error('he never struck');
+  }
+  const open = (...a: [type: number, k: number, d: number, r: number, wait: number]): boolean => Array.from({ length: 16 }, (_, n) => (n * Math.PI) / 8).some((yaw) => !struck(...a, yaw));
+
+  it.each([['scald', EnemyType.Taperling, 1.1], ['slump', EnemyType.Clot, 1.4], ['slam', EnemyType.Hauler, 2.2]] as const)('is there for a %s, from the middle of the largest pool and with a fifth of a second to see it', (id, type, d) => {
+    expect(open(type, blowOf(type, id), d, WAX.slump.r, 0.2)).toBe(true);
+  });
+
+  it('is there for falling tallow however far the wax goes: it does not follow who stands in it', () => {
+    const mortar = blowOf(EnemyType.Votary, 'mortar');
+    expect(open(EnemyType.Votary, mortar, 7, 9, 0.3)).toBe(true);
+    // On dry floor he may wait longer than it follows him.
+    expect(open(EnemyType.Votary, mortar, 7, 0.01, 0.7)).toBe(true);
+  });
+
+  it('would not be there for the wide haul of a Hauler, so he does not choose it', () => {
+    const sweeps = (r: number): number => {
+      const w = waxed({ ai: true });
+      if (r) pour(w, 0, 0, r, 999);
+      const i = dummy(w, 0, 2, { type: EnemyType.Hauler });
+      w.debug.god = true;
+      return only(run(w, still(), seconds(30)), Ev.EnemyAttack, i).filter((a) => a.b === blowOf(EnemyType.Hauler, 'sweep')).length;
+    };
+    expect(sweeps(0)).toBeGreaterThan(2);
+    expect(sweeps(4)).toBe(0);
+  });
+});

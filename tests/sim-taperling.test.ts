@@ -7,6 +7,7 @@ import { LOCO } from '@/game/sim/enemies';
 import { AI, COMBAT, ENEMIES, WAX } from '@/game/sim/tuning';
 import type { World } from '@/game/sim/world';
 import { arena, dummy, input, only, run, seconds, type ArenaOptions } from './sim-arena';
+import { fight, slay } from './sim-hall';
 
 const ROOM: ArenaOptions['wax'] = [[-20, -20, 20, 20]];
 const waxed = (o: ArenaOptions = {}): World => arena({ wax: ROOM, ...o });
@@ -152,4 +153,14 @@ it('is named to whoever it slays', () => {
   const log = run(w, still(), seconds(5));
   expect(only(log, Ev.HeroDeath)).toHaveLength(1);
   expect(killerOf(w.run.killer)).toMatchObject({ name: 'Taperling' });
+});
+
+it('a great enemy takes the candles of his escort with him: nobody rises from them when the fight is won', () => {
+  const w = fight(0);
+  w.wax.on = true;
+  const { x, z } = { x: w.enemies.x[w.boss]!, z: w.enemies.z[w.boss]! + 6 };
+  for (const [dx, dz] of [[0, 0], [1, 0], [0.5, 1]] as const) dummy(w, x + dx, z + dz, { type: EnemyType.Taperling });
+  slay(w, w.boss);
+  const log = run(w, still(), seconds(WAX.lump.seconds + 1));
+  expect([alive(w, EnemyType.Taperling).length, w.wax.used, only(log, Ev.Wax).filter((e) => e.a === WaxBeat.Merge).length]).toEqual([0, 0, 0]);
 });

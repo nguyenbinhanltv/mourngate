@@ -23,8 +23,17 @@ For the player in one sentence: **strike what still burns, but not with fire.** 
 * A blow finds a pool by its rim, a lump only within 0.45 m of its wick. Walls do not count.
 * A missile of frost sets lumps and no pools. Otherwise whoever shoots frost firms every floor without meaning to.
 * The hold lasts as long as the table says, for an elite too.
+* Where two pools meet, the soft one counts and is drawn on top, whichever came first.
+* When a great enemy falls, his escort falls with him and all wax is gone. Nobody rises from it after the victory.
 
-**The Clot.** A lump burns for 2.8 s. At its end it looks for others that burn within 2.2 m. Three to six of them rise as one Clot, in one second. Fewer, or three Clots alive already, or a wall in the way: only this wick goes out. A Clot has 42 life (level 1) for each lump in it. It belongs to no pack, so no gate waits for it. It leaves a pool and no lumps: there it ends.
+**The Clot.** A lump burns for 2.8 s. At its end it looks for others that burn within 2.2 m. Three to six of them rise as one Clot, in one second. Fewer, or three Clots alive already, or no room for it in their middle: only this wick goes out. A Clot has 42 life (level 1) for each lump in it. It belongs to no pack, so no gate waits for it. It leaves a pool and no lumps: there it ends.
+
+**The way out.** Whoever stands in the middle of the largest pool and sets off within 0.25 s walks out of every blow that is announced on the ground (m). Two of them had to be changed for that, and only on soft wax:
+
+* The circle of falling tallow follows its target for 0.69 s. In wax he cannot walk out of it in the 0.46 s that are left. So it stops following as soon as he stands in wax, and he has 0.55 s to set off.
+* A Hauler does not choose his Wide Haul against somebody in wax: it would leave 0.17 s.
+
+What is left: in wax that goes on for more than four metres on every side the Bone Slam of a Hauler leaves 0.17 s. Small blows are quick everywhere: the claws of a Husk leave 0.20 s on dry floor and 0.10 s in wax, a Scald 0.30 and 0.25 s. An evade is not slowed.
 
 **Who pours:** a fallen Clot (r 1.6, 6 s), its blow (r 2.1, 6 s), and the falling tallow of a Votary (r 1.8, 5 s), this only inside the rooms of `level.wax`.
 
@@ -35,13 +44,13 @@ For the player in one sentence: **strike what still burns, but not with fire.** 
 
 ## 2. Where it lies
 
-`openWaxWorks` (`systems/levels/wax-works.ts`) is the last step of `generateDungeon`. Every room with the look `chandlery` becomes a rectangle of `LevelDef.wax`. The packs whose middle lies in one are paid out again at equal cost (`BUDGET.cost`, a Taperling is 0.7) as 3 to 8 Taperlings. Elites, champions and Votaries stay. The hall that the contract One Toll has chosen is left alone, because it counts bodies. It rolls no dice.
+`openWaxWorks` (`systems/levels/wax-works.ts`) is the last step of `generateDungeon`. Every room with the look `chandlery` becomes a rectangle of `LevelDef.wax`. The packs whose middle lies in one are paid out again at equal cost (`BUDGET.cost`, a Taperling is 0.7) as 3 to 8 Taperlings. Undervaults bring 1.4 bodies for each one written (`DIRECTOR.crowd`), so the hero meets 4 to 11. Elites, champions and Votaries stay. The hall that the contract One Toll has chosen is left alone, because it counts bodies. It rolls no dice.
 
 **It has to stay last.** It reads what bells and contracts have chosen, and whoever comes after it would choose from other packs than before.
 
 * `generateDungeon(seed, tier, contract, false)` is the undervault of before, to the bit. `tests/levels.test.ts` holds a hash for each of the two.
-* A level without `wax` has the pool switched off: every function returns at once. Eight runs of the bot, in the campaign and in undervaults without wax, hash the same before and after (m). The Trial and the vigil have no wax either, but nobody has compared them that way.
-* (m) 300 seeds: 216 have a chandlery, 286 packs were exchanged, 30 floors with a chandlery have no pack in it. 166 packs reach the cap of 8, so they are a little cheaper than what they replace. One body becomes 1.4.
+* A level without `wax` has the pool switched off: every function returns at once. Eighteen runs hash the same before and after (m): campaign, Trial, vigil and undervaults without wax with both heroes and two seeds each, 150 s with every event and the dice, and the practice yard with both heroes.
+* (m) 300 seeds: 216 have a chandlery, 286 packs were exchanged, 30 floors with a chandlery have no pack in it. 166 packs reach the cap of 8 and are worth two thirds of what they replace; all packs together three quarters. One body becomes 1.4.
 
 ## 3. In the code
 
@@ -50,7 +59,7 @@ For the player in one sentence: **strike what still burns, but not with fire.** 
 | `sim/wax.ts` | the rule: `pour`, `inSoft`, `waxPace`, `waxHears`, `waxHearsArea`, `waxHearsDeath`, `tallowFalls`, `clearWax`, `stepWax` |
 | `World.wax` | the pool, 96 rows, made in `createWorld`. A full one gives up the set pool with the least time left, then the soft one |
 | `core/ids.ts` | `WaxState`, `WaxBeat` (what `Ev.Wax` tells in `a`), `WaxFlag`. `v` is the radius; of a merge `w` is the number of lumps |
-| `render/wax-view.ts` | one draw for all pools and wicks, nothing while none lies. It keeps a pool for 0.4 s after the rules have dropped it, and lets lumps flow together when a Clot rises |
+| `render/wax-view.ts` | one draw for all pools and wicks, nothing while none lies. It keeps a pool for 0.4 s after the rules have dropped it, fading on from what was left of it. Firm pools are drawn first, soft ones over them, burning lumps last. It lets lumps flow together when a Clot rises |
 | `vfx/system.ts`, `waxTurns` | the last sparks and the smoke of a wick, shards, frost that runs in from the rim, drops thrown out of a fresh pool and into a merge. Who is made of wax splashes wax, with or without "less blood"; a Clot without fire (`waxsplash`, variant 2) |
 | `views.ts` | marks of wax on the floor are left out inside the rectangles: what slows must not look like what does not |
 | `sim/bot.ts` | `BOT.cost.warm`: soft wax is a third as bad as a lasting danger. It does **not** learn to put out wicks. A number that holds only for a clever bot says nothing about people |
@@ -100,10 +109,10 @@ The graphics chip changes its clock, so a frame takes 2 ms in one run and 14 in 
 
 ## 5. Bodies and sounds
 
-**Bodies.** `tools/blender/characters/taperling.py` and `clot.py` (looks in `art-bible.md`, section 3). 4,604 and 8,552 triangles, 0.53 and 0.93 MB, fetched only for a floor with wax works, both before the first step on it: a Clot is on no list of spawns (`WAXEN` in `views.ts`).
+**Bodies.** `tools/blender/characters/taperling.py` and `clot.py` (looks in `art-bible.md`, section 3). 4,604 and 8,552 triangles, 0.53 and 0.93 MB. A run waits for both where its floor has wax, before the first step on it, because a Clot is on no list of spawns (`castOf` in `views.ts`); no other run waits for them. Like all late models they also come by themselves in the background, one after the other, once the game stands (`LateModels.prefetch`). So every visitor who stays loads them, but nobody waits for them in front of the title.
 
 * **What melts changes its size.** A pose can say `swell_<bone>`: how much a bone and all it carries grows across and along. The heap spreads when it comes down and draws itself together before it rises. The bake of the crowd takes scales as they are.
-* **The last pose of a death stays.** The Taperling runs down through the floor until 0.19 m of it look out, and there `wax-view.ts` draws the wick. Whoever changes one of the two has to change the other (`STUB`, `LOOK.flame.foot`). The Clot sinks to a low mound in the pool that it pours.
+* **The last pose of a death stays.** The Taperling runs down through the floor until 0.19 m of it look out, and there `wax-view.ts` draws the wick. Whoever changes one of the two has to change the other (`STUB`, `LOOK.flame.foot`). That holds for one killed while frozen as well: everybody else falls apart then, and the wick would hang in the air. The Clot sinks to a low mound in the pool that it pours.
 * **The heap is weighted by height**, not by the nearest bone. Every part of a heap is equally far from every bone in it, and a curtain of runs tore when an arm rose. Its two limbs are parts of their own.
 
 What changed after looking at it in the game, six rounds beside all the others, in colour and in grey: the first Clot was a dark crab with gun barrels for candles. Now the ends of its candles are nearly flat and the palest thing on it, they stand more upright, and the tallow is lighter and less red. The next one had a face by accident. The stub of the Taperling took three. Pressed flat it was a black cog; sunk into the floor it was a black pot with a hole, and only the film of a whole fight showed it, because twenty of them lie about afterwards. Now the top of the candle is pale as far down as it looks out in the end, its well has hardly any soot, and the last pose flattens it. The pale tip also helps the one that still walks.
@@ -150,7 +159,7 @@ Each slice can be released alone. Names and numbers below come from a sketch tha
 * Zones: the Lamp Gate (court), Tallow Row (street in snow, two yards, a sealed shop), the halls (tally room with waypoint and smith, rendering hall, cooperage, house of names), the forehall of the dipping floor. 2,900 m2, chapter one has 3,740. 13 packs; the first teaches lumps alone, the third the lid, with two dead Husks that lie there from the start.
 * A fourth mood, `works`: warm fog, cool key light. In the shaders it counts as crypt.
 * Strength: damage x 1.25, life x 1.2. A hero of level 8 then loses 3.9 lives as the Penitent, 2.0 as the Rimebinder (chapter one: 4.2 and 3.7). Too easy for her, and no factor mends that.
-* Rule for every blow: the way out through soft wax leaves 0.22 s. Only the Wide Haul of the Hauler breaks it (0.16). Let him not choose it while the hero stands in wax.
+* Rule for every blow: the way out through soft wax leaves 0.22 s. The blows of today are in section 1.
 * Two round solids on open floor must not leave a gap of 0.66 to 0.86 m. The bot was caught in one for good.
 
 **Slice 4. Merewen, the Last Chandler.** "She melts the arena. And the candle that stands nearest to you falls, so you choose which piece of floor you lose."

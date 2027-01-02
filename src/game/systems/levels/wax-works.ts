@@ -4,7 +4,7 @@ import { clamp } from '../../core/math';
 import type { Plan } from '../dungeon-gen';
 import { within } from './bells';
 
-/** Taperlings of one pack: fewer are no swarm, and of more nobody finds the one that is about to strike. */
+/** Taperlings written down for one pack; undervaults bring 1.4 times as many (DIRECTOR.crowd). Fewer are no swarm, and of more nobody finds the one that is about to strike. */
 const SWARM = { least: 3, most: 8 } as const;
 
 /**

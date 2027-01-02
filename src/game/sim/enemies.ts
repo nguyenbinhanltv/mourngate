@@ -16,7 +16,7 @@ import { projectileSpec, spawnProjectile } from './projectiles';
 import { inSight, roomFor } from './sight';
 import { AI, COMBAT, DUNGEON, ELITE_RING, ENEMIES, HAZARD, MODS, NAV, SIGHT, STATUS, TIER_SCALE, WAX, type EnemyAttack, type EnemyDef } from './tuning';
 import { AFFIX_SLOTS, ATTACK_SLOTS, REACTION_COUNT, type EnemyPool, type World } from './world';
-import { pour, tallowFalls, waxPace } from './wax';
+import { inSoft, pour, tallowFalls, waxPace } from './wax';
 import { stepPuppet } from './yard';
 
 /**
@@ -24,7 +24,8 @@ import { stepPuppet } from './yard';
  * overwrite the state at any time (Hit, Stun, Dying), so no handler may rely on having seen the previous step.
  *
  * ai0: seconds to the next decision. ai1: melee = place around the hero + 1, ranged = side to strafe to.
- * ai2: ranged = seconds left of a retreat, or until the next one. ai2, ai3: velocity of a leap; ai3: 1 once a blow or a charge has hit.
+ * ai2: ranged = seconds left of a retreat, or until the next one. ai2, ai3: velocity of a leap; ai3: 1 once a blow or a charge has hit,
+ * and before a mortar falls 1 once its aim has let go.
  */
 
 /** Metres covered by one loop of the walk and run clips, idle loops per second, and the speed where running starts. */
@@ -380,6 +381,8 @@ function possible(w: World, i: number, def: EnemyDef, k: number): boolean {
   const atk = def.attacks[k]!;
   if (e.attackCds[i * ATTACK_SLOTS + k]! > 0 || prey.d < atk.minRange || e.tier[i]! < atk.tier) return false;
   const style = styleOf(atk);
+  // He is faster out of a wide sweep than it falls, but not through wax.
+  if (style === Style.Sweep && inSoft(w, prey.x, prey.z)) return false;
   if (style === Style.Ring) return e.pressed[i]! >= atk.p.patience! && lineOfSight(w.nav, e.x[i]!, e.z[i]!, prey.x, prey.z);
   const x = e.x[i]!;
   const z = e.z[i]!;
@@ -419,6 +422,7 @@ function beginAttack(w: World, i: number, def: EnemyDef, k: number): void {
   enter(e, i, EnemyState.Windup, windup);
   playOnce(e, i, atk.anim);
   e.attack[i] = k;
+  e.ai3[i] = 0;
   aimAtPrey(e, i, style === Style.Shot ? prey.d / atk.p.speed! : 0);
   if (style === Style.Shot || style === Style.Mortar) takeToken(w.director.pack.casts, w.time + windup);
   else if (def.mass < AI.heavyMass) takeToken(w.director.pack.strikes, w.time + windup + (style === Style.Leap ? atk.active / attackRate(w, i) : 0));
@@ -480,8 +484,10 @@ function windUp(w: World, i: number, def: EnemyDef, dt: number): void {
   const atk = def.attacks[e.attack[i]!]!;
   const style = styleOf(atk);
   wish.shove = 0.4;
+  // Nobody wades out of a circle that follows him until it is nearly there: it stays where he was when the wax took hold of his feet.
+  if (style === Style.Mortar && inSoft(w, prey.x, prey.z)) e.ai3[i] = 1;
   if (e.stateT[i]! < e.stateDur[i]! * AI.trackShare) {
-    aimAtPrey(e, i, style === Style.Shot ? prey.d / atk.p.speed! : 0);
+    if (e.ai3[i] === 0) aimAtPrey(e, i, style === Style.Shot ? prey.d / atk.p.speed! : 0);
     wish.yaw = yawOf(e.aimX[i]! - e.x[i]!, e.aimZ[i]! - e.z[i]!);
     if (atk.hazard >= 0) {
       const h = ownTelegraph(w, i, atk.hazard);
