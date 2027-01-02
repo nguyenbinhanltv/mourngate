@@ -13,6 +13,7 @@ import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropHeirloom, dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
+import { isDecided } from './night';
 import { AFFIX, ANSWER, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE, type SkillDef } from './tuning';
 import { REACTION_COUNT, type HeroSim, type World } from './world';
 
@@ -314,7 +315,7 @@ function interrupt(w: World, i: number): void {
   if (kind >= 0) cancelHazards(w, i, kind);
 }
 
-function kill(w: World, i: number, dx: number, dz: number, overkill: number, flags: number, source: number): void {
+export function kill(w: World, i: number, dx: number, dz: number, overkill: number, flags: number, source: number): void {
   const e = w.enemies;
   const x = e.x[i]!;
   const z = e.z[i]!;
@@ -336,7 +337,8 @@ function kill(w: World, i: number, dx: number, dz: number, overkill: number, fla
   const run = w.run;
   run.kills++;
   if (tier >= Tier.Elite) run.eliteKills++;
-  if (firstFall(w, i)) {
+  // Nothing of the night may be left in the morning.
+  if (!w.director.night && firstFall(w, i)) {
     run.xp += ENEMIES[type]!.xp * TIER_SCALE[tier]!.xp * w.tier.xp * xpShare(w, i);
     dropLoot(w, x, z, tier, w.stats.magicFind);
     if (tier === Tier.Boss) dropHeirloom(w, x, z, type);
@@ -687,7 +689,7 @@ export function damageHero(w: World, amount: number, attacker: number, flags: nu
     if (amount > 0 && !(flags & HitFlag.Dot)) slipThrough(w);
     return -1;
   }
-  if (w.debug.god || !(amount > 0)) return 0;
+  if (w.debug.god || !(amount > 0) || (w.director.night && isDecided(w.director.night))) return 0;
   const s = w.stats;
   const e = w.enemies;
   const dot = (flags & HitFlag.Dot) !== 0;
@@ -766,7 +768,7 @@ function answer(w: World, attacker: number, taken: number, dx: number, dz: numbe
   if (thorns + ward > 0) damageEnemy(w, attacker, thorns + ward, DamageType.Holy, 0, -dx, -dz, 0, ward > thorns ? skillSource(h.classId, Slot.Guard) : Source.Thorns);
 }
 
-function die(w: World): void {
+export function die(w: World): void {
   const h = w.hero;
   h.hp = 0;
   h.barrier = 0;

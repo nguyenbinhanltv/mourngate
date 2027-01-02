@@ -1045,6 +1045,35 @@ export const BELL = {
  */
 export const WAKE = { flight: 0.6, gap: 6, blows: 0.75 } as const;
 
+/** The night before he wakes (sim/night.ts). */
+export const NIGHT = {
+  /** What it adds to the hero: damage, life, resource per second. */
+  power: 3, life: 2, flow: 3,
+  /**
+   * Share of a blow of the dead, and the share of his life at which the bell comes early. It lies above the one at which the
+   * edges of the picture turn red (views.ts), so nobody sees himself dying before it rings.
+   */
+  blows: 0.3, early: 0.4,
+  /** Second, EnemyType and bodies of each pack; how many husks come for a body whose model is not there yet. */
+  packs: [
+    [0.6, EnemyType.Husk, 10], [4, EnemyType.Husk, 8], [7.5, EnemyType.Oathbound, 3], [8, EnemyType.Husk, 8], [12, EnemyType.Hauler, 2], [12.5, EnemyType.Husk, 8],
+    [16, EnemyType.Votary, 3], [16.5, EnemyType.Husk, 10], [20, EnemyType.Hauler, 1], [20.5, EnemyType.Husk, 12],
+  ],
+  instead: 2,
+  /** Most of them alive at once, and seconds between two that climb out. */
+  most: 28, gap: 0.06,
+  /** Metres from him to where a pack climbs out, and the radius of a pack. Is he farther than `hold` from where he began, it comes from there, within so many radians, and draws him back to the door. */
+  from: 6, to: 10, clump: 2.6, hold: 8, wide: 1.6,
+  /** Seconds: one stroke far away, and the first of the three. */
+  hint: 12, bell: 24,
+  /** Seconds between the three, and after the first one until the picture goes dark, until it is black, and until the night is over. */
+  apart: 1.3, dark: 3.6, black: 4.1, over: 4.3,
+  /** Metres a second at which each runs out, how far the eye follows it, and how far from him it begins at the most. */
+  front: 30, reach: 24, away: 14,
+  /** Seconds to black for who wants no more of it, and how soon he may say so. */
+  leave: 0.6, asks: 1,
+} as const;
+
 /** The hero's own dead (sim/fallen.ts). `barrier`: share of his life, `blessing`: seconds of BuffId.Shrine. `ash`: most that a body of an earlier run holds, one per wave. */
 export const FALLEN = { reach: 1.3, barrier: 0.3, barrierSeconds: 8, blessing: 12, ash: 20 } as const;
 
