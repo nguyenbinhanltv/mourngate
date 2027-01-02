@@ -244,10 +244,11 @@ const CHECKS = {
     await page.keyboard.press('Escape');
     await until(page, '!__game.world.director.night', 3000);
     ensure((await strength()) === 193 && (await page.evaluate('__game.panel')) === null, `after the night he has ${await strength()} and not 193`);
-    await page.waitForTimeout(300);
+    // Whoever skipped the bell sees his squares go out now.
+    await page.waitForTimeout(900);
     const caps = [await cap(0), await cap(4), await cap(5)];
     ensure(caps[0] === 0 && caps[2] === 0 && caps[1] > 100, `the keys of missing skills are painted: ${caps}`);
-    await page.waitForTimeout(2300);
+    await page.waitForTimeout(1700);
     await shot(page, '01-waking');
     ensure((await line()).endsWith('Walk'), `nobody tells him how to walk: "${await line()}"`);
     await page.keyboard.down('KeyW');

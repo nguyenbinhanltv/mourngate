@@ -563,7 +563,8 @@ class ActionBar {
   update(w: World, dt: number, camp: boolean): void {
     const h = w.hero;
     const s = w.stats;
-    this.life.update(dt, h.hp / s.maxHp, h.barrier / s.maxHp, h.buffs);
+    // The bell takes his whole life at once. The band of it would be a globe full of yellow in a picture that turns grey.
+    this.life.update(dt, h.hp / s.maxHp, h.barrier / s.maxHp, h.buffs, !w.director.night || h.dead === 0);
     this.resource.update(dt, h.resource / s.maxResource, 0, null);
     this.lifeMeter.update(dt, h.hp, s.maxHp);
     this.resourceMeter.update(dt, h.resource, s.maxResource);
@@ -584,7 +585,7 @@ class ActionBar {
     for (const slot of ORDER) this.tiles.push(paintTile(SKILLS[classId]![slot]!.id, this.d));
     this.repaint();
   }
-  /** What came back while he plays rings like a skill that is ready again. What the bell takes goes out square by square, from the right. */
+  /** What came back while he plays rings like a skill that is ready again. What the bell takes goes out square by square, from the right; for whoever has skipped it, when he wakes. */
   private follow(skills: number, dt: number): void {
     if (dt > 0) for (const slot of ORDER) if (skills & ~this.skills & (1 << slot)) this.ready[slot] = 0;
     if (dt > 0 && (this.skills & ~skills) !== 0) {

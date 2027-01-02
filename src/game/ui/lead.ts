@@ -151,7 +151,8 @@ export class Lead {
 
   private follow(w: World, dt: number): void {
     const h = w.hero;
-    this.walked += Math.hypot(h.x - this.x, h.z - this.z);
+    // A crowd pushes him about, and that is not walking.
+    if (h.moving) this.walked += Math.hypot(h.x - this.x, h.z - this.z);
     this.x = h.x;
     this.z = h.z;
     if (this.walked > 1) this.done.add('up');

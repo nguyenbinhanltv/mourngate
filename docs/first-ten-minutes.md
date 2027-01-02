@@ -1,22 +1,20 @@
 # The first ten minutes
 
-A stranger had eight skills, a tree, a bag and a map in the first second, and nobody told him a key. Now he wakes on the causeway with three things: he can strike, step aside and drink. Each other skill burns as a small pale flame over the pack that asks for it. The pack wakes, the skill flies to him, and one line says its key. After the first hall of the undercroft he has everything, and from then on the game is the one it was.
+A stranger had eight skills, a tree, a bag and a map in the first second, and nobody told him a key. Now he sees for half a minute what he can be, loses it to a bell, and wakes on the causeway with three things: he can strike, step aside and drink. Each other skill burns as a small pale flame over the pack that asks for it. The pack wakes, the skill flies to him, and one line says its key. After the first hall of the undercroft he has everything, and from then on the game is the one it was.
 
 Only somebody without a saved game gets this. Whoever played before sees nothing of it.
 
-What is **not** built is the night before it: a hero in full strength before the sealed door who falls to three strokes of a bell. It was planned as the third step, the beginning is whole without it, and the last section says where it joins on.
-
 ## 1. How a skill is missing
 
-`Profile.strength` is one byte, one bit per `SkillSlot` (`systems/strength.ts`). `FULL` is 255, `WAKING` is 193. It belongs to the save and not to a class, because both classes have the same slots.
+`Profile.strength` is one byte, one bit per `SkillSlot` (`systems/strength.ts`). `FULL` is 255, `WAKING` is 193, and `UNSEEN` is 0: he has not seen the night yet (section 7), and wakes with 193 after it. It belongs to the save and not to a class, because both classes have the same slots.
 
 | Who | Gets |
 |---|---|
-| no save and no backup, or a save that was just erased | `newcomer()`, 193 |
+| no save and no backup, or a save that was just erased | `newcomer()`, 0 |
 | a save or a file from before this, or nonsense in the field | `FULL` |
 | save and backup both broken | `FULL`. He has lost enough |
 | any road but the campaign: undervault, daily, vigil, trial, yard | `FULL`, for good (`Game.startRun`). Nobody runs against a clock or a friend with half a hero |
-| `?test=1`, `?debug=1`, `?vfx=` | `FULL`. `&strength=193` shows one who has just woken, `&strength=own` leaves the save alone |
+| `?test=1`, `?debug=1`, `?vfx=` | `FULL`. `&strength=0` begins with the night, `&strength=193` shows one who has just woken, `&strength=own` leaves the save alone |
 
 `createProfile()` is still a whole hero. Tests, reports and the bot build on it, so only the two places for a stranger call `newcomer()`.
 
@@ -88,7 +86,7 @@ Each of these numbers may be off by 0.1 to 0.2, so the first two rows are as har
 
 ## 5. How we will know
 
-`STEPS.waking` in `contracts/server.ts`, each at most once per visit: `begun`, `fell` before he had everything, `finished`, `taken` with the button. Together with `fight` and `zone`:
+`STEPS.waking` in `contracts/server.ts`, each at most once per visit: `skipped` the night, `begun`, `fell` before he had everything, `finished`, `taken` with the button. Together with `fight` and `zone`:
 
 * Many `begun` without `zone: undercroft`, or `fell` above a third of `begun`: the yard is too hard. `WAKE.blows`, then `WAKING.bodies`.
 * `taken` above 15 of 100: the flames come too late, or they feel like a lock.
@@ -103,10 +101,67 @@ A difference of 10 in 100 needs about 400 visits on each side, and there is noth
 * Another level with a waking: `LevelDef.embers` and `LevelDef.waking`. Without them nothing comes back, so end every list with a pack that nobody gets past.
 * A new slot: its bit in `FULL`, and a place in `EMBERS`.
 
-## 7. The night, if it is to come
+## 7. The night before it
 
-* `newcomer()` gives 0 then, "the night has not been yet", and the game saves 193 at the first stroke of the bell. `readStrength` reads a 0 of a fresh save as 193 today, so it has to let the 0 through.
-* `wake` is called by `RunRules` for the campaign. A world for the night must not go through it, or his body of ash lies there before he has fallen.
-* `Lead` starts in `enter`, for a hero whose mask is not full. In the night he has everything, so the line needs another reason to be on. What he has done there has to count after it, and `enter` forgets it today.
-* `Walk`, `Strike` and `Evade` would be said in the night. They should stay here as well, for whoever skips it.
-* Event number 60 is kept for the stroke, and `STEPS.waking` takes `skipped` as a fifth value. The server and `privacy.md` follow the list.
+He presses the button, and for 24 s he is what he will be again: every skill, three times the damage, twice the life, in front of the sealed door, and the dead climb out at him without end. Nothing there can beat him. Then a bell rings behind the door. The first stroke fells all of them, the second takes his skills, the third fells him. Black, and he wakes on the causeway with three things, and his own body lies where he fell. Now he knows what he had, and that it was no mistake of his.
+
+### 7.1 A world of its own
+
+`sim/night.ts`, numbers in `NIGHT` of `sim/tuning.ts`. It is a second `World` on the same level, with the director in the mode `night`. So nothing of it is left in the campaign: no experience, no gold, no pack that is dead already, no number that has been drawn.
+
+`Game.build` makes both while the loading screen is up. `Game.world` is the night, `Game.after` the campaign. When `isOver` says so, `wakeUp` puts the second in the place of the first and `Views.change` forgets what hung on the old one. Nothing is built, loaded or thrown away in that moment, and the picture is black.
+
+`Profile.strength` is 0 until the first stroke: "the night has not been yet". Then the game saves 193. Who closes the page before the bell gets his night again; who has heard it does not. `createProfile()`, old saves and all other roads know nothing of it.
+
+**No loading screen on any line.** Votary, oathbound and hauler are not there before the title, only the husk is. So the game tells the night before every step whose models have come (`Views.bodies`, one bit per kind), and the night asks it once for each pack: two husks climb out for each body that is missing. The sim stays one that runs in Node, and a test can hold any of them back. The models are fetched from the first picture of the title on, one after the other, 3.4 MB. With four seconds on the title all of them were there on a usual line, and by the numbers 2 Mbit/s are enough, because the first of them is asked for 7.5 s after the button. `verify --only waking` holds them back for the whole night.
+
+### 7.2 The fall
+
+`b` is the first stroke, at 24 s, or as soon as he has less than 40 % of his life. From then on no blow reaches him.
+
+| Second | What happens | What he sees | What he hears |
+|---|---|---|---|
+| 12 | one stroke, far away | nothing | the lowest of the three, quiet |
+| `b` | a ring runs out from the door at 30 m/s and fells whom it reaches | ash-white ring, the camera steps back | the first stroke, and the music is gone |
+| `b` + 1.3 | his skills are gone | five pale flames tear away from him to the bell, and with each a square of the bar goes out, from the right | lower and louder |
+| `b` + 2.6 | he falls | the third ring, the grey of every death, the camera comes close | the lowest, and then his fall |
+| `b` + 3.6 to 4.1 | | the picture goes black, with the HUD | |
+| `b` + 4.6 | the worlds change | black, then day in 0.5 s | his waking |
+
+He can walk and strike until the third stroke. There is no slow motion, no speech, no page "You have fallen" and no sound of defeat. Is he far from the door, the ring begins 14 m from him, so he always sees it come.
+
+**The flames are the same ones** that he will see over the packs ten seconds later. They show in which direction his skills went, and that they are things that can come back.
+
+### 7.3 What he is told
+
+The same line over the bar: Walk at 2 s, Strike at 4, the name of the ultimate at 5, Evade at 12, the name of the core skill at 16. Only what he has not done by himself, each for three seconds at least, and nothing as soon as the bell rings. What he has walked, struck, evaded and drunk in the night he is not asked for in the morning.
+
+**The way out**: from the first second on a small `Esc` `Skip` stands at the lower right (`ui/skip.ts`), on a gamepad with its own button. It can be clicked. 0.6 s to black, then the same waking, and the squares of the bar go out in the first light instead: so he knows that there was something in them. No other key opens anything, because nothing behind them belongs to him yet. It is counted as `skipped`.
+
+### 7.4 Measured
+
+12 nights each, the middle and the worst:
+
+| | Felled | Alive, mean and most | Least life | The bell |
+|---|---|---|---|---|
+| Bot, Penitent / Rimebinder | 57 / 60 | 8, 25 | 93 % / 96 % | 24 s |
+| Clumsy, Penitent / Rimebinder | 57 / 53 | 8, 28 | 85 % / 85 % | 24 s |
+| Nobody at the keys | 0 | 22, 28 | 40 % | 23 s / 15 s |
+
+What the running game showed to be wrong in the plan:
+
+| Planned | Built | Why |
+|---|---|---|
+| last pack at 20.5 s | at 22.2 s, 12 husks | a good player had felled everybody, and the first stroke rang over an empty yard. It needs somebody to fell |
+| who strays far gets his packs at the door | near him, from the side of the door | the bot with the staff was 46 m away and met nobody for ten seconds |
+| blows 35 %, early at 30 % of his life | 30 % and 40 % | the edges of the picture turn red below that, and he would have thought that he was dying |
+| over at `b` + 4.2 | 4.6 | the black has to stay for half a second, or it looks like a fault of the page |
+| bright white ring, motes out of him | ash-white ring, flames to the bell | the bright one was a flood of light without an edge that made everybody in it a silhouette, and the motes were lost in the snow |
+
+### 7.5 What holds it, and where to change it
+
+`tests/night.test.ts` has the rules, `tests/game.test.ts` the two worlds, the skip and the save, `tests/hud.test.ts` the line and the squares, `tests/audio.test.ts` the strokes, `tests/stage.test.ts` the dark, `tests/vfx.test.ts` the flames. `pnpm exec tsx tests/first-report.ts --night` plays it. `node scripts/verify.mjs --only night` is a first visit from the button to the waking, and fails when the change of worlds takes a frame of 100 ms.
+
+* `?test=1&strength=0` begins with it, also when there is a save. `?test=1&strength=own` leaves the save alone.
+* Another level with a night: `LevelDef.waking` says where he stands and where it rings.
+* Too long for most, which is `skipped` above 25 of 100: shorten `NIGHT.packs` and `NIGHT.bell` together. Nothing else counts seconds.

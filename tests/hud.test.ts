@@ -747,7 +747,7 @@ describe('the line of a hero who has just woken', () => {
       for (let t = 0; t < seconds - 1e-6; t += 0.05) said.update(w, 0.05);
       return said.line;
     };
-    const walk = (): void => { w.hero.x += 2; };
+    const walk = (): void => { w.hero.x += 2; w.hero.moving = 1; };
     const wakePack = (g: number): void => { w.director.groupState[g] = GroupState.Awake; };
     return { w, said, api, look, profile, play, walk, wakePack };
   }
@@ -927,6 +927,7 @@ describe('the line in the night', () => {
   it('says nothing to whoever does it all, and is silent as soon as the bell rings', () => {
     const { w, play } = night();
     w.hero.x += 3;
+    w.hero.moving = 1;
     expect(play(4.5, [Ev.SkillCast, Slot.Basic], [Ev.SkillCast, Slot.Ultimate], [Ev.Evade])).toBe('');
     expect(play(12)).toBe(`Right mouse button: ${SKILLS[0]![Slot.Core]!.name}`);
     w.director.night!.bell = 0;
@@ -937,10 +938,13 @@ describe('the line in the night', () => {
   it('does not teach him in the morning what he has done in the night', () => {
     const walked = night();
     walked.w.hero.x += 3;
+    walked.w.hero.moving = 1;
     walked.play(1);
     walked.wake();
     expect(walked.said.line).toBe('');
+    // Whom the crowd pushes about has not walked.
     const stood = night();
+    stood.w.hero.x += 3;
     stood.play(1);
     stood.wake();
     expect(stood.said.line).toBe('W A S D: Walk');
