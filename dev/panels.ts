@@ -90,6 +90,7 @@ function sampleRun(how: string, kind: RunKind, classId: number): RunSummary {
       taken: 48_210, eliteKills: 9, potions: 4, deaths: won ? 0 : 1, killer: won ? null : { name: 'Merewen the Unshriven', attack: 'Falling bell' },
       contract: kind === 'dungeon' ? { name: 'Three on One Rope', kept: won } : null,
       candles: kind === 'waves' ? 6 : 0,
+      lights: kind === 'dungeon' && won ? { home: 4, set: 0 } : null,
     },
   };
 }

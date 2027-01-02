@@ -10,7 +10,8 @@ import { Ev } from '../core/events';
 import { LootKind, Rarity } from '../core/ids';
 import { LOOKS } from '../core/looks';
 import { clamp01, lerp, smoothstep as smooth } from '../core/math';
-import { CANDLES, LOOT } from '../sim/tuning';
+import { CANDLES, LOOT, WISPS } from '../sim/tuning';
+import { basinWaits } from '../sim/wisps';
 import { CANDLE_PLACES, type World } from '../sim/world';
 import { EquipSlot, type Item } from '../systems/items';
 import { fresnel, turnY } from './crowd';
@@ -70,6 +71,8 @@ const LIFE = new Color(0xff2a24);
 const BALM = new Color(0xffa27a);
 /** The candles of a vigil: wax gold, like the contract's mark on the map. */
 const CANDLE = new Color(0xffc46a);
+/** Grave lights: violet, because everything else that burns in the halls is warm, the candles on the dead too. */
+const WISP = new Color(0xd6c6ff);
 const FLASH = new Color(0xfffaea);
 const WHITE = new Color(1, 1, 1);
 
@@ -397,6 +400,15 @@ const CHEST = 1.15;
 /** Seconds in which a candle sinks back into the ground, and how much larger than life it stands. */
 const SINK = 0.5;
 const CANDLE_SIZE = 1.25;
+/**
+ * How the grave lights go with him, metres: the first behind him, each of the others behind the one before, this high over the
+ * ground. `pull`: how fast they close up. Farther away than `leap` they do not fly, they are there.
+ */
+const TRAIL = { first: 1.2, next: 0.62, high: 1.55, pull: 11, leap: 30, size: 1.15 } as const;
+/** Where they lie in the basin: metres from its middle, and above the floor. */
+const WATER = { r: 0.4, y: 1.02, size: 0.7 } as const;
+/** Seconds in which one goes out, or flies into the last chest. */
+const LEAVE = 0.8;
 
 export class LootView {
   private readonly solid = solidMaterial();
@@ -414,6 +426,10 @@ export class LootView {
   private nextPull = 0;
   /** Seconds since the candle at this place was kept or went out. */
   private readonly gone = new Float32Array(CANDLE_PLACES).fill(9);
+  /** Grave lights: where each is, x y z. Those that leave him: from, to, and how much of the time is over (>= 1 = free), and 1 for one that goes out. */
+  private readonly wisp = new Float32Array(WISPS.most * 3);
+  private readonly leaving = new Float32Array(WISPS.most * 8);
+  private basin: { x: number; z: number } | null = null;
   private world: World | null = null;
 
   constructor(private readonly stage: Pick<Stage, 'layers' | 'cam'>) {
@@ -446,11 +462,15 @@ export class LootView {
       this.world = w;
       this.pulls.fill(1);
       this.gone.fill(9);
+      this.leaving.fill(1);
+      this.basin = w.level.stations.find((s) => s.kind === 'basin') ?? null;
+      for (let k = 0; k < WISPS.most; k++) this.wisp.set([hx, TRAIL.high, hz], k * 3);
     }
     for (const b of this.all) b.begin();
     const l = w.loot;
     if (l.used > 0) for (let i = 0; i < l.cap; i++) if (l.active[i] && !l.hidden[i]) this.drop(w, i, alpha, hx, hz);
     this.candles(w, dt);
+    this.wisps(w, dt, hx, hz);
     this.pull(w, dt, hx, hz);
     for (const b of this.all) b.end();
   }
@@ -523,6 +543,71 @@ export class LootView {
       this.flares.push(x, 0, z, 4.2, r, g, b, FlareMode.Ground, lit * (0.3 + 0.25 * held), seed, 0, 0);
       this.flares.push(x, 0.02, z, (2 * CANDLES.reach) / 0.86, r, g, b, FlareMode.Ring, lit, seed, held, 0);
     }
+  }
+
+  /** The grave lights: in a row behind him, on the water, on their way into the chest, or going out. */
+  private wisps(w: World, dt: number, hx: number, hz: number): void {
+    const s = w.wisps;
+    const { events } = w;
+    for (let i = 0; i < events.count; i++) {
+      const e = events.items[i]!;
+      if (e.type === Ev.WispRises) this.wisp.set([e.x, 0.4, e.z], (e.a - 1) * 3);
+      else if (e.type === Ev.WispOut || e.type === Ev.WispHome) {
+        const o = e.a * 3;
+        const [x, y, z] = [this.wisp[o]!, this.wisp[o + 1]!, this.wisp[o + 2]!];
+        const out = e.type === Ev.WispOut;
+        this.leaving.set(out ? [x, y, z, x, y + 0.7, z, 0, 1] : [x, y, z, e.x, 0.5, e.z, 0, 0], e.a * 8);
+      }
+    }
+    const { r, g, b } = WISP;
+    const flame = (x: number, y: number, z: number, size: number, gain: number, k: number): void =>
+      this.flares.push(x, y, z, size, r, g, b, FlareMode.Flame, gain, 0.17 + k * 0.19, 0, 0);
+    const { basin } = this;
+    const near = 1 - Math.exp(-TRAIL.pull * dt);
+    let leadX = hx, leadZ = hz;
+    for (let k = 0; k < (s.set || s.count); k++) {
+      const o = k * 3;
+      let x = this.wisp[o]!, y = this.wisp[o + 1]!, z = this.wisp[o + 2]!;
+      let toX = x, toZ = z, toY: number = WATER.y;
+      if (s.set > 0 && basin) {
+        const a = (k / s.set) * TAU + 0.6;
+        const wide = s.set > 1 ? WATER.r : 0;
+        toX = basin.x + Math.sin(a) * wide;
+        toZ = basin.z + Math.cos(a) * wide;
+      } else {
+        toY = TRAIL.high + 0.13 * Math.sin(w.time * 1.9 + k * 2.1);
+        const gap = k === 0 ? TRAIL.first : TRAIL.next;
+        const d = Math.hypot(x - leadX, z - leadZ);
+        if (d > gap) {
+          toX = leadX + ((x - leadX) * gap) / d;
+          toZ = leadZ + ((z - leadZ) * gap) / d;
+          if (d > TRAIL.leap) [x, z] = [toX, toZ];
+        }
+      }
+      this.wisp[o] = x = lerp(x, toX, near);
+      this.wisp[o + 1] = y = lerp(y, toY, near);
+      this.wisp[o + 2] = z = lerp(z, toZ, near);
+      flame(x, y, z, s.set > 0 ? WATER.size : TRAIL.size, 1, k);
+      leadX = x;
+      leadZ = z;
+    }
+    for (let k = 0; k < WISPS.most; k++) {
+      const a = this.leaving;
+      const o = k * 8;
+      if (a[o + 6]! >= 1) continue;
+      const t = (a[o + 6] = a[o + 6]! + dt / LEAVE);
+      if (t >= 1) continue;
+      const out = a[o + 7] === 1;
+      const p = out ? t : t * t * (3 - 2 * t);
+      const bow = out ? 0 : 1.1 * p * (1 - p) * 4;
+      flame(lerp(a[o]!, a[o + 3]!, p), lerp(a[o + 1]!, a[o + 4]!, p) + bow, lerp(a[o + 2]!, a[o + 5]!, p), TRAIL.size * (out ? 1 - 0.6 * t : 1), out ? (1 - t) * (1 - t) : 1, k);
+    }
+    if (!basin) return;
+    // The water shines while it would take them, and for good once they lie on it.
+    const shine = s.set > 0 ? 0.3 + 0.1 * s.set : basinWaits(w) ? 0.3 + 0.08 * Math.sin(w.time * 2.1) : 0;
+    if (shine === 0) return;
+    this.flares.push(basin.x, 0.9, basin.z, 1.5, r, g, b, FlareMode.Ground, shine * 1.6, 0.5, 0, 0);
+    this.flares.push(basin.x, 0, basin.z, 4.6, r, g, b, FlareMode.Ground, shine, 0.5, 0, 0);
   }
 
   private globe(x: number, y: number, z: number, t: number, seed: number, time: number, pulled: boolean): void {

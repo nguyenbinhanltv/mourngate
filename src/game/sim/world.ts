@@ -365,6 +365,16 @@ export interface CandleSim {
   slain: number;
 }
 
+/** The grave lights of an undervault, owned by sim/wisps.ts. */
+export interface WispSim {
+  /** So many go with him, lie on the water of the basin, went into the last chest, and went out on the way. */
+  count: number; set: number; home: number; lost: number;
+  /** 1 from the moment his life fell low until he has recovered: it costs him one light, not one per blow. */
+  low: number;
+  /** Where the last member of a pack fell. */
+  x: number; z: number;
+}
+
 /** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
 export interface ContractSim {
   /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope and Grave = rises. */
@@ -420,6 +430,7 @@ export interface World {
   contract: ContractSim;
   fallen: FallenSim;
   candles: CandleSim;
+  wisps: WispSim;
   zone: number;
   /** Enemy index of the active boss, or -1. */
   boss: number;

@@ -59,6 +59,7 @@ export function runDetail(w: World): RunDetail {
     taken: run.taken, eliteKills: run.eliteKills, potions: run.potions, deaths: run.deaths, killer: killerOf(run.killer),
     contract: contract ? { name: CONTRACT_WORDS[contract.kind]!.title, kept: w.contract.state === ContractState.Kept } : null,
     candles: w.candles.taken,
+    lights: w.wisps.home + w.wisps.set > 0 ? { home: w.wisps.home, set: w.wisps.set } : null,
   };
 }
 

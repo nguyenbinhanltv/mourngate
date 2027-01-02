@@ -793,6 +793,82 @@ const CHECKS = {
     ensure((await state()).taken === 1, 'he keeps what he has not chosen');
     note('candles', { offered: before.offer, kept: first });
   },
+  /**
+   * Grave lights of an undervault: packs fall and a light follows each time, one goes out with a deep wound, he sets the others
+   * on the water with the key of stations; in a second run he leads them past the great enemy into the last chest.
+   */
+  async lights(page, note) {
+    await enter(page);
+    const begin = () => page.evaluate(async () => { await __game.startRun({ kind: 'dungeon', tier: 0, seed: 4 }); __game.world.debug.god = true; });
+    const state = () => page.evaluate(() => ({ ...__game.world.wisps, packs: __game.world.level.spawns.length }));
+    const told = (kind) => page.evaluate((kind) => [...document.querySelectorAll(kind)].filter((e) => !e.hidden).map((e) => e.textContent).join(), kind);
+    const rest = async (g) => {
+      await page.evaluate((g) => { const w = __game.world; const s = w.level.spawns[g]; __sim.placeHero(w, s.x, s.z + 1, 0); }, g);
+      for (let k = 0; k < 100; k++) {
+        if (await page.evaluate((g) => __game.world.director.groupState[g] === 3, g)) return;
+        await page.waitForTimeout(100);
+        await page.evaluate(() => { __cmd.killAll(); });
+      }
+      throw new Error(`pack ${g} does not fall`);
+    };
+    await begin();
+    await rest(0);
+    await until(page, '__game.world.wisps.count === 1', 3000);
+    await page.waitForTimeout(900);
+    await shot(page, '06-lights-first');
+    const first = await told('.hud-card-side');
+    ensure(/A grave light goes with you/.test(first), `he is told "${first}"`);
+    for (const g of [1, 2, 3]) await rest(g);
+    await until(page, '__game.world.wisps.count === 4', 3000);
+    await page.waitForTimeout(300);
+    ensure((await told('.hud-kept')) === 'Grave lights 4 of 5', `the tracker says "${await told('.hud-kept')}"`);
+    await page.evaluate(() => { const { hero, stats } = __game.world; hero.hp = stats.maxHp * 0.3; });
+    await until(page, '__game.world.wisps.count === 3', 2000);
+    await page.waitForTimeout(250);
+    await shot(page, '06-lights-out');
+    await page.evaluate(() => { const { hero, stats } = __game.world; hero.hp = stats.maxHp; });
+    // To the basin with the keys and down with the key of stations, as a player does it.
+    const basin = await page.evaluate(() => {
+      const w = __game.world;
+      const b = w.level.stations.find((s) => s.kind === 'basin');
+      __sim.placeHero(w, b.x + Math.sin(b.rotY) * 3.4, b.z + Math.cos(b.rotY) * 3.4, b.rotY + Math.PI);
+      return { x: b.x, z: b.z };
+    });
+    await until(page, `!document.querySelector('.hud-card-big')`, 12000);
+    await page.waitForTimeout(300);
+    await shot(page, '06-lights-choice');
+    const held = new Set();
+    const hold = async (key, on) => { if (held.has(key) === on) return; if (on) held.add(key); else held.delete(key); await page.keyboard[on ? 'down' : 'up'](key); };
+    for (let k = 0; k < 80; k++) {
+      const [dx, dz] = await page.evaluate(({ x, z }) => [x - __game.world.hero.x, z - __game.world.hero.z], basin);
+      const go = Math.hypot(dx, dz) > 1.9;
+      await hold('KeyD', go && dx > 0.3); await hold('KeyA', go && dx < -0.3); await hold('KeyS', go && dz > 0.3); await hold('KeyW', go && dz < -0.3);
+      if (!go) break;
+      await page.waitForTimeout(40);
+    }
+    await page.keyboard.press('KeyG');
+    await until(page, '__game.world.wisps.set === 3', 3000);
+    await page.waitForTimeout(1300);
+    await shot(page, '06-lights-water');
+    ensure((await told('.hud-kept')) === 'Three lights on the water', `the tracker says "${await told('.hud-kept')}"`);
+    ensure(/Wystan has 18% less life/.test(await told('.hud-card-speech')), `he is told "${await told('.hud-card-speech')}"`);
+
+    await begin();
+    for (const g of [0, 1]) await rest(g);
+    await until(page, '__game.world.wisps.count >= 2', 3000);
+    const { count } = await state();
+    await page.evaluate(() => { const w = __game.world; w.director.groupState.fill(3); const b = w.level.boss; __sim.placeHero(w, b.x, b.z + 4, Math.PI); });
+    await until(page, '__game.world.boss >= 0', 15000);
+    await page.waitForTimeout(4500);
+    for (let k = 0; k < 40 && !(await page.evaluate(() => __game.world.director.chest.state)); k++) { await page.evaluate(() => { __cmd.killAll(); }); await page.waitForTimeout(300); }
+    await page.evaluate(() => { const w = __game.world; const { chest } = w.director; __sim.placeHero(w, chest.x, chest.z + 1.3, Math.PI); });
+    await page.waitForTimeout(550);
+    await shot(page, '06-lights-home');
+    await until(page, `__game.world.wisps.home === ${count} && __game.world.wisps.count === 0`, 8000);
+    await page.waitForTimeout(700);
+    ensure((await told('.hud-kept')) === `${['', '', 'Two', 'Three', 'Four', 'Five'][count]} lights led home`, `the tracker says "${await told('.hud-kept')}"`);
+    note('lights', await state());
+  },
   async save(page, note) {
     await enter(page);
     await page.evaluate(() => { __cmd.levelUp(); __cmd.dropLegendary(); });
@@ -807,6 +883,10 @@ const CHECKS = {
   },
   async runs(page, note) {
     await enter(page);
+    // First of all an undervault with no other piece of the late file than its basin: nothing has asked for that file yet.
+    await page.evaluate(() => __game.startRun({ kind: 'dungeon', tier: 4, seed: 1369987 }));
+    await page.waitForTimeout(1500);
+    await shot(page, '07-basin-only');
     for (const kind of ['dungeon', 'bossrush', 'waves']) {
       const ms = await page.evaluate(async (kind) => { const t = performance.now(); await __game.startRun({ kind, tier: 0, seed: 4 }); return performance.now() - t; }, kind);
       note(`${kind} load ms`, Math.round(ms));

@@ -68,7 +68,7 @@ export const DOOR_CLEAR = 3;
 const DOOR_APPROACH = 1.6;
 /** Kit piece drawn for each station and breakable; the level view owns these, they are not listed in `props`. */
 export const STATION_PIECE: Readonly<Record<StationKind, KitPieceId>> = {
-  smith: 'anvil', stash: 'stash_reliquary', waypoint: 'waypoint', exit: 'portal_frame', shrine: 'shrine', chest: 'chest',
+  smith: 'anvil', stash: 'stash_reliquary', waypoint: 'waypoint', exit: 'portal_frame', shrine: 'shrine', chest: 'chest', basin: 'water_basin',
 };
 export const BREAKABLE_PIECE: readonly KitPieceId[] = ['urn', 'crate', 'barrel'];
 const URN = BREAKABLE_PIECE.indexOf('urn');

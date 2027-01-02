@@ -577,6 +577,16 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     stage.lights.flash(x, 1.4, z, 0xffc070, 22 * U.flashes.value, 6, 0.8);
   };
   const candleOut = (x: number, z: number): void => particles.emit(E.smoke, x, 0.9, z, 3, 0, 1, 0, 0.5);
+  /** Grave lights: one rises from the dead, all lie down on the water, one is home. The lights themselves are in loot-view.ts. */
+  const wispRises = (x: number, z: number): void => {
+    particles.emit(E.soul, x, 0.4, z, 14, 0, 1, 0, 0.9);
+    stage.lights.flash(x, 1, z, 0xc4b0ff, 12 * U.flashes.value, 4.5, 0.6);
+  };
+  const wispsSet = (x: number, z: number, n: number): void => {
+    particles.ring(R.gold, x, 0.05, z, 2.4, 0.6, 0, 0.5);
+    particles.emit(E.soul, x, 1, z, 8 * n, 0, 1, 0, 1);
+    stage.lights.flash(x, 1.8, z, 0xc4b0ff, 26 * U.flashes.value, 7, 1.1);
+  };
 
   const onHero = (id: string, radius: number, w: World): void => {
     const s = start(id, fill(w.hero.x, w.hero.z, 0, 1, radius));
@@ -598,6 +608,9 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       case Ev.Fallen: return fallenTaken(e.x, e.z);
       case Ev.CandleKept: return candleKept(e.x, e.z);
       case Ev.CandleOut: return candleOut(e.x, e.z);
+      case Ev.WispRises: return wispRises(e.x, e.z);
+      case Ev.WispsSet: return wispsSet(e.x, e.z, e.a);
+      case Ev.WispHome: return particles.emit(E.soul, e.x, 0.8, e.z, 8, 0, 1, 0, 0.8);
       case Ev.Potion: return onHero('potion', 1, w);
       case Ev.Reaction: {
         const id = REACTION_FX[e.b];

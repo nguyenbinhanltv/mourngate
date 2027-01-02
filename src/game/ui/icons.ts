@@ -681,6 +681,11 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     fill(c, 'M26 62H74L68 72H32Z M40 72H60V86H40Z M28 86H72V94H28Z');
     line(c, 'M20 40 8 34M80 40 92 34M28 20 20 8M72 20 80 8', 3.4);
   },
+  basin: (c) => {
+    for (const [x, y, s] of [[30, 30, 0.34], [50, 20, 0.44], [70, 30, 0.34]] as const) flame(c, x, y, s);
+    fill(c, 'M8 46H92C92 64 76 74 60 76L64 90H36L40 76C24 74 8 64 8 46Z');
+    cut(c, () => line(c, 'M20 55H80', 3.4));
+  },
   chest: (c) => {
     fill(c, 'M10 46C10 28 20 22 30 22H70C80 22 90 28 90 46Z M10 51H90V84H10Z');
     cut(c, () => { fill(c, 'M43 42H57V62H43Z'); line(c, 'M24 24V84M76 24V84', 2.4); });

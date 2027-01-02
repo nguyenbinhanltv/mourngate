@@ -117,7 +117,7 @@ const NEXT_TO = 6 * STRAIGHT;
 const HASH_PAD = 2.4;
 
 const BREAKABLE_PIECE: readonly KitPieceId[] = ['urn', 'crate', 'barrel'];
-const STATION_PIECE: Readonly<Partial<Record<StationKind, KitPieceId>>> = { smith: 'anvil', stash: 'stash_reliquary', shrine: 'shrine', chest: 'chest' };
+const STATION_PIECE: Readonly<Partial<Record<StationKind, KitPieceId>>> = { smith: 'anvil', stash: 'stash_reliquary', shrine: 'shrine', chest: 'chest', basin: 'water_basin' };
 /** Pieces one can walk through between two legs. */
 export const LEGGED: ReadonlySet<string> = new Set<KitPieceId>(['arch_4', 'arch_broken_4', 'gate_frame']);
 export const LEG = { x: 1.7, hx: 0.3, hz: 0.4 } as const;

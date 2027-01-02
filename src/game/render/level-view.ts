@@ -25,8 +25,10 @@ import type { LevelView, Stage } from './types';
 import { HERO_SHADOW_LAYER, U } from './uniforms';
 
 const STATION_PIECE: Readonly<Record<StationKind, KitPieceId>> = {
-  smith: 'anvil', stash: 'stash_reliquary', waypoint: 'waypoint', exit: 'portal_frame', shrine: 'shrine', chest: 'chest',
+  smith: 'anvil', stash: 'stash_reliquary', waypoint: 'waypoint', exit: 'portal_frame', shrine: 'shrine', chest: 'chest', basin: 'water_basin',
 };
+/** What has to be there before the level is built (`Kit.need`): a station is no prop, and the basin comes from a late file. */
+export const piecesOf = (level: LevelDef): { piece: string }[] => [...level.props, ...level.stations.map((s) => ({ piece: STATION_PIECE[s.kind] }))];
 const BREAKABLE_PIECE: readonly KitPieceId[] = ['urn', 'crate', 'barrel'];
 
 /** Black water of the arena, below the floor. */

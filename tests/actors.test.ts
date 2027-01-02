@@ -13,6 +13,7 @@ import { BEAM_START, beamWidth, dropHeight, SETTLE } from '@/game/render/loot-vi
 import { U } from '@/game/render/uniforms';
 import { TRAIL_LIFE, WeaponTrail } from '@/game/render/weapon-trail';
 import { createCandles } from '@/game/sim/candles';
+import { createWisps } from '@/game/sim/wisps';
 import { createFallen } from '@/game/sim/fallen';
 import { COMBAT, ENEMIES, LOOT, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
 import { createEnemyPool, createHeroSim, createLootPool, type World } from '@/game/sim/world';
@@ -278,7 +279,7 @@ function setup(): Setup {
   const { weapons } = assets;
   const w = {
     events: new EventQueue(), time: 0, tick: 0, hitstop: 0, timeScale: 1,
-    hero: createHeroSim(), stats: { maxHp: 100 }, enemies: createEnemyPool(), fallen: createFallen(), candles: createCandles(), loot: createLootPool(), lootItems: new Map(),
+    hero: createHeroSim(), stats: { maxHp: 100 }, enemies: createEnemyPool(), fallen: createFallen(), candles: createCandles(), wisps: createWisps(), level: { stations: [] }, loot: createLootPool(), lootItems: new Map(),
   } as unknown as World;
   const view = createActors({ layers, cam: { camera: new Mesh() } } as never, assets);
   return { w, view, layers, weapons, dispose: () => view.dispose() };

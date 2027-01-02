@@ -36,6 +36,8 @@ export interface RunDetail {
   contract: { name: string; kept: boolean } | null;
   /** Candles he kept in a vigil. */
   candles: number;
+  /** Grave lights led to the last chest of an undervault, or set on the water; null where he had none. */
+  lights: { home: number; set: number } | null;
 }
 
 /** One finished run in the history of the profile. */

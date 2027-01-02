@@ -70,7 +70,8 @@ export interface GateDef {
   sealsForBoss?: boolean;
 }
 
-export type StationKind = 'smith' | 'stash' | 'waypoint' | 'exit' | 'shrine' | 'chest';
+/** `basin`: where the grave lights of an undervault can be set on the water (docs/grave-lights.md). */
+export type StationKind = 'smith' | 'stash' | 'waypoint' | 'exit' | 'shrine' | 'chest' | 'basin';
 export interface StationDef {
   kind: StationKind;
   x: number;

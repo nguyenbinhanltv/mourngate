@@ -95,6 +95,13 @@ export const Ev = {
   /** He keeps one, or it goes out because nobody chose it. a = Light, b = its place, x/z = where. */
   CandleKept: 44,
   CandleOut: 45,
+  /** A pack is laid to rest and its grave light goes with him, or one of them goes out. a = how many he leads now, x/z = where. */
+  WispRises: 46,
+  WispOut: 47,
+  /** He sets them on the water. a = how many, x/z = the basin. */
+  WispsSet: 48,
+  /** One goes into the last chest. a = how many are left, x/z = the chest. */
+  WispHome: 49,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

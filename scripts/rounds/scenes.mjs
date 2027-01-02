@@ -26,6 +26,7 @@ export const SCENES = {
   cracks: 'the floor a moment after a heavy blow: 1 and 2 the bell of Osmund in his choir, 3 and 4 his chains, 5 and 6 the lid of Wystan; 7 the bell on snow, 8 in the crypt, 9 and 10 the nails of the first hero; 11 the bell in the crypt from its first moment on (film it)',
   life: 'globes of life and a flask lie in a pack: odd seeds in the crypt, even ones in the snow; 3 and 4 with a red warning beside them, 5 and 6 near enough to see what they are, 7 and 8 the hero is hurt and they come to him (film it); from 9 on as 1 and 2',
   candles: 'three candles stand in the ring of a vigil: odd seeds in the snow, even ones in the crypt; 1 and 2 he looks at them, 3 and 4 he stands by one and it is half his, 5 and 6 he has just taken it (film it)',
+  lights: 'grave lights in an undervault: 1 and 2 five of them follow him, 3 and 4 he stands at the basin and chooses, 5 and 6 they lie on the water, 7 and 8 in a fight; odd seeds the first hero, even ones the second',
   hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
@@ -37,6 +38,7 @@ export async function stageScenes() {
   const { damageHero } = await load('sim/combat');
   const { dropGlobe, dropPotion } = await load('sim/loot');
   const { offerCandles } = await load('sim/candles');
+  const { setWisps } = await load('sim/wisps');
   const { EnemyType, EnemyState, Life, Slot, Tier, ClassId } = ids;
   const game = window.__game;
   const { views } = game;
@@ -341,6 +343,24 @@ export async function stageScenes() {
       };
       play(s < 3 ? 110 : 40);
       if (s > 2) for (let k = 0; k < 90 && c.held < (s < 5 ? 0.55 : 0.95); k++) play(1);
+    }],
+    lights: [hall, (s) => {
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
+      w.wisps.count = s < 7 ? 5 : 3;
+      if (s > 6) return brawl(inHall(s), s);
+      if (s < 3) {
+        const at = inHall(s);
+        visit(at.x, at.z);
+        walk(s);
+        play(50);
+        return;
+      }
+      const basin = level.stations.find((o) => o.kind === 'basin');
+      visit(basin.x + Math.sin(basin.rotY) * 1.6, basin.z + Math.cos(basin.rotY) * 1.6, basin.rotY + Math.PI);
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: basin.x, aimZ: basin.z, held: 0, pressed: 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1 });
+      play(30);
+      if (s > 4) setWisps(w, basin.x, basin.z);
+      play(s > 4 ? 70 : 10);
     }],
     hidden: [(s) => (s === 5 || s === 6 ? { kind: 'bossrush', tier: 0, seed: 11 } : CAMPAIGN), (s) => {
       const man = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;

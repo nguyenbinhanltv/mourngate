@@ -1033,6 +1033,14 @@ export const CONTRACT = {
   purse: { ash: [4, 8, 12], perTier: [1, 2, 2], sigils: [0, 1, 1], rich: [0, 1, 2], richFrom: 3 },
 } as const;
 
+/**
+ * The grave lights of an undervault (sim/wisps.ts). `most` go with him at a time. One goes out when his life falls below `low`,
+ * where the edge of the screen turns red, and the next one not before he was above `well` again. On the water of the basin each
+ * takes `weaker` of the life of the great enemy; led past him, each is worth `gifts` more throws of the last chest. Measured with
+ * the bot (docs/grave-lights.md): from the fourth difficulty on both bring about the same per minute, before that the chest brings more.
+ */
+export const WISPS = { most: 5, low: 0.35, well: 0.5, weaker: 0.06, gifts: 1 } as const;
+
 /** Wave survival. A wave is a purse of points; every enemy type has a price. */
 export const WAVES = {
   /** Points of the first wave, more per wave, and growth on top. */

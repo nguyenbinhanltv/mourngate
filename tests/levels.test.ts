@@ -296,9 +296,9 @@ describe('dungeon generator', () => {
     const hash = createHash('sha256');
     for (let seed = 1; seed <= 30; seed++) {
       const l = generateDungeon(seed, seed % 13);
-      hash.update(JSON.stringify([l.w, l.h, l.originX, l.originZ, l.cells.map((c) => Number(c === CellType.Wall)), l.zone, l.gates, l.stations, l.heroSpawn, l.spawns]));
+      hash.update(JSON.stringify([l.w, l.h, l.originX, l.originZ, l.cells.map((c) => Number(c === CellType.Wall)), l.zone, l.gates, l.stations.filter((s) => s.kind !== 'basin'), l.heroSpawn, l.spawns]));
     }
-    // Taken from the generator before Wystan moved in, without the guards he replaced. A new value here moves every seed.
+    // Taken from the generator before Wystan moved in, without the guards he replaced and the basin that came later. A new value here moves every seed.
     expect(hash.digest('hex').slice(0, 16)).toBe('dcaa3278479d1f11');
   });
 
@@ -320,7 +320,7 @@ describe('dungeon generator', () => {
 
       const seal = level.gates.find((g) => g.id === 'seal')!;
       expect(seal.needs.some((id) => isElite(level, id)), `${name}: the seal needs an elite`).toBe(true);
-      for (const kind of ['waypoint', 'exit', 'chest']) expect(level.stations.some((s) => s.kind === kind), `${name}: ${kind}`).toBe(true);
+      for (const kind of ['waypoint', 'exit', 'chest', 'basin']) expect(level.stations.some((s) => s.kind === kind), `${name}: ${kind}`).toBe(true);
       if (level.gates.some((g) => g.id === 'vault')) vaults++;
       if (level.stations.some((s) => s.kind === 'shrine')) shrines++;
     }

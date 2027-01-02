@@ -48,6 +48,18 @@ describe('what lies on the floor', () => {
     for (const f of read('loot flares')) expect(f[5]! / f[4]!).toBeGreaterThan(0.45);
   });
 
+  it('grave lights burn violet, one flame each, unlike the candles on the heads of the dead', () => {
+    const w = arena();
+    w.wisps.count = 4;
+    const flames = show(w)('loot flares');
+    expect(flames).toHaveLength(4);
+    for (const [, , , , r, g, b] of flames) {
+      const { h } = new Color(r, g, b).getHSL({ h: 0, s: 0, l: 0 });
+      expect(h).toBeGreaterThan(0.65);
+      expect(h).toBeLessThan(0.8);
+    }
+  });
+
   it('nothing to be taken glows in the red of a warning', () => {
     const w = arena();
     dropGlobe(w, w.hero.x + 4, w.hero.z);

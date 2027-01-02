@@ -1,13 +1,13 @@
 import { Group, type InstancedBufferGeometry, Layers, type Mesh, type Object3D } from 'three/webgpu';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { KitPieceId } from '@/contracts/kit';
+import { KIT, LATE_KIT, type KitPieceId } from '@/contracts/kit';
 import { CellType } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
 import { CAMERA, IsoCamera } from '@/game/render/camera';
 import { GlyphKind } from '@/game/render/fixtures';
 import { groundAt } from '@/game/render/ground-field';
 import { createKit } from '@/game/render/kit-loader';
-import { createLevelView } from '@/game/render/level-view';
+import { createLevelView, piecesOf } from '@/game/render/level-view';
 import { cellAt, createLevelFields, distanceField, OCCLUDER_KEEP } from '@/game/render/materials-env';
 import { createTerrain } from '@/game/render/terrain';
 import type { Stage } from '@/game/render/types';
@@ -445,5 +445,19 @@ describe('snow ground', () => {
     expect(deep).toBeGreaterThan(10);
     terrain.dispose();
     fields.dispose();
+  });
+});
+
+describe('a level whose models come late', () => {
+  it('stands once it has what it asks for, also when only a station needs a late file', async () => {
+    const vault = generateDungeon(1369987, 4);
+    const late = (piece: KitPieceId): boolean => LATE_KIT.includes(KIT[piece].file);
+    expect(vault.props.some((p) => late(p.piece as KitPieceId))).toBe(false);
+    const bare = createKit(new Map(), {}, async () => null);
+    await bare.need(piecesOf(vault));
+    const { stage } = fakeStage();
+    const view = createLevelView(stage, vault, bare);
+    view.dispose();
+    bare.dispose();
   });
 });

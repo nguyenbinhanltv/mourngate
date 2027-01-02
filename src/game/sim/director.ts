@@ -12,6 +12,7 @@ import { freeHazard } from './hazards';
 import { dropGlobe, dropLoot, dropMaterial, dropPotion } from './loot';
 import { isOpen, lineOfSight, nearestOpen, sampleFlow, setGate, walkLine, type Vec2 } from './nav';
 import { AI, BOSS_RUSH, CANDLES, DIRECTOR, ENEMIES, WAVES } from './tuning';
+import { basinShare, leadHome, raiseWisp, stepWisps, wispHome, wispsHearDeath } from './wisps';
 import { CONTRACT_GROUP, type World } from './world';
 
 /**
@@ -175,6 +176,7 @@ export function stepDirector(w: World, dt: number): void {
     else stepEncounter(w, dt);
   } else {
     stepGroups(w, dt);
+    if (d.mode === 'dungeon') stepWisps(w);
     stepGates(w);
     stepBeacons(w);
     if (w.level.boss) stepEncounter(w, dt);
@@ -249,7 +251,10 @@ function stepGroups(w: World, dt: number): void {
           d.groupT[g] = d.groupT[g]! - dt;
           if (d.groupT[g]! > 0 || e.alive >= DIRECTOR.maxAlive || !spawnMember(w, g, true)) break;
           d.groupT[g] = DIRECTOR.ambushGap;
-        } else if (d.groupAlive[g] === 0) d.groupState[g] = GroupState.Dead;
+        } else if (d.groupAlive[g] === 0) {
+          d.groupState[g] = GroupState.Dead;
+          if (d.mode === 'dungeon') raiseWisp(w);
+        }
         break;
     }
   }
@@ -318,6 +323,7 @@ const reach: Vec2 = { x: 0, z: 0 };
 export function noteDeath(w: World, i: number): void {
   const group = w.enemies.group[i]!;
   wakeGroup(w, group);
+  wispsHearDeath(w, i);
   if (w.enemies.tier[i] === Tier.Elite && group >= 0) toast(w, Notice.EliteSlain);
 }
 
@@ -428,7 +434,10 @@ function stepEncounter(w: World, dt: number): void {
       const round = d.mode === 'bossrush' ? BOSS_RUSH.order[d.wave - 1] : undefined;
       const type = boss.type ?? round?.type ?? EnemyType.Boss;
       place(w, boss.x, boss.z, boss.x, boss.z, ENEMIES[type]!.radius);
-      if (startBoss(w, at.x, at.z, boss.arenaRadius, round?.affix ?? 0, type) >= 0) turnTo(d, Encounter.Fight);
+      const i = startBoss(w, at.x, at.z, boss.arenaRadius, round?.affix ?? 0, type);
+      if (i < 0) break;
+      w.enemies.maxHp[i] = w.enemies.hp[i] = w.enemies.maxHp[i]! * basinShare(w.wisps.set);
+      turnTo(d, Encounter.Fight);
       break;
     }
     case Encounter.Fight:
@@ -544,7 +553,7 @@ function stepChest(w: World, dt: number): void {
   const h = w.hero;
   if (chest.state === ChestState.Closed && !h.dead && dist2(h.x, h.z, chest.x, chest.z) < DIRECTOR.chestReach * DIRECTOR.chestReach) {
     chest.state = ChestState.Open;
-    chest.left = DIRECTOR.chestBursts + w.contract.owedBursts;
+    chest.left = DIRECTOR.chestBursts + w.contract.owedBursts + leadHome(w);
     chest.t = 0;
     toast(w, Notice.ChestOpened);
   }
@@ -554,6 +563,7 @@ function stepChest(w: World, dt: number): void {
   chest.t += DIRECTOR.chestGap;
   chest.left--;
   dropLoot(w, chest.x, chest.z, Tier.Elite, w.stats.magicFind);
+  wispHome(w, chest.x, chest.z);
   // The ringers pay with the first one.
   const { owedSigils, owedAsh } = w.contract;
   if (owedSigils > 0) dropMaterial(w, chest.x, chest.z, true, owedSigils);

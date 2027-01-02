@@ -31,6 +31,8 @@ export interface PlayOptions {
   heeds?: boolean;
   /** False: the bot does nothing for the contract. */
   takes?: boolean;
+  /** True: the bot sets his grave lights on the water before he goes to the great enemy. */
+  gives?: boolean;
   /** ContractKind to place instead of the drawn one, -1 = none. */
   contract?: number;
   /** Changes the level before the world is made from it. */
@@ -50,7 +52,7 @@ export class Play {
   private readonly bot: Bot;
   private readonly tier: number;
 
-  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), heeds = true, takes = true, contract, prepare }: PlayOptions = {}) {
+  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), heeds = true, takes = true, gives = false, contract, prepare }: PlayOptions = {}) {
     this.profile = profile;
     this.tier = tier;
     profile.classId = classId;
@@ -73,7 +75,7 @@ export class Play {
         return n;
       },
     };
-    this.bot = createBot(kit, heeds, takes);
+    this.bot = createBot(kit, heeds, takes, gives);
   }
 
   /** One frame of one fixed step. `watch` sees the events of the step before they are cleared. */
@@ -85,7 +87,7 @@ export class Play {
     if (changed & Changed.Stats) this.refresh();
     if (w.hero.atStation >= 0) {
       const { kind } = this.level.stations[w.hero.atStation]!;
-      if (kind === 'chest' || kind === 'shrine') this.rules.useStation(w.hero.atStation);
+      if (kind === 'chest' || kind === 'shrine' || kind === 'basin') this.rules.useStation(w.hero.atStation);
       else if (kind === 'exit') this.gone = w.director.victory > 0;
       w.hero.atStation = -1;
     }

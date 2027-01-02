@@ -17,6 +17,7 @@ import { css, fbm, FONT, iconCanvas, makeCanvas, noise2, paintGlyph, paintLit, t
 import type { Look } from './look';
 import { STATION_NAMES } from './loot-labels';
 import type { Frame } from './nameplates';
+import { wispLine } from './wisp-words';
 
 /** Units of 1 % of the screen height. ref: hud.md minimap. */
 const MAP = { w: 26.5, h: 19.4 } as const;
@@ -34,11 +35,11 @@ const ICON_SIZE = 2.7;
 /** The mark of the contract, in sizes of an icon, and how far above its place. */
 const MARK = { size: 1.25, over: 0.6 } as const;
 
-const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest' };
+const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest', basin: 'basin' };
 type LegendRow = readonly (readonly [icon: string, name: string])[];
 const LEGEND: readonly LegendRow[] = [
   [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate'], ['bell', STANDING_BELL], ['contract', CONTRACT_MARK], ['fallen', 'Your Headstone']],
-  (['smith', 'stash', 'waypoint', 'shrine', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
+  (['smith', 'stash', 'waypoint', 'shrine', 'basin', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
 ];
 
 /** Two lines under the large map: who may be there, and the places. A bell, a contract and his own stone (`fallen`) only where there is one. */
@@ -563,9 +564,9 @@ export class SidePanel {
   /** Breather between two waves. */
   private readonly timer = new ClockBar();
   private readonly contract = new ContractEntry();
-  /** The candles he keeps through a vigil, and how many of them are written there. */
+  /** The candles he keeps through a vigil or the grave lights he leads through an undervault, and what is written there of them. */
   private readonly kept = document.createElement('div');
-  private keptShown = 0;
+  private keptShown = '';
   private readonly column = document.createElement('div');
   private zoneShown = '';
   private tierShown = -1;
@@ -689,14 +690,18 @@ export class SidePanel {
     for (; n < ROWS; n++) this.rows[n]!.set('', '');
   }
 
-  /** Whose candles he has taken on, in that order. */
+  /** Whose candles he has taken on, in that order; in an undervault how many lights go with him. */
   private showKept(w: World): void {
     const { taken, order } = w.candles;
-    if (taken === this.keptShown) return;
-    this.keptShown = taken;
-    this.kept.hidden = taken === 0;
-    this.kept.replaceChildren(...Array.from(order.subarray(0, taken), (light) => span('', CANDLE_WORDS[light]!.name)));
-    this.kept.setAttribute('aria-label', CANDLES_HELD);
+    const lights = wispLine(w.wisps);
+    const key = taken > 0 ? String(taken) : lights;
+    if (key === this.keptShown) return;
+    this.keptShown = key;
+    this.kept.hidden = key === '';
+    this.kept.classList.toggle('is-lights', lights !== '');
+    this.kept.replaceChildren(...(lights ? [span('', lights)] : Array.from(order.subarray(0, taken), (light) => span('', CANDLE_WORDS[light]!.name))));
+    if (lights) this.kept.removeAttribute('aria-label');
+    else this.kept.setAttribute('aria-label', CANDLES_HELD);
   }
 
   private breatherTick(w: World): void {

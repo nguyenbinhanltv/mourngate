@@ -5,6 +5,7 @@ import { shapeOf, toneOf, type Print } from '../core/pad-print';
 import type { IsoCam } from '../render/types';
 import { canOpenLid } from '../sim/contracts';
 import { CONTRACT, HERO } from '../sim/tuning';
+import { basinWaits } from '../sim/wisps';
 import type { World } from '../sim/world';
 import { shownName } from '../systems/item-gen';
 import { STANDING_BELL } from './bell-words';
@@ -19,7 +20,7 @@ import type { Overlay } from './nameplates';
 /** Label colours per Rarity, the same as --rarity-* in theme.css. */
 export const RARITY_COLORS = ['#e9e1de', '#88aebe', '#dfda80', '#d08a4a', '#7fccb8'] as const;
 export const STATION_NAMES: Readonly<Record<StationKind, string>> = {
-  smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Crossroads', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest',
+  smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Crossroads', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest', basin: 'Still Basin',
 };
 
 const ROWS = 48;
@@ -35,6 +36,8 @@ const BANNER_ROOM = { half: 31, bottom: 25.5 } as const;
 const DELAY = 0.11;
 const FADE = 0.034;
 const STATION_NEAR = 5.5;
+/** Metres over the floor: the name of the basin leaves its water free. The card with the choice hangs on top of it. */
+export const BASIN_LABEL = 2.2;
 const STATION_REACH = 2.6;
 /** The coffin of a contract: metres above the floor and units above that, so that its two lines leave the lid and the nails free. */
 const LID_LABEL = { y: 1.1, raise: 2.2 } as const;
@@ -101,9 +104,10 @@ export class LootLabels {
     this.stations = s.length;
     const h = w.hero;
     for (let k = 0; k < s.length; k++) {
+      if (s[k]!.kind === 'basin' && !basinWaits(w)) continue;
       const d2 = (s[k]!.x - h.x) ** 2 + (s[k]!.z - h.z) ** 2;
       const near = d2 < STATION_NEAR * STATION_NEAR;
-      if (near || cursor.hoverStation === k) this.claim(o, w, cam, -2 - k, s[k]!.x, 1.6, s[k]!.z, d2 < STATION_REACH * STATION_REACH ? 1 : 0, 2);
+      if (near || cursor.hoverStation === k) this.claim(o, w, cam, -2 - k, s[k]!.x, s[k]!.kind === 'basin' ? BASIN_LABEL : 1.6, s[k]!.z, d2 < STATION_REACH * STATION_REACH ? 1 : 0, 2);
     }
     this.bells(o, w, cam, cursor);
     this.lid(o, w, cam, cursor);

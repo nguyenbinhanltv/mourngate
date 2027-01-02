@@ -14,6 +14,7 @@ import { pointInHazard } from './hazards';
 import { LmbMode } from './hero';
 import { findPath, isOpen, lineOfSight, nearestOpen, queryEnemies, walkLine } from './nav';
 import { BOT, CONTRACT, HERO, NAV, SKILLS } from './tuning';
+import { basinWaits } from './wisps';
 import { CANDLE_PLACES, CONTRACT_GROUP, type HeroInput, type World } from './world';
 
 /** What the bot needs of the game to look after its gear. A Game fits. Without it, it plays with what it wears. */
@@ -24,10 +25,11 @@ export type Bot = (w: World, out: HeroInput) => void;
 /**
  * Plays the game through the same input a player has: walks, fights, dodges, loots, drinks and dresses. With `heeds` false it
  * rings bells but fights as if none held: the measure of what a rule gives for nothing. With `takes` false it does nothing for
- * the contract of the ringers: the measure of whether one is kept by itself.
+ * the contract of the ringers: the measure of whether one is kept by itself. With `gives` true he sets his grave lights on the
+ * water of the basin instead of leading them to the last chest.
  */
-export function createBot(kit: BotKit | null = null, heeds = true, takes = true): Bot {
-  const mind = new Mind(kit, heeds, takes);
+export function createBot(kit: BotKit | null = null, heeds = true, takes = true, gives = false): Bot {
+  const mind = new Mind(kit, heeds, takes, gives);
   return (w, out) => mind.drive(w, out);
 }
 
@@ -93,7 +95,7 @@ class Mind {
   private tidyAt = 0;
   private seenUid = 0;
 
-  constructor(private readonly kit: BotKit | null, private readonly heeds: boolean, private readonly takes: boolean) {}
+  constructor(private readonly kit: BotKit | null, private readonly heeds: boolean, private readonly takes: boolean, private readonly gives: boolean) {}
 
   drive(w: World, out: HeroInput): void {
     if (w !== this.world) this.enter(w);
@@ -347,7 +349,9 @@ class Mind {
   private toGoal(w: World, out: HeroInput): void {
     this.rest();
     const opens = this.goal === Goal.Bell || this.goal === Goal.Contract;
-    const reach = opens ? BOT.bell.reach : 1.2;
+    // The basin is wider than any other station.
+    const wide = this.goal === Goal.Station && w.level.stations[this.goalAt]!.kind === 'basin';
+    const reach = opens || wide ? BOT.bell.reach : 1.2;
     const arrived = dist2(w.hero.x, w.hero.z, this.goalX, this.goalZ) < reach * reach;
     if (opens && arrived) {
       out.interact = w.time >= w.bells.deafUntil;
@@ -419,7 +423,10 @@ class Mind {
     if (d.victory) {
       if (d.chest.state === ChestState.Closed) return this.aimFor(w, Goal.Point, 0, d.chest.x, d.chest.z);
       if (this.toStation(w, 'exit')) return;
-    } else if (boss) return this.aimFor(w, Goal.Point, 1, boss.x, boss.z);
+    } else if (boss) {
+      if (this.gives && basinWaits(w) && this.toStation(w, 'basin')) return;
+      return this.aimFor(w, Goal.Point, 1, boss.x, boss.z);
+    }
     this.goal = Goal.None;
     // Nothing left to do and still not won: packs given up earlier deserve another try.
     this.openGates = -1;

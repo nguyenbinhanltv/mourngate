@@ -21,6 +21,7 @@ import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, sy
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
 import { sightTo } from './sight';
 import { AI, BELL, CANDLES, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SETS, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { basinWaits } from './wisps';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /**
@@ -230,6 +231,8 @@ function interact(w: World): void {
   let best = HERO.stationReach * HERO.stationReach;
   const { stations } = w.level;
   for (let i = 0; i < stations.length; i++) {
+    // Without lights to set down it is a basin like any other, and what lies beside it can be picked up.
+    if (stations[i]!.kind === 'basin' && !basinWaits(w)) continue;
     const d = dist2(h.x, h.z, stations[i]!.x, stations[i]!.z);
     if (d > best) continue;
     best = d;

@@ -7,6 +7,7 @@ import type { World } from '../sim/world';
 import { BELL_CUT, BELL_PAID, BELL_WORDS, bellLine } from './bell-words';
 import { BOSS_WORDS, type BossWords } from './boss-words';
 import { CANDLE_KEPT, CANDLE_WORDS, CANDLES_LIT } from './candle-words';
+import { ledHome, WISP_OUT, WISP_RISES, wispsSet } from './wisp-words';
 import { formatNumber } from './combat-text';
 import { beatLine, CONTRACT_PAID, CONTRACT_WORDS, HAULER_WAITS, lostLine, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from './contract-words';
 import { css, HUD_LIGHT, iconCanvas, makeCanvas, paintGlyph, Relief } from './icons';
@@ -257,6 +258,7 @@ export class Toasts {
     for (let i = 0; i < q.count; i++) {
       const e = q.items[i]!;
       if (e.type === Ev.Toast && e.a === Toast.ChestOpened && paysNow(w)) this.sideCard({ ...PURSE_FOUND, xp: 0, gold: 0 });
+      else if (e.type === Ev.Toast && e.a === Toast.ChestOpened && w.wisps.home > 0) this.sideCard({ ...TEXT[Toast.ChestOpened], xp: 0, gold: 0, note: ledHome(w.wisps.home) });
       else if (e.type === Ev.Toast && e.a === Toast.WaveCleared && candlesStand(w)) this.heldBeside(e.b, e.v, e.w);
       else if (e.type === Ev.Toast) this.toast(e.a as ToastId, e.b, e.v, e.w);
       else if (e.type === Ev.LevelUp) this.levelUp(e.a > 0 ? e.a : level, 'A skill point awaits');
@@ -274,6 +276,13 @@ export class Toasts {
       else if (e.type === Ev.Fallen) this.sideCard(ownDead(e.v));
       else if (e.type === Ev.CandlesLit) this.say(CANDLES_LIT.kicker, CANDLES_LIT.title);
       else if (e.type === Ev.CandleKept) this.sideCard({ icon: 'candle', kicker: CANDLE_KEPT, title: CANDLE_WORDS[e.a]!.name, xp: 0, gold: 0 });
+      else if (e.type === Ev.WispRises) {
+        if (e.a === 1 && w.wisps.lost === 0) this.sideCard({ ...WISP_RISES, icon: 'basin', xp: 0, gold: 0 });
+      } else if (e.type === Ev.WispOut && !w.hero.dead) this.message(WISP_OUT);
+      else if (e.type === Ev.WispsSet) {
+        const { kicker, title } = wispsSet(w);
+        this.say(kicker, title);
+      }
       else if (e.type === Ev.Contract) this.contract(e.a, e.b, e.v);
       else if (e.type === Ev.ContractBeat) this.beat(beatLine(e.a, e.v, w.level.contract?.kind));
     }
