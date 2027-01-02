@@ -97,6 +97,8 @@ Heights are tied to the hero (2.05): husk 0.76, votary 0.83, soldier 0.93, elite
 | **Ossuary hauler**, brute | 2.60, 1.5 wide | round back loaded with skulls, tiny head | iron bell clapper 1.8 | `#3c3d36`, bone `#8d8468`; no glow | 16k |
 | **Elite oathbound** | 2.25 | ring of nails around the helm, torn black cape, larger shield | spear with a chained bell | `#15161a`, trim `#7a2320`; crimson rim light, 1.4 ground ring | 14k |
 
+**Practice puppet**, in the yard only, not an enemy to fear: a sack of straw with a head of wax, hung by a stave in a bell ringer's frame, 1.73 to the top of the beam. Sackcloth `#6a5942`, wax `#d9cba6`, wood `#463830`; no glow and no crimson rim. It swings when it is struck and hangs limp when it is staggered.
+
 * Enemies are darker than the lit floor: body luma at most 0.65 of the floor around them. None between 0.85 and 1.15.
 * Glow is rare and always means "about to act" or "elite".
 * Two lower detail levels each. At 47.7 degrees legs matter little: spend triangles on heads, shoulders and backs.

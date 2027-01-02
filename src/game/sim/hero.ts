@@ -257,6 +257,8 @@ function interact(w: World): void {
   else if (drop < 0) {
     ringNearest(w);
     if (w.time >= w.bells.deafUntil && lidInReach(w)) openLid(w);
+    // Neither bells nor coffins stand in the practice yard.
+    w.yard.due = w.yard.open;
   }
 }
 

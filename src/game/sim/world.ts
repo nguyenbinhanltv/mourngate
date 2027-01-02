@@ -404,6 +404,8 @@ export interface World {
   bells: BellSim;
   contract: ContractSim;
   fallen: FallenSim;
+  /** The practice yard, owned by sim/yard.ts. */
+  yard: import('./yard').YardSim;
   zone: number;
   /** Enemy index of the active boss, or -1. */
   boss: number;

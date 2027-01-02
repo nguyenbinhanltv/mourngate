@@ -16,6 +16,7 @@ import { projectileSpec, spawnProjectile } from './projectiles';
 import { inSight, roomFor } from './sight';
 import { AI, COMBAT, DUNGEON, ELITE_RING, ENEMIES, HAZARD, MODS, NAV, SIGHT, STATUS, TIER_SCALE, type EnemyAttack, type EnemyDef } from './tuning';
 import { AFFIX_SLOTS, ATTACK_SLOTS, REACTION_COUNT, type EnemyPool, type World } from './world';
+import { stepPuppet } from './yard';
 
 /**
  * Enemy minds and bodies. One enemy is one row of EnemyPool; its EnemyState drives everything here, but combat.ts may
@@ -40,6 +41,7 @@ export const LOCO: Record<number, Loco> = {
   [EnemyType.Oathbound]: { walk: 1.5, run: 2.8, idle: 0.4, runFrom: 2.4 },
   [EnemyType.Boss]: { walk: 4.5, run: 7, idle: 0.25, runFrom: 5.5 },
   [EnemyType.Wright]: { walk: 3, run: 6, idle: 0.31, runFrom: 5.5 },
+  [EnemyType.Puppet]: { walk: 1, run: 1, idle: 1, runFrom: 1 },
 };
 
 interface Tokens {
@@ -173,7 +175,8 @@ export function stepEnemies(w: World, dt: number): void {
       wish.turn = 1;
       wish.shove = 1;
       coolDown(e, i, dt);
-      if (e.tier[i] === Tier.Boss) stepBoss(w, i, dt);
+      if (e.type[i] === EnemyType.Puppet) stepPuppet(w, i, dt);
+      else if (e.tier[i] === Tier.Boss) stepBoss(w, i, dt);
       else stepUnit(w, i, dt);
     }
   }

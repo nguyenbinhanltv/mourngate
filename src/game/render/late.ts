@@ -7,14 +7,14 @@ import type { CharacterAsset, WeaponAsset } from './character-loader';
 import { pictureSlot } from './wardrobe';
 
 /*
- * Models that the first visit does not wait for: the great enemies, whom nobody meets in the first minutes, and weapons that
- * nobody carries yet. They begin as a shell: one triangle without an area, pictures of one pixel, and the constants that the
+ * Models that the first visit does not wait for: the great enemies, whom nobody meets in the first minutes, the puppet of the
+ * practice yard, and weapons that nobody carries yet. They begin as a shell: one triangle without an area, pictures of one pixel, and the constants that the
  * shaders are built with. So every pipeline is compiled behind the loading screen, as if the model were there. When its file
  * has come, only the contents of buffers and pictures change, one picture per frame, and no frame is late.
  */
 
 /** Height in metres and strength of the glow. tests/late.test.ts holds them against the files. */
-export const LATE_FOES = { cantor: { height: 7.094, glow: 0.32 }, wright: { height: 4.59, glow: 2.6 } } as const;
+export const LATE_FOES = { cantor: { height: 7.094, glow: 0.32 }, wright: { height: 4.59, glow: 2.6 }, puppet: { height: 1.729, glow: 0 } } as const;
 /** Weapons with something on them that glows. */
 const LIT_WEAPONS: ReadonlySet<string> = new Set(['flail_censer', 'staff_rime', 'orb_umbral', 'scythe_choir']);
 

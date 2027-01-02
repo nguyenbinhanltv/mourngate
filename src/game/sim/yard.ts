@@ -1,0 +1,266 @@
+import { FIXED_DT } from '../core/constants';
+import { Anim, EnemyState, EnemyType, HeroState, Slot, SLOT_COUNT, Tier } from '../core/ids';
+import { clamp01, lerp } from '../core/math';
+import { createStats, type HeroStats } from '../systems/stats';
+import { endBuff } from './combat';
+import { LOCO, enter, freeEnemy, playOnce, spawnEnemy } from './enemies';
+import { freeHazard } from './hazards';
+import { resetHero } from './hero';
+import { Source } from './ledger';
+import { freeProjectile } from './projectiles';
+import { YARD } from './tuning';
+import type { World } from './world';
+
+/**
+ * The practice yard: a puppet that cannot die, and a tally of what the hero does to it. It answers "is this ring better?",
+ * so nothing in it may flatter the number: inside a trial every cooldown runs as it does on the road, and what a break
+ * would give back is taken out together with the seconds of the break.
+ */
+
+/** Ready: nothing struck yet. Drawn: a skill has begun, no blow has landed. Runs: the clock counts. Rests: it waits for the next blow. */
+export const Tally = { Ready: 0, Drawn: 1, Runs: 2, Rests: 3 } as const;
+
+const stepsOf = (seconds: number): number => Math.round(seconds / FIXED_DT);
+const WINDOW = stepsOf(YARD.window);
+const REST = stepsOf(YARD.rest);
+/** Steps of damage kept: the window, and the break that is taken off its end, with its first step. */
+const KEPT = WINDOW + REST + 1;
+const SECOND = stepsOf(1);
+
+const FIELDS = Object.keys(createStats()) as (keyof HeroStats)[];
+/** Numbers a build consists of: all stats, and the class. */
+const BUILD_SIZE = Object.values(createStats()).reduce<number>((n, v) => n + (typeof v === 'number' ? 1 : (v as ArrayLike<number>).length), 1);
+
+export function createYard() {
+  return {
+    /** 1 in the practice yard, 0 everywhere else. */
+    open: 0,
+    /** 1 while the six small puppets hang around the one in the middle, and what is wanted from the next trial on. */
+    group: 0, wanted: 0,
+    /** Tally, steps the trial counts, those of them up to the last blow, and steps since anything was hurt or begun. */
+    state: Tally.Ready as number, steps: 0, last: 0, idle: 0,
+    /** 1: the next step begins anew. The interact key, the page and a changed build ask for it. */
+    due: 0,
+    seed: 0,
+    /** RunStats.damage one step ago, and what each of the last steps added to it. */
+    seen: 0,
+    dealt: new Float64Array(KEPT),
+    /** Damage per second of the last finished trial, 0 = none, and its seconds: against one puppet, and against seven. */
+    before: new Float64Array(2), beforeT: new Float64Array(2),
+    /** Damage per second since the first blow at the end of every second of this trial, and of those two. */
+    course: new Float64Array(YARD.course), past: new Float64Array(YARD.course * 2),
+    /** The hero as the last blow left him: what a break gives back is taken away again. */
+    kept: { cooldown: new Float32Array(SLOT_COUNT), cooldownMax: new Float32Array(SLOT_COUNT), charges: new Uint8Array(SLOT_COUNT), resource: 0 },
+    /** The build of this trial. */
+    build: new Float64Array(BUILD_SIZE),
+  };
+}
+export type YardSim = ReturnType<typeof createYard>;
+
+/** Makes the world a practice yard. Every trial throws the dice of `seed` from the start, so that luck does not choose the ring. */
+export function openYard(w: World, seed: number = YARD.seed): void {
+  w.yard.open = 1;
+  w.yard.seed = seed;
+  noteBuild(w);
+  beginAnew(w);
+}
+
+// ------------------------------------------------------------------------------------------------------------- tally
+
+/** Seconds the trial counts. */
+export const trialSeconds = (w: World): number => w.yard.steps * FIXED_DT;
+/**
+ * Damage per second from the first blow to the last one. What has passed since then is not in it: otherwise the number would
+ * sink between two blows, and a trial that still runs would always look weaker than one that is over.
+ */
+export const sinceFirst = (w: World): number => w.run.damage / Math.max(YARD.shortest, w.yard.last * FIXED_DT);
+/** Damage per second of the last YARD.window seconds. */
+export function lately(w: World): number {
+  const { steps, dealt } = w.yard;
+  const from = Math.max(0, steps - WINDOW);
+  let sum = 0;
+  for (let k = from; k < steps; k++) sum += dealt[k % KEPT]!;
+  return sum / Math.max(YARD.shortest, (steps - from) * FIXED_DT);
+}
+/** Long enough to be compared with another one. */
+export const counts = (w: World): boolean => w.yard.last * FIXED_DT >= YARD.least;
+/**
+ * `sinceFirst` of the last finished trial when it was as old as this one is now, 0 = there was none. A trial begins with
+ * every skill ready, so its first seconds are its strongest: a short one beside the whole of a long one would always look better.
+ */
+export function beforeThen(w: World): number {
+  const y = w.yard;
+  const t = trialSeconds(w);
+  const k = Math.floor(t);
+  if (k < 1 || k >= Math.min(YARD.course, Math.floor(y.beforeT[y.group]!))) return y.before[y.group]!;
+  const at = y.group * YARD.course + k;
+  return lerp(y.past[at - 1]!, y.past[at]!, t - k);
+}
+
+/** After everything else of a step. */
+export function stepYard(w: World): void {
+  const y = w.yard;
+  if (!y.open) return;
+  if (noteBuild(w) || y.due) return beginAnew(w);
+  const h = w.hero;
+  const dealt = w.run.damage - y.seen;
+  const strikes = h.state === HeroState.Attack;
+  y.seen = w.run.damage;
+  y.idle++;
+  if (dealt > 0 || (strikes && y.state === Tally.Rests)) {
+    y.state = Tally.Runs;
+    y.idle = 0;
+  } else if (strikes && y.state === Tally.Ready) {
+    y.state = Tally.Drawn;
+    y.idle = 0;
+  }
+  if (y.state === Tally.Runs) {
+    y.dealt[y.steps++ % KEPT] = dealt;
+    if (dealt > 0) {
+      y.last = y.steps;
+      keepHero(w);
+    }
+    if (y.steps % SECOND === 0 && y.steps / SECOND <= YARD.course) y.course[y.steps / SECOND - 1] = sinceFirst(w);
+  }
+  if (y.idle >= REST) {
+    // Nothing came of it: the tally is where it was before.
+    if (y.state === Tally.Drawn) y.state = Tally.Ready;
+    else if (y.state === Tally.Runs) {
+      y.state = Tally.Rests;
+      y.steps = y.last;
+    }
+  }
+  if (y.state === Tally.Ready || y.state === Tally.Rests) recallHero(w);
+  // No potion drops here. Nothing in the yard hurts him either, so this changes no number.
+  else if (h.cooldown[Slot.Potion]! <= 0) h.charges[Slot.Potion] = h.chargesMax[Slot.Potion]!;
+}
+
+/** Ends the trial, and remembers it when it was long enough. Everything is ready again, and everybody hangs as at first. */
+function beginAnew(w: World): void {
+  const y = w.yard;
+  if (counts(w)) {
+    y.before[y.group] = sinceFirst(w);
+    y.beforeT[y.group] = y.last * FIXED_DT;
+    y.past.set(y.course, y.group * YARD.course);
+  }
+  y.group = y.wanted;
+  y.due = y.state = y.steps = y.last = y.idle = y.seen = 0;
+  w.run.damage = w.run.maxHit = 0;
+  w.run.maxHitBy = Source.None;
+  w.run.bySource.fill(0);
+
+  for (let i = 0; i < w.projectiles.cap; i++) freeProjectile(w, i);
+  for (let i = 0; i < w.hazards.cap; i++) freeHazard(w, i);
+  refreshHero(w);
+  keepHero(w);
+  w.rng.reseed(y.seed);
+  hang(w);
+}
+
+function refreshHero(w: World): void {
+  const h = w.hero;
+  // A blow that is on its way would fall into the next trial without having been paid for there.
+  if (h.state === HeroState.Attack) {
+    if (h.y > 0) {
+      h.x = h.aimX;
+      h.z = h.aimZ;
+      h.y = 0;
+    }
+    h.state = HeroState.Idle;
+    h.stateT = h.stateDur = h.fired = 0;
+    h.slot = h.nail = -1;
+  }
+  for (let id = 0; id < h.buffs.length; id++) endBuff(w, id);
+  h.combo = h.comboT = h.bufferSlot = h.tolls = h.barrierT = h.potionT = h.decoyT = h.stride = 0;
+  h.bellCount = h.freeCoreT = h.lastRitesCd = h.verseCut = h.killStreak = h.killStreakT = 0;
+  resetHero(w);
+}
+
+function keepHero(w: World): void {
+  const h = w.hero;
+  const { kept } = w.yard;
+  kept.cooldown.set(h.cooldown);
+  kept.cooldownMax.set(h.cooldownMax);
+  kept.charges.set(h.charges);
+  kept.resource = h.resource;
+}
+function recallHero(w: World): void {
+  const h = w.hero;
+  const { kept } = w.yard;
+  h.cooldown.set(kept.cooldown);
+  h.cooldownMax.set(kept.cooldownMax);
+  h.charges.set(kept.charges);
+  h.resource = kept.resource;
+}
+
+/** Writes down what the hero is made of. True when that is something else than a step ago. */
+function noteBuild(w: World): boolean {
+  const { build } = w.yard;
+  let changed = note(build, 0, w.hero.classId);
+  let n = 1;
+  for (let k = 0; k < FIELDS.length; k++) {
+    const v = w.stats[FIELDS[k]!];
+    if (typeof v === 'number') changed = note(build, n++, v) || changed;
+    else for (let j = 0; j < v.length; j++) changed = note(build, n++, v[j]!) || changed;
+  }
+  return changed;
+}
+function note(build: Float64Array, k: number, v: number): boolean {
+  if (build[k] === v) return false;
+  build[k] = v;
+  return true;
+}
+
+// ----------------------------------------------------------------------------------------------------------- puppets
+
+/** Hangs fresh puppets: one in the middle, and when they are wanted six small ones around it. */
+function hang(w: World): void {
+  const e = w.enemies;
+  for (let i = 0; i < e.cap; i++) freeEnemy(w, i);
+  hangAt(w, 0, 0, Tier.Elite);
+  for (let k = 0; k < YARD.around && w.yard.group; k++) {
+    // The gaps lie before and behind the middle one: he comes from the front, and sees it from there.
+    const a = ((k + 0.5) / YARD.around) * Math.PI * 2;
+    hangAt(w, a, YARD.ring, Tier.Normal);
+  }
+}
+
+/** An elite in the middle, because only elites can be staggered. */
+function hangAt(w: World, angle: number, away: number, tier: number): void {
+  const e = w.enemies;
+  const i = spawnEnemy(w, EnemyType.Puppet, YARD.x + Math.sin(angle) * away, YARD.z + Math.cos(angle) * away, tier, 0, -1, false);
+  e.yaw[i] = e.pyaw[i] = angle;
+}
+
+/** A puppet in its frame: it stays where it is, swings when it is struck, and never strikes back. `ai1` = the flash one step ago. */
+export function stepPuppet(w: World, i: number, dt: number): void {
+  const e = w.enemies;
+  const struck = e.flash[i]! > e.ai1[i]!;
+  e.ai1[i] = e.flash[i]!;
+  e.kx[i] = e.kz[i] = 0;
+  e.stateT[i] = e.stateT[i]! + dt;
+  if (e.state[i] === EnemyState.Stun) {
+    if (e.freeze[i]! > 0) return;
+    if (e.stun[i]! > 0) {
+      e.anim[i] = Anim.Stun;
+      e.animT[i] = e.animT[i]! + dt;
+      return;
+    }
+    rest(w, i);
+  }
+  // A swing that has hardly begun goes on: a storm of small blows would hold it at its first frame.
+  if (struck && (e.state[i] !== EnemyState.Hit || e.animT[i]! > YARD.again)) {
+    enter(e, i, EnemyState.Hit, YARD.swing);
+    playOnce(e, i, Anim.Hit);
+  }
+  if (e.state[i] !== EnemyState.Hit) e.animT[i] = e.animT[i]! + dt * LOCO[EnemyType.Puppet]!.idle;
+  else if (e.stateT[i]! < e.stateDur[i]!) e.animT[i] = clamp01(e.stateT[i]! / e.stateDur[i]!);
+  else rest(w, i);
+}
+
+function rest(w: World, i: number): void {
+  const e = w.enemies;
+  enter(e, i, EnemyState.Idle, 0);
+  e.anim[i] = Anim.Idle;
+  e.animT[i] = 0;
+}

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { localDay } from '../../run-rules';
 import { TIERS } from '../../systems/tiers';
 import { getIcon } from '../icons';
+import { companyWords } from '../tally';
 import { useGame } from '../use-game';
 import { Glyph, Logo, Rail, Rule } from './art';
 import { Effigy } from './item-art';
@@ -108,6 +109,7 @@ export function TitleScreen(): ReactNode {
 
 export function PauseMenu({ onClose }: { onClose: () => void }): ReactNode {
   const game = useGame();
+  const yard = game.world?.yard;
   const away = game.run !== null && game.run.kind !== 'campaign';
   return (
     <div className="veil">
@@ -118,6 +120,7 @@ export function PauseMenu({ onClose }: { onClose: () => void }): ReactNode {
           <Btn kind="blood" data-autofocus onClick={onClose}>Continue</Btn>
           <Btn onClick={() => game.openPanel('settings')}>Settings</Btn>
           <Btn onClick={() => game.openPanel('help')}>Controls</Btn>
+          {yard?.open === 1 && <Btn onClick={() => { game.beginTrial(!yard.wanted); onClose(); }}>{companyWords(yard.wanted)}</Btn>}
           {away && <Btn onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}
           <Btn onClick={() => game.openPanel('title')}>Leave to title</Btn>
         </nav>

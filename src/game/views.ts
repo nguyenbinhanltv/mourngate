@@ -90,8 +90,8 @@ export class Views {
     return w.boss >= 0 && this.actors.lacks(w.enemies.type[w.boss]!);
   }
 
-  /** Compiles every shader, uploads every texture and paints the HUD behind the loading screen. `foes`: the great enemies are close. */
-  async warm(w: World, foes: boolean): Promise<void> {
+  /** Compiles every shader, uploads every texture and paints the HUD behind the loading screen. `foes`: types whose models have to be there. */
+  async warm(w: World, foes: readonly number[]): Promise<void> {
     this.actors.sync(w, 0, 0);
     await this.actors.ready(foes);
     this.actors.sync(w, 0, 0);

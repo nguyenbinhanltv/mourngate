@@ -10,11 +10,13 @@ import { MusicDirector, nextOnGrid, SCORE, Section, stemLevel } from '@/game/aud
 import { synthesize, synthRate } from '@/game/audio/synth';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { BellEnd, BellRule, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
+import { BellEnd, BellRule, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
 import { BossMode, SCRIPTS, Web } from '@/game/sim/boss';
+import { damageEnemy } from '@/game/sim/combat';
 import { Source } from '@/game/sim/ledger';
 import { stepWorld } from '@/game/sim/step';
 import { createInput, type World } from '@/game/sim/world';
+import { openYard } from '@/game/sim/yard';
 import { BELL, ENEMIES, WRIGHT_AI } from '@/game/sim/tuning';
 import { SFX_PROMPTS, VOICE_LINES } from '../scripts/audio-prompts';
 import { decode, loudness, master, SR, wav } from '../scripts/bake-audio';
@@ -35,8 +37,12 @@ describe('cue list', () => {
   it('names every sound the game can ask for', () => {
     expect(CUES.length).toBeGreaterThanOrEqual(70);
     expect(new Set(CUES.map((c) => c.id)).size).toBe(CUES.length);
-    for (const i of [...SWING, ...MATERIAL, ...DEATH, ...DROP, ...BREAK, ...REACTION, ...Object.values(Q), ...Object.values(MOODS).flatMap((m) => [m.step, m.bed, ...m.rare.map((r) => r.cue)])]) expect(CUES[i]).toBeDefined();
+    for (const i of [...SWING, ...MATERIAL, ...DROP, ...BREAK, ...REACTION, ...Object.values(Q), ...Object.values(MOODS).flatMap((m) => [m.step, m.bed, ...m.rare.map((r) => r.cue)])]) expect(CUES[i]).toBeDefined();
+    // The puppet has no voice, and never falls.
+    expect([VOICE[EnemyType.Puppet], DEATH[EnemyType.Puppet]]).toEqual([-1, -1]);
     for (const type of Object.keys(ENEMIES).map(Number)) {
+      if (type === EnemyType.Puppet) continue;
+      expect(CUES[DEATH[type]!]).toBeDefined();
       // The great enemies speak in lines at their phases, not in growls.
       if (!SCRIPTS[type]) expect(CUES[VOICE[type]!]).toBeDefined();
       else for (const scene of [SCENES[type]!.rise, SCENES[type]!.phase, [[DEATH[type]!, 0] as const], SCENES[type]!.fall]) for (const [cue] of scene) expect(CUES[cue]?.category, `${type}`).toBe('boss');
@@ -403,6 +409,24 @@ describe('warnings', () => {
       expect(Math.min(...path.filter((k) => !warning.path.includes(k)).map((k) => k.lowest)), 'the crowd').toBeLessThan(0.7);
       expect(warning.path.slice(1).every((k) => k.lowest >= 1), 'the warning itself').toBe(true);
     }
+    audio.dispose();
+  }, 30_000);
+});
+
+describe('the puppet of the practice yard', () => {
+  it('is no elite and no threat to the ear: nothing warns of it, and the music stays calm', async () => {
+    const { audio, heard, play } = await recorder();
+    const w = arena({ ai: true });
+    openYard(w);
+    const i = w.enemies.type.indexOf(EnemyType.Puppet);
+    expect(w.enemies.tier[i]).toBe(Tier.Elite);
+    for (let k = 0; k < 6; k++) {
+      damageEnemy(w, i, 50, DamageType.Physical, 0, 1, 0, 0, 0);
+      await play(w, 0.5, () => stepWorld(w, createInput(), 1 / 60));
+    }
+    expect(w.enemies.state[i]).not.toBe(EnemyState.Idle);
+    expect([heard(Q.elite), audio.info.threat, audio.info.section]).toEqual([[], 0, Section.Calm]);
+    expect(heard(id('impact.flesh')).length).toBeGreaterThan(0);
     audio.dispose();
   }, 30_000);
 });

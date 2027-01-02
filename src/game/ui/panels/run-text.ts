@@ -7,6 +7,7 @@ import { CLASSES, clock, int, pct } from './ui';
 
 export const ROAD_NAMES: Readonly<Record<RunKind, string>> = { campaign: 'The Drowned Road', dungeon: 'Ossuary Descent', bossrush: 'Trial of Bells', waves: 'The Long Vigil' };
 export const DAILY_NAME = "The Day's Descent";
+export const YARD_NAME = 'The Practice Yard';
 export const nameOfRun = (r: { kind: RunKind; daily: string | boolean | null }): string => (r.daily ? DAILY_NAME : ROAD_NAMES[r.kind]);
 
 /** Headline of the end screen: what changed against the best run before. A wave counts upwards, a time only when it was won. */

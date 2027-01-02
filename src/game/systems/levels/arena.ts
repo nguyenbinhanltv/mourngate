@@ -40,9 +40,9 @@ export function buildArena(mood: ZoneMood, { boss = false, seed = 7 }: ArenaOpti
 const ENTRIES = [['entry-n', 0, -1], ['entry-e', 1, 0], ['entry-s', 0, 1], ['entry-w', -1, 0]] as const;
 
 /** Point on a circle; 0 degrees is north, clockwise on the map. */
-const polar = (deg: number, r: number): [x: number, z: number] => [Math.sin((deg * Math.PI) / 180) * r, -Math.cos((deg * Math.PI) / 180) * r];
+export const polar = (deg: number, r: number): [x: number, z: number] => [Math.sin((deg * Math.PI) / 180) * r, -Math.cos((deg * Math.PI) / 180) * r];
 /** Yaw that looks from that point to the centre. */
-const inward = (deg: number): number => (-deg * Math.PI) / 180;
+export const inward = (deg: number): number => (-deg * Math.PI) / 180;
 
 function potClusters(b: LevelBuilder, degrees: readonly number[]): void {
   for (const deg of degrees) b.breakableCluster(...polar(deg, 12), 3, 1.1, [BreakableKind.Urn, BreakableKind.Barrel, BreakableKind.Crate]);

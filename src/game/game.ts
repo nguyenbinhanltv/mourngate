@@ -1,5 +1,6 @@
 import type { LevelDef } from '@/contracts/level';
-import type { DailyDescent, GameApi, GameSettings, ItemRef, PanelId, RunOptions, RunSummary } from './api';
+import type { DailyDescent, GameApi, GameSettings, ItemRef, PanelId, Place, RunOptions, RunSummary } from './api';
+import { EnemyType } from './core/ids';
 import { InputLayer, type Hotkey } from './core/input';
 import { Loop } from './core/loop';
 import { nextFrame } from './core/next-frame';
@@ -11,6 +12,7 @@ import { layDown } from './sim/loot';
 import { idleWorld, stepWorld } from './sim/step';
 import { HERO } from './sim/tuning';
 import { createInput, type HeroInput, type World } from './sim/world';
+import { openYard } from './sim/yard';
 import * as craft from './systems/crafting';
 import { afflictionsOf, dailyBest, dailyReward, dailySeed } from './systems/daily';
 import type { Mark } from './systems/mark';
@@ -18,6 +20,7 @@ import { generateDungeon } from './systems/dungeon-gen';
 import type { EquipSlotT, Item, Profile } from './systems/items';
 import { buildArena } from './systems/levels/arena';
 import { buildMourngate } from './systems/levels/mourngate';
+import { buildYard } from './systems/levels/yard';
 import * as paragon from './systems/paragon';
 import * as prof from './systems/profile';
 import { clearSave, loadProfile, saveProfile } from './systems/save';
@@ -41,6 +44,9 @@ const isSheet = (id: PanelId | null): boolean => id === 'settings' || id === 'he
 const newSeed = (): number => (Math.random() * 0x7fffffff) | 0;
 /** So often another undervault is drawn while its contract is of the same kind as the last one. */
 const REDRAWS = 2;
+/** Whose models have to be there before a place opens; the others come while he plays. */
+const GREAT_FOES = [EnemyType.Boss, EnemyType.Wright];
+const AWAITED: Readonly<Partial<Record<Place, readonly number[]>>> = { bossrush: GREAT_FOES, yard: [EnemyType.Puppet] };
 
 /** Milliseconds: a hand that lies on the mouse while the other holds a stick would change the signs in every frame. */
 const HAND_REST = 400;
@@ -156,7 +162,7 @@ export class Game implements GameApi {
   private async awaitFoe(w: World): Promise<void> {
     this.busy = true;
     this.progress(0.5);
-    await this.warm(w, true).catch((e: unknown) => this.fail(e));
+    await this.warm(w, GREAT_FOES).catch((e: unknown) => this.fail(e));
   }
 
   /** The loading screen stays, and somebody else says why. */
@@ -166,7 +172,7 @@ export class Game implements GameApi {
   }
 
   /** The last step behind the loading screen. */
-  private async warm(w: World, foes: boolean): Promise<void> {
+  private async warm(w: World, foes: readonly number[] = []): Promise<void> {
     await this.views.warm(w, foes);
     this.last = performance.now();
     this.busy = false;
@@ -294,6 +300,7 @@ export class Game implements GameApi {
     w.hero.classId = p.classId;
     applyDifficulty(w.tier, opts.tier, p.level, affixes);
     resetHero(w);
+    if (opts.kind === 'yard') openYard(w);
     this.world = w;
     this.run = opts;
     this.rules = new RunRules(w, p, opts);
@@ -302,7 +309,7 @@ export class Game implements GameApi {
     this.views.wear(p.equipped[p.classId]!);
     this.progress(from + (1 - from) * 0.45);
     await nextFrame();
-    await this.warm(w, opts.kind === 'bossrush');
+    await this.warm(w, AWAITED[opts.kind]);
   }
 
   /** The place of a run. Where nobody has named a seed the ringers rather ask for something else than the last time. */
@@ -326,6 +333,7 @@ export class Game implements GameApi {
       case 'dungeon': return generateDungeon(seed, opts.tier);
       case 'bossrush': return buildArena('boss', { boss: true, seed });
       case 'waves': return buildArena(seed % 2 ? 'snow' : 'crypt', { seed });
+      case 'yard': return buildYard();
     }
   }
 
@@ -349,6 +357,13 @@ export class Game implements GameApi {
 
   leaveRun(): void {
     void this.startRun({ kind: 'campaign', tier: this.run?.tier ?? this.profile.tier });
+  }
+
+  beginTrial(seven?: boolean): void {
+    const y = this.world?.yard;
+    if (!y?.open) return;
+    if (seven !== undefined) y.wanted = seven ? 1 : 0;
+    y.due = 1;
   }
 
   // ---------------------------------------------------------------------------------------------------------- panels

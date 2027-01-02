@@ -508,6 +508,19 @@ const FIGURES: Readonly<Record<string, FigureDef>> = {
       k.add('hand_R', 2, tube(0.06, 0.07, 2.6, 8), [0, -0.05, 0.6], [90, 0, 0]).add('hand_R', 4, box(0.5, 0.5, 0.7), [0, -0.05, 1.7]);
     },
   },
+  puppet: {
+    height: 1.73, body: build(1.3), walk: 1, run: 1,
+    swatches: [{ c: 0x6a5942, r: 0.93 }, { c: 0xd9cba6, r: 0.45 }, { c: 0x463830, r: 0.85 }],
+    dress(k, b) {
+      torso(k, b, 0.3, 0.2, 0);
+      k.add('chest', 2, tube(0.025, 0.025, 0.68, 8), [0, b.chest * 0.9, 0], [0, 0, 90]).add('head', 1, ball(0.11), [0, 0.1, 0.01], ZERO, [0.9, 1.15, 1]);
+      for (const [s, m] of [['_L', 1], ['_R', -1]] as const) {
+        k.add(`upperarm${s}`, 0, cap(0.05, b.upper), [0, -b.upper / 2, 0]);
+        for (const z of [1, -1]) k.add('root', 2, tube(0.036, 0.036, 1.5, 8), [0.43 * m, 0.74, 0.15 * z], [-11 * z, 0, 0]);
+      }
+      k.add('root', 2, tube(0.05, 0.05, 1.08, 8), [0, 1.47, 0], [0, 0, 90]);
+    },
+  },
   penitent: {
     height: 2.05, body: build(1.93), walk: 1.45, run: 2.75,
     swatches: [{ c: 0x6a6d70, r: 0.42, m: 0.8 }, { c: 0xcfc9b8, r: 0.4, m: 0.7 }, { c: 0xe2d8c0, r: 0.92 }, { c: 0x6e2622, r: 0.92 }, { c: 0xa8844a, r: 0.45, m: 0.8 }, { c: 0xffb46a, r: 0.5, e: 0xffa04a }, { c: 0x17181a, r: 0.9 }],

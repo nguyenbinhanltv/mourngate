@@ -399,6 +399,11 @@ export const ENEMIES: Readonly<Record<number, EnemyDef>> = {
       atk({ id: 'walkcord', name: 'Walking the Cord', anim: Anim.Special3, windup: 1.1, active: 0.1, recover: 0.6, range: 30, damage: 50, hazard: HazardKind.Cord, radius: 1.6, phase: 2, weight: 'boss' }),
     ],
   },
+  // Flesh and frame of an Oathbound Soldier, as far as a blow can tell. What makes it a puppet is in sim/yard.ts: it cannot die, and has no mind.
+  [EnemyType.Puppet]: {
+    id: 'puppet', name: 'Practice Puppet', hp: 50, speed: 0, accel: 0, turnRate: 0, radius: 0.34, height: 1.6, mass: Infinity, keepMin: 0, keepMax: 0, xp: 0, flinch: 0, elite: { hp: 1.38, scale: 1.4 },
+    attacks: [],
+  },
 };
 
 export const BOSS = {
@@ -691,6 +696,26 @@ export const SIGHT = {
   /** Casters leave themselves this much room between the edge and the place they back off to. */
   room: 1.5,
 };
+
+/** The practice yard (sim/yard.ts). */
+export const YARD = {
+  /** The dice of every trial. */
+  seed: 0x7a11,
+  /** Seconds that the quick number looks back. */
+  window: 5,
+  /** Seconds without damage after which the tally rests. Burning and bleeding are damage too. */
+  rest: 4,
+  /** A trial shorter than this is not compared with another one, seconds. */
+  least: 5,
+  /** A trial is compared second by second with the one before for this long, seconds. Afterwards luck and the order of the skills have evened out. */
+  course: 180,
+  /** A single blow counts as if it had taken this long, seconds. */
+  shortest: 1,
+  /** Where the puppet hangs, and how many small ones hang how far around it, metres. */
+  x: 0, z: 0, around: 6, ring: 2.3,
+  /** Seconds of a swing after a blow, and the share of it after which the next blow starts another. */
+  swing: 0.6, again: 0.35,
+} as const;
 
 /** Behaviour of every enemy but the boss (sim/enemies.ts). */
 export const AI = {

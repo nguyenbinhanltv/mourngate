@@ -11,6 +11,7 @@ import { readInput, stepHero, stepHeroTimers } from './hero';
 import { stepLoot } from './loot';
 import { stepProjectiles } from './projectiles';
 import type { HeroInput, World } from './world';
+import { stepYard } from './yard';
 
 /** Advances the world by one fixed step. */
 export function stepWorld(w: World, input: HeroInput, dt: number): void {
@@ -31,6 +32,7 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   stepContract(w, dt);
   stepFallen(w);
   stepStatuses(w, dt);
+  stepYard(w);
 }
 
 /** Behind the title of a run that has not begun: bodies breathe, and nothing else happens. */

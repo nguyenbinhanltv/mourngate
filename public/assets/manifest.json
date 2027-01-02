@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T02:38:37.401Z",
+  "generatedAt": "2027-01-02T04:30:35.250Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3032,6 +3032,24 @@
       "path": "characters/penitent/penitent.glb",
       "bytes": 3521332,
       "sha256": "d1c5e94efdb874020a20c260744ea48d2a03b34c192cb5c48696956d465510ee",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "puppet.anim-events",
+      "kind": "character",
+      "path": "characters/puppet/anim-events.json",
+      "bytes": 350,
+      "sha256": "9954710c0cb0f901e8882e5d29dff9f24a4196fd36055a2c541591e30e41516e",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "puppet",
+      "kind": "character",
+      "path": "characters/puppet/puppet.glb",
+      "bytes": 285856,
+      "sha256": "b3e2b43d5f8d94710188a2d05c495a833cfa6b7e4cac98a6fbd3f2a22b11ebfe",
       "source": "blender",
       "licence": "project-made"
     },

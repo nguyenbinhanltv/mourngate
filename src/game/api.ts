@@ -8,8 +8,10 @@ import type { HeroStats } from './systems/stats';
 export type PanelId = 'character' | 'skills' | 'paragon' | 'smith' | 'stash' | 'waypoint' | 'settings' | 'pause' | 'death' | 'title' | 'help';
 
 export type RunKind = 'campaign' | 'dungeon' | 'bossrush' | 'waves';
+/** Where he can go. The practice yard is no road: nothing there is written down, so records and saves know only RunKind. */
+export type Place = RunKind | 'yard';
 export interface RunOptions {
-  kind: RunKind;
+  kind: Place;
   /** Difficulty tier index into systems/tiers.ts. */
   tier: number;
   seed?: number;
@@ -160,6 +162,8 @@ export interface GameApi {
   daily(tier: number): DailyDescent;
   respawn(): void;
   leaveRun(): void;
+  /** In the practice yard: begins a new trial, and hangs seven puppets or one when `seven` is given. */
+  beginTrial(seven?: boolean): void;
   setSettings(patch: Partial<GameSettings>): void;
   resetSave(): void;
 

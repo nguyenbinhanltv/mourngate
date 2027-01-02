@@ -12,13 +12,13 @@ import type { Actors, Stage } from './types';
 
 export interface ActorsView extends Actors {
   /**
-   * When the clothes of the hero are read, and with `foes` the great enemies too: `sync` after that shows them. Behind the
-   * loading screen. Rejects when the file of a great enemy did not come.
+   * When the clothes of the hero are read, and the models of `foes`, which are enemy types: `sync` after that shows them.
+   * Behind the loading screen. Rejects when the file of one of them did not come.
    */
-  ready(foes?: boolean): Promise<void>;
-  /** Fetches what the start did not wait for, one file after the other: great enemies, weapons, which it waits for, and the clothes he may still find. */
+  ready(foes?: readonly number[]): Promise<void>;
+  /** Fetches what the start did not wait for, one file after the other: great enemies, the puppet, weapons, which it waits for, and the clothes he may still find. */
   prefetch(): Promise<void>;
-  /** True while an enemy of this type has no model yet. Then `ready(true)` has to come before the next frame. */
+  /** True while an enemy of this type has no model yet. Then `ready` has to come before the next frame. */
   lacks(type: number): boolean;
   /** The shapes of helm and chest on the screen, for tests and pages of dev/. */
   readonly shown: Readonly<Record<GearSlotId, string>>;
@@ -61,8 +61,8 @@ export function createActors(stage: Pick<Stage, 'layers' | 'cam'>, assets: Actor
       loot.sync(w, alpha, dt, hero.at.x, hero.at.z);
     },
     heroSocket: (name, out) => hero.socket(name, out),
-    async ready(all = false): Promise<void> {
-      await Promise.all([hero.ready(), ...(all ? foes.map((name) => late.need(name)) : [])]);
+    async ready(types = []): Promise<void> {
+      await Promise.all([hero.ready(), ...types.map((type) => late.need(ENEMY_ASSET[type]!))]);
     },
     prefetch: () => late.prefetch().then(() => hero.prefetch()),
     lacks: (type) => late.lacks(ENEMY_ASSET[type]!),
