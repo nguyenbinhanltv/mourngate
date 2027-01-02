@@ -57,6 +57,9 @@ function quads(): InstancedBufferGeometry {
   return out;
 }
 
+/** What slows lies over what is firm, and what still burns over both: where two pools meet the eye has to see the one that counts. */
+const layerOf = (state: number, lump: number): number => (state !== WaxState.Soft ? 0 : lump ? 2 : 1);
+
 export function createWaxView(stage: Pick<Stage, 'scene' | 'layers'>): WaxView {
   const geometry = quads();
   const rows = ['aPool', 'aWax'].map((name) => {
@@ -170,6 +173,8 @@ export function createWaxView(stage: Pick<Stage, 'scene' | 'layers'>): WaxView {
   const f = (): Float32Array => new Float32Array(WAX.cap);
   /** What is shown of each row: the sim drops a pool at once, the eye sees it go. `tx`, `tz`: where a lump flows to when a Clot rises. */
   const x = f(), z = f(), radius = f(), seed0 = f(), born = f(), softness = f(), share = f(), wick = f(), tx = f(), tz = f();
+  /** How near its end a pool is, and how much of it that leaves to see. Both stay as they were when the rules drop it, or a pool that is nearly gone would come back to go. */
+  const ending = f(), left = f();
   const flows = new Uint8Array(WAX.cap);
   const lumps = new Uint8Array(WAX.cap);
   let rooms: LevelDef['wax'];
@@ -204,7 +209,6 @@ export function createWaxView(stage: Pick<Stage, 'scene' | 'layers'>): WaxView {
           tz[i] = e.z;
         }
       }
-      let n = 0;
       for (let i = 0; i < s.cap; i++) {
         const state = s.state[i]!;
         if (state === WaxState.Off) {
@@ -234,17 +238,21 @@ export function createWaxView(stage: Pick<Stage, 'scene' | 'layers'>): WaxView {
           const step = dt / TIME.turn;
           softness[i] = softness[i]! + Math.max(-step, Math.min(step, want - softness[i]!));
           // The flame flickers, and beats faster when its time is nearly over: something is about to happen here.
-          const left = s.t[i]!;
-          const hurry = clamp01(1 - left / TIME.warn);
+          const hurry = clamp01(1 - s.t[i]! / TIME.warn);
           const beat = Math.sin(born[i]! * (11 + 13 * hurry) + seed0[i]! * 40);
+          ending[i] = lumps[i] ? 0 : hurry;
+          // Soft wax that is about to set is still all there, and it slows to the end.
+          left[i] = state === WaxState.Soft ? 1 : 1 - 0.6 * ending[i]!;
           wick[i] = !lumps[i] ? -1 : state === WaxState.Soft ? Math.min(1, born[i]! / 0.15) * (0.82 + 0.12 * beat + 0.35 * hurry * (0.5 + 0.5 * beat)) : 0;
         }
+      }
+      let n = 0;
+      for (let layer = 0; layer < 3; layer++) for (let i = 0; i < s.cap; i++) {
+        if (share[i] === 0 || layerOf(s.state[i]!, lumps[i]!) !== layer) continue;
         const spread = clamp01(born[i]! / TIME.spread);
         const grow = 0.35 + 0.65 * (1 - (1 - spread) ** 3);
-        const ending = state === WaxState.Off || lumps[i] ? 0 : clamp01(1 - s.t[i]! / TIME.warn);
-        const fade = state === WaxState.Set && !lumps[i] ? 1 - 0.6 * ending : share[i]!;
         pools.setXYZW(n, x[i]!, z[i]!, radius[i]! * grow * (flows[i] ? 0.5 + 0.5 * share[i]! : 1), seed0[i]!);
-        looks.setXYZW(n, softness[i]!, fade, wick[i]!, ending);
+        looks.setXYZW(n, softness[i]!, share[i]! * left[i]!, wick[i]!, ending[i]!);
         n++;
       }
       geometry.instanceCount = n;

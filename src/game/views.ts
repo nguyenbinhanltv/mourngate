@@ -37,7 +37,9 @@ const WAXEN = [EnemyType.Taperling, EnemyType.Clot] as const;
  * Types of enemy whose models a run waits for before it begins. In front of the gate nobody waits: there they come while he
  * reads the title and walks. Everywhere else they stand close to him at once.
  */
-export const CAST: Readonly<Record<Place, readonly number[]>> = { campaign: [], dungeon: [...COMMON, ...WAXEN], waves: COMMON, bossrush: [...COMMON, EnemyType.Boss, EnemyType.Wright], yard: [EnemyType.Puppet] };
+const CAST: Readonly<Record<Place, readonly number[]>> = { campaign: [], dungeon: COMMON, waves: COMMON, bossrush: [...COMMON, EnemyType.Boss, EnemyType.Wright], yard: [EnemyType.Puppet] };
+/** Who can come in this place. Nobody waits for the two of wax where no wax lies: a Clot is on no list of spawns, so the floor has to say it. */
+export const castOf = (kind: Place, level: Pick<LevelDef, 'wax'>): readonly number[] => (level.wax ? [...CAST[kind], ...WAXEN] : CAST[kind]);
 
 /**
  * Everything the player sees and hears, in one place: creation, the order of one frame, and the change of a level.
