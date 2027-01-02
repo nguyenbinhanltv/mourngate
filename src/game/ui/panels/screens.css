@@ -132,6 +132,10 @@
 .dialog.form.wide { width: calc(126 * var(--u)); }
 .wide .form-in { display: grid; grid-template-columns: calc(55 * var(--u)) 1fr; gap: 0 calc(3.6 * var(--u)); height: calc(56 * var(--u)); }
 .preview { display: block; width: 100%; height: calc(23 * var(--u)); margin-top: calc(1.6 * var(--u)); border: 1px solid #000; box-shadow: 0 0 0 1px #2f393b; }
+/* The picture takes the room that the rows above it leave: how many there are depends on the browser. */
+.wide .form-col { display: flex; flex-direction: column; }
+.wide .form-col > * { flex: none; }
+.wide .form-col > .preview { flex: 1 1 0; min-height: calc(14 * var(--u)); max-height: calc(23 * var(--u)); }
 .form-in { height: calc(66 * var(--u)); padding: 0 calc(2 * var(--u)) calc(1 * var(--u)); }
 .form-in h3 { margin: calc(1.1 * var(--u)) 0 calc(0.2 * var(--u)); color: var(--c-title); font: 600 calc(2.2 * var(--u)) / calc(2.9 * var(--u)) var(--f-title); letter-spacing: 0.06em; text-transform: uppercase; }
 .row.last { grid-template-columns: 1fr auto; margin-top: calc(1.2 * var(--u)); border: 0 !important; box-shadow: none; }

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type 
 import { ClassId, Slot, type RarityT } from '../../core/ids';
 import type { PanelId } from '../../api';
 import { buttonFor, keyFor, keyName, PAD_BUTTONS, type Action } from '../../core/keys';
+import { gamepads } from '../../core/pads';
 import { RESOURCE_NAMES } from '../globes';
 import { useGame } from '../use-game';
 import { Glyph, type GlyphName } from './art';
@@ -350,7 +351,7 @@ export function useGamepad(root: RefObject<HTMLElement | null>, active: boolean,
     const onMouse = (e: PointerEvent): void => { if (e.movementX || e.movementY || e.type === 'pointerdown') delete root.current?.dataset.pad; };
     const tick = (now: number): void => {
       raf = requestAnimationFrame(tick);
-      const pad = navigator.getGamepads?.().find((p) => p?.connected);
+      const pad = gamepads().find((p) => p?.connected);
       if (!pad || !root.current) return;
       const el = topScope(root.current);
       let bits = 0;

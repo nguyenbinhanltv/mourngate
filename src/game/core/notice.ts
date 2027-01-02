@@ -1,3 +1,4 @@
+import { gamepads } from './pads';
 import './notice.css';
 
 export interface NoticeText {
@@ -56,7 +57,7 @@ function pressWithPad(box: HTMLElement, button: HTMLButtonElement): void {
   const look = (): void => {
     if (!box.isConnected) return;
     requestAnimationFrame(look);
-    const down = navigator.getGamepads?.().some((p) => p?.connected && p.buttons[PAD_A]?.pressed) ?? false;
+    const down = gamepads().some((p) => p?.connected && p.buttons[PAD_A]?.pressed);
     if (down && !held) button.click();
     held = down;
   };

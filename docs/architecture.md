@@ -29,6 +29,9 @@ Signatures are fixed; add helpers freely inside your own files.
 | `core/input.ts` | `InputLayer`: keys, mouse and gamepad as one `HeroInput` per frame. What one press keeps on lives here (`stay`), and the simulation is only told `stays`: it decides when such a skill strikes and when it rests (`waits` in `sim/hero.ts`) |
 | `core/next-frame.ts` | `nextFrame()`, `patiently(p, ms)` |
 | `core/notice.ts` | `showNotice(text, press)`: one message with one button in front of everything, without React, so it works before the game is there and after it has stopped |
+| `core/portal.ts` | what differs in a copy of the game for a portal (`vite build --mode itch` or `crazygames`, see `portals.md`): `page()`, `LICENCES`, `OWN_FULL_SCREEN`. Nobody else asks for the mode |
+| `core/frame.ts` | `holdPage()`: in a frame, keys and wheel do not scroll the page around the game. It hears the keys after `core/input.ts`, which leaves alone what was used before it |
+| `core/pads.ts` | `gamepads()`: the only place that asks the browser for gamepads, because in some frames the question is an error |
 | `sim/world.ts` | pools, `HeroSim`, `HeroInput`, `World` (given) |
 | `sim/create.ts` | `createWorld(level: LevelDef, stats: HeroStats, seed: number): World` |
 | `sim/step.ts` | `stepWorld(w: World, input: HeroInput, dt: number): void` calls hero, enemies, director, projectiles, hazards, loot, breakables |
@@ -54,7 +57,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/items-powers.ts` | `LegendaryPower`, `powersFor(slot, classId)`: the powers an item may roll; `PowerDef.notFor` names a class that cannot use one |
 | `systems/tiers.ts` | `TIERS`, `applyDifficulty(out, tier, heroLevel, affixes)`, `unlockNextTier(p, tier)`. Life and damage are set so that a hero of the level and gear a tier is meant for needs 90 to 160 s for the boss |
 | `systems/profile.ts` | `createProfile()`, inventory operations (pure functions on Profile returning success) |
-| `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws |
+| `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws. `keepsSaves()`: false where the browser stores nothing, and then the title says so |
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
 | `systems/mark.ts` | `readMark`, `markHash`: the time of a friend in the part of the address behind the `#`. Anybody can write one, so it is only shown and never reaches the save |
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
@@ -86,6 +89,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `vfx/presets/<id>.ts` | default `VfxPreset` (contracts/vfx-preset.ts) |
 | `audio/engine.ts` | `createAudio(): AudioEngine` `onEvents(w, listener)`, `play(cue, x?, z?)`, `setMix(settings)`, `unlock()`, `dispose()`. A cue with `warns` (dB) plays on a bus of its own, and hero, crowd and loot step back for it |
 | `ui/look.ts` | `Look`: colours of danger, strength of flashes and size of numbers for the interface, from the settings; `startCalm` for a new profile |
+| `ui/full-screen.ts` | `canFillScreen()`, `fillScreen(on)`, `useFilledScreen()` for the switch in the settings. Esc goes on closing panels where the browser allows it, and holding it ends the full screen |
 | `ui/hud.ts` | imperative HUD: `createHud(root, api): Hud` `sync(w, cam, dt)` |
 | `ui/panels/*.tsx` | React drawers, `useGame()` |
 | `game.ts` | `Game` wires everything and implements `GameApi` |

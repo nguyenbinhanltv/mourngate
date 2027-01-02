@@ -2,10 +2,13 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { LostFile } from './game/core/asset-file';
 import { DOWNLOAD } from './game/core/asset-url';
+import { holdPage } from './game/core/frame';
 import { showNotice, type NoticeText } from './game/core/notice';
+import { gamepads } from './game/core/pads';
 import type { Tools } from './game/debug-install';
 import { Game } from './game/game';
 import { readMark } from './game/systems/mark';
+import { keepsSaves } from './game/systems/save';
 import { startCalm } from './game/ui/look';
 
 const NO_CONTROLS: NoticeText = {
@@ -25,7 +28,7 @@ const NO_FILE: NoticeText = {
 };
 const NO_DEVICE: NoticeText = {
   title: 'The light has gone out',
-  text: 'The graphics of this device stopped, and the picture with them. Your heroes and all they own are saved.',
+  text: `The graphics of this device stopped, and the picture with them.${keepsSaves() ? ' Your heroes and all they own are saved.' : ''}`,
   button: 'Return to the gate',
 };
 
@@ -37,6 +40,7 @@ const takeMark = (): void => game.setMark(readMark(location.hash));
 takeMark();
 // A link that is opened in the same tab loads no new page.
 addEventListener('hashchange', takeMark);
+holdPage();
 const stage = byId('stage') as HTMLCanvasElement;
 stage.setAttribute('role', 'img');
 stage.setAttribute('aria-label', 'The world of Mourngate, seen from above');
@@ -72,11 +76,11 @@ const ready = (): Promise<void> | void => {
 
 const begin = (): void => {
   createRoot(byId('app')).render(<App api={game} />);
-  game.start(stage, byId('hud'), query.get('gl') === '1').then(ready, fail);
+  game.start(stage, byId('hud'), query.get('gl') === '1').then(ready, fail).finally(holdPage);
 };
 
 /** A browser keeps a gamepad to itself until one of its buttons is pressed on the page; then that press is the answer. */
-const canPlay = matchMedia('(any-pointer: fine)').matches || navigator.getGamepads?.().some((p) => p?.connected);
+const canPlay = matchMedia('(any-pointer: fine)').matches || gamepads().some((p) => p?.connected);
 if (canPlay) begin();
 else showNotice(NO_CONTROLS, (box) => {
   box.remove();
