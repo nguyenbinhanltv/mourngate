@@ -4,6 +4,7 @@ import { BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENEMY_ASSET, EnemyType } from '@/game/core/ids';
 import { GREAT_ORDER, LIMBS } from '@/game/render/ahead';
+import { CAMERA, IsoCamera } from '@/game/render/camera';
 import { createActors } from '@/game/render/actors';
 import { buildStandIn, DEFAULT_WEAPON, HERO_ASSET, loadActorAssets, loadCharacter, loadWeapon, WEAPON_BASES, type ActorAssets, type CharacterAsset, type WeaponAsset } from '@/game/render/character-loader';
 import { Crowd } from '@/game/render/crowd';
@@ -147,10 +148,13 @@ describe('the first load', () => {
 });
 
 describe('who has no model yet', () => {
-  const setup = (lacking: readonly number[]): { views: Views; w: ReturnType<typeof createWorld> } => {
+  const setup = (lacking: readonly number[], width = 1280, height = 720): { views: Views; w: ReturnType<typeof createWorld>; cam: IsoCamera } => {
     const make = Views as unknown as new (...parts: unknown[]) => Views;
     const w = createWorld(buildArena('crypt'), createStats(), 1);
-    return { views: new make(null, null, null, { lacks: (type: number) => lacking.includes(type) }), w };
+    const cam = new IsoCamera();
+    cam.setSize(width, height);
+    cam.snap(w.hero.x, w.hero.z);
+    return { views: new make({ cam }, null, null, { lacks: (type: number) => lacking.includes(type) }), w, cam };
   };
   const put = (w: ReturnType<typeof createWorld>, type: number, away: number): number => {
     const i = spawnEnemy(w, type, 0, 0, 0, 0, -1, false);
@@ -169,6 +173,27 @@ describe('who has no model yet', () => {
     expect(views.lacksFoe(w)).toBe(true);
     // Then it waits for everybody who stands around, so that it does not stop twice.
     expect(views.foes(w)).toEqual([EnemyType.Husk, EnemyType.Votary]);
+  });
+
+  // The rules of the fight take a smaller picture for granted than these windows show (sim/sight.ts).
+  it.each([['of a laptop', 1440, 900, 0], ['of an old screen', 1024, 768, 0], ['as wide as two', 2560, 1080, 0], ['of a player who steps back', 1280, 720, 6]])('is never a gap in the window %s', (_, width, height, back) => {
+    const { views, w, cam } = setup([EnemyType.Votary], width, height);
+    for (let k = 0; k < back; k++) cam.zoomBy(1);
+    cam.setFraming(CAMERA.framing.elite);
+    cam.snap(w.hero.x, w.hero.z);
+    const i = put(w, EnemyType.Votary, 0);
+    const at = { x: 0, y: 0, visible: false };
+    const gaps: string[] = [];
+    for (let x = -32; x <= 32; x++) for (let z = -32; z <= 32; z++) {
+      w.enemies.x[i] = w.hero.x + x;
+      w.enemies.z[i] = w.hero.z + z;
+      const seen = [0, 1, 2].some((y) => {
+        cam.worldToScreen(w.enemies.x[i]!, y, w.enemies.z[i]!, at);
+        return at.x > 0 && at.x < width && at.y > 0 && at.y < height;
+      });
+      if (seen && !views.lacksFoe(w)) gaps.push(`${x} ${z}`);
+    }
+    expect(gaps).toEqual([]);
   });
 
   it('holds it for a great enemy wherever he rises', () => {

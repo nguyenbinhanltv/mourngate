@@ -15,7 +15,6 @@ import { createTelegraphs, type Telegraphs } from './render/telegraphs';
 import type { LevelView } from './render/types';
 import { U } from './render/uniforms';
 import { createWeather, type Weather } from './render/weather';
-import { inSight } from './sim/sight';
 import { ENEMIES } from './sim/tuning';
 import type { World } from './sim/world';
 import { EquipSlot, type Item } from './systems/items';
@@ -27,8 +26,8 @@ const LOW_LIFE = 0.35;
 /** The camera moves closer near a smith or stash, and steps back for a fight with an elite. */
 const CAMP_REACH = 9;
 const ELITE_REACH = 13;
-/** Metres beyond what the rules take for the picture: heads stand higher than that, and the camera steps back for the strong. */
-const EDGE = 5;
+/** How far beside the picture somebody is about to come into it, as a share of its half: he walks, and the camera steps back for the strong. */
+const BESIDE = 0.35;
 
 const COMMON = [EnemyType.Husk, EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler] as const;
 /**
@@ -98,8 +97,13 @@ export class Views {
   /** A great enemy in the world, or somebody who is about to come into the picture, has no model yet: `warm` has to come before the next frame. */
   lacksFoe(w: World): boolean {
     const e = w.enemies;
-    for (let i = 0; i < e.cap; i++) if (e.life[i] !== Life.Free && this.actors.lacks(e.type[i]!) && (i === w.boss || inSight(w, i) > -EDGE)) return true;
+    for (let i = 0; i < e.cap; i++) if (e.life[i] !== Life.Free && this.actors.lacks(e.type[i]!) && (i === w.boss || this.nears(w, i))) return true;
     return false;
+  }
+  /** The camera knows, and not the rules of the fight (sim/sight.ts): a wide window, or a player who steps back, sees more than those count on. */
+  private nears({ enemies: e }: World, i: number): boolean {
+    const { cam } = this.stage;
+    return cam.shows(e.x[i]!, 0, e.z[i]!, BESIDE) || cam.shows(e.x[i]!, ENEMIES[e.type[i]!]!.height * e.scale[i]!, e.z[i]!, BESIDE);
   }
 
   /** The types of enemy in the world, seen or not. */
