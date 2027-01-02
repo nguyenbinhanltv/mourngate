@@ -1,0 +1,14 @@
+/* ---- "Tell the ringer" */
+.dialog.word { width: calc(84 * var(--u)); padding: calc(0.6 * var(--u)) calc(0.6 * var(--u)) calc(1.2 * var(--u)); }
+.word .choice { margin-top: calc(1.4 * var(--u)); }
+.word textarea { display: block; width: calc(100% - 2.4 * var(--u)); height: calc(20 * var(--u)); margin: calc(1.2 * var(--u)) auto; padding: calc(1 * var(--u)) calc(1.2 * var(--u)); resize: none; border: 1px solid #000; box-shadow: 0 0 0 1px #3b4649; color: #e6dfd4; background: #0a0c0d; font: inherit; line-height: calc(2.7 * var(--u)); cursor: text; user-select: text; -webkit-user-select: text; scrollbar-width: thin; scrollbar-color: #4a5557 #0b0d0e; }
+.word textarea::placeholder { color: #857f76; }
+.word-facts { max-height: calc(28 * var(--u)); padding: calc(0.8 * var(--u)) calc(1.2 * var(--u)) !important; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #4a5557 #0b0d0e; }
+.word-facts > div { display: grid; grid-template-columns: calc(16 * var(--u)) 1fr; gap: calc(1 * var(--u)); padding: calc(0.2 * var(--u)) 0; }
+.word-facts dt { color: #8f897e; }
+.word-facts dd { color: #cfc8bb; overflow-wrap: anywhere; }
+.word-facts[data-off] { opacity: 0.4; text-decoration: line-through; }
+.dialog .word-kept { padding: calc(0.6 * var(--u)) calc(1.2 * var(--u)) !important; text-align: left; color: #8f897e; font-size: calc(1.9 * var(--u)); }
+.word-foot { display: flex; align-items: center; justify-content: flex-end; gap: calc(1.4 * var(--u)); min-height: calc(5 * var(--u)); padding: calc(0.4 * var(--u)) calc(1.4 * var(--u)) 0; }
+.dialog .word-foot p { flex: 1; padding: 0 !important; text-align: left; color: #bdb7ac; }
+.word-foot .by-hand input { width: calc(24 * var(--u)); }

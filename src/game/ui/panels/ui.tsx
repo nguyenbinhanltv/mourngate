@@ -56,7 +56,7 @@ export function runEscape(): boolean {
 // ------------------------------------------------------------------ focus
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select, a[href], [tabindex]:not([data-scope])';
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select, textarea, a[href], [tabindex]:not([data-scope])';
 const visible = (el: Element): boolean => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
 /** Focus that came by key or gamepad, not by a click: it shows its ring and its tooltip. */
 export const keyFocus = (el: Element): boolean => el.matches(':focus-visible, [data-pad] :focus');

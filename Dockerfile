@@ -13,6 +13,8 @@ COPY index.html tsconfig.json vite.config.ts ./
 COPY scripts/pack-glb.ts scripts/
 COPY public public
 COPY src src
+# The commit of this release, which goes along with a message of a player and with counts. Empty: no release.
+ARG COMMIT=
 # nginx sends the .gz next to a file. Sounds and pictures are compressed already, so they get none.
 RUN pnpm build && find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.glb' -o -name '*.html' \) -exec gzip -9 -k {} +
 # The names of this release, for the build of the next one. The pattern is the one of deploy/nginx.conf.

@@ -71,7 +71,9 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: "${{ env.IMAGE }}:${{ github.sha }}"
-          build-args: "PREVIOUS=${{ steps.previous.outputs.image }}"
+          build-args: |
+            PREVIOUS=${{ steps.previous.outputs.image }}
+            COMMIT=${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

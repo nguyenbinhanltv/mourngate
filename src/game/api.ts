@@ -123,6 +123,8 @@ export interface GameApi {
   readonly mark: Mark | null;
   readonly loading: number;
   readonly backend: 'webgpu' | 'webgl2' | 'pending';
+  /** Frames a second over the last seconds of play. */
+  readonly fps: number;
 
   openPanel(id: PanelId | null): void;
   togglePanel(id: PanelId): void;

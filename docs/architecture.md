@@ -22,7 +22,7 @@ Signatures are fixed; add helpers freely inside your own files.
 
 | File | Exports |
 |---|---|
-| `core/asset-url.ts` | `assetUrl(path)`: address of a file below `assets/`, null when the build has no such file. `LISTED`, `DOWNLOAD`. The build writes the table of names into `index.html` |
+| `core/asset-url.ts` | `assetUrl(path)`: address of a file below `assets/`, null when the build has no such file. `LISTED`, `DOWNLOAD`, `BUILD` (the release, or `local`). The build writes the table of names into `index.html` |
 | `core/asset-file.ts` | `readAsset(path, read, tries?)` asks again after a failure and throws `LostFile` when a file of the build stays away. `glbBytes`, `json`, `picture` read an answer, and give null when it is not the file |
 | `core/model-file.ts`, `core/unpack.worker.ts`, `core/packed-glb.ts` | `readModel(path)`: a model as plain GLB. `pnpm build` packs every model (`scripts/pack-glb.ts`), and one worker unpacks them; if it fails, the page does. `public/` and the dev server have the plain files |
 | `core/keys.ts` | `actionOf(map, key)`, `keyFor(map, action)`, `bind(map, action, key)`: which key does what. The save keeps only what differs from the game's own keys. `keyName(key)`: what is printed on it. Whoever shows a key asks here, or `look.cap(action)` in the HUD; no key stands in a text. `bindButton`, `buttonFor` and `actionOfButton` are the same for the gamepad, and both answer with a button while `onPad` of the game is set |
@@ -58,6 +58,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
 | `systems/mark.ts` | `readMark`, `markHash`: the time of a friend in the part of the address behind the `#`. Anybody can write one, so it is only shown and never reaches the save |
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |
+| `word.ts`, `ui/panels/word.tsx` | "Tell the ringer": `factsOf(game)` is everything a message may say about a run, `factLines` shows it to the player, `sendWord` sends it. `WordPage` stands in front of the page it was opened from, which keeps its state; what was typed outlives a closed page |
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
 | `systems/levels/bells.ts` | `placeBells(level, plan, seed)`: one or two standing bells in a finished undervault, with dice of its own, so that no seed changes its halls |
 | `systems/levels/contracts.ts` | `placeContract(level, plan, seed, tier, force?)`: the one contract of a finished undervault, after the bells and like them with dice of its own |

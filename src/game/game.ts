@@ -45,6 +45,11 @@ const REDRAWS = 2;
 /** Milliseconds: a hand that lies on the mouse while the other holds a stick would change the signs in every frame. */
 const HAND_REST = 400;
 
+/** A frame that took longer, in seconds, was no frame: the page was hidden, or something was loaded. */
+const NO_FRAME = 0.5;
+/** Seconds of play that `fps` looks back. */
+const FPS_OVER = 5;
+
 /** Wires simulation, views, panels and the saved profile together. The only place that writes to all of them. */
 export class Game implements GameApi {
   version = 0;
@@ -58,6 +63,8 @@ export class Game implements GameApi {
   loading = 0;
   backend: GameApi['backend'] = 'pending';
   onPad = false;
+  private frameTime = 1 / 60;
+  get fps(): number { return 1 / this.frameTime; }
   /** When he last changed between mouse and gamepad. */
   private handAt = -HAND_REST;
 
@@ -148,6 +155,7 @@ export class Game implements GameApi {
     const dt = (now - this.last) / 1000;
     this.last = now;
     if (this.busy || this.halted || !this.world) return;
+    if (!this.blocked && dt < NO_FRAME) this.frameTime += (dt - this.frameTime) * (dt / FPS_OVER);
     if (this.views.lacksFoe(this.world)) void this.awaitFoe(this.world);
     else this.advance(dt);
   }

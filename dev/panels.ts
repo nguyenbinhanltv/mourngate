@@ -105,7 +105,7 @@ const api = {
   panel: (q.get('panel') ?? 'character') as PanelId | null,
   run: { kind: 'dungeon', tier: 2, seed: 4 },
   summary: summary ? sampleRun(summary, (q.get('kind') ?? 'dungeon') as RunKind, profile.classId) : null,
-  mark: readMark(location.hash.replace('today', today)), loading: Number(q.get('loading') ?? 1), backend: 'webgpu',
+  mark: readMark(location.hash.replace('today', today)), loading: Number(q.get('loading') ?? 1), backend: 'webgpu', fps: 59.7,
   subscribe(cb: () => void) { subs.add(cb); return () => void subs.delete(cb); },
   openPanel(id: PanelId | null) { this.panel = id; log.push(`open:${id}`); bump(); },
   togglePanel(id: PanelId) { this.openPanel(this.panel === id ? null : id); },

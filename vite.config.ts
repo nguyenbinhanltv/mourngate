@@ -24,6 +24,7 @@ export function hashedName(path: string, bytes: Uint8Array): string {
  * Packs the models that dist/assets has from public/, renames all files there, and writes the new names into index.html as
  * <script type="application/json" id="asset-table" data-mb="45">{"characters/cantor/cantor.glb":"characters/cantor/cantor.1a2b3c4d.glb", ...}.
  * It is data and not code, so `script-src 'self'` lets it pass. src/game/core/asset-url.ts reads it.
+ * The release stands beside it as data-build, where the build is told its commit: the Dockerfile does that.
  */
 export function assetNames(): Plugin {
   let config: ResolvedConfig;
@@ -52,7 +53,8 @@ export function assetNames(): Plugin {
         table[f] = hashedName(f, bytes);
         sent += SHRINKS.test(f) ? gzipSync(bytes).length : bytes.length;
       }
-      return [{ tag: 'script', attrs: { type: 'application/json', id: 'asset-table', 'data-mb': String(Math.ceil(sent / 5e6) * 5) }, children: JSON.stringify(table), injectTo: 'head' }];
+      const build = process.env.COMMIT?.slice(0, 7);
+      return [{ tag: 'script', attrs: { type: 'application/json', id: 'asset-table', 'data-mb': String(Math.ceil(sent / 5e6) * 5), ...(build && { 'data-build': build }) }, children: JSON.stringify(table), injectTo: 'head' }];
     },
     writeBundle({ dir }) {
       for (const [plain, hashed] of Object.entries(table)) renameSync(join(dir!, 'assets', plain), join(dir!, 'assets', hashed));

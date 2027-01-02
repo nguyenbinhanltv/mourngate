@@ -35,6 +35,10 @@ describe('a release', () => {
     expect(run(find, release(ALL.toReversed()))).toBe(SITE);
     expect(run(find, release(['deployment.yaml', 'ingress.yaml', 'service.yaml']))).toBe(SITE);
   });
+  it('tells the page which release it is', () => {
+    expect(workflow).toMatch(/build-args: \|\n +PREVIOUS=.*\n +COMMIT=\$\{\{ github\.sha \}\}\n/);
+    expect(read('Dockerfile')).toMatch(/^ARG COMMIT=\n(?:#.*\n)*RUN pnpm build /m);
+  });
   it('lets the ingress take as much as the server does', () => {
     expect(read('k8s/server.yaml')).toContain(`proxy-body-size: ${MAX_BODY / 1024}k`);
   });
