@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { GameSettings } from '../../api';
 import { Rarity, RARITY_NAMES } from '../../core/ids';
 import { ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, PAD_ACTIONS, type Action, type KeyMap } from '../../core/keys';
+import { LICENCES } from '../../core/portal';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rail } from './art';
 import { Preview } from './preview';
@@ -32,7 +33,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Toggle label="Attack with one press" hint={s.wasd ? 'The basic skill goes on by itself. The next press ends it.' : 'One click on an enemy is enough. The next click ends it.'} value={s.attackStays} onChange={(attackStays) => set({ attackStays })} />
         <Toggle label="Loot names with one press" hint="They stay until the next press." value={s.namesStay} onChange={(namesStay) => set({ namesStay })} />
         <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
-        <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]} · <a href="/licenses.md" target="_blank" rel="noopener" title="Opens in a new tab">Licences</a></small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
+        <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]} · <a href={LICENCES} target="_blank" rel="noopener" title="Opens in a new tab">Licences</a></small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
       </div>
       <div className="form-col">
         <h3>Picture</h3>

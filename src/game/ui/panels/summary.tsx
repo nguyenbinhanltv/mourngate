@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { RunKind, RunOptions, RunSummary } from '../../api';
+import { page } from '../../core/portal';
 import { dailyReward } from '../../systems/daily';
 import { TIERS } from '../../systems/tiers';
 import { formatNumber } from '../combat-text';
@@ -7,7 +8,7 @@ import { getIcon } from '../icons';
 import { useGame } from '../use-game';
 import { Coin, Glyph, Payment, Rule } from './art';
 import { markVerdict, nameOfRun, share, shareLine, verdict } from './run-text';
-import { CopyLine, page } from './copy-line';
+import { CopyLine } from './copy-line';
 import { Btn, clock, cx, int } from './ui';
 
 const RUN_TITLES: Readonly<Record<RunKind, readonly [won: string, lost: string]>> = {
