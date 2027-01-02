@@ -57,7 +57,8 @@ export function WordPage({ onClose }: { onClose: () => void }): ReactNode {
   const missing = about === '' ? 'Choose one of the three.' : words.length < WORDS.min ? 'A few words more.' : `${int(words.length)} of ${int(WORDS.max)} letters`;
   const failed = state === 'late' || state === 'lost';
   return (
-    <div className="veil veil-top">
+    // A click beside the page must not take the focus out of it: the next letters would be keys of the fight.
+    <div className="veil veil-top" onMouseDown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}>
       {/* Nothing that is typed here may reach the fight: core/input.ts listens to the window. Esc is heard before. */}
       <div ref={ref} className="dialog word" role="dialog" aria-modal="true" aria-labelledby="word-title" tabIndex={-1} data-scope onKeyDown={(e) => e.stopPropagation()}>
         <Rail className="dialog-rail" />

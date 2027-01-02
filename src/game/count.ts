@@ -65,7 +65,7 @@ export class Count {
     const p = this.profile();
     this.note('opened');
     this.note('language', this.out.browser.language.slice(0, 2).toLowerCase());
-    // The save goes to the disk when the game writes it anyway: who only looks at the page leaves nothing behind.
+    // It reaches the disk with the next save of the game, at the latest when the page goes.
     if (p.visits === 1) this.note('second');
     p.visits = Math.min(2, p.visits + 1);
     this.send();

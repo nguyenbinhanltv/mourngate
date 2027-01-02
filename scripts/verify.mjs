@@ -548,9 +548,10 @@ const CHECKS = {
     ensure(await box.evaluate((e) => e === document.activeElement), 'he has to look for the place to write');
     await page.keyboard.type(words);
     await sheet.getByRole('radio', { name: 'unfair' }).click();
-    // The focus is on a button now: these letters are still not meant for the game.
-    await page.keyboard.press('KeyC');
+    // The focus is on a button now, and a click lands beside the page: these letters are still not meant for the game.
     await page.keyboard.press('KeyM');
+    await page.mouse.click(8, 8);
+    await page.keyboard.press('KeyC');
     ensure((await panel()) === 'pause' && (await box.inputValue()) === words, 'a letter has reached the game, or not the page');
     await page.keyboard.press('Escape');
     ensure((await sheet.count()) === 0 && (await panel()) === 'pause', 'Esc does not close this page alone');

@@ -9,7 +9,7 @@ const LABEL = 'Count this visit';
 export function Counted(): ReactNode {
   const game = useGame();
   if (asksNotToBeCounted(navigator)) return <div className="row toggle off"><span>{LABEL}<small>Your browser asks not to be counted, so nothing is.</small></span><i aria-hidden="true" /></div>;
-  return <Toggle label={LABEL} hint="Only sums: how far, how long, and with what device." value={game.profile.settings.count} onChange={(count) => game.setSettings({ count })} />;
+  return <Toggle label={LABEL} hint="Only sums: how far, how long, what device and what language." value={game.profile.settings.count} onChange={(count) => game.setSettings({ count })} />;
 }
 
 /** The texts that belong to the page and not to the game. */
