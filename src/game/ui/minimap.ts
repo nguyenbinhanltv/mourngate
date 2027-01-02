@@ -599,6 +599,7 @@ export class SidePanel {
     const key = this.look.cap('map');
     this.cap.textContent = key;
     this.cap.hidden = !key;
+    this.cap.classList.toggle('on-pad', this.look.onPad);
   }
 
   resize(f: Frame): void {

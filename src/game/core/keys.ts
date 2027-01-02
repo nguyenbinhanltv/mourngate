@@ -1,6 +1,6 @@
 /**
- * Which key does what. The player may put every action on another key (ui/panels/settings.tsx); the save keeps only what
- * differs from the game's own keys. Keys are places on the keyboard (`KeyboardEvent.code`), so W A S D stays one block on
+ * Which key and which button of a gamepad does what. The player may put every action on another one (ui/panels/settings.tsx);
+ * the save keeps only what differs from the game's own. Keys are places on the keyboard (`KeyboardEvent.code`), so W A S D stays one block on
  * every layout, and `keyName` tells what is printed there.
  */
 export const ACTIONS = [
@@ -8,11 +8,12 @@ export const ACTIONS = [
   'interact', 'labels', 'map', 'character', 'skills', 'paragon', 'help',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
-/** What the player changed. '' = no key. */
+/** What the player changed, on the keyboard or on the gamepad. '' = no key, no button. */
 export type KeyMap = Readonly<Partial<Record<Action, string>>>;
 
+type Places = Readonly<Record<Action, string>>;
 /** The keys of the game. The mouse strikes, so the first two skills need none; a key beside it helps whoever has no second button. */
-const OWN: Readonly<Record<Action, string>> = {
+const OWN: Places = {
   up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', evade: 'Space', basic: '', stand: 'Shift', core: '', tactical: 'KeyQ', guard: 'KeyE',
   ultimate: 'KeyR', swap: 'KeyX', potion: 'KeyF', interact: 'KeyG', labels: 'Alt', map: 'KeyM', character: 'KeyC', skills: 'KeyK', paragon: 'KeyP', help: 'KeyH',
 };
@@ -32,7 +33,8 @@ const FREE = /^(?:Key[A-Z]|Digit\d|Numpad\d)$/;
 export const keyOfEvent = (code: string): string => code.replace(/^(Shift|Alt)(?:Left|Right)$/, '$1');
 export const isFree = (key: string): boolean => FREE.test(key) || Object.hasOwn(NAMES, key);
 
-export const keyFor = (map: KeyMap, action: Action): string => map[action] ?? OWN[action];
+const placeOf = (own: Places, map: KeyMap, action: Action): string => map[action] ?? own[action];
+export const keyFor = (map: KeyMap, action: Action): string => placeOf(OWN, map, action);
 
 export function actionOf(map: KeyMap, key: string): Action | undefined {
   for (const a of ACTIONS) if (keyFor(map, a) === key) return a;
@@ -47,29 +49,51 @@ export function keysFor(map: KeyMap, action: Action): string[] {
 }
 
 /** Puts an action on a key. Whoever had the key takes the old one in exchange, so that no key does two things. */
-export function bind(map: KeyMap, action: Action, key: string): KeyMap {
+export const bind = (map: KeyMap, action: Action, key: string): KeyMap => exchange(OWN, map, action, key);
+function exchange(own: Places, map: KeyMap, action: Action, key: string): KeyMap {
   const next: Partial<Record<Action, string>> = { ...map };
   const put = (a: Action, k: string): void => {
-    if (OWN[a] === k) delete next[a];
+    if (own[a] === k) delete next[a];
     else next[a] = k;
   };
-  const other = key ? ACTIONS.find((a) => a !== action && keyFor(map, a) === key) : undefined;
-  if (other) put(other, keyFor(map, action));
+  const other = key ? ACTIONS.find((a) => a !== action && placeOf(own, map, a) === key) : undefined;
+  if (other) put(other, placeOf(own, map, action));
   put(action, key);
   return next;
 }
 
 /** The keys out of a save. What is not a key is left out; a file that gives one key to two actions gets the game's own. */
-export function readKeys(raw: unknown): KeyMap {
+export const readKeys = (raw: unknown): KeyMap => readPlaces(OWN, raw, ACTIONS, isFree);
+function readPlaces(own: Places, raw: unknown, actions: readonly Action[], free: (key: string) => boolean): KeyMap {
   if (typeof raw !== 'object' || raw === null) return {};
   const map: Partial<Record<Action, string>> = {};
-  for (const a of ACTIONS) {
+  for (const a of actions) {
     const key = (raw as Record<string, unknown>)[a];
-    if (typeof key === 'string' && key !== OWN[a] && (key === '' || isFree(key))) map[a] = key;
+    if (typeof key === 'string' && key !== own[a] && (key === '' || free(key))) map[a] = key;
   }
-  const used = ACTIONS.map((a) => keyFor(map, a)).filter(Boolean);
+  const used = actions.map((a) => placeOf(own, map, a)).filter(Boolean);
   return new Set(used).size === used.length ? map : {};
 }
+
+// ------------------------------------------------------------------ the gamepad
+
+/** The buttons of a standard gamepad by their number in the Gamepad API, with the names that the game shows. */
+export const PAD_BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'] as const;
+/** The sticks walk and aim, and with a gamepad every blow is struck in place. */
+const PAD_OWN: Places = {
+  up: '', left: '', down: '', right: '', stand: '', basic: 'A', core: 'X', tactical: 'LB', guard: 'B', ultimate: 'Y', swap: 'LT', evade: 'RB', potion: 'Up',
+  interact: 'Down', labels: 'RT', map: 'Back', character: 'Right', skills: 'Left', paragon: '', help: '',
+};
+const STICKS: readonly Action[] = ['up', 'left', 'down', 'right', 'stand'];
+/** What the player may put on a button. */
+export const PAD_ACTIONS: readonly Action[] = ACTIONS.filter((a) => !STICKS.includes(a));
+
+/** Start always leads out, like Esc. */
+export const isFreeButton = (button: string): boolean => button !== 'Start' && (PAD_BUTTONS as readonly string[]).includes(button);
+export const buttonFor = (map: KeyMap, action: Action): string => placeOf(PAD_OWN, map, action);
+export const actionOfButton = (map: KeyMap, button: string): Action | undefined => PAD_ACTIONS.find((a) => buttonFor(map, a) === button);
+export const bindButton = (map: KeyMap, action: Action, button: string): KeyMap => exchange(PAD_OWN, map, action, button);
+export const readButtons = (raw: unknown): KeyMap => readPlaces(PAD_OWN, raw, PAD_ACTIONS, isFreeButton);
 
 // ------------------------------------------------------------------ what is printed on them
 

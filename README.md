@@ -19,9 +19,10 @@ pnpm build && pnpm preview
 | Tactical, defensive, ultimate | Q, E, R | LB, B, Y |
 | Change stance, evade, potion | X, Space, F | LT, RB, D-pad up |
 | Talk, open, pick up | G or click | D-pad down |
+| Names of loot | hold Alt | hold RT |
 | Character, skills, Litany, map | C, K, P, M | D-pad right, left, -, Back |
 
-Every key can be changed on the page Controls in the game (H). The mouse buttons and the gamepad stay as they are.
+Every key can be changed on the page Controls in the game (H). So can every button of the gamepad, except Start. The mouse buttons stay as they are.
 
 ## Where things are
 

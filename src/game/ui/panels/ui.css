@@ -37,6 +37,8 @@
 .headbar .tick { width: 0; height: 0; margin: 0 calc(0.9 * var(--u)); border: calc(0.55 * var(--u)) solid transparent; border-left-color: #77706a; border-right: 0; }
 .headbar .tabs { margin-left: auto; }
 .key { display: inline-grid; place-items: center; min-width: calc(2.2 * var(--u)); height: calc(2.2 * var(--u)); padding: 0 calc(0.5 * var(--u)); border-radius: calc(0.3 * var(--u)); color: #1b1814; background: linear-gradient(#a9a69c, #7c7a73); box-shadow: inset 0 1px 0 #c9c6bb, 0 1px 2px #000; font: 700 calc(1.6 * var(--u)) / 1 var(--f-body); text-shadow: none; white-space: nowrap; }
+.pad { display: inline-grid; place-items: center; min-width: calc(2.2 * var(--u)); height: calc(2.2 * var(--u)); padding: 0 calc(0.7 * var(--u)); border-radius: calc(1.1 * var(--u)); color: #c9c3b8; background: #1c2122; box-shadow: inset 0 0 0 1px #4b5557; font: 400 calc(1.55 * var(--u)) / 1 var(--f-body); }
+.pad[data-tone='a'] { color: #9ed68b; } .pad[data-tone='b'] { color: #ef8379; } .pad[data-tone='x'] { color: #8ebfe8; } .pad[data-tone='y'] { color: #ecd481; }
 
 .tabs { display: flex; gap: calc(0.8 * var(--u)); }
 .tab { position: relative; height: calc(3.7 * var(--u)); padding: 0 calc(1.5 * var(--u)) !important; color: #cfcbc3 !important; background: linear-gradient(#34393a, #1c2021) !important; border: 1px solid #0a0c0d !important; box-shadow: inset 0 0 0 1px #474f50, 0 0 0 1px #000; transition: filter var(--t), color var(--t); }

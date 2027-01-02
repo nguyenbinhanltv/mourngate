@@ -5,7 +5,7 @@ import { canOpenLid } from '../sim/contracts';
 import { LmbMode } from '../sim/hero';
 import type { HeroInput, World } from '../sim/world';
 import { BellState, Life, Slot } from './ids';
-import { actionOf, keyOfEvent, type Action, type KeyMap } from './keys';
+import { actionOf, actionOfButton, buttonFor, keyOfEvent, PAD_BUTTONS, type Action, type KeyMap } from './keys';
 import { clamp01 } from './math';
 
 /** The thing whose name is under the cursor: an index, or -1; the lid is there or not. */
@@ -20,6 +20,8 @@ export interface InputHost {
   wasd(): boolean;
   /** What the player put on other keys. */
   keys(): KeyMap;
+  /** And on other buttons of the gamepad. */
+  buttons(): KeyMap;
   /** What one press keeps on for this player. */
   keeps(): Readonly<Pick<GameSettings, 'attackStays' | 'namesStay'>>;
   /** What the names on the screen say is under the cursor (set by the HUD). */
@@ -39,11 +41,6 @@ const HOT_OF: Readonly<Partial<Record<Action, Hotkey>>> = {
 const FIXED: Readonly<Record<string, Hotkey>> = { Escape: 'escape', F3: 'debug' };
 /** With a panel open they belong to the focused control, whatever they do in the fight. */
 const PANEL_KEY = /^(?:Tab|Space|Enter|Arrow\w+)$/;
-/** Standard gamepad buttons: A basic, X core, B guard, Y ultimate, RB evade, LB tactical, LT swap, D-pad up potion. */
-const PAD_SLOT: readonly (readonly [number, number])[] = [
-  [0, Slot.Basic], [2, Slot.Core], [1, Slot.Guard], [3, Slot.Ultimate], [5, Slot.Evade], [4, Slot.Tactical], [6, Slot.Swap], [12, Slot.Potion],
-];
-const PAD_HOT: readonly (readonly [number, Hotkey])[] = [[9, 'escape'], [8, 'map'], [13, 'interact'], [14, 'skills'], [15, 'character']];
 const DEAD_ZONE = 0.22;
 /** A click selects an enemy within this many pixels of its body, scaled by its size. */
 const PICK_PX = 30;
@@ -63,6 +60,8 @@ function readPad(): Gamepad | null {
   return pad?.connected ? pad : null;
 }
 
+/** How far a stick is pushed: 0 the left one, 2 the right one. */
+const stick = (pad: Gamepad, axis: number): number => Math.hypot(pad.axes[axis] ?? 0, pad.axes[axis + 1] ?? 0);
 /** The buttons of a gamepad that are down, one bit each. */
 function padDown(pad: Gamepad | null): number {
   let buttons = 0;
@@ -130,11 +129,13 @@ export class InputLayer {
   /** The names are on, and the key that shows them is down. */
   private names = false;
   private namesDown = false;
+  /** The same for the button of the gamepad. */
+  private namesPad = false;
   private px = 0;
   private py = 0;
   private padButtons = 0;
   private readonly stop = new AbortController();
-  /** 'pad' hides the cursor and aims with the stick. */
+  /** What he has in his hands. 'pad' hides the cursor, aims with the stick, and everything that shows a key shows a button. */
   mode: 'mouse' | 'pad' = 'mouse';
 
   constructor(private readonly host: InputHost, private readonly canvas: HTMLElement) {
@@ -161,7 +162,7 @@ export class InputLayer {
     this.interact = this.clicked = this.struck = false;
     // Alt that led to another window was not meant for the names.
     if (this.namesDown || !this.host.keeps().namesStay) this.showNames(this.host.keeps().namesStay && !this.names);
-    this.namesDown = false;
+    this.namesDown = this.namesPad = false;
   }
   private showNames(on: boolean): void {
     this.names = on;
@@ -173,6 +174,7 @@ export class InputLayer {
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
     // A control of a panel has used the key already.
     if (e.metaKey || e.ctrlKey || e.defaultPrevented) return;
+    this.mode = 'mouse';
     const blocked = this.host.blocked();
     if (blocked && PANEL_KEY.test(e.code)) return;
     const action = this.actionOf(e.code);
@@ -198,7 +200,7 @@ export class InputLayer {
   private readonly onKeyUp = (e: KeyboardEvent): void => {
     if (this.actionOf(e.code) === 'labels') {
       this.namesDown = false;
-      if (!this.host.keeps().namesStay) this.showNames(false);
+      if (!this.host.keeps().namesStay && !this.namesPad) this.showNames(false);
     }
     this.keys.delete(e.code);
   };
@@ -238,7 +240,12 @@ export class InputLayer {
     out.held = 0;
     out.stays = false;
     const keeps = this.host.keeps();
-    if (this.names && !keeps.namesStay && !this.namesDown) this.showNames(false);
+    const pad = readPad();
+    const buttons = padDown(pad);
+    // Let go of, with a panel in between or not, and also by a gamepad that is gone.
+    this.namesPad &&= (buttons & this.maskOf('labels')) !== 0;
+    if (this.names && !keeps.namesStay && !this.namesDown && !this.namesPad) this.showNames(false);
+    if (pad && (buttons || stick(pad, 0) > DEAD_ZONE || stick(pad, 2) > DEAD_ZONE)) this.mode = 'pad';
     if (this.host.blocked()) {
       this.pressed = 0;
       this.interact = this.clicked = this.struck = false;
@@ -249,7 +256,7 @@ export class InputLayer {
       out.hoverEnemy = out.hoverLoot = out.hoverStation = out.hoverBell = -1;
       out.hoverLid = false;
       // What is still down when the panel closes was meant for the panel.
-      this.padButtons = padDown(readPad());
+      this.padButtons = buttons;
       return;
     }
     const w = this.host.world();
@@ -281,7 +288,7 @@ export class InputLayer {
     out.held = keys | (this.mouse & 1 ? bit(Slot.Basic) : 0) | (this.mouse & 2 ? bit(Slot.Core) : 0);
     out.interact ||= this.interact;
     this.interact = false;
-    this.pollPad(out, w);
+    if (pad) this.pollPad(out, w, pad, buttons);
     // With WASD the left button never walks, as in twin-stick controls.
     out.clickMove = this.mode === 'mouse' && !wasd;
     out.hoverEnemy = w && this.mode === 'mouse' ? this.pickEnemy(w, mx, my) : out.hoverEnemy;
@@ -357,16 +364,18 @@ export class InputLayer {
     return -1;
   }
 
-  private pollPad(out: HeroInput, w: World | null): void {
-    const pad = readPad();
-    if (!pad) return;
+  /** The button of an action as a bit, 0 without one. */
+  private maskOf(action: Action): number {
+    const i = (PAD_BUTTONS as readonly string[]).indexOf(buttonFor(this.host.buttons(), action));
+    return i < 0 ? 0 : 1 << i;
+  }
+
+  private pollPad(out: HeroInput, w: World | null, pad: Gamepad, buttons: number): void {
     const lx = pad.axes[0] ?? 0;
     const ly = pad.axes[1] ?? 0;
     const rx = pad.axes[2] ?? 0;
     const ry = pad.axes[3] ?? 0;
     const l = Math.hypot(lx, ly);
-    const buttons = padDown(pad);
-    if (l > DEAD_ZONE || buttons || Math.hypot(rx, ry) > DEAD_ZONE) this.mode = 'pad';
     if (this.mode !== 'pad') { this.padButtons = buttons; return; }
     if (l > DEAD_ZONE) {
       const k = Math.min(1, (l - DEAD_ZONE) / (1 - DEAD_ZONE)) / l;
@@ -375,13 +384,28 @@ export class InputLayer {
     }
     const edge = buttons & ~this.padButtons;
     this.padButtons = buttons;
-    for (const [b, slot] of PAD_SLOT) {
-      if (buttons & (1 << b)) out.held |= bit(slot);
-      if (!(edge & (1 << b))) continue;
-      this.pressed |= bit(slot);
-      if (slot === Slot.Basic) this.struck = true;
+    for (let b = 0; b < PAD_BUTTONS.length; b++) {
+      if (!(buttons & (1 << b))) continue;
+      const button = PAD_BUTTONS[b]!;
+      const fresh = (edge & (1 << b)) !== 0;
+      const action = actionOfButton(this.host.buttons(), button);
+      const slot = action && SLOT_OF[action];
+      if (slot !== undefined) {
+        out.held |= bit(slot);
+        if (fresh) this.pressed |= bit(slot);
+        if (fresh && slot === Slot.Basic) this.struck = true;
+        continue;
+      }
+      const hot = button === 'Start' ? 'escape' : action && HOT_OF[action];
+      if (!fresh || !hot) continue;
+      if (hot === 'labels-on') {
+        this.namesPad = true;
+        this.showNames(!this.host.keeps().namesStay || !this.names);
+        continue;
+      }
+      if (hot === 'interact') out.interact = true;
+      this.host.hotkey(hot);
     }
-    for (const [b, key] of PAD_HOT) if (edge & (1 << b)) { if (key === 'interact') out.interact = true; this.host.hotkey(key); }
     if (!w) return;
     // Aim: right stick, else the nearest enemy in front, else the move direction.
     const h = w.hero;

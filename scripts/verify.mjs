@@ -352,6 +352,99 @@ const CHECKS = {
     note('said', first);
     note('walked', +walked.toFixed(2));
   },
+  async pad(page, note) {
+    const NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'];
+    /** A gamepad that the check presses. */
+    const plug = () => page.evaluate(() => {
+      window.__pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+      navigator.getGamepads = () => [window.__pad];
+    });
+    const set = (name, pressed) => page.evaluate(([i, pressed]) => { __pad.buttons[i].pressed = pressed; }, [NAMES.indexOf(name), pressed]);
+    const push = async (name, ms = 120) => { await set(name, true); await page.waitForTimeout(ms); await set(name, false); await page.waitForTimeout(ms); };
+    const said = () => page.textContent('.controls-foot p');
+    const own = () => page.evaluate(() => ({ ...__game.profile.settings.pad }));
+    const panel = () => page.evaluate('__game.panel');
+    const names = () => page.evaluate('__game.views.hud.labels.showAll');
+    const cap = () => page.textContent('.hud-cap');
+    const choose = async (action, name) => { await page.focus(`.pick button[aria-label^="${action} on the gamepad:"]`); await push('A'); await push(name); };
+    await enter(page);
+    await plug();
+    ensure((await cap()) === 'M', `before the first press the map has the key ${await cap()}`);
+    await push('L3');
+    ensure((await cap()) === 'Back', `with the gamepad in the hands the map has the button ${await cap()}`);
+    await page.evaluate(() => { __cmd.dropLegendary(); });
+    await set('RT', true);
+    await page.waitForTimeout(400);
+    ensure(await names(), 'RT does not show the names of loot');
+    await shot(page, '21a-pad-hud');
+    await set('RT', false);
+    await page.waitForTimeout(150);
+    ensure(!(await names()), 'the names stay on without RT');
+    await push('Right', 250);
+    ensure((await panel()) === 'character', 'the D-pad does not open the character');
+    await shot(page, '21b-pad-character');
+    await push('B');
+    ensure((await panel()) === null, 'B does not close the panel');
+
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(450);
+    await shot(page, '21c-pad-controls');
+    await page.focus('.pick button[aria-label^="Evade on the gamepad:"]');
+    await push('A');
+    await shot(page, '21d-pad-waiting');
+    await push('Start');
+    ensure((await panel()) === 'help' && Object.keys(await own()).length === 0, 'Start does not only leave the choice');
+    await choose('Evade', 'R3');
+    const first = await said();
+    // B closes a panel everywhere else. Here it is an answer, and the defensive skill takes the button that is free now.
+    await choose('Core skill', 'B');
+    ensure((await panel()) === 'help', 'the answer B closes the page');
+    const second = await said();
+    await choose('Show loot names', 'L3');
+    await page.focus('.pick button[aria-label^="Map on the gamepad:"]');
+    await push('A');
+    await page.keyboard.press('KeyZ');
+    ensure(/That is a key/.test(await said()), `a key is answered with "${await said()}"`);
+    await page.keyboard.press('Backspace');
+    const map = await own();
+    const flat = (o) => JSON.stringify(Object.entries(o).sort());
+    ensure(flat(map) === flat({ evade: 'R3', core: 'B', guard: 'X', labels: 'L3', map: '' }), `chosen: ${JSON.stringify(map)}`);
+    ensure((await page.evaluate(() => Object.keys(__game.profile.settings.keys).length)) === 0, 'the keys have changed too');
+    await shot(page, '21e-pad-chosen');
+    await push('B');
+    await page.waitForTimeout(300);
+    ensure((await panel()) === null, 'B does not close the page any more');
+
+    const cooling = () => page.evaluate(() => { const h = __game.world.hero; return [...h.cooldown].map((c, i) => (c > 0 || h.charges[i] < h.chargesMax[i] ? i : -1)).filter((i) => i >= 0); });
+    const before = await cooling();
+    await push('RB', 250);
+    const old = await cooling();
+    await push('X', 300);
+    const guard = await cooling();
+    await page.waitForTimeout(400);
+    await push('R3', 300);
+    const evade = await cooling();
+    ensure(before.length === 0 && old.length === 0 && guard.length === 1 && evade.length === 2, `cooling down: ${JSON.stringify({ before, old, guard, evade })}`);
+    await set('L3', true);
+    await page.waitForTimeout(200);
+    ensure(await names(), 'the new button does not show the names of loot');
+    await shot(page, '21f-pad-own-hud');
+    await set('L3', false);
+    await page.waitForTimeout(150);
+    await page.mouse.move(500, 300);
+    await page.waitForTimeout(150);
+    ensure((await cap()) === 'M', `with the mouse in the hand the map has the key ${await cap()}`);
+
+    await page.evaluate(() => __game.save());
+    await page.reload();
+    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    ensure(flat(await own()) === flat(map), `after a reload: ${JSON.stringify(await own())}`);
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: 'Reset gamepad' }).click();
+    ensure(Object.keys(await own()).length === 0, 'the buttons do not go back');
+    note('said', [first, second]);
+  },
   async stays(page, note) {
     await enter(page);
     const said = () => page.textContent('.hud-proc');

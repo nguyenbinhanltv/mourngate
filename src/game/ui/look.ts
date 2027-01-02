@@ -1,5 +1,5 @@
 import type { GameSettings } from '../api';
-import { keyFor, keyName, layout, type Action, type KeyMap } from '../core/keys';
+import { buttonFor, keyFor, keyName, layout, type Action, type KeyMap } from '../core/keys';
 import { BACKUP_KEY, SAVE_KEY } from '../systems/save';
 import { iconCanvas, makeCanvas, paintGlyph, type Rgb } from './icons';
 
@@ -59,20 +59,26 @@ export class Look {
   flashes = 1;
   numberScale = 1;
   private keys: KeyMap | undefined;
+  private pad: KeyMap | undefined;
+  /** He has the gamepad in his hands: caps show its buttons. */
+  onPad = false;
   private layout = layout.version;
   /** Counts up when a key cap may show something else. */
   caps = 0;
 
   /** What to paint on the key cap of an action, '' while it has no key. */
-  cap(action: Action): string { return keyName(keyFor(this.keys ?? {}, action)); }
+  cap(action: Action): string { return this.onPad ? buttonFor(this.pad ?? {}, action) : keyName(keyFor(this.keys ?? {}, action)); }
 
   /** Takes over the settings; true when something changed. */
-  read(s: Pick<GameSettings, 'warnings' | 'flashes' | 'numberScale' | 'keys'>): boolean {
+  read(s: Pick<GameSettings, 'warnings' | 'flashes' | 'numberScale' | 'keys' | 'pad'>, onPad = false): boolean {
     const danger = DANGER[s.warnings];
-    const sameKeys = (s.keys === this.keys || (!this.keys && !Object.keys(s.keys).length)) && layout.version === this.layout;
+    const same = (now: KeyMap, then: KeyMap | undefined): boolean => now === then || (!then && !Object.keys(now).length);
+    const sameKeys = same(s.keys, this.keys) && same(s.pad, this.pad) && onPad === this.onPad && layout.version === this.layout;
     if (danger === this.danger && s.flashes === this.flashes && s.numberScale === this.numberScale && sameKeys) return false;
     if (!sameKeys) this.caps++;
     this.keys = s.keys;
+    this.pad = s.pad;
+    this.onPad = onPad;
     this.layout = layout.version;
     this.danger = danger;
     this.flashes = s.flashes;

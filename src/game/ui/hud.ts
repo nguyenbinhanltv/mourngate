@@ -18,7 +18,7 @@ import { Globe, GLOBE, paintGlobeRing, paintHound, paintRinger, RESOURCE_NAMES }
 import { css, FONT, frameTint, HUD_LIGHT, iconCanvas, makeCanvas, noise2, Relief, type Ctx, type Rgb } from './icons';
 import { MessageLog } from './log';
 import { Look } from './look';
-import { drawKeycap, LootLabels, PickupTray } from './loot-labels';
+import { capWidth, drawCap, LootLabels, PickupTray } from './loot-labels';
 import { SidePanel } from './minimap';
 import { Frame, Nameplates, Overlay, TopBar } from './nameplates';
 import { Toasts } from './toasts';
@@ -52,13 +52,12 @@ const ROUND = 4.3;
 /** Key caps under the squares. */
 const KEY = { w: 1.95, h: 2.1, cy: 97.9 } as const;
 /** A word needs a wider cap than a letter, up to that of SPACE beside the evade. */
-const capWidth = (text: string): number => (text.length < 2 ? KEY.w : Math.min(4.4, 0.4 + 1.05 * text.length));
 /** How far light reaches past a square, half the way to the next one, and past what has more room around it. */
 const HALO = { square: 0.32, free: 0.68 } as const;
 
-/** The six squares from left to right with what their keys do; the last two belong to the mouse. */
+/** The six squares from left to right with what their keys do; the last two belong to the mouse, if he has one in his hand. */
 const ORDER = [Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Swap, Slot.Basic, Slot.Core] as const;
-const KEYS = ['tactical', 'guard', 'ultimate', 'swap', 'left', 'right'] as const;
+const KEYS = ['tactical', 'guard', 'ultimate', 'swap', 'basic', 'core'] as const;
 
 interface RoundDef { x: number; y: number; icon: string; key: Action; keyX: number; keyW: number; slot: number }
 const EVADE: RoundDef = { x: 26.7, y: 84.6, icon: 'evade', key: 'evade', keyX: 20.9, keyW: 4.4, slot: Slot.Evade };
@@ -238,7 +237,7 @@ class HudView implements Hud {
 
   /** Settings and window size, also while the HUD is hidden: a title screen can stand still, a fight cannot. */
   private prepare(): void {
-    if (this.look.read(this.api.profile.settings)) this.relook();
+    if (this.look.read(this.api.profile.settings, this.api.onPad)) this.relook();
     // Baking the iron takes a while, so a window that is being dragged keeps the old layout until it rests.
     if (!this.frame || (this.staleSince >= 0 && performance.now() - this.staleSince > 150)) this.layout();
   }
@@ -327,7 +326,7 @@ class HudView implements Hud {
     if (!this.frame) return;
     this.text.resize(this.frame.d, this.look.numberScale);
     if (moved) {
-      this.bar.resize(this.frame);
+      this.bar.relabel();
       this.labels.relabel();
     }
     this.top.recolor();
@@ -396,6 +395,8 @@ class ActionBar {
   private readonly lifeMeter = new Meter();
   private readonly resourceMeter = new Meter();
   private readonly base = makeCanvas(1, 1);
+  /** What `base` shows without its caps. To bake it costs more than a frame, and the caps change with every reach for the gamepad. */
+  private readonly iron = makeCanvas(1, 1);
   private readonly live = makeCanvas(1, 1);
   private readonly proc = document.createElement('div');
   private readonly buttons: HTMLButtonElement[] = [];
@@ -440,6 +441,10 @@ class ActionBar {
     }
   }
 
+  /** The first two skills show the mouse, whatever key lies beside it. */
+  private onMouse(a: Action): boolean { return !this.look.onPad && (a === 'basic' || a === 'core'); }
+  private keyWidth(a: Action): number { return this.onMouse(a) ? KEY.w : capWidth(this.look.cap(a)); }
+
   private readonly x = (x: number): number => (BAR.half + x) * this.d;
   private readonly y = (y: number): number => (y - BAR.top) * this.d;
 
@@ -450,6 +455,8 @@ class ActionBar {
       c.height = Math.ceil(BAR.h * f.d);
       f.place(c, -BAR.half, BAR.top, true);
     }
+    this.iron.canvas.width = this.base.canvas.width;
+    this.iron.canvas.height = this.base.canvas.height;
     for (const [g, x] of [[this.life, -32.5], [this.resource, 32.3]] as const) {
       g.resize(f.d);
       f.place(g.canvas, x - GLOBE.canvas / 2, 91.85 - GLOBE.canvas / 2, true);
@@ -460,16 +467,23 @@ class ActionBar {
       b.style.top = `${f.height - (100 - r.y + ROUND / 2) * f.u}px`;
     });
     this.disc = paintDisc(f.d);
-    const step = BELL_RGB[BellRule.Step]!;
-    const swap = capWidth(this.look.cap('swap'));
-    const around = (light: Rgb, w: number = KEY.w): { square: HTMLCanvasElement; key: HTMLCanvasElement } =>
-      ({ square: paintHalo(SLOT.w, SLOT.h, 0.1, HALO.square, light, f.d), key: paintHalo(w, KEY.h, 0.3, HALO.free, light, f.d) });
-    this.halos = {
-      slots: { [Slot.Core]: around(BELL_RGB[BellRule.Dead]!), [Slot.Swap]: around(BELL_RGB[BellRule.Vow]!, swap), [Slot.Basic]: around(KEPT) },
-      round: paintHalo(ROUND, ROUND, ROUND / 2, HALO.free, step, f.d), space: paintHalo(EVADE.keyW, KEY.h, 0.3, HALO.free, step, f.d),
-    };
-    this.paintBase();
+    this.paintIron();
+    this.relabel();
     this.classId = -1;
+  }
+
+  /** Another key or button for something, or the other device in his hands. */
+  relabel(): void {
+    const { d } = this;
+    const step = BELL_RGB[BellRule.Step]!;
+    const around = (light: Rgb, key: Action): { square: HTMLCanvasElement; key: HTMLCanvasElement } =>
+      ({ square: paintHalo(SLOT.w, SLOT.h, 0.1, HALO.square, light, d), key: paintHalo(this.keyWidth(key), KEY.h, 0.3, HALO.free, light, d) });
+    this.halos = {
+      slots: { [Slot.Core]: around(BELL_RGB[BellRule.Dead]!, 'core'), [Slot.Swap]: around(BELL_RGB[BellRule.Vow]!, 'swap'), [Slot.Basic]: around(KEPT, 'basic') },
+      round: paintHalo(ROUND, ROUND, ROUND / 2, HALO.free, step, d), space: paintHalo(EVADE.keyW, KEY.h, 0.3, HALO.free, step, d),
+    };
+    this.paintCaps();
+    this.repaint();
   }
 
   /** A new level: no flash for skills that were still cooling down in the old one. */
@@ -516,6 +530,10 @@ class ActionBar {
     this.resourceMeter.name(RESOURCE_NAMES[classId as keyof typeof RESOURCE_NAMES]);
     this.tiles.length = 0;
     for (const slot of ORDER) this.tiles.push(paintTile(SKILLS[classId]![slot]!.id, this.d));
+    this.repaint();
+  }
+  /** Everything that moves is drawn again in the next frame. */
+  private repaint(): void {
     this.keys.fill(-1);
     this.xpKey = -1;
     this.live.clearRect(0, 0, this.live.canvas.width, this.live.canvas.height);
@@ -750,9 +768,9 @@ class ActionBar {
     paintDiamond(c, this.x(LEVEL.x), this.y(LEVEL.y), s, String(p.level), d);
   }
 
-  /** Tray, statues, globe rings and key caps: everything that never moves. */
-  private paintBase(): void {
-    const c = this.base;
+  /** Tray, statues and globe rings: everything that never changes. */
+  private paintIron(): void {
+    const c = this.iron;
     const d = this.d;
     const { x, y } = this;
     c.clearRect(0, 0, c.canvas.width, c.canvas.height);
@@ -777,17 +795,26 @@ class ActionBar {
     c.drawImage(paintHound(d), Math.round(x(17.15)), Math.round(y(88.45)));
     c.restore();
     paintTray(c, x, y, d);
+  }
+
+  private paintCaps(): void {
+    const c = this.base;
+    const { d, x, y } = this;
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    c.drawImage(this.iron.canvas, 0, 0);
+    const cap = drawCap(this.look);
     for (let i = 0; i < KEYS.length; i++) {
       const cx = x((i - 2.5) * SLOT.pitch);
       const k = KEYS[i]!;
-      if (k === 'left' || k === 'right') paintMouse(c, cx, y(KEY.cy), k, d);
-      else drawKeycap(c, this.look.cap(k).toUpperCase(), cx, y(KEY.cy), capWidth(this.look.cap(k)) * d, KEY.h * d, d);
+      if (this.onMouse(k)) paintMouse(c, cx, y(KEY.cy), k === 'basic' ? 'left' : 'right', d);
+      else if (this.look.cap(k)) cap(c, this.look.cap(k).toUpperCase(), cx, y(KEY.cy), this.keyWidth(k) * d, KEY.h * d, d);
     }
     for (const r of ROUNDS) {
       const text = this.look.cap(r.key);
+      if (!text) continue;
       const w = Math.max(r.keyW, capWidth(text));
       // A wider cap grows away from its button.
-      drawKeycap(c, text.toUpperCase(), x(r.keyX - (Math.sign(r.x) * (w - r.keyW)) / 2), y(r.y), w * d, (w > 2 ? 2.2 : 2.1) * d, d);
+      cap(c, text.toUpperCase(), x(r.keyX - (Math.sign(r.x) * (w - r.keyW)) / 2), y(r.y), w * d, (w > 2 ? 2.2 : 2.1) * d, d);
     }
   }
 }

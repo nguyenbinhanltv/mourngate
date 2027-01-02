@@ -42,6 +42,9 @@ const newSeed = (): number => (Math.random() * 0x7fffffff) | 0;
 /** So often another undervault is drawn while its contract is of the same kind as the last one. */
 const REDRAWS = 2;
 
+/** Milliseconds: a hand that lies on the mouse while the other holds a stick would change the signs in every frame. */
+const HAND_REST = 400;
+
 /** Wires simulation, views, panels and the saved profile together. The only place that writes to all of them. */
 export class Game implements GameApi {
   version = 0;
@@ -54,6 +57,9 @@ export class Game implements GameApi {
   mark: Mark | null = null;
   loading = 0;
   backend: GameApi['backend'] = 'pending';
+  onPad = false;
+  /** When he last changed between mouse and gamepad. */
+  private handAt = -HAND_REST;
 
   views!: Views;
   /** Slow motion of the debug tools; panels pause on top of it. */
@@ -100,6 +106,7 @@ export class Game implements GameApi {
       blocked: () => this.blocked,
       wasd: () => this.profile.settings.wasd,
       keys: () => this.profile.settings.keys,
+      buttons: () => this.profile.settings.pad,
       keeps: () => this.profile.settings,
       named: () => hud.cursor,
       hotkey: (k) => this.hotkey(k),
@@ -182,6 +189,12 @@ export class Game implements GameApi {
     w.view.narrow = this.views.stage.cam.narrow;
     w.view.near = this.views.stage.cam.near;
     this.input.poll(this.intent);
+    const now = performance.now();
+    if (this.onPad !== (this.input.mode === 'pad') && now - this.handAt > HAND_REST) {
+      this.onPad = !this.onPad;
+      this.handAt = now;
+      this.notify();
+    }
     this.simMs = 0;
     this.loop.advance(dt);
   }

@@ -89,6 +89,7 @@
   text-align: center;
   text-shadow: none;
 }
+.hud-cap.on-pad { padding: 0 calc(0.7 * var(--u)); border-radius: calc(1 * var(--u)); background: #1c2122; box-shadow: inset 0 0 0 calc(0.12 * var(--u)) #6a7678; color: #d6d0c5; font-size: calc(1.45 * var(--u)); }
 .hud-map { position: absolute; top: calc(4.4 * var(--u)); right: calc(2.4 * var(--u)); width: calc(26.5 * var(--u)); height: calc(19.4 * var(--u)); }
 .hud-map canvas { width: 100%; height: 100%; filter: drop-shadow(0 0 calc(0.6 * var(--u)) rgb(0 0 0 / 0.55)); }
 .hud-bigmap {
