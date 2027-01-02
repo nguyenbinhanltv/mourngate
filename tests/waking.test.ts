@@ -101,7 +101,7 @@ describe('the flames of Mourngate', () => {
   it('give the core skill first, whatever pack he meets first', () => {
     for (const id of level.embers![0]!.groups) {
       const w = woken(id);
-      const said = play(w, WAKE.flight + 0.5);
+      const said = play(w, WAKE.waits + WAKE.flight + 0.5);
       expect(said, id).toEqual([[Ev.SkillBack, Slot.Core, expect.closeTo(WAKE.flight)]]);
       expect(w.hero.skills, id).toBe(WAKING | (1 << Slot.Core));
     }
@@ -109,6 +109,21 @@ describe('the flames of Mourngate', () => {
     const w = woken('causeway');
     expect(play(w, 10)).toEqual([]);
     expect(w.hero.skills).toBe(WAKING);
+  });
+
+  it('burns before his eyes for a moment before it flies, and keeps nobody waiting who stays far off', () => {
+    const well = level.spawns.find((g) => g.id === 'well')!;
+    /** Seconds from the waking of the pack until the skill sets out, for a hero who stands so far from it. */
+    const delay = (far: number): number => {
+      const w = woken('well');
+      for (let s = 0; s < 60 && w.waking.due === 0; s++) play(w, FIXED_DT);
+      expect(w.waking.due).toBe(1 << Slot.Core);
+      const from = w.time;
+      for (let s = 0; s < 300 && w.waking.slot < 0; s++) play(w, FIXED_DT, () => placeHero(w, well.x - far, well.z, 0));
+      return w.time - from;
+    };
+    expect(delay(WAKE.near - 1)).toBeCloseTo(WAKE.seen, 1);
+    expect(delay(WAKE.near + 1)).toBeCloseTo(WAKE.waits, 1);
   });
 
   it('bring a skill that he can use at once, and never two together', () => {

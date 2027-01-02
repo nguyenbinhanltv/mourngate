@@ -45,7 +45,7 @@ const CALL_REACH = { struck: 5.5, over: 2.4 } as const;
 /** The ring that closes on the hero when he has gathered all of the dead he has room for: from how far, metres, and how long it takes. */
 const ALL_THERE = { radius: 3.2, seconds: 0.45 } as const;
 /** The ring of a stroke in the night: in so many seconds it is where the rules say (NIGHT.front), and how bright the first is, which fells them all, and the other two. It is the white of ash: brighter it would be a flood of light without an edge. */
-const STROKE = { seconds: 1.5, first: 0.26, gain: 0.17 } as const;
+const STROKE = { seconds: 1.5, first: 0.17, gain: 0.12 } as const;
 /** The five skills that the bell takes out of him, one with each square that goes out on the bar (ui/hud.ts): seconds from one to the next and to the bell, tongues a second, and metres that they rise and spread on the way. */
 const THEFT = { skills: 5, apart: 0.12, flight: 0.75, rate: 110, arc: 1.3, spread: 1.1 } as const;
 /** Where the dead of a bell climb out: the ring closes to a bit less than half of this, metres. */
@@ -622,7 +622,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   let owedFlame = 0;
   let owedTrail = 0;
   let breath = 0;
-  /** A small flame burns where a skill waits that the hero lacks, and when its pack wakes it flies to him on a high arc. */
+  /** A small flame burns where a skill waits that the hero lacks, and after its pack has woken it flies to him on a high arc. */
   const watchSkills = (w: World, dt: number): void => {
     const h = w.hero;
     const { slot, x, z, t, flames } = w.waking;
@@ -636,14 +636,17 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     let near: number = FLAME.seen;
     let lit = -1;
     for (let i = 0; i < flames.length; i++) {
-      const at = w.level.spawns[flames[i]!]!;
-      const far = Math.hypot(at.x - h.x, at.z - h.z);
       const of = w.level.embers![i]!.slot;
-      if (far >= FLAME.seen || h.skills & (1 << of) || of === slot || w.director.groupState[flames[i]!] === GroupState.Dead) continue;
+      // The pack that has woken brings it, also when it is not the one over which it burned until then, and even when it is dead by now.
+      const due = (w.waking.due & (1 << of)) !== 0;
+      const g = due ? w.waking.from[of]! : flames[i]!;
+      const at = w.level.spawns[g]!;
+      const far = Math.hypot(at.x - h.x, at.z - h.z);
+      if (far >= FLAME.seen || h.skills & (1 << of) || of === slot || (!due && w.director.groupState[g] === GroupState.Dead)) continue;
       burn(at.x, FLAME.height, at.z, tongues);
       if (far >= near) continue;
       near = far;
-      lit = flames[i]!;
+      lit = g;
     }
     // Two breaths overlap, and only the nearest flame has light of its own: the lights are few, and blows need them.
     if (lit >= 0 && breath <= 0) {

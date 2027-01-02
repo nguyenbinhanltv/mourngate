@@ -1077,7 +1077,7 @@ export const BELL = {
  * next, and the share of every blow that he takes until he has them all. Should people fall much more often than the bot,
  * lower `blows` before anything else.
  */
-export const WAKE = { flight: 0.6, gap: 6, blows: 0.75 } as const;
+export const WAKE = { flight: 0.6, gap: 6, blows: 0.75, near: 8, seen: 0.5, waits: 1.5 } as const;
 
 /** The night before he wakes (sim/night.ts). */
 export const NIGHT = {

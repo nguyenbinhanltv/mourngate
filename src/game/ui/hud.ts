@@ -294,8 +294,8 @@ class HudView implements Hud {
     this.labels.banner = this.toasts.bannerUp;
     this.labels.lead = this.lead.speaks;
     this.labels.draw(o, w, cam, c, dt);
-    this.candles.draw(o, w, cam, this.toasts.topReach);
-    this.basin.draw(o, w, cam, this.toasts.topReach);
+    this.candles.draw(o, w, cam, this.toasts.taken);
+    this.basin.draw(o, w, cam, this.toasts.taken);
     this.text.draw(o, cam, dt);
 
     c.hoverEnemy = c.hoverLoot >= 0 ? -1 : c.pickEnemy(w, cam);

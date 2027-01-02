@@ -1,4 +1,4 @@
-import { clamp, clamp01, smoothstep } from '../core/math';
+import { clamp, clamp01, lerp, smoothstep } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { candlesStand } from '../sim/candles';
 import { CANDLES } from '../sim/tuning';
@@ -12,9 +12,13 @@ export const CARD = { h: 8.6, pad: 1.1, least: 20 } as const;
 /** The card hangs over the flame, and over the head of the hero who stands by it, metres. */
 const OVER = 2;
 /** Room that a card keeps to the edges of the screen. */
-export const EDGE = 1;
+const EDGE = 1;
 /** Half the width of a message at the top. */
-export const MESSAGE = 31;
+const MESSAGE = 31;
+/** Map and tracker at the right: how wide they are, and between which heights their column ends. */
+const COLUMN = { wide: 35, end: 42, past: 52 } as const;
+/** The card of the HUD at the side (.hud-card-side): share of the screen to its left, its width and its height on the screen. */
+const SIDE = { left: 0.095, wide: 45, top: 47, bottom: 70 } as const;
 const GIVES = '#f0ebdc';
 const ASKS = '#dd9a82';
 const NAME = '#f6d99a';
@@ -24,30 +28,30 @@ const _p = { x: 0, y: 0, visible: false };
 export class CandleCards {
   private readonly sheets: Ctx[] = Array.from({ length: CANDLE_PLACES }, () => makeCanvas(1, 1));
   private readonly shown = new Int8Array(CANDLE_PLACES).fill(-1);
-  private readonly widths = new Float32Array(CANDLE_PLACES);
+  /** Where each hangs in this frame; `off`: how far from its flame, -1 = not at all. */
+  private readonly spots = Array.from({ length: CANDLE_PLACES }, (_, k) => ({ k, x: 0, y: 0, wide: 0, off: -1 }));
 
   /** Another size of the screen or of the letters: everything is written again. */
   clear(): void { this.shown.fill(-1); }
 
-  /** `taken`: units at the top of the screen where a message stands. */
-  draw(o: Overlay, w: World, cam: IsoCam, taken: number): void {
+  draw(o: Overlay, w: World, cam: IsoCam, taken: Taken): void {
     if (!candlesStand(w)) return;
     const c = w.candles;
     const { ctx, u } = o;
-    const h = Math.ceil(CARD.h * u);
     const on = smoothstep(0.15, CANDLES.rise, c.t);
     for (let k = 0; k < CANDLE_PLACES; k++) {
       if (this.shown[k] !== c.offer[k]) this.write(k, c.offer[k]!, u);
+      const spot = this.spots.find((s) => s.k === k)!;
+      spot.off = -1;
       cam.worldToScreen(c.x[k]!, OVER, c.z[k]!, _p);
       if (!_p.visible) continue;
-      const wide = this.widths[k]!;
-      const x = Math.round(clamp(_p.x * o.dpr - wide / 2, EDGE * u, o.width - wide - EDGE * u));
-      const under = Math.abs(x + wide / 2 - o.width / 2) < MESSAGE * u + wide / 2 ? taken : 0;
-      const y = Math.round(Math.max((EDGE + under) * u, _p.y * o.dpr - h));
-      const held = c.by === k ? clamp01(c.held) : 0;
-      ctx.globalAlpha = on;
-      hangCard(o, this.sheets[k]!, x, y, held);
+      spot.wide = this.sheets[k]!.canvas.width;
+      const { x, y } = seat(_p.x * o.dpr, _p.y * o.dpr, spot.wide, o.width, u, taken);
+      Object.assign(spot, { x, y, off: Math.abs(x + spot.wide / 2 - _p.x * o.dpr) });
     }
+    apart(this.spots, u);
+    ctx.globalAlpha = on;
+    for (const { k, x, y, off } of this.spots) if (off >= 0) hangCard(o, this.sheets[k]!, x, y, c.by === k ? clamp01(c.held) : 0);
     ctx.globalAlpha = 1;
   }
 
@@ -56,7 +60,35 @@ export class CandleCards {
     const { name, gives, asks } = CANDLE_WORDS[light]!;
     // A sign of its own in front of each, so that colour alone never tells them apart.
     this.sheets[k] = writeCard(name, [{ mark: '+', text: gives, color: GIVES }, { mark: '−', text: asks, color: ASKS }], u);
-    this.widths[k] = this.sheets[k]!.canvas.width;
+  }
+}
+
+/** What the HUD shows right now where cards hang: units at the top that a message takes, and whether its card at the side is up. */
+export interface Taken { top: number; side: boolean }
+const _at = { x: 0, y: 0 };
+/** Where a card hangs whose foot belongs over (px, py), in pixels of the canvas: as near as the edges of the screen and the HUD let it. Beside map and tracker it slides, so that it does not jump while he walks. */
+export function seat(px: number, py: number, wide: number, width: number, u: number, taken: Taken): { x: number; y: number } {
+  let y = py - CARD.h * u;
+  const column = lerp(COLUMN.wide, EDGE, smoothstep(COLUMN.end, COLUMN.past, y / u));
+  const x = clamp(px - wide / 2, EDGE * u, Math.max(EDGE * u, width - wide - column * u));
+  if (taken.side && x < SIDE.left * width + SIDE.wide * u && y < SIDE.bottom * u) y = Math.min(y, (SIDE.top - CARD.h) * u);
+  const under = Math.abs(x + wide / 2 - width / 2) < MESSAGE * u + wide / 2 ? taken.top : 0;
+  _at.x = Math.round(x);
+  _at.y = Math.round(Math.max((EDGE + under) * u, y));
+  return _at;
+}
+
+/** Two cards that the edge has pushed together: the one that is farther from its flame goes under the other. Sorts `spots`. */
+export function apart(spots: { x: number; y: number; wide: number; off: number }[], u: number): void {
+  const pitch = (CARD.h + 0.6) * u;
+  spots.sort((a, b) => a.off - b.off);
+  for (let i = 1; i < spots.length; i++) {
+    const a = spots[i]!;
+    // The one above may be found last, so as often as there are others.
+    for (let n = 0; n < i; n++) for (let j = 0; j < i; j++) {
+      const b = spots[j]!;
+      if (b.off >= 0 && a.off >= 0 && a.x < b.x + b.wide && b.x < a.x + a.wide && Math.abs(a.y - b.y) < pitch) a.y = Math.round(b.y + pitch);
+    }
   }
 }
 
