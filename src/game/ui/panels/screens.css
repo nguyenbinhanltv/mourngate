@@ -132,7 +132,7 @@
 .dialog.form > .tabs { justify-content: center; margin: calc(1.6 * var(--u)) 0 calc(0.8 * var(--u)); }
 .dialog.form .tab { min-width: calc(16 * var(--u)); }
 .dialog.form.wide { width: calc(126 * var(--u)); }
-.wide .form-in { display: grid; grid-template-columns: calc(55 * var(--u)) 1fr; gap: 0 calc(3.6 * var(--u)); height: calc(70 * var(--u)); }
+.wide .form-in { display: grid; grid-template-columns: calc(55 * var(--u)) 1fr; gap: 0 calc(3.6 * var(--u)); height: calc(72 * var(--u)); }
 .preview { display: block; width: 100%; height: calc(20 * var(--u)); margin-top: calc(1.6 * var(--u)); border: 1px solid #000; box-shadow: 0 0 0 1px #2f393b; }
 /* The picture takes the room that the rows above it leave: how many there are depends on the browser. */
 .wide .form-col { display: flex; flex-direction: column; }
