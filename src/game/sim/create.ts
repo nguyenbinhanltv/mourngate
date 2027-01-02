@@ -13,7 +13,7 @@ import { Source, SOURCE_COUNT } from './ledger';
 import { createNav } from './nav';
 import { createWisps } from './wisps';
 import {
-  createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World,
+  createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, createWaxPool, type World,
 } from './world';
 import { createWaking } from './waking';
 import { createYard } from './yard';
@@ -45,6 +45,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     candles: createCandles(),
     wisps: createWisps(),
     waking: createWaking(level),
+    wax: createWaxPool(!!level.wax?.length),
     yard: createYard(),
     zone: 0,
     boss: -1,

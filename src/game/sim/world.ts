@@ -6,6 +6,7 @@ import { Rng } from '../core/rng';
 import type { HeroStats } from '../systems/stats';
 import { FULL } from '../systems/strength';
 import type { Help } from './help';
+import { WAX } from './tuning';
 
 /**
  * Sim state. Plain data: structure-of-arrays pools with fixed capacity. The sim writes it in fixed steps, views only
@@ -381,6 +382,28 @@ export interface WispSim {
   x: number; z: number;
 }
 
+/** Wax on the floor, owned by sim/wax.ts. */
+export function createWaxPool(on: boolean, n: number = WAX.cap) {
+  return {
+    /** False where the level has none (LevelDef.wax): nothing is poured, and everything about it returns at once. */
+    on,
+    cap: n,
+    used: 0,
+    /** WaxState. */
+    state: u8(n),
+    /** 1 = the lump of a Taperling: soft, its wick burns. */
+    lump: u8(n),
+    /** 1 once frost has held somebody in it. */
+    held: u8(n),
+    x: f32(n), z: f32(n), r: f32(n),
+    /** Seconds left in this state, and seconds since it last changed. */
+    t: f32(n), age: f32(n),
+    /** 0..1, another one for every pool that is poured: views tell them apart by it. */
+    seed: f32(n),
+  };
+}
+export type WaxPool = ReturnType<typeof createWaxPool>;
+
 /** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
 export interface ContractSim {
   /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope and Grave = rises. */
@@ -441,6 +464,7 @@ export interface World {
   wisps: WispSim;
   /** What a new hero still waits for, owned by sim/waking.ts. */
   waking: import('./waking').WakingState;
+  wax: WaxPool;
   /** The practice yard, owned by sim/yard.ts. */
   yard: import('./yard').YardSim;
   zone: number;

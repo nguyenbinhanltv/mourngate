@@ -22,11 +22,13 @@ class Clip:
     overlap: seconds of follow-through from pelvis to hands and head; lag: {bone: seconds} on top of it.
     breathe: (degrees, cycles); noise: degrees of slow drift; springs: {chain or '*': dict(stiffness, damping, gravity, inertia, wind)}.
     grip: metres: left hand holds the right-hand weapon at this distance along the blade axis (negative = below the right hand);
-    a pose may blend it with 'grip': 0..1. events: list of AnimEvent dicts, footsteps are added for gaits.
+    a pose may blend it with 'grip': 0..1. elbow: (out, fwd, up), where the elbow goes when 'reach' bends an arm. events: list of AnimEvent dicts, footsteps are added for gaits.
+    'swell_<bone>': (across, along) in a pose: how much a bone and all it carries grows, 0 = as built, -.5 = half. For what melts.
     """
 
     def __init__(self, name, seconds, keys, loop=False, base=None, ease='smooth', feet='plant', gait=None, overlap=0.0, lag=None,
-                 breathe=None, noise=0.0, springs=None, grip=None, stride=None, events=(), seed=0):
+                 breathe=None, noise=0.0, springs=None, grip=None, stride=None, events=(), seed=0, elbow=(.55, -.55, -.7)):
+        self.elbow = elbow
         self.name, self.seconds, self.loop, self.feet, self.gait = name, seconds, loop, feet, gait
         self.overlap, self.lag, self.breathe, self.noise, self.springs = overlap, lag or {}, breathe, noise, springs or {}
         self.grip, self.seed, self.events = grip, seed, [dict(e) for e in events]
@@ -166,8 +168,8 @@ class Rig:
         P[b] = M
         return M
 
-    def two_bone(self, P, a, b, target, pole):
-        """Aim bones a -> b so that the tail of b reaches target (armature space); pole = direction of the joint."""
+    def two_bone(self, P, a, b, target, pole, want=None):
+        """Aim bones a -> b so that the tail of b reaches target (armature space); pole = direction of the joint, want = the same in the rest pose."""
         A = self.carry(P, a)
         o = A.translation.copy()
         l1, l2 = (self.tail[a] - self.head[a]).length, (self.tail[b] - self.head[b]).length
@@ -183,7 +185,7 @@ class Rig:
         rd = (self.tail[b] - self.head[a]).normalized()
         rp = (self.head[b] - self.head[a]) - rd * (self.head[b] - self.head[a]).dot(rd)
         base = a.rsplit('_', 1)[0]
-        want = FWD if base == 'thigh' else -FWD
+        want = want or (FWD if base == 'thigh' else -FWD)
         rp = rp.normalized() if rp.length > 1e-3 and rp.normalized().dot(want) > 0.2 else (want - rd * want.dot(rd)).normalized()
         for bone, frm, to in ((a, o, joint), (b, joint, o + d * L)):
             r0, r1 = self.dir[bone], (to - frm).normalized()
@@ -227,7 +229,7 @@ def solve(R, clip):
     hp, gripw, legik = _Track(clip, 'hips_pos', (0, 0, 0)), _Track(clip, 'grip', 1.0), _Track(clip, 'leg_ik', 1.0)
     feet = {s: _Track(clip, 'foot' + s, (0, 0, 0, 0, 0)) for s in ('_L', '_R') if 'foot' + s in R.t}
     reach = {s: (_Track(clip, 'reach' + s, (0, 0, 0)), _Track(clip, 'reach_w' + s, 0.0)) for s in ('_L', '_R') if any('reach' + s in k[1] for k in clip.keys)}
-    extra = {k for ks in clip.keys for k in ks[1]} - set(names) - {'hips_pos', 'grip', 'leg_ik', 'reach_L', 'reach_R', 'reach_w_L', 'reach_w_R'}
+    extra = {k for ks in clip.keys for k in ks[1]} - set(names) - {'swell_' + b for b in R.t} - {'hips_pos', 'grip', 'leg_ik', 'reach_L', 'reach_R', 'reach_w_L', 'reach_w_R'}
     if extra:
         raise KeyError(f'{clip.name}: unknown pose channels {sorted(extra)}')
     rng = np.random.default_rng(clip.seed + 11)
@@ -319,7 +321,7 @@ def solve(R, clip):
             w = min(max(float(wt(t)[0]), 0.0), 1.0)            # 'back' and 'smooth' may overshoot
             if w > 0.001:
                 v = pos(t)
-                _hand_ik(R, P, sfx, Vector((v[0], -v[1], v[2])), None, w)
+                _hand_ik(R, P, sfx, Vector((v[0], -v[1], v[2])), None, w, clip.elbow)
         if clip.grip is not None and 'Socket_RightHand' in R.sock:
             w = min(max(float(gripw(t)[0]), 0.0), 1.0)
             if w > 0.001:
@@ -340,12 +342,12 @@ def feet_fk(clip, b, t):
     return np.concatenate([v, np.zeros(3)])[:3]
 
 
-def _hand_ik(R, P, sfx, target, goal, w):
+def _hand_ik(R, P, sfx, target, goal, w, elbow=(.55, -.55, -.7)):
     up, fo, ha = 'upperarm' + sfx, 'forearm' + sfx, 'hand' + sfx
     old = {b: P[b].copy() for b in (up, fo, ha)}
     chest = P['chest'].to_3x3() @ R.rest['chest'].to_3x3().inverted()
-    pole = chest @ (Vector((0.55 if sfx == '_L' else -0.55, 0.55, -0.7)))
-    R.two_bone(P, up, fo, target, pole)
+    out = Vector((elbow[0] if sfx == '_L' else -elbow[0], -elbow[1], elbow[2]))
+    R.two_bone(P, up, fo, target, chest @ out, out.normalized() if elbow[2] > 0 else None)
     P[ha] = P[fo] @ old[fo].inverted() @ old[ha] if goal is None else goal.copy()
     for b in (up, fo, ha):
         q = old[b].to_quaternion().slerp(P[b].to_quaternion(), w)
@@ -468,6 +470,11 @@ def write(arm, clip, frames=None):
         chans = [(path + 'rotation_quaternion', i, q[:, i]) for i in range(4)]
         if b == 'hips':
             chans += [(path + 'location', i, loc[:, i]) for i in range(3)]
+        swell = 'swell_' + b
+        if any(swell in k[1] for k in clip.keys):                       # along the bone is its own y
+            tr = _Track(clip, swell, (0, 0))
+            s = np.maximum(1 + np.array([tr(f / (n - 1)) for f in range(n)]), .01)
+            chans += [(path + 'scale', i, s[:, j]) for i, j in enumerate((0, 1, 0))]
         for dp, i, val in chans:
             fc = bag.fcurves.new(dp, index=i)
             fc.keyframe_points.add(n)

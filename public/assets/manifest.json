@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T06:14:15.836Z",
+  "generatedAt": "2027-01-02T07:31:42.324Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -114,8 +114,8 @@
       "id": "audio-manifest",
       "kind": "audio",
       "path": "audio/audio-manifest.json",
-      "bytes": 60208,
-      "sha256": "0ede21b7bd668e3167fd511a4b5c978a83b417333c99b12ac321319046febda8",
+      "bytes": 66558,
+      "sha256": "fae3efb9cd48fda9e789cce29a440d9241294c58815af688d18e1d1ff52c0e05",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -422,6 +422,78 @@
       "path": "audio/break.urn_3.ogg",
       "bytes": 4664,
       "sha256": "59b5dac44dce33a361afa4fc2bb29a841868c511fed2f5f7fbca858ebd401bda",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.clot.attack_1",
+      "kind": "audio",
+      "path": "audio/enemy.clot.attack_1.ogg",
+      "bytes": 6391,
+      "sha256": "4ccdedcb726d24a5147f63a1efe5b021c9c09dbd96499c430a196e8ab5f97184",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.clot.attack_2",
+      "kind": "audio",
+      "path": "audio/enemy.clot.attack_2.ogg",
+      "bytes": 6370,
+      "sha256": "ef38a748e0b9072e6d2324f835c943d668daacc77dceff6fc926e6f4879fa0b9",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.clot.death_1",
+      "kind": "audio",
+      "path": "audio/enemy.clot.death_1.ogg",
+      "bytes": 8279,
+      "sha256": "316a0c9d43785c97ad5df4b3c4099ee55d9f61e9df3d6bcb1c1ca09a93c25045",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.clot.death_2",
+      "kind": "audio",
+      "path": "audio/enemy.clot.death_2.ogg",
+      "bytes": 8417,
+      "sha256": "a6b99f0d23b160c7806ad1d535d6d4b92fe09e114c69a44ca8d64aa02751eb05",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.clot.voice_1",
+      "kind": "audio",
+      "path": "audio/enemy.clot.voice_1.ogg",
+      "bytes": 7859,
+      "sha256": "73326d4ed1ba190247a7b1929179cde5b42055914954e34f6003c0e83fbfdc3a",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.clot.voice_2",
+      "kind": "audio",
+      "path": "audio/enemy.clot.voice_2.ogg",
+      "bytes": 7814,
+      "sha256": "65018f04719f2f2400d1445dd357c9b9e31b8b9316edf42031a2c7f196714b2f",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.clot.windup_1",
+      "kind": "audio",
+      "path": "audio/enemy.clot.windup_1.ogg",
+      "bytes": 5725,
+      "sha256": "df84fb846e391a08ab59f4705b4dd3bf443f9326c0dc4a1afd2840487b9a4081",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.clot.windup_2",
+      "kind": "audio",
+      "path": "audio/enemy.clot.windup_2.ogg",
+      "bytes": 5752,
+      "sha256": "4ef2284856e97c7a8a72636759a29affc2f2e5a3a4fa22304b26f10d0fe4812e",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -809,6 +881,114 @@
       "path": "audio/enemy.oathbound.windup_3.ogg",
       "bytes": 8587,
       "sha256": "0c830f29d186e78002589b3dbbdeaa2fd22c95f628a3611b8642018bb911922c",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.attack_1",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.attack_1.ogg",
+      "bytes": 2432,
+      "sha256": "48c20f5dc179dbe2a1664100875e877d24a7bef867503b55686c0ea8f1c5fe38",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.attack_2",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.attack_2.ogg",
+      "bytes": 2695,
+      "sha256": "f967683139062f91797937065a6d1b68a5e5461d26a1306914b7190fd4b3608f",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.attack_3",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.attack_3.ogg",
+      "bytes": 2722,
+      "sha256": "5408cfdbc78e39543dc98250b3586e2b64ea6107b7afc3c5a11a84a1a297346d",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.death_1",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.death_1.ogg",
+      "bytes": 3426,
+      "sha256": "ceed0b8f0981d396d912ec0b35c7a988b29cd32a507a2e3e4b4ca6b7dab6da25",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.death_2",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.death_2.ogg",
+      "bytes": 3487,
+      "sha256": "c4a5311c0d7c0090c14a2fe45b6ac2d1ff2fb295d7bb9d35ce6e878ddf4cf546",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.death_3",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.death_3.ogg",
+      "bytes": 3494,
+      "sha256": "a8598c8824a24e2bf3b0a6597754618ec07de924a791ef2ad55ea1b5760f8160",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.voice_1",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.voice_1.ogg",
+      "bytes": 5032,
+      "sha256": "11ead4fda7c7049921857218202576386120962fa53255c39ab25081b65c4d4f",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.voice_2",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.voice_2.ogg",
+      "bytes": 5728,
+      "sha256": "2c56ece68c3ddd47cbe0443c178d29555d6a2c96de5844397c20d6fe2ecad116",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.voice_3",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.voice_3.ogg",
+      "bytes": 5083,
+      "sha256": "0e66e626fbec826f922296ced4b51d57d574901f286b26abd9d066dcfbcc687a",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.windup_1",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.windup_1.ogg",
+      "bytes": 2672,
+      "sha256": "00b7e8b973d836801cd45767af9d8d27dd0c8db44ce6f2bf68fb94777e4437c3",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.windup_2",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.windup_2.ogg",
+      "bytes": 2654,
+      "sha256": "9f44ea1cf5d88900759b9e1a0e331a0d800943debfddec8ac9b84f87d4be4bd6",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "enemy.taperling.windup_3",
+      "kind": "audio",
+      "path": "audio/enemy.taperling.windup_3.ogg",
+      "bytes": 2910,
+      "sha256": "bbf914af224abfc4a74d29a8c7fef649aada9bc662dd8d20b61a39017e575b8e",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -1574,6 +1754,33 @@
       "path": "audio/impact.stone_4.ogg",
       "bytes": 4199,
       "sha256": "e5ab7bc639a12146fdb1ae3e86b400576f53fb5d841f13496ac704217647b197",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "impact.tallow_1",
+      "kind": "audio",
+      "path": "audio/impact.tallow_1.ogg",
+      "bytes": 2094,
+      "sha256": "a45b1ff1c6a9482a0332df67b14bd0a24a22173f165dfc1d8cf4bbff884b6853",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "impact.tallow_2",
+      "kind": "audio",
+      "path": "audio/impact.tallow_2.ogg",
+      "bytes": 2034,
+      "sha256": "151d4664795ee2f7f54326c22d7aa2f49aca1ed9f18e581c5c2a0db9ed937789",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "impact.tallow_3",
+      "kind": "audio",
+      "path": "audio/impact.tallow_3.ogg",
+      "bytes": 2020,
+      "sha256": "e02d0a501b70f51d4b07ed164b9a1f5ae90b144c180e26dd2d649f0857224458",
       "source": "procedural",
       "licence": "project-made"
     },
@@ -2460,6 +2667,42 @@
       "licence": "project-made"
     },
     {
+      "id": "step.wax_1",
+      "kind": "audio",
+      "path": "audio/step.wax_1.ogg",
+      "bytes": 2793,
+      "sha256": "5493cda7decfcb660077aa6ed0c320cbcff467ec85c5259509b89ac33dfbebdd",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "step.wax_2",
+      "kind": "audio",
+      "path": "audio/step.wax_2.ogg",
+      "bytes": 2455,
+      "sha256": "0ab5efe1aa075f99b1919ea71c88d4ac1879ab902937f788e24058e0485919d0",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "step.wax_3",
+      "kind": "audio",
+      "path": "audio/step.wax_3.ogg",
+      "bytes": 2520,
+      "sha256": "20331e597e08b4f3efc50ac2e84ed8e63b91268195b1bdc8168bbc19cfafa189",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "step.wax_4",
+      "kind": "audio",
+      "path": "audio/step.wax_4.ogg",
+      "bytes": 2569,
+      "sha256": "30a32c4e97281f34575788c10a945eb42850350521883d3a7a736359d5a51e6e",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
       "id": "step.wet_1",
       "kind": "audio",
       "path": "audio/step.wet_1.ogg",
@@ -2802,6 +3045,141 @@
       "licence": "project-made"
     },
     {
+      "id": "wax.merge_1",
+      "kind": "audio",
+      "path": "audio/wax.merge_1.ogg",
+      "bytes": 7528,
+      "sha256": "e43c62dbfe9166cd52e469306967cc6e2193f02ea55256783b6ac76794aade14",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.merge_2",
+      "kind": "audio",
+      "path": "audio/wax.merge_2.ogg",
+      "bytes": 7530,
+      "sha256": "b699c832109f4456e69d1b01f55f0551893fc321fc3f1c7973a99d551fc924d3",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.out_1",
+      "kind": "audio",
+      "path": "audio/wax.out_1.ogg",
+      "bytes": 2544,
+      "sha256": "8d55b0e9443ad7229c50f46894102451bce74d298b97725c9ca128353532397b",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.out_2",
+      "kind": "audio",
+      "path": "audio/wax.out_2.ogg",
+      "bytes": 2565,
+      "sha256": "c07ff9519ee014f59f6bf82a8cc791638c9d60e7b71f3a8bc28f86e099044832",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.out_3",
+      "kind": "audio",
+      "path": "audio/wax.out_3.ogg",
+      "bytes": 2517,
+      "sha256": "5c28de7a5ffbc7798f6f6ae43ae87ba5758b91cf4f896a0209630ff34487f22c",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.rise_1",
+      "kind": "audio",
+      "path": "audio/wax.rise_1.ogg",
+      "bytes": 7095,
+      "sha256": "13567412fdeb2a7a11a9b4d7a1889868449a6b4abb504e5c763f1f9e6961f369",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.rise_2",
+      "kind": "audio",
+      "path": "audio/wax.rise_2.ogg",
+      "bytes": 6967,
+      "sha256": "b94bab441d686686473aed076d356bf92c4e671056011bdc4b07b7c9d07e60e2",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.set_1",
+      "kind": "audio",
+      "path": "audio/wax.set_1.ogg",
+      "bytes": 3166,
+      "sha256": "e0c5cef206a2ac5e1a578f2224766017610ac111405c1642d7c3e8e21c759c70",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.set_2",
+      "kind": "audio",
+      "path": "audio/wax.set_2.ogg",
+      "bytes": 3457,
+      "sha256": "db00577e9a08ebbd2e84a1d6a93b78f855837888dece180b4ea42150b857dfb2",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.set_3",
+      "kind": "audio",
+      "path": "audio/wax.set_3.ogg",
+      "bytes": 3201,
+      "sha256": "92130366f07825dd4ad9c49d65ca5c51c40c5ebc9a4b98d363284f5e38307262",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.shatter_1",
+      "kind": "audio",
+      "path": "audio/wax.shatter_1.ogg",
+      "bytes": 2651,
+      "sha256": "1d6adf1633bdf1adf489ad860d1562adc4170e8f742e4e703d360218b9239e54",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.shatter_2",
+      "kind": "audio",
+      "path": "audio/wax.shatter_2.ogg",
+      "bytes": 3239,
+      "sha256": "229068fe3cf928812b99274a2c1aeb9764c2aeeb4125ce867d75c00b049c5b86",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.shatter_3",
+      "kind": "audio",
+      "path": "audio/wax.shatter_3.ogg",
+      "bytes": 2797,
+      "sha256": "37c52af371cc43fdca2b447caa7fdb3c7486467c736182a57ec84d6d2c15033f",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.thaw_1",
+      "kind": "audio",
+      "path": "audio/wax.thaw_1.ogg",
+      "bytes": 3758,
+      "sha256": "d3b13e02265a669cb97eeb3fa6542697baf627ceb2748b21ee0ee546267798f2",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
+      "id": "wax.thaw_2",
+      "kind": "audio",
+      "path": "audio/wax.thaw_2.ogg",
+      "bytes": 3729,
+      "sha256": "47204f724f26cefe1a11987f50bc0c7b07b99f32bc5aef91c0481a660f69b54c",
+      "source": "procedural",
+      "licence": "project-made"
+    },
+    {
       "id": "wright.bound_1",
       "kind": "audio",
       "path": "audio/wright.bound_1.ogg",
@@ -2964,6 +3342,24 @@
       "licence": "project-made"
     },
     {
+      "id": "clot.anim-events",
+      "kind": "character",
+      "path": "characters/clot/anim-events.json",
+      "bytes": 1522,
+      "sha256": "4c04f071c01b1fe68afc8c23942f13146643ed08f44c57faafd3710ff6a62e8a",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "clot",
+      "kind": "character",
+      "path": "characters/clot/clot.glb",
+      "bytes": 927588,
+      "sha256": "fa846e6cb9d4c7616745b098e3bed989b23cc43d8058246f189fda04f1be9d93",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
       "id": "hauler.anim-events",
       "kind": "character",
       "path": "characters/hauler/anim-events.json",
@@ -3068,6 +3464,24 @@
       "path": "characters/rimebinder/rimebinder.glb",
       "bytes": 3310392,
       "sha256": "e5575c25e8ee3094e2e584700b76961d566022be9ef43d31195e413fcbd11e85",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "taperling.anim-events",
+      "kind": "character",
+      "path": "characters/taperling/anim-events.json",
+      "bytes": 1892,
+      "sha256": "bffe813ca7ce4cf54a23df6f5add4a24d4bb793ebbf689bb3499ad925071c976",
+      "source": "blender",
+      "licence": "project-made"
+    },
+    {
+      "id": "taperling",
+      "kind": "character",
+      "path": "characters/taperling/taperling.glb",
+      "bytes": 530120,
+      "sha256": "b64a36b23981937a611a81522c6b6a7230dcbbde122c27668ddd58065ed97b83",
       "source": "blender",
       "licence": "project-made"
     },

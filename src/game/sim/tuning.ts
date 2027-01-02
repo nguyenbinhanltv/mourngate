@@ -412,7 +412,41 @@ export const ENEMIES: Readonly<Record<number, EnemyDef>> = {
     id: 'puppet', name: 'Practice Puppet', hp: 50, speed: 0, accel: 0, turnRate: 0, radius: 0.34, height: 1.6, mass: Infinity, keepMin: 0, keepMax: 0, xp: 0, flinch: 0, elite: { hp: 1.38, scale: 1.4 },
     attacks: [],
   },
+  [EnemyType.Taperling]: {
+    id: 'taperling', name: 'Taperling', hp: 20, speed: 5.5, accel: 30, turnRate: 9, radius: 0.3, height: 1.05, mass: 0.7, keepMin: 0, keepMax: 1.1, xp: 5, flinch: 0.28, elite: { hp: 1, scale: 1 },
+    attacks: [atk({ id: 'scald', name: 'Scald', anim: Anim.Attack1, windup: 0.42, active: 0.1, recover: 0.5, range: 1.35, damage: 10, arcDeg: 110, radius: 1.5, cooldown: 0.9 })],
+  },
+  // Life per lump it rose from (WAX.lump).
+  [EnemyType.Clot]: {
+    id: 'clot', name: 'Clot', hp: 42, speed: 2.7, accel: 11, turnRate: 4, radius: 0.72, height: 2.2, mass: 3.6, keepMin: 0, keepMax: 1.9, xp: 10, flinch: 0, elite: { hp: 1, scale: 1 },
+    attacks: [atk({ id: 'slump', name: 'Slump', anim: Anim.Attack2, windup: 0.95, active: 0.15, recover: 0.9, range: 2.9, damage: 38, hazard: HazardKind.SlamRed, radius: 2.5, cooldown: 2.4, weight: 'heavy', p: { ahead: 1.6 } })],
+  },
 };
+
+/** Wax on the floor (sim/wax.ts, docs/wax.md). Radii in metres, times in seconds. */
+export const WAX = {
+  /** Pools at once. A full floor gives up the oldest firm one. */
+  cap: 96,
+  /** Pace of whoever walks in soft wax. Of this and a chill only the stronger counts. */
+  slow: 0.65,
+  /** Frost on soft wax holds who stands in it: others, and an elite or a body of `bigMass`. */
+  hold: 1.2,
+  holdBig: 0.5,
+  bigMass: 3,
+  /** Set wax is gone after this, and soft again for `remelt` when fire touches it. */
+  stays: 12,
+  remelt: 5,
+  /**
+   * What is left of a Taperling. It burns for `seconds`; then `least` to `most` of them within `link` metres rise as one Clot, in
+   * `rise` seconds, and no more than `clots` of those live at once. Set by frost it thaws after `thaw`. A blow finds the wick
+   * within `wick` of the middle, but not in the first `deaf` seconds after a change: the blow that fells it would put it out too.
+   */
+  lump: { r: 0.95, seconds: 2.8, link: 2.2, least: 3, most: 6, thaw: 6, deaf: 0.35, wick: 0.45, rise: 1, clots: 3 },
+  /** Poured by the falling tallow of a Votary, the blow of a Clot and its death. */
+  votary: { r: 1.8, seconds: 5 },
+  slump: { r: 2.1, seconds: 6 },
+  clotDeath: { r: 1.6, seconds: 6 },
+} as const;
 
 export const BOSS = {
   /** Phase starts at or below this fraction of life. */
@@ -810,8 +844,8 @@ export const AI = {
   corpseDrag: 9,
   corpseAirDrag: 1.7,
   gravity: 16,
-  /** Seconds until the body lies, per EnemyType. ref: ~300 ms. */
-  fallSeconds: [0.38, 0.5, 0.9, 0.42, 3.4, 4],
+  /** Seconds until the body lies, per EnemyType. ref: ~300 ms. The puppet never does. */
+  fallSeconds: [0.38, 0.5, 0.9, 0.42, 3.4, 4, 0, 0.35, 0.7],
   /** A corpse younger than this is never recycled for a new enemy, seconds. */
   corpseMin: 1,
   /** Flight of enemy missiles: seconds, radius, and the share of the hero's movement they are aimed ahead of. */
@@ -1220,8 +1254,8 @@ export const BOT = {
   /** Way points tried for every step: directions, and distances in metres. */
   directions: 16,
   strides: [0.9, 1.9, 3.3, 5.4],
-  /** Costs of a step: per metre walked, per metre out of reach, per square metre of lost elbow room, near the rim of an arena, and in the way of a blow or a missile. */
-  cost: { walk: 0.15, reach: 1.1, crowd: 0.9, rim: 0.6, blow: 60, soon: 10, late: 20, crossing: 40, missile: 6 },
+  /** Costs of a step: per metre walked, per metre out of reach, per square metre of lost elbow room, near the rim of an arena, in the way of a blow or a missile, and in soft wax: a third of fire. */
+  cost: { walk: 0.15, reach: 1.1, crowd: 0.9, rim: 0.6, blow: 60, soon: 10, late: 20, crossing: 40, missile: 6, warm: 20 },
   rim: 3.5,
   /** Drops farther away than this are left alone; a goal that is not reached within `patience` seconds is given up. */
   lootSight: 16,

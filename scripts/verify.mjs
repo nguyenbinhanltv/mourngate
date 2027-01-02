@@ -1072,6 +1072,45 @@ const CHECKS = {
       await shot(page, `07-${kind}`);
     }
   },
+  /** A floor with wax works: candles come, their stumps burn on, and what burns to the end rises as a Clot. Then frost sets a pool. */
+  async wax(page, note) {
+    await enter(page);
+    await page.evaluate(() => __game.startRun({ kind: 'dungeon', tier: 0, seed: 303 }));
+    const floor = await page.evaluate(() => {
+      const w = __game.world;
+      w.debug.god = true;
+      const [x0, z0, x1, z1] = w.level.wax?.[0] ?? [0, 0, 0, 0];
+      __sim.placeHero(w, (x0 + x1) / 2, (z0 + z1) / 2, 0);
+      return { rooms: w.level.wax?.length ?? 0, candles: w.level.spawns.flatMap((s) => s.members).reduce((n, m) => n + (m.type === 7 ? m.count : 0), 0) }; // EnemyType.Taperling
+    });
+    note('floor', floor);
+    ensure(floor.rooms > 0 && floor.candles >= 3, 'this floor has no wax works');
+    /** Lumps that burn, pools that are set, Clots that live. */
+    const now = () => page.evaluate(() => {
+      const { wax: p, enemies: e } = __game.world;
+      const count = (a, ok) => a.reduce((n, _, i) => n + (ok(i) ? 1 : 0), 0);
+      return { lumps: count(p.state, (i) => p.state[i] === 1 && p.lump[i]), set: count(p.state, (i) => p.state[i] === 2), clots: count(e.life, (i) => e.life[i] === 1 && e.type[i] === 8) };
+    });
+    await page.waitForTimeout(2600);
+    await shot(page, '25-candles');
+    await page.evaluate(() => __cmd.killAll());
+    await page.waitForTimeout(900);
+    const fallen = await now();
+    note('after the kill', fallen);
+    await shot(page, '25a-lumps');
+    ensure(fallen.lumps >= 3, 'the dead candles leave nothing that burns');
+    await until(page, '(() => { const e = __game.world.enemies; return e.life.some((l, i) => l === 1 && e.type[i] === 8); })()', 8000);
+    await page.waitForTimeout(1400);
+    await shot(page, '25b-clot');
+    await page.evaluate(() => __cmd.pourWax());
+    await page.waitForTimeout(500);
+    await page.evaluate(() => __cmd.touchWax(true));
+    await page.waitForTimeout(450);
+    const firm = await now();
+    note('after the frost', firm);
+    await shot(page, '25c-set');
+    ensure(firm.set >= 1, 'frost does not set the wax');
+  },
   /** A vigil fought and lost: the page after it tells what really happened, and the last runs remember it. */
   async end(page, note) {
     await enter(page);

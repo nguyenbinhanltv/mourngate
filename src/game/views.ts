@@ -14,6 +14,7 @@ import { createStage, type StageHandle } from './render/stage';
 import { createTelegraphs, type Telegraphs } from './render/telegraphs';
 import type { LevelView } from './render/types';
 import { U } from './render/uniforms';
+import { createWaxView, type WaxView } from './render/wax-view';
 import { createWeather, type Weather } from './render/weather';
 import { ENEMIES } from './sim/tuning';
 import type { World } from './sim/world';
@@ -30,11 +31,13 @@ const ELITE_REACH = 13;
 const BESIDE = 0.35;
 
 const COMMON = [EnemyType.Husk, EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler] as const;
+/** Out of the wax works (systems/levels/wax-works.ts). */
+const WAXEN = [EnemyType.Taperling, EnemyType.Clot] as const;
 /**
  * Types of enemy whose models a run waits for before it begins. In front of the gate nobody waits: there they come while he
  * reads the title and walks. Everywhere else they stand close to him at once.
  */
-export const CAST: Readonly<Record<Place, readonly number[]>> = { campaign: [], dungeon: COMMON, waves: COMMON, bossrush: [...COMMON, EnemyType.Boss, EnemyType.Wright], yard: [EnemyType.Puppet] };
+export const CAST: Readonly<Record<Place, readonly number[]>> = { campaign: [], dungeon: [...COMMON, ...WAXEN], waves: COMMON, bossrush: [...COMMON, EnemyType.Boss, EnemyType.Wright], yard: [EnemyType.Puppet] };
 
 /**
  * Everything the player sees and hears, in one place: creation, the order of one frame, and the change of a level.
@@ -52,7 +55,7 @@ export class Views {
 
   private constructor(
     readonly stage: StageHandle, readonly kit: Kit, readonly assets: ActorAssets, readonly actors: ActorsView, readonly decals: DecalRing,
-    readonly telegraphs: Telegraphs, readonly vfx: VfxSystem, readonly weather: Weather, readonly hud: Hud, readonly audio: AudioEngine,
+    readonly wax: WaxView, readonly telegraphs: Telegraphs, readonly vfx: VfxSystem, readonly weather: Weather, readonly hud: Hud, readonly audio: AudioEngine,
   ) {}
 
   /** `lost` is called when the graphics device is gone, which can happen while the models are still on their way. */
@@ -69,8 +72,10 @@ export class Views {
       loadActorAssets((v) => { bodies = v; tell(); }, carried),
     ]);
     const decals = new DecalRing(stage);
-    const vfx = createVfx(stage, { decal: (kind, x, z, yaw, size, life) => decals.add(kind, x, z, yaw, size, life) });
-    return new Views(stage, kit, assets, createActors(stage, assets), decals, createTelegraphs(stage), vfx, createWeather(stage), createHud(hudRoot, api), createAudio());
+    const wax = createWaxView(stage);
+    // Where wax stays on the floor and means something, none lies there that means nothing.
+    const vfx = createVfx(stage, { decal: (kind, x, z, yaw, size, life) => { if (kind !== 'wax' || !wax.keeps(x, z)) decals.add(kind, x, z, yaw, size, life); } });
+    return new Views(stage, kit, assets, createActors(stage, assets), decals, wax, createTelegraphs(stage), vfx, createWeather(stage), createHud(hudRoot, api), createAudio());
   }
 
   /** Before `enter`: brings what this place has and the title had not. */
@@ -82,6 +87,7 @@ export class Views {
   enter(def: LevelDef, w: World): void {
     this.vfx.clear();
     this.decals.clear();
+    this.wax.enter(def);
     this.level?.dispose();
     const { stage } = this;
     const h = w.hero;
@@ -141,6 +147,7 @@ export class Views {
     this.level?.update(w, dt);
     this.vfx.onEvents(w);
     this.vfx.update(w, dt * speed);
+    this.wax.update(w, dt * speed);
     this.telegraphs.update(w, dt * speed);
     this.decals.update();
     this.weather.update(dt);
@@ -236,6 +243,7 @@ export class Views {
     this.audio.dispose();
     this.vfx.dispose();
     this.telegraphs.dispose();
+    this.wax.dispose();
     this.weather.dispose();
     this.decals.dispose();
     this.actors.dispose();

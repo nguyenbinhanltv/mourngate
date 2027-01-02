@@ -151,6 +151,8 @@ export interface LevelDef {
   embers?: readonly EmberDef[];
   /** A softer beginning for him. Left out: none. */
   waking?: WakingDef;
+  /** Rooms (x0, z0, x1, z1) where wax stays on the floor (docs/wax.md). Left out: nowhere, and who works with it does without. */
+  wax?: readonly (readonly [number, number, number, number])[];
   /** What the ringers ask for here. Left out: nothing. */
   contract?: ContractDef;
   heroSpawn: { x: number; z: number; yaw: number };

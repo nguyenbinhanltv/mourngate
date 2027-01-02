@@ -151,9 +151,10 @@ A.write_all(arm, [idle, walk, attack])
 * `sweep` (4th number, limbs only) turns the already raised limb about the vertical, + = across the body. **Above shoulder height use `sweep`, not z**: `upperarm_R=(120, 0, 0, -40)` is a wind-up over the right shoulder.
 * Arms in the rest pose are at `arm_angle`; `z = -(90 - arm_angle)` hangs them down.
 * `hips_pos=(side, forward, up)` in metres.
+* `swell_chest=(across, along)` makes a bone and everything it carries grow: 0 = as built, `(.3, -.4)` = a third wider and much lower. For wax that melts and weight that lands. Springs, planted feet and sockets do not know of it, so keep it away from legs that walk.
 * Feet stay planted (IK). `foot_L=(side, forward, up, pitch, turn)` moves a planted foot in metres and degrees. `leg_ik=0..1` blends to FK legs (deaths, leaps); `feet='fk'` switches IK off.
 * `gait=dict(stride, lift=.1, duty=.6, width=1, heel=35, toe=14)` makes sliding-free feet; stride = game speed x clip length. Run: `duty` .35, `heel` 60. The left foot lands at t = 0, the right one at .5.
-* `reach_R=(side, forward, up)` with `reach_w_R=1` puts a hand at a point (body space): the easiest way to direct a weapon.
+* `reach_R=(side, forward, up)` with `reach_w_R=1` puts a hand at a point (body space): the easiest way to direct a weapon. `Clip(elbow=(out, forward, up))` says where the elbow goes; a positive `up` is for a rest pose whose elbow stands above the line from shoulder to hand.
 * `grip=-.24`: the left hand holds the weapon 24 cm below the right one; a pose blends it with `grip=0..1`.
 * `overlap` = seconds of follow-through from pelvis to hands and head (.03-.05 attacks, .07-.12 loops). `breathe=(degrees, cycles)`, `noise=degrees`.
 * `springs={'*': dict(stiffness=70, damping=9, gravity=.35, inertia=.5, wind=(side, fwd, up), flutter=0, collide=0, floor=.05), 'cape': {...}}`; `collide=.17` keeps cloth bones off the legs.
