@@ -33,6 +33,8 @@ export const areaScale = (w: World): number => w.stats.areaSize;
 /** Shards of one cast of a basic skill that shoots, and the radians between two of them. */
 export const shardsOf = (w: World, def: SkillDef, last: boolean): number => (last ? def.p.lastShots! : def.p.shots!) + (hasMod(w, Slot.Basic, SkillMod.splitShards) ? MODS.splitShards.shots : 0);
 export const fanOf = (w: World, def: SkillDef): number => ((hasMod(w, Slot.Basic, SkillMod.splitShards) ? MODS.splitShards.spreadDeg : def.arcDeg) * Math.PI) / 180;
+/** Metres that a star flies when the aim is `a` metres away. It bursts just behind the cursor: at full range the burst would miss every enemy it was aimed at. */
+export const starFlight = (def: SkillDef, a: number): number => clamp(a + def.p.past!, def.p.nearest!, def.range);
 
 // ------------------------------------------------------------------------------------------------------- hero rolls
 

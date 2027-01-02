@@ -207,6 +207,37 @@ describe('an aim that leans', () => {
     expect(struck(behind)).toEqual([0]);
   });
 
+  it('is the cursor for a star that bursts between two, or whose twin finds somebody', () => {
+    const star = { classId: ClassId.Rimebinder, slot: Slot.Core };
+    expect(struck({ ...star, at: [[1.6, -5.2], [-1.6, -5.2]] }, { aimZ: -4 })).toEqual([0, 1]);
+    expect(struck({ ...star, stats: { areaSize: 1.5 }, at: [[1.6, 4], [-1.6, 4]] })).toEqual([0, 1]);
+    expect(struck({ ...star, mods: { [Slot.Core]: SkillMod.twinStar }, at: [beside(18, 4.5), beside(-15, 4.5)] }, { aimZ: 4 })).toContain(0);
+  });
+
+  it('is the cursor for the wave that the last blow of Penance sends ahead', () => {
+    const combo = SKILLS[ClassId.Penitent]![Slot.Basic]!.steps.length - 1;
+    const o = { combo, at: [[0, 4.7], beside(-103, 2.5)] as [number, number][] };
+    expect(struck({ ...o, mods: { [Slot.Basic]: SkillMod.thirdHitWave } })).toEqual([0]);
+    expect(struck(o)).toEqual([1]);
+  });
+
+  it('turns the hero no farther for the last blow of a combo than for the others', () => {
+    for (const combo of [0, 1, 2]) expect(struck({ combo, at: [beside(130, 2.4)] }), `blow ${combo}`).toEqual([]);
+  });
+
+  it('is the cursor when an urn stands there, if the blow can reach it', () => {
+    const broken = (classId: number, far: number): [urn: boolean, foe: boolean] => {
+      const w = arena({ classId, breakables: [{ kind: 0, x: 0, z: far, rotY: 0 }] });
+      w.help.aim = true;
+      dummy(w, ...beside(classId === ClassId.Penitent ? 95 : 25, classId === ClassId.Penitent ? 2.2 : 4.5));
+      const log = run(w, press(Slot.Basic, { clickMove: false, aimZ: far }), seconds(1));
+      return [only(log, Ev.Break).length > 0, only(log, Ev.EnemyHit).length > 0];
+    };
+    expect(broken(ClassId.Penitent, 2)).toEqual([true, false]);
+    expect(broken(ClassId.Penitent, 4.5)).toEqual([false, true]);
+    expect(broken(ClassId.Rimebinder, 4)).toEqual([true, false]);
+  });
+
   it.each(both)('%s: wakes a skill that one press keeps on, when somebody stands beside the aim', (_, classId) => {
     const blows = (aim: boolean): number => {
       const w = arena({ classId });

@@ -1,7 +1,7 @@
 import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
 import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, Life, LootKind, ProjectileKind, Slot, SLOT_COUNT, Status } from '../core/ids';
-import { clamp, clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
+import { clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
 import { SetId } from '../systems/item-sets';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
@@ -9,12 +9,12 @@ import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, deaf
 import { breakAlong, breakInWedge } from './breakables';
 import {
   applyStatus, areaScale, attackSpeed, canPay, damageHero, endBuff, fanOf, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
-  lifePrice, nailReady, pushTaken, refill, setBlow, shardsOf, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedRoll, typedWeapon, wears,
+  lifePrice, nailReady, pushTaken, refill, setBlow, shardsOf, skillCost, starFlight, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedRoll, typedWeapon, wears,
 } from './combat';
 import { canOpenLid, openLid } from './contracts';
 import { riseFrom } from './fallen';
 import { freeHazard, hazardSpec, spawnHazard } from './hazards';
-import { leanTo } from './help';
+import { aimsAtBreakable, leanTo } from './help';
 import { powerSource } from './ledger';
 import { pickup, wanted } from './loot';
 import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, syncBreakables, walkLine, type Vec2 } from './nav';
@@ -562,8 +562,12 @@ function aim(w: World, input: HeroInput, lunge: number): void {
   if (h.nail >= 0) i = enemyAlive(w, h.nail) ? h.nail : -1;
   else if (h.slot === Slot.Basic && enemyAlive(w, h.targetEnemy)) i = h.targetEnemy;
   else if (aimed && enemyAlive(w, input.hoverEnemy)) i = input.hoverEnemy;
-  // Whoever he has begun to turn to remains the one, or the blow would waver between two and meet neither.
-  else if (aimed && w.help.aim) i = h.leans = enemyAlive(w, h.leans) ? h.leans : leanTo(w, def, input.aimX, input.aimZ, input.stand ? 0 : lunge);
+  else if (aimed && w.help.aim) {
+    const ahead = input.stand ? 0 : lunge;
+    // Whoever he has begun to turn to remains the one, or the blow would waver between two and meet neither.
+    if (!enemyAlive(w, h.leans)) h.leans = aimsAtBreakable(w, def, input.aimX, input.aimZ, ahead) ? -1 : leanTo(w, def, input.aimX, input.aimZ, ahead);
+    i = h.leans;
+  }
   h.aimX = i >= 0 ? w.enemies.x[i]! : input.aimX;
   h.aimZ = i >= 0 ? w.enemies.z[i]! : input.aimZ;
 }
@@ -1081,8 +1085,7 @@ function castStar(w: World, def: SkillDef, step: SkillStep, share: number, turn:
   const s = projectileSpec(def.p.projectile!, 0, h.x, h.z, Math.sin(yaw), Math.cos(yaw), def.p.speed!, def.radius * areaScale(w), step.coef * share);
   s.slot = Slot.Core;
   s.dtype = def.dtype;
-  // It bursts just behind the cursor: at full range the burst would miss every enemy it was aimed at.
-  s.life = clamp(Math.hypot(h.aimX - h.x, h.aimZ - h.z) + def.p.past!, def.p.nearest!, def.range) / def.p.speed!;
+  s.life = starFlight(def, Math.hypot(h.aimX - h.x, h.aimZ - h.z)) / def.p.speed!;
   s.pierce = PIERCE_ALL;
   s.tickEvery = def.p.tick!;
   s.knock = step.knock;
