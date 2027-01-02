@@ -81,6 +81,8 @@ export function moveFocus(root: HTMLElement, dir: Direction): void {
   const ax = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
   const ay = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
   if (here && scrollText(here, ay)) return;
+  // Sideways the other buttons of its own row come first: the middle of the wide row above can be nearer than the next of them.
+  const row = ax ? here?.closest('.row') : null;
   let best: HTMLElement | null = null;
   let score = Infinity;
   for (const el of all) {
@@ -92,7 +94,7 @@ export function moveFocus(root: HTMLElement, dir: Direction): void {
     if (along < 4) continue;
     // Overlap across the direction counts as straight ahead, so wide rows and small buttons mix well.
     const across = ax ? Math.max(0, Math.max(r.top, from.top) - Math.min(r.bottom, from.bottom)) : Math.max(0, Math.max(r.left, from.left) - Math.min(r.right, from.right));
-    const s = along + across * 3 + Math.abs(ax ? dy : dx) * 0.2;
+    const s = along + across * 3 + Math.abs(ax ? dy : dx) * 0.2 + (row && !row.contains(el) ? 1e5 : 0);
     if (s < score) { score = s; best = el; }
   }
   (best ?? (here ? null : all[0]))?.focus();

@@ -18,6 +18,7 @@ import { affixRange, statValue } from '../src/game/ui/panels/items';
 import { dayName, nameOfRun, outcome, share, verdict } from '../src/game/ui/panels/run-text';
 import { skillBody, skillLines } from '../src/game/ui/panels/skill-text';
 import { candidates } from '../src/game/ui/panels/smith';
+import { moveFocus, type Direction } from '../src/game/ui/panels/ui';
 
 const CLASSES = [ClassId.Penitent, ClassId.Rimebinder];
 const SLOTS = [Slot.Basic, Slot.Core, Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Swap, Slot.Evade];
@@ -57,6 +58,33 @@ describe('panel texts', () => {
         expect(v, `${a.stat} ${range}`).toBeLessThanOrEqual(hi!);
       }
     }
+  });
+});
+
+describe('focus by arrows and gamepad', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('goes from button to button of a row, not up to the wide row above whose middle is nearer', () => {
+    // The places are those of the settings at 1280 x 720.
+    const focused: { on: object | null } = { on: null };
+    vi.stubGlobal('document', { get activeElement() { return focused.on; } });
+    const row = { contains: (el: object): boolean => buttons.includes(el as never) };
+    const control = (name: string, left: number, right: number, top: number, bottom: number, inRow: boolean) => {
+      const el = {
+        name, scrollHeight: 0, clientHeight: 0, closest: () => (inRow ? row : { contains: (other: object) => other === el }), focus: () => { focused.on = el; },
+        getBoundingClientRect: () => ({ left, right, top, bottom, width: right - left, height: bottom - top }),
+      };
+      return el;
+    };
+    const above = control('above', 215, 612, 524, 553, false);
+    const buttons = [control('save', 310, 422, 563, 591, true), control('load', 432, 528, 563, 591, true), control('erase', 537, 601, 563, 591, true)];
+    const beside = control('beside', 846, 1020, 463, 486, false);
+    const root = { querySelectorAll: () => [above, ...buttons, beside] } as unknown as HTMLElement;
+    const go = (...dirs: Direction[]): string[] => dirs.map((dir) => { moveFocus(root, dir); return (focused.on as { name: string }).name; });
+    focused.on = buttons[0]!;
+    expect(go('right', 'right', 'right')).toEqual(['load', 'erase', 'beside']);
+    focused.on = buttons[2]!;
+    expect(go('left', 'left', 'up')).toEqual(['load', 'save', 'above']);
   });
 });
 
