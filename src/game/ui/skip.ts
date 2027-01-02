@@ -1,4 +1,5 @@
 import type { GameApi } from '../api';
+import { HeroState } from '../core/ids';
 import { mayLeave } from '../sim/night';
 import type { World } from '../sim/world';
 import { makeCanvas } from './icons';
@@ -8,12 +9,14 @@ import { capWidth, drawCap } from './loot-labels';
 /** Height of the painted cap and of its canvas, in units of the HUD. */
 const CAP = { key: 2.1, h: 2.6, edge: 0.3 } as const;
 
-/** Lower right, small: how to leave the night before the campaign. A button as well, for whoever has no keys. It goes with the first stroke of the bell. */
+/** Lower right, small: how to leave the night before the campaign. A button as well, for whoever has no keys. It goes with the first stroke of the bell.
+ * A blow is never taken for it: while he strikes, and where an enemy stands behind it, the press goes through to the fight. */
 export class SkipSign {
   private readonly el = document.createElement('button');
   private readonly cap = makeCanvas(1, 1);
   private d = 1;
   private on = false;
+  private through = false;
 
   constructor(parent: HTMLElement, api: Pick<GameApi, 'skipNight'>, private readonly look: Look) {
     this.el.type = 'button';
@@ -29,9 +32,15 @@ export class SkipSign {
     parent.append(this.el);
   }
 
-  update(w: World): void {
+  /** `foe`: an enemy stands under the pointer. */
+  update(w: World, foe: boolean): void {
     const n = w.director.night;
     const on = n !== null && n.bell < 0 && mayLeave(n);
+    const through = on && (foe || w.hero.state === HeroState.Attack);
+    if (through !== this.through) {
+      this.through = through;
+      this.el.style.pointerEvents = through ? 'none' : '';
+    }
     if (on === this.on) return;
     this.on = on;
     this.el.hidden = !on;

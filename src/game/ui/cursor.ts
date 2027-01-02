@@ -85,9 +85,9 @@ export class Cursor {
     this.area.style.cursor = css;
   }
 
-  /** Enemy whose body is under the pointer; same reach as the input layer. */
-  pickEnemy(w: World, cam: IsoCam): number {
-    if (!this.inside) return -1;
+  /** Enemy whose body is under the pointer; same reach as the input layer. `behind`: also when something of the HUD lies over him. */
+  pickEnemy(w: World, cam: IsoCam, behind = false): number {
+    if (!this.inside && !behind) return -1;
     const e = w.enemies;
     let best = -1;
     let bestD = 1;

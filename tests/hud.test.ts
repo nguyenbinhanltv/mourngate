@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PanelId } from '@/game/api';
 import { Ev, HitFlag, type EvType } from '@/game/core/events';
-import { Affix, BellEnd, BellRule, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, EnemyType, LootKind, Purse, Rarity, Slot } from '@/game/core/ids';
+import { Affix, BellEnd, BellRule, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, EnemyType, HeroState, LootKind, Purse, Rarity, Slot } from '@/game/core/ids';
 import { buttonFor } from '@/game/core/keys';
 import { freeEnemy } from '@/game/sim/enemies';
 import { BELL, CONTRACT, ENEMIES, NIGHT, SKILLS } from '@/game/sim/tuning';
@@ -973,7 +973,7 @@ describe('the line in the night', () => {
 describe('the way out of the night', () => {
   it('stands there after a moment, until the bell rings, and never in the campaign', () => {
     let click = (): void => {};
-    const button = { hidden: false, append() {}, blur() {}, addEventListener: (_: string, f: () => void) => { click = f; } };
+    const button = { hidden: false, style: { pointerEvents: '' }, append() {}, blur() {}, addEventListener: (_: string, f: () => void) => { click = f; } };
     const create = vi.spyOn(document, 'createElement').mockReturnValueOnce(button as unknown as HTMLButtonElement);
     const skipNight = vi.fn();
     const look = new Look();
@@ -985,14 +985,21 @@ describe('the way out of the night', () => {
     const night = w.director.night!;
     const shown = (t: number, bell = -1): boolean => {
       Object.assign(night, { t, bell });
-      sign.update(w);
+      sign.update(w, false);
       return !button.hidden;
     };
     expect([shown(0), shown(NIGHT.asks), shown(20), shown(24, 0)]).toEqual([false, true, true, false]);
     expect(shown(20)).toBe(true);
+    // A blow is never taken for it: not while he strikes, and not on an enemy who stands behind it.
+    const through = (foe: boolean, state: number): string => {
+      w.hero.state = state;
+      sign.update(w, foe);
+      return button.style.pointerEvents;
+    };
+    expect([through(true, HeroState.Idle), through(false, HeroState.Attack), through(false, HeroState.Move)]).toEqual(['none', 'none', '']);
     click();
     expect(skipNight).toHaveBeenCalledOnce();
-    sign.update(createWorld(level, createStats(), 1));
+    sign.update(createWorld(level, createStats(), 1), false);
     expect(button.hidden).toBe(true);
   });
 });

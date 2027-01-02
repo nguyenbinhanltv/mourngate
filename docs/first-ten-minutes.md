@@ -136,7 +136,7 @@ He can walk and strike until the third stroke. There is no slow motion, no speec
 
 The same line over the bar: Walk at 2 s, Strike at 4, the name of the ultimate at 5, Evade at 12, the name of the core skill at 16. Only what he has not done by himself, each for three seconds at least, and nothing as soon as the bell rings. What he has walked, struck, evaded and drunk in the night he is not asked for in the morning.
 
-**The way out**: from the first second on a small `Esc` `Skip` stands at the lower right (`ui/skip.ts`), on a gamepad with its own button. It can be clicked. 0.6 s to black, then the same waking, and the squares of the bar go out in the first light instead: so he knows that there was something in them. No other key opens anything, because nothing behind them belongs to him yet, and the chest in the east has no name and no hand over it. It is counted as `skipped`.
+**The way out**: from the first second on a small `Esc` `Skip` stands at the lower right (`ui/skip.ts`), on a gamepad with its own button. It can be clicked, but no blow is taken for a click: while he strikes, and where an enemy stands behind the sign, the press goes through to the fight. 0.6 s to black, then the same waking, and the squares of the bar go out in the first light instead: so he knows that there was something in them. No other key opens anything, because nothing behind them belongs to him yet, and the chest in the east has no name and no hand over it. It is counted as `skipped`.
 
 ### 7.4 Measured
 

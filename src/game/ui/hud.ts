@@ -311,7 +311,7 @@ class HudView implements Hud {
     this.top.update(w, this.focus(w), dt);
     this.bar.update(w, dt, this.inCamp(w, dt));
     this.lead.update(w, dt);
-    this.skip.update(w);
+    this.skip.update(w, w.director.night !== null && c.pickEnemy(w, cam, true) >= 0);
     this.side.update(w, dt, alpha);
     this.tally.update(w, dt);
     this.tray.update(dt);
