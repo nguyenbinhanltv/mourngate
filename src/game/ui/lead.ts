@@ -64,6 +64,9 @@ export class Lead {
     parent.append(this.el);
   }
 
+  get speaks(): boolean {
+    return this.up !== null;
+  }
   /** What the line says, with the key spelled out: '' = there is none. */
   get line(): string {
     return this.up ? `${this.key.textContent} ${this.text.textContent}` : '';

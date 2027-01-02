@@ -266,6 +266,7 @@ class HudView implements Hud {
     o.begin();
     this.plates.draw(o, w, cam, alpha, dt);
     this.labels.banner = this.toasts.bannerUp;
+    this.labels.lead = this.lead.speaks;
     this.labels.draw(o, w, cam, c, dt);
     this.text.draw(o, cam, dt);
 

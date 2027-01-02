@@ -156,15 +156,15 @@ describe('the softer beginning', () => {
   const causeway = level.spawns.findIndex((g) => g.id === 'causeway');
   const bodies = (p: Play): number => p.w.director.groupSize[causeway]!;
 
-  it('has fewer dead on the causeway, and they strike softer until he can gather them', () => {
+  it('has fewer dead on the causeway, and everybody strikes softer until he has everything', () => {
     const p = start();
     expect([bodies(p), p.w.director.enemyDamage]).toEqual([6, WAKE.blows]);
     p.until((w) => w.director.groupState[causeway] === GroupState.Awake, 30);
     expect(p.w.director.groupAlive[causeway]).toBe(6);
-    expect(p.until((w) => (w.hero.skills & (1 << Slot.Tactical)) !== 0, 300, (w) => { if (!(w.hero.skills & (1 << Slot.Tactical))) expect(w.director.enemyDamage).toBe(WAKE.blows); })).toBe(true);
+    expect(p.until((w) => w.hero.skills === FULL, 300, (w) => { if (w.hero.skills !== FULL) expect(w.director.enemyDamage).toBe(WAKE.blows); })).toBe(true);
     expect(p.w.director.enemyDamage).toBe(1);
-    const half = start({ strength: WAKING | (1 << Slot.Tactical) });
-    expect([bodies(half), half.w.director.enemyDamage]).toEqual([6, 1]);
+    const half = start({ strength: FULL & ~(1 << Slot.Swap) });
+    expect([bodies(half), half.w.director.enemyDamage]).toEqual([6, WAKE.blows]);
     const taken = start();
     giveAll(taken.w);
     expect(taken.w.director.enemyDamage).toBe(1);

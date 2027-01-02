@@ -8,7 +8,7 @@ pnpm dev          # http://localhost:5188
 pnpm build && pnpm preview
 ```
 
-`?debug=1` opens the debug tools (spawners, slow motion, free camera, hitboxes, nav grid, GPU memory, leak test), and F3 then hides and shows them. They load only with `?debug=1`, `?test=1` (for the browser checks) or `?vfx=<id>` (one effect in a loop); without one of these F3 does nothing. `?debug=1&foe=wright` or `&foe=cantor` starts in front of that great enemy. `?gl=1` forces WebGL 2.
+`?debug=1` opens the debug tools (spawners, slow motion, free camera, hitboxes, nav grid, GPU memory, leak test), and F3 then hides and shows them. They load only with `?debug=1`, `?test=1` (for the browser checks) or `?vfx=<id>` (one effect in a loop); without one of these F3 does nothing. `?debug=1&foe=wright` or `&foe=cantor` starts in front of that great enemy. With these tools the hero has all his skills; `&strength=193` shows one who has just woken without them, `&strength=own` the one of the save. `?gl=1` forces WebGL 2.
 
 ## Controls
 

@@ -1040,8 +1040,8 @@ export const BELL = {
 
 /**
  * How a new hero wakes (sim/waking.ts): seconds in which a skill flies to him, seconds between one that has come and the
- * next, and the share of every blow that he takes until he has the tactical one to answer with. Should people fall much
- * more often than the bot, lower `blows` before anything else.
+ * next, and the share of every blow that he takes until he has them all. Should people fall much more often than the bot,
+ * lower `blows` before anything else.
  */
 export const WAKE = { flight: 0.6, gap: 6, blows: 0.75 } as const;
 

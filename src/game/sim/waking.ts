@@ -1,6 +1,6 @@
 import type { LevelDef } from '@/contracts/level';
 import { Ev } from '../core/events';
-import { Slot, SLOT_COUNT } from '../core/ids';
+import { SLOT_COUNT } from '../core/ids';
 import { FULL } from '../systems/strength';
 import { skillCost } from './combat';
 import { GroupState } from './director';
@@ -50,7 +50,7 @@ export function wake(w: World, strength: number, first: boolean): void {
   if (first) layFallen(w, { x: waking.x, z: waking.z, yaw: waking.yaw, classId: w.hero.classId, wave: 0, ash: 0 });
 }
 /** He is not told. */
-const ease = (w: World): void => void (w.director.enemyDamage = w.hero.skills & (1 << Slot.Tactical) ? 1 : WAKE.blows);
+const ease = (w: World): void => void (w.director.enemyDamage = w.hero.skills === FULL ? 1 : WAKE.blows);
 
 /** After the director, and only while he lacks something. */
 export function stepWaking(w: World, dt: number): void {

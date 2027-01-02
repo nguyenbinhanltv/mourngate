@@ -28,6 +28,8 @@ const PITCH = 2.7;
 const MAX_WIDTH = 44;
 /** What the bar at the bottom covers with globes, round buttons and buffs: from the centre line to a side, and its upper edge on a screen 100 units high. */
 export const BAR_ROOM = { half: 41, top: 81 } as const;
+/** And the line that tells a new hero a key (ui/lead.ts), while it is up. */
+export const LEAD_ROOM = { half: 13, top: 74.5 } as const;
 /** What the wide banner covers: from the centre line to a side, and its lower edge. */
 const BANNER_ROOM = { half: 31, bottom: 25.5 } as const;
 /** Seconds after touchdown until the label starts, and its fade. ref: combat.md loot_timing. */
@@ -52,6 +54,8 @@ export class LootLabels {
   showAll = false;
   /** The wide banner is up: names of places keep off its words, or the first one stands behind `The ringers ask` in every level. */
   banner = false;
+  /** The line over the bar is up. */
+  lead = false;
   /** Row -> thing: loot index, or -2 - station index (the standing bells and the coffin of a contract follow the stations), or -1 free. */
   private readonly owner = new Int16Array(ROWS).fill(-1);
   /** What the row shows: kind and uid or amount of a drop, 1 for a station within reach, the nails that hold. */
@@ -238,10 +242,11 @@ export class LootLabels {
   }
 
   private keepOffBar(o: Overlay, n: number): void {
-    const edge = o.height - (100 - BAR_ROOM.top) * o.u - this.rowH / 2;
     for (let a = 0; a < n; a++) {
       const r = this.order[a]!;
-      this.low[r] = Math.abs(this.cx[r]! - o.width / 2) < BAR_ROOM.half * o.u + this.width[r]! / 2 ? edge : Infinity;
+      const aside = Math.abs(this.cx[r]! - o.width / 2) - this.width[r]! / 2;
+      const { top } = this.lead && aside < LEAD_ROOM.half * o.u ? LEAD_ROOM : BAR_ROOM;
+      this.low[r] = aside < BAR_ROOM.half * o.u ? o.height - (100 - top) * o.u - this.rowH / 2 : Infinity;
     }
   }
 

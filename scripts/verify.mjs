@@ -147,6 +147,60 @@ const CHECKS = {
     note('met', seen.votaries);
     ensure(seen.votaries > 0 && seen.moved > ticks, 'the game does not go on');
   },
+  /** Somebody who has never been here wakes with few skills, and the first pack brings one back. On a slow line the game waits for the votaries behind that pack while the skill is on its way, and then it comes. */
+  async waking(page, note) {
+    let send;
+    const sent = new Promise((done) => { send = done; });
+    await page.route(/\/(votary|oathbound|hauler)\.[^/]*glb$/, async (route) => { await sent; await route.continue(); });
+    await enter(page, '&strength=own');
+    /** What the line says, '' = there is none; and for the key of a skill on the bar how many pixels of it are painted over the iron. */
+    const line = () => page.evaluate(() => { const el = document.querySelector('.hud-lead'); return el.classList.contains('is-on') ? el.textContent : ''; });
+    const cap = (i) => page.evaluate((i) => {
+      const { base, iron, d } = __game.views.hud.bar;
+      const at = [(base.canvas.width / 2) + ((i - 2.5) * 5.83 - 1) * d, base.canvas.height - 3.2 * d, 2 * d, 2.2 * d].map(Math.round);
+      const [a, b] = [base, iron].map((c) => c.getImageData(...at).data);
+      return a.reduce((n, v, k) => n + (Math.abs(v - b[k]) > 24 ? 1 : 0), 0);
+    }, i);
+    const strength = () => page.evaluate('__game.profile.strength');
+    ensure((await strength()) === 193, `a first visit begins with ${await strength()} and not with 193`);
+    const caps = [await cap(0), await cap(4), await cap(5)];
+    ensure(caps[0] === 0 && caps[2] === 0 && caps[1] > 100, `the keys of missing skills are painted: ${caps}`);
+    await page.waitForTimeout(2300);
+    await shot(page, '01-waking');
+    ensure((await line()).endsWith('Walk'), `nobody tells him how to walk: "${await line()}"`);
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(400);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.press('KeyQ');
+    await page.waitForTimeout(100);
+    ensure((await page.evaluate("document.querySelector('.hud-proc').textContent")) === 'It has not come back yet', 'a missing skill does not say why');
+    ensure((await line()) === '', 'the line stays after he has walked');
+    await page.evaluate(() => { const w = __game.world; w.debug.god = true; const g = w.level.spawns.find((s) => s.id === 'well'); __sim.placeHero(w, g.x - 5, g.z + 1, 0); });
+    await until(page, '__game.loading < 1', 5000);
+    ensure((await page.evaluate('__game.world.hero.skills')) === 193, 'a skill came behind the loading screen');
+    send();
+    await until(page, '__game.loading >= 1 && __game.world.waking.slot === 1', 15000);
+    await page.waitForTimeout(200);
+    await shot(page, '01-waking-flight');
+    await until(page, '(__game.world.hero.skills & 2) !== 0', 3000);
+    await page.waitForTimeout(500);
+    await shot(page, '01-waking-back');
+    note('line', await line());
+    ensure((await line()).endsWith('Cinder Cleave') && (await cap(5)) > 100, `the core skill is back without its key or its line: "${await line()}"`);
+    await page.mouse.click(...(await aim(page)), { button: 'right' });
+    await page.waitForTimeout(300);
+    // He has not struck with the basic skill yet, so that comes next.
+    ensure((await line()).endsWith('Strike'), `after the skill is used the line says "${await line()}"`);
+    await page.keyboard.press('Escape');
+    await shot(page, '01-waking-pause');
+    await page.getByRole('button', { name: 'Take all skills at once' }).click();
+    await until(page, '__game.panel === null');
+    await page.waitForTimeout(400);
+    await shot(page, '01-waking-all');
+    ensure((await strength()) === 255 && (await cap(0)) > 100, 'not every skill is back');
+    await enter(page, '&strength=own');
+    ensure((await strength()) === 255, 'the save does not know that he has his skills');
+  },
   async walk(page, note) {
     await enter(page);
     // A frame counts for 0.1 s at most, so one long frame looks like a hero who does not walk.

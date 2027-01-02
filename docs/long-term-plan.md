@@ -44,7 +44,7 @@ The sizes are those of what "done" asks for, not of every feature in the tables 
 | | Feature | What it is, and why | Size |
 |---|---|---|---|
 | A1 | **Vietnamese** | The whole game in the owner's language, switched in the settings; the ground for every further language. The game uses only fonts of the system, and the carved capitals may lack the accents: one small font has to come along | M |
-| A2 | **The first ten minutes** | The hero begins with all his strength before the gate, falls, and wakes with one skill. Each skill comes back where it is needed. Poki advises the same: show the strong hero for ten seconds, and no lessons in text (S3) | M |
+| A2 | **The first ten minutes** | Built but for the night (`first-ten-minutes.md`): a stranger wakes with one skill, and each of the others comes back where it is needed. Open: the night before it, in which the hero stands before the gate with all his strength, and falls. Poki advises the same: show the strong hero for ten seconds, and no lessons in text (S3) | M |
 | A3 | **Tell the ringer** | A button in the pause and after a fall: a few words, with the facts of the run added for the player to see. Built with a small server of our own (`deployment.md`, section 8) | S |
 | A4 | **Save in a file** | Built (`expansion-roadmap.md`). Save and load the hero as a file. He lives in one browser and is lost with its data; bugs and lost progress are a fault in 7 of 10 flawed hits (S1) | S |
 | A5 | **Less blood** | Built (`expansion-roadmap.md`). A switch that turns blood into ash and wax. CrazyGames asks for PEGI 12 (S2) | S |

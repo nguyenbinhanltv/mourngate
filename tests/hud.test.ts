@@ -21,7 +21,7 @@ import { runDetail } from '@/game/run-detail';
 import { frameTint, ICON_IDS, iconName } from '@/game/ui/icons';
 import { Lead } from '@/game/ui/lead';
 import { MessageLog } from '@/game/ui/log';
-import { BAR_ROOM, LootLabels, trayCount } from '@/game/ui/loot-labels';
+import { BAR_ROOM, LEAD_ROOM, LootLabels, trayCount } from '@/game/ui/loot-labels';
 import { DANGER, Look, startCalm } from '@/game/ui/look';
 import { affixList, eliteName, type Overlay } from '@/game/ui/nameplates';
 import { BACKUP_KEY, SAVE_KEY } from '@/game/systems/save';
@@ -113,6 +113,15 @@ describe('names on the ground', () => {
   it('stay off the bar in every frame while the hero walks away', () => {
     const { frame } = stage([[0, 2], [0.2, 2.4], [-10, 3], [10, 3], [12, 1]]);
     for (let k = 0; k < 90; k++) for (const a of frame(9)) expect(meets(a, bar), `frame ${k}: ${a}`).toBe(false);
+  });
+  it('stand over the line of a new hero too while it is up', () => {
+    const line: Box = [960 - LEAD_ROOM.half * U, LEAD_ROOM.top * U, LEAD_ROOM.half * 2 * U, (BAR_ROOM.top - LEAD_ROOM.top) * U];
+    const { labels, frame } = stage([[0, 6], [0.5, 8], [9, 7]]);
+    const under = (): number => frame().filter((a) => meets(a, line)).length;
+    expect(under()).toBeGreaterThan(0);
+    labels.lead = true;
+    expect(under()).toBe(0);
+    for (const a of frame()) expect(meets(a, bar), `${a}`).toBe(false);
   });
   it('stay where the thing lies beside the bar and above it', () => {
     const { frame } = stage([[16, 11], [0, 3]]);
