@@ -14,8 +14,8 @@
  *             new cloth. Honest gaps count as well, so the limit is what today's body has. The layers are in LAYERS.
  *             A larger patch counts as an opening that is meant.
  *   inside    Pixels in patches of 15 px and more, however large, of what a new chest must cover on this body, with nothing
- *             but the new chest around them (table HIDDEN): thighs in the hips of a hauberk, his coat in a cloak. What is
- *             counted is in how many views that shows, and how much in the worst.
+ *             but the new chest around them (table HIDDEN): thighs in the hips of a hauberk, his coat in a cloak. The gap
+ *             beside a bent arm is none (ARM_GAP). Counted is in how many views that shows, and how much in the worst.
  *             For all three the worst view is the mean over eight places inside a pixel: where he stands in the game is chance.
  *   stretch   How much longer than in the rest pose the edges of a new piece get: 99th percentile of the worst pose.
  *             Edges that hang on one bone alone do not count. Above 2.6 cloth looks torn.
@@ -87,6 +87,14 @@ const HOLE_DEPTH = 0.04;
 const PATCH = { min: 2, max: 60, surrounded: 0.95 } as const;
 /** Without an upper end: the thighs in the first hauberk were one patch of 437 px, and no count saw them. */
 const INSIDE_PATCH = { min: 15, surrounded: 0.9 } as const;
+/**
+ * A patch with this much of its edge along the sleeves or pauldrons of the piece is the gap beside a bent arm, and what one
+ * sees there is no fault of the chest: in the evade 139 px between the Rimebinder's elbow and his bell, 56 % of the edge
+ * on the arm. What comes through a chest is found where no arm lies beside it: of four pieces spoiled on purpose the count
+ * keeps 1,429 of 1,430 patches, 688 of 695, 840 of 840 and 390 of 407.
+ */
+const ARM_GAP = 0.25;
+const ARM = /^(pauldron|(upper|fore)?arm|hand|fingers|sleeve)/;
 /** Shorter edges stretch by a lot without anybody seeing it. */
 const SHORT_EDGE = 0.012;
 
@@ -273,6 +281,8 @@ export class Figure {
   readonly index: Uint32Array;
   /** Per triangle: which name. */
   readonly label: Uint8Array;
+  /** Per triangle: 1 where new cloth goes with an arm. */
+  readonly arms: Uint8Array;
   readonly uv: Float32Array;
   /** Vertices of the current pose. */
   readonly posed: Float32Array;
@@ -292,6 +302,8 @@ export class Figure {
     this.weights = new Float32Array(vertices * 4);
     this.index = new Uint32Array(triangles * 3);
     this.label = new Uint8Array(triangles);
+    this.arms = new Uint8Array(triangles);
+    const arm = bones.map((b) => ARM.test(b));
     let first = 0;
     let t = 0;
     for (const { mesh, from, to, parts, piece } of layers) {
@@ -314,7 +326,13 @@ export class Figure {
         this.pictures.push(mesh.picture);
         for (let i = Math.max(at, from); i < Math.min(at + p.triangles, to); i++, t++) {
           this.label[t] = id;
-          for (let k = 0; k < 3; k++) this.index[t * 3 + k] = first + mesh.index[i * 3 + k]!;
+          let pull = 0;
+          for (let k = 0; k < 3; k++) {
+            const v = first + mesh.index[i * 3 + k]!;
+            this.index[t * 3 + k] = v;
+            for (let j = v * 4; j < v * 4 + 4; j++) if (arm[this.joints[j]!]) pull += this.weights[j]!;
+          }
+          if (piece && pull > 1.5) this.arms[t] = 1;
         }
         at += p.triangles;
       }
@@ -533,7 +551,7 @@ interface Counts { holes: number; through: number; inside: number; near: number 
  * Holes and patches of one drawn view. Writes HOLE, THROUGH and INSIDE into `marks` and adds the pixels to the parts they
  * belong to. A pixel may count as THROUGH and as INSIDE; then it is marked as the first.
  */
-export function inspect(r: Raster, label: Uint8Array, layers: readonly number[], marks: Uint8Array, holesOf: Uint32Array, throughOf: Uint32Array, hides: readonly number[] = [], insideOf?: Uint32Array): Counts {
+export function inspect(r: Raster, label: Uint8Array, layers: readonly number[], marks: Uint8Array, holesOf: Uint32Array, throughOf: Uint32Array, hides: readonly number[] = [], insideOf?: Uint32Array, arms?: Uint8Array): Counts {
   const { width, box } = r;
   marks.fill(0);
   const part = PART.length < marks.length ? (PART = new Int16Array(marks.length)) : PART;
@@ -550,8 +568,8 @@ export function inspect(r: Raster, label: Uint8Array, layers: readonly number[],
     holesOf[label[b]!]!++;
   }
   const steps = [-1, 1, -width, width];
-  /** Every patch of pixels where `kind` is 1, with the length of its edge and how much of that lies against a 2. */
-  const patches = (kind: (part: number) => number, take: (patch: readonly number[], edge: number, covered: number) => void): void => {
+  /** Every patch of pixels where `kind` is 1, with the length of its edge, how much of that lies against a 2, and how much against an arm. */
+  const patches = (kind: (part: number) => number, take: (patch: readonly number[], edge: number, covered: number, byArm: number) => void): void => {
     const seen = new Set<number>();
     for (let y = box.y0; y <= box.y1; y++) for (let i = y * width + box.x0, end = i + box.x1 - box.x0; i <= end; i++) {
       if (kind(part[i] ?? NONE) !== 1 || seen.has(i)) continue;
@@ -559,18 +577,20 @@ export function inspect(r: Raster, label: Uint8Array, layers: readonly number[],
       seen.add(i);
       let edge = 0;
       let covered = 0;
+      let byArm = 0;
       for (let k = 0; k < patch.length; k++) for (const step of steps) {
         const j = patch[k]! + step;
         const n = kind(part[j] ?? NONE);
         if (n !== 1) {
           edge++;
           if (n === 2) covered++;
+          if (n === 2 && arms?.[r.frontTri[j]!]) byArm++;
         } else if (!seen.has(j)) {
           seen.add(j);
           patch.push(j);
         }
       }
-      take(patch, edge, covered);
+      take(patch, edge, covered, byArm);
     }
   };
   let through = 0;
@@ -589,8 +609,9 @@ export function inspect(r: Raster, label: Uint8Array, layers: readonly number[],
       }
     });
   }
-  if (hides.includes(OVER)) patches((p) => hides[p] ?? 0, (patch, edge, covered) => {
+  if (hides.includes(OVER)) patches((p) => hides[p] ?? 0, (patch, edge, covered, byArm) => {
     if (patch.length < INSIDE_PATCH.min || covered < edge * INSIDE_PATCH.surrounded) return;
+    if (byArm > edge * ARM_GAP) return;
     inside += patch.length;
     for (const j of patch) {
       marks[j] ||= INSIDE;
@@ -758,7 +779,7 @@ export function check(fig: Figure, rig: { rows: Float64Array; pose(p: Pose): voi
       raster.draw(fig.posed, fig.index, yaw, shift);
       const { x0, x1, y0, y1 } = raster.box;
       if (!(x0 > 0 && y0 > 0 && x1 < VIEW.width - 1 && y1 < VIEW.height - 1)) throw new Error(`reaches out of the picture in ${poseName(pose)}, yaw ${yaw}: does a vertex hang on the wrong bone?`);
-      const n = inspect(raster, fig.label, fig.layers, marks, holes.parts, through.parts, fig.hides, inside.parts);
+      const n = inspect(raster, fig.label, fig.layers, marks, holes.parts, through.parts, fig.hides, inside.parts, fig.arms);
       holes.add(n.holes, { pixels: n.holes, pose, yaw, shift });
       through.add(n.through, { pixels: n.near, pose, yaw, shift });
       inside.add(n.inside, { pixels: n.inside, pose, yaw, shift });
@@ -768,7 +789,7 @@ export function check(fig: Figure, rig: { rows: Float64Array; pose(p: Pose): voi
     rig.pose(pose);
     fig.skin(rig.rows);
     raster.draw(fig.posed, fig.index, yaw, shift);
-    return inspect(raster, fig.label, fig.layers, marks, spare, spare, fig.hides)[what];
+    return inspect(raster, fig.label, fig.layers, marks, spare, spare, fig.hides, undefined, fig.arms)[what];
   });
   return { holes, through, inside, stretch };
 }
@@ -805,7 +826,7 @@ function worstViews(fig: Figure, rig: Rig, { holes, through, inside }: Result, f
     rig.pose(pose);
     fig.skin(rig.rows);
     small.draw(fig.posed, fig.index, yaw, shift);
-    inspect(small, fig.label, fig.layers, marks, none, none, fig.hides);
+    inspect(small, fig.label, fig.layers, marks, none, none, fig.hides, undefined, fig.arms);
     const t = paint(fig, raster, yaw, shift, 1, { width: crop.width, pixels: marks, scale: zoom });
     write(t, `${what} ${pixels}`, 8, 8, 3);
     write(t, `${poseName(pose)} yaw ${yaw}`, 8, 30, 2);

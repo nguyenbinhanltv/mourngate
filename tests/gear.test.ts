@@ -230,12 +230,12 @@ describe('gear-check', () => {
   it('finds what a new chest must cover at any size, but not where the chest is open', () => {
     const count = (over: SkinMesh, ...under: SkinMesh[]): number => {
       const hide = (l: Layer, kind: typeof UNDER | typeof OVER): Layer => ({ ...l, parts: l.parts.map((p) => ({ ...p, hide: kind })) });
-      const fig = new Figure([hide(layer('new robe', 3, over), OVER), ...under.map((m, i) => hide(layer(`thigh ${i}`, 1, m), UNDER))], BONES);
+      const fig = new Figure([hide(layer('new robe', 3, over, 'robe'), OVER), ...under.map((m, i) => hide(layer(`thigh ${i}`, 1, m), UNDER))], BONES);
       fig.skin(rows());
       const r = new Raster(320, 340, 1, 0.65);
       r.draw(fig.posed, fig.index, 0);
       const marks = new Uint8Array(320 * 340);
-      const n = inspect(r, fig.label, fig.layers, marks, new Uint32Array(9), new Uint32Array(9), fig.hides).inside;
+      const n = inspect(r, fig.label, fig.layers, marks, new Uint32Array(9), new Uint32Array(9), fig.hides, undefined, fig.arms).inside;
       // What is small enough for the count of patches as well keeps the mark of that one.
       expect(marks.filter((m) => m === INSIDE).length).toBe(n > 60 ? n : 0);
       return n;
@@ -249,6 +249,11 @@ describe('gear-check', () => {
     // Two that touch are one patch, one that reaches the rim of the cloth is none.
     expect(count(cloth, thigh(0.03, 0.06, -0.015), thigh(0.03, 0.06, 0.015))).toBeGreaterThan(15);
     expect(count(cloth, thigh(0.2, 0.2, 0.25))).toBe(0);
+    // The gap between a bent arm and the body: the right half of this cloth is a sleeve.
+    const sleeved = sheet({ w: 0.6, h: 0.6, cell: 0.05, onArm: true });
+    expect(count(sleeved, thigh(0.1, 0.1))).toBe(0);
+    expect(count(sleeved, thigh(0.1, 0.1, -0.15))).toBe(count(cloth, thigh(0.1, 0.1, -0.15)));
+    expect(count(cloth, thigh(0.1, 0.1))).toBeGreaterThan(60);
   });
 
   it('counts the worst view as the mean over the places inside a pixel', () => {
