@@ -1075,7 +1075,7 @@ const CHECKS = {
       await shot(page, `07-${kind}`);
     }
   },
-  /** A floor with wax works: candles come, their stumps burn on, and what burns to the end rises as a Clot. Then frost sets a pool. */
+  /** A floor with wax works: candles come, their stumps burn on, and what burns to the end rises as a Clot, both in their own bodies and with their own sounds. Then frost sets a pool. */
   async wax(page, note) {
     await enter(page);
     await page.evaluate(() => __game.startRun({ kind: 'dungeon', tier: 0, seed: 303 }));
@@ -1095,6 +1095,11 @@ const CHECKS = {
       return { lumps: count(p.state, (i) => p.state[i] === 1 && p.lump[i]), set: count(p.state, (i) => p.state[i] === 2), clots: count(e.life, (i) => e.life[i] === 1 && e.type[i] === 8) };
     });
     await page.waitForTimeout(2600);
+    // EnemyType.Taperling and .Clot. A Clot is on no list of the floor, so its model has to be there before the first one rises.
+    // `shell` falls when the real geometry has been poured into the crowd. The asset itself keeps the one triangle of its shell.
+    const bodies = await page.evaluate(() => [7, 8].map((t) => { const a = __game.views.assets.enemies[t]; return { id: a.id, own: !a.shell && !a.standIn }; }));
+    note('bodies', bodies);
+    ensure(bodies.every((b) => b.own), 'somebody made of wax has no model');
     await shot(page, '25-candles');
     await page.evaluate(() => __cmd.killAll());
     await page.waitForTimeout(900);
@@ -1105,6 +1110,9 @@ const CHECKS = {
     await until(page, '(() => { const e = __game.world.enemies; return e.life.some((l, i) => l === 1 && e.type[i] === 8); })()', 8000);
     await page.waitForTimeout(1400);
     await shot(page, '25b-clot');
+    const sound = await page.evaluate(() => { const { state, synthesized, started } = __game.views.audio.info; return { state, synthesized, started }; });
+    note('sound', sound);
+    ensure(sound.state === 'running' && sound.synthesized === 0, 'a sound of the wax does not come from its file');
     await page.evaluate(() => __cmd.pourWax());
     await page.waitForTimeout(500);
     await page.evaluate(() => __cmd.touchWax(true));

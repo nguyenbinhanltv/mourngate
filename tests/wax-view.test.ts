@@ -67,6 +67,34 @@ describe('the picture of the wax', () => {
     frames(1.4);
     expect(row(0)[7]).toBeGreaterThan(0.9);
     expect(row(0)[5]).toBeGreaterThan(0.39);
+    expect(row(0)[5]).toBeLessThan(0.5);
+  });
+
+  it('lets a set pool go without coming back first', () => {
+    const k = pour(w, 0, 0, 2, 1.5, 0, WaxState.Set);
+    frames(0.5);
+    let before = row(0)[5]!;
+    for (let t = 0; t < 1.5; t += DT) {
+      if (w.wax.t[k]! <= DT) w.wax.state[k] = WaxState.Off;
+      frames(DT);
+      if (count() === 0) break;
+      expect(row(0)[5]).toBeLessThanOrEqual(before);
+      expect(row(0)[7]).toBeGreaterThan(0);
+      before = row(0)[5]!;
+    }
+    expect(count()).toBe(0);
+  });
+
+  it('draws what slows over what is firm, and what burns over both, whichever row it has', () => {
+    const at = [pour(w, 1, 0, WAX.lump.r, 9, 1), pour(w, 2, 0, 2, 9), pour(w, 3, 0, 2, 9, 0, WaxState.Set), pour(w, 4, 0, 2, 9), pour(w, 5, 0, 2, 9, 0, WaxState.Set)];
+    const order = (): number[] => Array.from({ length: count() }, (_, k) => row(k)[0]!);
+    frames(DT);
+    expect(order()).toEqual([3, 5, 2, 4, 1]);
+    // What has just set or gone is out of the way at once, not when it has turned.
+    w.wax.state[at[1]!] = WaxState.Set;
+    w.wax.state[at[3]!] = WaxState.Off;
+    frames(DT);
+    expect(order()).toEqual([2, 3, 4, 5, 1]);
   });
 
   it('lets a pool fade that the rules have already taken away', () => {

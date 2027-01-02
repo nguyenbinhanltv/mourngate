@@ -3480,8 +3480,8 @@
       "id": "taperling",
       "kind": "character",
       "path": "characters/taperling/taperling.glb",
-      "bytes": 530120,
-      "sha256": "b64a36b23981937a611a81522c6b6a7230dcbbde122c27668ddd58065ed97b83",
+      "bytes": 525464,
+      "sha256": "d355cbdc27828400001e2bd449a0bc2fa8645a5341709866cb06ce416c97f34d",
       "source": "blender",
       "licence": "project-made"
     },

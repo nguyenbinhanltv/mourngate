@@ -33,9 +33,9 @@ Everywhere, also on our own site: the title says so when the browser saves nothi
 
 | Measured on 2027-01-02 | itch.io | CrazyGames |
 |---|---|---|
-| Files | 522 | 522 |
-| Everything | 57.8 MB | 44.9 MB |
-| Zip | 43.0 MB | 43.0 MB |
+| Files | 571 | 571 |
+| Everything | 59.4 MB | 46.2 MB |
+| Zip | 44.3 MB | 44.3 MB |
 | Sent before the title | 17.7 MB | 17.7 MB |
 
 ## 2. itch.io
@@ -45,7 +45,7 @@ Read on 2027-01-02: [HTML5 games](https://itch.io/docs/creators/html5), [first s
 | They ask for | We have |
 |---|---|
 | One zip with `index.html` at its root | yes |
-| At most 1,000 files, 500 MB in all, 200 MB for one file | 522, 57.8 MB, 9.5 MB for the largest (`props.glb`) |
+| At most 1,000 files, 500 MB in all, 200 MB for one file | 571, 59.4 MB, 9.5 MB for the largest (`props.glb`) |
 | Names in UTF-8, at most 240 characters, large and small letters count | checked |
 | Relative addresses only | checked |
 | Nothing that needs SharedArrayBuffer | not used; leave that switch off |
@@ -82,9 +82,9 @@ A game begins with a **basic launch**: at least 7 days, until 500 people have pl
 
 | A basic launch asks for | We have |
 |---|---|
-| At most 50 MB before the start. Without their SDK everything counts, not only what is loaded first | 44.9 MB. Little room: about 5 MB for everything that comes |
+| At most 50 MB before the start. Without their SDK everything counts, not only what is loaded first | 46.2 MB. Little room: less than 4 MB for everything that comes |
 | 20 MB for the front page of phones | no, and the game is not for phones |
-| At most 1,500 files, relative addresses | 522, checked |
+| At most 1,500 files, relative addresses | 571, checked |
 | Chrome and Edge | Chromium is checked |
 | Text in English | yes |
 | PEGI 12 | No blood from the start in this copy (`MILD` in `core/portal.ts`). The player can switch it on in the settings. Whether they accept that, their review says |

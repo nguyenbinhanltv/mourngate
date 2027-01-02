@@ -605,6 +605,19 @@ describe('actors view', () => {
     s.dispose();
   });
 
+  it('leaves the stub of a Taperling that was killed while frozen: the wick of its lump stands on it', () => {
+    const s = setup();
+    spawn(s.w, 0);
+    s.w.enemies.type[0] = EnemyType.Taperling;
+    s.w.enemies.status[0] = Status.Frozen;
+    tick(s, 20);
+    kill(s.w, 0);
+    s.w.enemies.deathT[0] = 0.7;
+    tick(s);
+    expect(s.view.drawn).toBe(1);
+    s.dispose();
+  });
+
   it('holds still in a pause', () => {
     const s = setup();
     spawn(s.w, 0);

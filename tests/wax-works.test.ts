@@ -70,7 +70,7 @@ describe('the wax works of the undervaults', () => {
       });
     }
     expect(counted).toBeGreaterThan(0);
-  });
+  }, 60_000);               // 240 floors with a contract on them: 8 s alone, 18 s on a busy machine
 
   it('switch the wax of the world on, and only they do', () => {
     const on = all.find(({ after }) => after.wax)!;

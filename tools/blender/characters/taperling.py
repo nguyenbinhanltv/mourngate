@@ -54,7 +54,7 @@ def lit(m):
     g = MT.G(m.node_tree)
     b = B._principled(m)
     c = b.inputs['Base Color'].links[0].from_socket
-    c = g.mix(g.attr('tp_pale'), c, g.mix(g.mul(g.attr('mg_cav'), .8), '#a8946a', '#5b452a'))
+    c = g.mix(g.attr('tp_pale'), c, g.mix(g.mul(g.attr('mg_cav'), .8), '#bca77c', '#6e5636'))
     g.put(b.inputs['Base Color'], g.mix(g.attr('tp_soot'), c, '#0f0a07'))
     a = g.attr('tp_glow')
     e = g.mix(g.step(a, 0, .4), '#000000', '#6b4a22')
@@ -113,13 +113,14 @@ def candle(M):
     back = np.linalg.norm((p - (-.050, .085, .80)) * (1, 1, .36), axis=1)
     top = np.linalg.norm((p - TIP) * (1, 1, .9), axis=1)
     n = noise.fbm(p * (1, 1, .35), 15, 4, 31)
-    set_attr(o, 'tp_soot', np.clip(sm(.085, .030, back) * .95 + sm(.040, .014, top) * .8 * sm(-.3, .2, n), 0, .96))
-    # the runs that came last are still pale: that, and the tip, is all that is light on it
+    # little soot in the well: what is left on the floor is seen from above, and a black well makes a pot of it
+    set_attr(o, 'tp_soot', np.clip(sm(.085, .030, back) * .95 + sm(.022, .008, top) * .45 * sm(-.3, .2, n), 0, .96))
+    # the runs that came last are still pale, and so is the tip, as far down as it looks out of the floor in the end: that is all that is light on it
     fresh = np.zeros(len(p))
     for a, z0, z1, w in ((-1.9, .88, .58, .020), (-1.1, .87, .70, .016), (.2, .88, .64, .017), (2.7, .87, .74, .015), (-2.6, .68, .36, .022), (-.75, .68, .42, .018), (.7, .67, .30, .018)):
         d = (np.arctan2(p[:, 1] - np.interp(p[:, 2], *np.array(LINE)[:, [2, 1]].T), p[:, 0] - np.interp(p[:, 2], *np.array(LINE)[:, [2, 0]].T)) - a + np.pi + n * .5) % (2 * np.pi) - np.pi
         fresh = np.maximum(fresh, sm(w / .08, w / .16, np.abs(d)) * sm(z1 - .03, z1 + .05, p[:, 2]) * sm(z0 + .03, z0 - .01, p[:, 2]))
-    set_attr(o, 'tp_pale', np.clip(fresh * .75 * sm(-.45, .1, n) * sm(.42, .80, p[:, 2]), 0, .8))
+    set_attr(o, 'tp_pale', np.clip(np.maximum(fresh * .75 * sm(-.45, .1, n) * sm(.42, .80, p[:, 2]), sm(.185, .090, top) * .95), 0, .95))
     g = np.linalg.norm((p - TIP - (0, 0, .012)) * np.where((p - TIP)[:, 2:] < 0, (1, 1, .55), (1, 1, 1)), axis=1)
     set_attr(o, 'tp_glow', .50 * np.exp(-(g / .050) ** 1.5))
     return mg.set_mat(o, M['wax'])
@@ -263,7 +264,7 @@ def clips():
     clip('stun', 1.4, [(0, bow(16, 0)), (.25, bow(0, 24)), (.5, bow(-14, 0)), (.75, bow(0, -24))], loop=True, overlap=.10)
 
     # it runs down through the floor of its own pool, and only the top looks out: a stub for the wick that the game draws. 0.35 s there, so the clip has nothing to say at its end
-    low = lambda **k: {**dict(hips_pos=(0, -.005, -.742), head=(3, 0, 6), leg_ik=0, swell_hips=(.12, 0), swell_head=(.55, -.12), swell_flame_1=(-1, -1)), **k}
+    low = lambda **k: {**dict(hips_pos=(0, -.005, -.742), head=(3, 0, 6), leg_ik=0, swell_hips=(.12, 0), swell_head=(.80, -.42), swell_flame_1=(-1, -1)), **k}
     clip('death', .75, [
         (0, dict(hips_pos=(0, -.03, -.06), hips=(-8, 10, 2), spine=(-10, 6, 3), chest=(-12, 6, 0), head=(-22, 0, 10))),
         (.30, dict(hips_pos=(0, -.02, -.20), hips=(4, 20, 4), spine=(14, 10, 10), chest=(18, 8, 8), head=(40, 6, 18), leg_ik=.9, swell_hips=(.14, -.10), swell_flame_1=(-.1, -.1))),
@@ -273,7 +274,7 @@ def clips():
         (0, dict(hips_pos=(0, .02, -.06), hips=(10, -10, -2), spine=(8, -6, -3), chest=(8, -6, 0), head=(20, 0, -10))),
         (.30, dict(hips_pos=(0, .01, -.19), hips=(-10, -24, -4), spine=(-16, -10, -10), chest=(-18, -8, -8), head=(-30, -6, -14), leg_ik=.9, swell_hips=(.14, -.10), swell_flame_1=(-.1, -.1))),
         (.68, low(hips_pos=(0, .005, -.700), hips=(0, -44, 0), head=(-10, 0, -12), swell_flame_1=(-.5, -.5)), 'in'),
-        (.90, low(hips_pos=(0, .005, -.752), hips=(0, -50, 0), head=(-12, 0, -14), swell_head=(.75, -.15)), 'out')], base={})
+        (.90, low(hips_pos=(0, .005, -.752), hips=(0, -50, 0), head=(-12, 0, -14), swell_head=(.95, -.46)), 'out')], base={})
 
     # out of a puddle: it is drawn up like a candle out of the vat, and catches at the top
     clip('spawn', .90, [

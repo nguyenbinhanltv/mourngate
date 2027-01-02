@@ -15,7 +15,7 @@ import { spawnEnemy } from '@/game/sim/enemies';
 import { buildArena } from '@/game/systems/levels/arena';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { createStats } from '@/game/systems/stats';
-import { CAST, Views } from '@/game/views';
+import { castOf, Views } from '@/game/views';
 import { UNMADE } from '../scripts/asset-manifest';
 
 const ASSETS = join(import.meta.dirname, '../public/assets');
@@ -212,9 +212,16 @@ describe('who has no model yet', () => {
   });
 
   it('is loaded before every run but the one behind the title', () => {
-    expect(CAST.campaign).toEqual([]);
-    for (const kind of ['dungeon', 'waves', 'bossrush'] as const) for (const type of [EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler]) expect(CAST[kind], kind).toContain(type);
-    expect(CAST.bossrush).toEqual(expect.arrayContaining([EnemyType.Boss, EnemyType.Wright]));
+    const cast = (kind: Parameters<typeof castOf>[0]): readonly number[] => castOf(kind, {});
+    expect(cast('campaign')).toEqual([]);
+    for (const kind of ['dungeon', 'waves', 'bossrush'] as const) for (const type of [EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler]) expect(cast(kind), kind).toContain(type);
+    expect(cast('bossrush')).toEqual(expect.arrayContaining([EnemyType.Boss, EnemyType.Wright]));
+  });
+
+  it('waits for the two of wax where wax lies, and nowhere else', () => {
+    const waxen = [EnemyType.Taperling, EnemyType.Clot];
+    expect(castOf('dungeon', { wax: [[0, 0, 4, 4]] })).toEqual(expect.arrayContaining(waxen));
+    for (const kind of ['campaign', 'dungeon', 'waves', 'bossrush', 'yard'] as const) for (const type of waxen) expect(castOf(kind, {}), kind).not.toContain(type);
   });
 });
 

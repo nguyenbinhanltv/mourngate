@@ -34,7 +34,7 @@ import { computeStats } from './systems/stats-compute';
 import { FULL } from './systems/strength';
 import { applyDifficulty } from './systems/tiers';
 import { Changed, localDay, RunRules } from './run-rules';
-import { CAST, Views } from './views';
+import { castOf, Views } from './views';
 
 /** Seconds between two saves while something keeps changing. */
 const SAVE_EVERY = 4;
@@ -341,7 +341,7 @@ export class Game implements GameApi {
     this.views.wear(p.equipped[p.classId]!);
     this.progress(from + (1 - from) * 0.45);
     await nextFrame();
-    await this.warm(w, CAST[opts.kind]);
+    await this.warm(w, castOf(opts.kind, level));
   }
 
   /** The place of a run. Where nobody has named a seed the ringers rather ask for something else than the last time. */

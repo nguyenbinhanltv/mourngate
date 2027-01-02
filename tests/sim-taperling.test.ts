@@ -7,6 +7,7 @@ import { LOCO } from '@/game/sim/enemies';
 import { AI, COMBAT, ENEMIES, WAX } from '@/game/sim/tuning';
 import type { World } from '@/game/sim/world';
 import { arena, dummy, input, only, run, seconds, type ArenaOptions } from './sim-arena';
+import { fight, slay } from './sim-hall';
 
 const ROOM: ArenaOptions['wax'] = [[-20, -20, 20, 20]];
 const waxed = (o: ArenaOptions = {}): World => arena({ wax: ROOM, ...o });
@@ -19,6 +20,7 @@ function fell(w: World, at: readonly (readonly [number, number])[], dtype: numbe
     strikeCircle(w, x, z, 0.1, setBlow(Slot.Basic, 1, dtype, 0, 0));
   }
 }
+const strikeFrost = (w: World): number => (strikeCircle(w, 0, 8, 1, setBlow(Slot.Basic, 1, DamageType.Frost, 0, 0)), 1);
 const alive = (w: World, type: number): number[] => Array.from(w.enemies.life.keys()).filter((i) => w.enemies.life[i] === Life.Alive && w.enemies.type[i] === type);
 const lying = (w: World): number => Array.from(w.enemies.life.keys()).filter((i) => w.enemies.life[i] === Life.Dying && w.enemies.deathT[i]! < COMBAT.corpseTime).length;
 const lumps = (w: World, state: number): number => w.wax.state.reduce((n, s, k) => n + +(s === state && w.wax.lump[k] === 1), 0);
@@ -58,6 +60,18 @@ describe('a Taperling', () => {
     run(w, still(), seconds(WAX.lump.deaf) + 1);
     strikeCircle(w, 0, 8, 1, setBlow(Slot.Basic, 1, DamageType.Physical, 0, 0));
     expect(w.wax.used).toBe(0);
+  });
+  it('lies as long as its wick can burn, however often the hero turns its wax', () => {
+    const w = waxed();
+    fell(w, [[0, 8]], DamageType.Frost);
+    let burning = 0;
+    for (let s = 0; s < seconds(40); s++) {
+      // Frost again each time the wick is about to go out.
+      if (lumps(w, Soft) && w.wax.t[0]! < 0.1) burning += strikeFrost(w);
+      run(w, still(), 1);
+      if (w.wax.used) expect(lying(w)).toBe(1);
+    }
+    expect(burning).toBeGreaterThan(3);
   });
   it('leaves nothing but a body where the level has no wax', () => {
     const w = arena();
@@ -152,4 +166,14 @@ it('is named to whoever it slays', () => {
   const log = run(w, still(), seconds(5));
   expect(only(log, Ev.HeroDeath)).toHaveLength(1);
   expect(killerOf(w.run.killer)).toMatchObject({ name: 'Taperling' });
+});
+
+it('a great enemy takes the candles of his escort with him: nobody rises from them when the fight is won', () => {
+  const w = fight(0);
+  w.wax.on = true;
+  const { x, z } = { x: w.enemies.x[w.boss]!, z: w.enemies.z[w.boss]! + 6 };
+  for (const [dx, dz] of [[0, 0], [1, 0], [0.5, 1]] as const) dummy(w, x + dx, z + dz, { type: EnemyType.Taperling });
+  slay(w, w.boss);
+  const log = run(w, still(), seconds(WAX.lump.seconds + 1));
+  expect([alive(w, EnemyType.Taperling).length, w.wax.used, only(log, Ev.Wax).filter((e) => e.a === WaxBeat.Merge).length]).toEqual([0, 0, 0]);
 });
