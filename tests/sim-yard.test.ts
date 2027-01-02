@@ -15,6 +15,7 @@ import { beforeThen, counts, lately, openYard, sinceFirst, Tally, trialSeconds }
 import { EquipSlot, type Profile } from '@/game/systems/items';
 import { buildYard } from '@/game/systems/levels/yard';
 import { createProfile } from '@/game/systems/profile';
+import { SetId } from '@/game/systems/item-sets';
 import { createStats, type HeroStats } from '@/game/systems/stats';
 import { computeStats } from '@/game/systems/stats-compute';
 import { applyDifficulty } from '@/game/systems/tiers';
@@ -211,7 +212,7 @@ describe('the tally', () => {
     expect(damage.reduce((n, d) => n + d.amount, 0) / dealt).toBeCloseTo(1, 1);
     expect(damage.some((d) => d.name === 'Burning')).toBe(true);
     expect(bestHit.amount).toBeGreaterThan(0);
-    expect(dealt / (long.w.yard.last * FIXED_DT)).toBeCloseTo(sinceFirst(long.w));
+    expect(dealt / (long.w.yard.blow.steps * FIXED_DT)).toBeCloseTo(sinceFirst(long.w));
   });
 
   /** One blow of a known size. */
@@ -258,9 +259,62 @@ describe('the tally', () => {
     expect(v.w.yard.state).toBe(Tally.Runs);
     // As if he had never stopped.
     expect(trialSeconds(v.w)).toBeCloseTo(clock + 6, 1);
-    expect(sinceFirst(v.w)).toBeCloseTo(7200 / (v.w.yard.last * FIXED_DT), 0);
-    expect(v.w.yard.last * FIXED_DT).toBeCloseTo(clock + 5.5, 1);
+    expect(sinceFirst(v.w)).toBeCloseTo(7200 / (v.w.yard.blow.steps * FIXED_DT), 0);
+    expect(v.w.yard.blow.steps * FIXED_DT).toBeCloseTo(clock + 5.5, 1);
     expect(lately(v.w)).toBeCloseTo(600, -2);
+  });
+
+  // Fire and wounds last longer than the break is short: they made a trial of 8 s a quarter weaker when he stopped.
+  it.each([[ClassId.Penitent, 30, 8], [ClassId.Penitent, 50, 30], [ClassId.Rimebinder, 30, 8], [ClassId.Rimebinder, 50, 30]])('a break does not lower the number: class %i, level %i, %i s', (classId, level, seconds) => {
+    const v = near(visit(typicalHero(level, classId, 2, 1).profile, { tier: 2 }));
+    let stroke = { damage: 0, all: 0, late: 0 };
+    const each = (w: World): void => {
+      if (w.hero.state === HeroState.Attack && w.run.damage > stroke.damage) stroke = { damage: w.run.damage, all: w.run.damage / (w.yard.steps * FIXED_DT), late: lately(w) };
+    };
+    play(v, seconds, { each });
+    play(v, 1, { idle: true, each });
+    const shown: number[] = [];
+    play(v, 20, { idle: true, each: (w) => shown.push(sinceFirst(w)) });
+    expect(v.w.yard.state).toBe(Tally.Rests);
+    // It is never lower on the way either, and what was still flying adds only a little.
+    expect(Math.min(...shown) / stroke.all).toBeGreaterThan(0.9999);
+    expect(sinceFirst(v.w) / stroke.all).toBeLessThan(1.1);
+    expect(lately(v.w) / stroke.late).toBeGreaterThan(0.9);
+  });
+
+  it('counts the whole of a storm that he watches', () => {
+    const v = near(visit(typicalHero(50, ClassId.Rimebinder, 2, 1).profile, { tier: 2 }));
+    v.input.aimX = YARD.x;
+    v.input.aimZ = YARD.z;
+    v.input.pressed = 1 << Slot.Ultimate;
+    stepWorld(v.w, v.input, FIXED_DT);
+    play(v, 16, { idle: true });
+    expect(v.w.yard.state).toBe(Tally.Rests);
+    expect(trialSeconds(v.w)).toBeGreaterThan(5);
+    expect(sinceFirst(v.w) * trialSeconds(v.w)).toBeCloseTo(v.w.run.damage);
+  });
+
+  it('does not call the same build better because the last trial ended with a rest', () => {
+    const v = near(visit(typicalHero(30, ClassId.Penitent, 2, 1).profile, { tier: 2 }));
+    play(v, 30);
+    play(v, 15, { idle: true });
+    begin(v);
+    play(v, 31);
+    expect(sinceFirst(v.w) / beforeThen(v.w)).toBeGreaterThan(0.96);
+    expect(sinceFirst(v.w) / beforeThen(v.w)).toBeLessThan(1.04);
+  });
+
+  it('says the same when he stops to read it', () => {
+    const v = near(visit(typicalHero(30, ClassId.Penitent, 2, 1).profile, { tier: 2 }));
+    play(v, 30);
+    begin(v);
+    play(v, 8);
+    const said: number[] = [];
+    play(v, 12, { idle: true, each: (w) => said.push(sinceFirst(w) / beforeThen(w)) });
+    expect(v.w.yard.state).toBe(Tally.Rests);
+    // A swing that had begun may still land in the first half second.
+    const later = said.slice(30);
+    expect(Math.max(...later) / Math.min(...later)).toBeLessThan(1.03);
   });
 
   it('remembers the last finished trial, one for each kind of company', () => {
@@ -272,7 +326,7 @@ describe('the tally', () => {
       }
     };
     trial(100, 9);
-    const first = 900 / (v.w.yard.last * FIXED_DT);
+    const first = 900 / (v.w.yard.blow.steps * FIXED_DT);
     begin(v);
     expect([...v.w.yard.before]).toEqual([first, 0]);
     expect([trialSeconds(v.w), v.w.run.damage, v.w.run.maxHit]).toEqual([0, 0, 0]);
@@ -295,9 +349,9 @@ describe('the tally', () => {
     const v = visit();
     // Strong in the first seconds, as every hero is with all his skills ready.
     const trial = (seconds: number): void => {
-      for (let s = 0; s < seconds; s++) {
-        blow(v, s < 4 ? 2000 : 200);
-        play(v, 1, { idle: true });
+      for (let s = 0; s < seconds; s += 0.25) {
+        blow(v, s < 4 ? 500 : 50);
+        play(v, 0.25, { idle: true });
       }
     };
     trial(20);
@@ -383,14 +437,54 @@ describe('nothing flatters the number', () => {
     expect(left - h.cooldown[Slot.Guard]!).toBeCloseTo(trialSeconds(v.w) - clock, 1);
   });
 
-  it('a break brings back neither cooldowns nor resource', () => {
-    const v = hero();
-    let last = { cooldown: 0, resource: 0 };
-    play(v, 12, { each: (w) => { if (w.yard.last === w.yard.steps) last = { cooldown: w.hero.cooldown[Slot.Ultimate]!, resource: w.hero.resource }; } });
-    play(v, 20, { idle: true, each: (w) => { if (w.yard.last === w.yard.steps && w.yard.state === Tally.Runs) last = { cooldown: w.hero.cooldown[Slot.Ultimate]!, resource: w.hero.resource }; } });
+  it.each([ClassId.Penitent, ClassId.Rimebinder])('a break brings back neither cooldowns nor resource nor life: class %i', (classId) => {
+    const v = near(visit(typicalHero(30, classId, 2, 1).profile, { tier: 2 }));
+    v.stats.set = SetId.tallow;
+    const now = ({ hero: h }: World): number[] => [h.cooldown[Slot.Ultimate]!, h.resource, h.hp];
+    /** The hero at every blow of this trial, by the seconds of the clock. */
+    const then = new Map<number, number[]>();
+    const each = (w: World): void => void (w.yard.state === Tally.Runs && then.set(w.yard.steps, now(w)));
+    play(v, 12, { each });
+    play(v, 20, { idle: true, each });
     expect(v.w.yard.state).toBe(Tally.Rests);
-    expect(v.w.hero.cooldown[Slot.Ultimate]).toBe(last.cooldown);
-    expect(v.w.hero.resource).toBe(last.resource);
+    // He has what he had at the moment to which the clock went back.
+    expect(now(v.w)).toEqual(then.get(v.w.yard.steps));
+    expect(v.w.hero.cooldown[Slot.Ultimate]).toBeGreaterThan(0);
+  });
+
+  it('gives no more potions in one trial than the road would, also to a set that pays with life', () => {
+    const v = hero();
+    v.stats.set = SetId.tallow;
+    begin(v);
+    v.input.held = 0;
+    for (let s = 0; s < 60 / FIXED_DT; s++) {
+      const h = v.w.hero;
+      h.hp = Math.min(h.hp, v.stats.maxHp * 0.5);
+      damageEnemy(v.w, 0, 1, 0, 0, 0, 0, 0, Source.Thorns);
+      v.input.pressed = h.cooldown[Slot.Potion] === 0 ? 1 << Slot.Potion : 0;
+      stepWorld(v.w, v.input, FIXED_DT);
+      v.w.events.clear();
+    }
+    expect([v.w.run.potions, v.w.hero.charges[Slot.Potion]]).toEqual([v.stats.potionMax, 0]);
+    begin(v);
+    expect(v.w.hero.charges[Slot.Potion]).toBe(v.stats.potionMax);
+  });
+
+  it('a potion that he drinks in a break comes back, and heals nothing in the trial', () => {
+    const v = hero();
+    play(v, 8);
+    play(v, 20, { idle: true });
+    expect(v.w.yard.state).toBe(Tally.Rests);
+    const { hero: h } = v.w;
+    const was = [h.charges[Slot.Potion], h.cooldown[Slot.Potion], h.potionT, h.hp];
+    for (let k = 0; k < 5; k++) {
+      v.input.pressed = 1 << Slot.Potion;
+      h.hp = v.stats.maxHp * 0.5;
+      stepWorld(v.w, v.input, FIXED_DT);
+      v.w.events.clear();
+    }
+    expect(v.w.run.potions).toBeGreaterThan(0);
+    expect([h.charges[Slot.Potion], h.cooldown[Slot.Potion], h.potionT, h.hp]).toEqual(was);
   });
 
   it.each([ClassId.Penitent, ClassId.Rimebinder])('a break never leaves him without a blow to go on with: class %i', (classId) => {

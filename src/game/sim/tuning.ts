@@ -705,6 +705,8 @@ export const YARD = {
   window: 5,
   /** Seconds without damage after which the tally rests. Burning and bleeding are damage too. */
   rest: 4,
+  /** What he has begun strikes on without him for this long at most, seconds: the longest storm, and the way to it. */
+  outlasts: 10,
   /** A trial shorter than this is not compared with another one, seconds. */
   least: 5,
   /** A trial is compared second by second with the one before for this long, seconds. Afterwards luck and the order of the skills have evened out. */

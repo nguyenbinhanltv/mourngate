@@ -1,5 +1,5 @@
 import { FIXED_DT } from '../core/constants';
-import { Anim, EnemyState, EnemyType, HeroState, Slot, SLOT_COUNT, Tier } from '../core/ids';
+import { Anim, EnemyState, EnemyType, HeroState, SLOT_COUNT, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
 import { createStats, type HeroStats } from '../systems/stats';
 import { endBuff } from './combat';
@@ -9,7 +9,7 @@ import { resetHero } from './hero';
 import { Source } from './ledger';
 import { freeProjectile } from './projectiles';
 import { YARD } from './tuning';
-import type { World } from './world';
+import type { HeroSim, World } from './world';
 
 /**
  * The practice yard: a puppet that cannot die, and a tally of what the hero does to it. It answers "is this ring better?",
@@ -23,13 +23,20 @@ export const Tally = { Ready: 0, Drawn: 1, Runs: 2, Rests: 3 } as const;
 const stepsOf = (seconds: number): number => Math.round(seconds / FIXED_DT);
 const WINDOW = stepsOf(YARD.window);
 const REST = stepsOf(YARD.rest);
-/** Steps of damage kept: the window, and the break that is taken off its end, with its first step. */
-const KEPT = WINDOW + REST + 1;
+const OUTLASTS = stepsOf(YARD.outlasts);
+/** Steps of damage kept: the window, and what may be taken off its end for a break, with its first step. */
+const KEPT = WINDOW + OUTLASTS + REST + 1;
 const SECOND = stepsOf(1);
 
 const FIELDS = Object.keys(createStats()) as (keyof HeroStats)[];
 /** Numbers a build consists of: all stats, and the class. */
 const BUILD_SIZE = Object.values(createStats()).reduce<number>((n, v) => n + (typeof v === 'number' ? 1 : (v as ArrayLike<number>).length), 1);
+
+/** A blow with which the trial may end: steps and damage of the trial up to it, and the hero as it left him. */
+function createMark() {
+  return { steps: 0, damage: 0, cooldown: new Float32Array(SLOT_COUNT), cooldownMax: new Float32Array(SLOT_COUNT), charges: new Uint8Array(SLOT_COUNT), resource: 0, life: 0, healing: 0 };
+}
+type Mark = ReturnType<typeof createMark>;
 
 export function createYard() {
   return {
@@ -37,8 +44,10 @@ export function createYard() {
     open: 0,
     /** 1 while the six small puppets hang around the one in the middle, and what is wanted from the next trial on. */
     group: 0, wanted: 0,
-    /** Tally, steps the trial counts, those of them up to the last blow, and steps since anything was hurt or begun. */
-    state: Tally.Ready as number, steps: 0, last: 0, idle: 0,
+    /** Tally, steps and damage that the trial counts, and steps since anything was hurt or begun. */
+    state: Tally.Ready as number, steps: 0, damage: 0, idle: 0,
+    /** The last blow of any kind, and the last one that fell while he was striking. */
+    blow: createMark(), stroke: createMark(),
     /** 1: the next step begins anew. The interact key, the page and a changed build ask for it. */
     due: 0,
     seed: 0,
@@ -49,8 +58,6 @@ export function createYard() {
     before: new Float64Array(2), beforeT: new Float64Array(2),
     /** Damage per second since the first blow at the end of every second of this trial, and of those two. */
     course: new Float64Array(YARD.course), past: new Float64Array(YARD.course * 2),
-    /** The hero as the last blow left him: what a break gives back is taken away again. */
-    kept: { cooldown: new Float32Array(SLOT_COUNT), cooldownMax: new Float32Array(SLOT_COUNT), charges: new Uint8Array(SLOT_COUNT), resource: 0 },
     /** The build of this trial. */
     build: new Float64Array(BUILD_SIZE),
   };
@@ -69,11 +76,19 @@ export function openYard(w: World, seed: number = YARD.seed): void {
 
 /** Seconds the trial counts. */
 export const trialSeconds = (w: World): number => w.yard.steps * FIXED_DT;
+const rate = (m: Mark): number => m.damage / Math.max(YARD.shortest, m.steps * FIXED_DT);
+/**
+ * The blow with which the trial ends, if it ends now. Fire, wounds and storms go on when he has stopped, and most of them are
+ * weaker than he is: they would drag the number down in every break. Then his last stroke is the end.
+ */
+function endOf({ blow, stroke }: YardSim): Mark {
+  return blow.steps - stroke.steps <= OUTLASTS && rate(stroke) > rate(blow) ? stroke : blow;
+}
 /**
  * Damage per second from the first blow to the last one. What has passed since then is not in it: otherwise the number would
  * sink between two blows, and a trial that still runs would always look weaker than one that is over.
  */
-export const sinceFirst = (w: World): number => w.run.damage / Math.max(YARD.shortest, w.yard.last * FIXED_DT);
+export const sinceFirst = (w: World): number => rate(endOf(w.yard));
 /** Damage per second of the last YARD.window seconds. */
 export function lately(w: World): number {
   const { steps, dealt } = w.yard;
@@ -83,14 +98,14 @@ export function lately(w: World): number {
   return sum / Math.max(YARD.shortest, (steps - from) * FIXED_DT);
 }
 /** Long enough to be compared with another one. */
-export const counts = (w: World): boolean => w.yard.last * FIXED_DT >= YARD.least;
+export const counts = (w: World): boolean => endOf(w.yard).steps * FIXED_DT >= YARD.least;
 /**
  * `sinceFirst` of the last finished trial when it was as old as this one is now, 0 = there was none. A trial begins with
  * every skill ready, so its first seconds are its strongest: a short one beside the whole of a long one would always look better.
  */
 export function beforeThen(w: World): number {
   const y = w.yard;
-  const t = trialSeconds(w);
+  const t = endOf(y).steps * FIXED_DT;
   const k = Math.floor(t);
   if (k < 1 || k >= Math.min(YARD.course, Math.floor(y.beforeT[y.group]!))) return y.before[y.group]!;
   const at = y.group * YARD.course + k;
@@ -116,9 +131,10 @@ export function stepYard(w: World): void {
   }
   if (y.state === Tally.Runs) {
     y.dealt[y.steps++ % KEPT] = dealt;
+    y.damage += dealt;
     if (dealt > 0) {
-      y.last = y.steps;
-      keepHero(w);
+      mark(w, y.blow);
+      if (strikes) mark(w, y.stroke);
     }
     if (y.steps % SECOND === 0 && y.steps / SECOND <= YARD.course) y.course[y.steps / SECOND - 1] = sinceFirst(w);
   }
@@ -126,13 +142,13 @@ export function stepYard(w: World): void {
     // Nothing came of it: the tally is where it was before.
     if (y.state === Tally.Drawn) y.state = Tally.Ready;
     else if (y.state === Tally.Runs) {
+      const end = endOf(y);
       y.state = Tally.Rests;
-      y.steps = y.last;
+      y.steps = end.steps;
+      y.damage = end.damage;
     }
   }
-  if (y.state === Tally.Ready || y.state === Tally.Rests) recallHero(w);
-  // No potion drops here. Nothing in the yard hurts him either, so this changes no number.
-  else if (h.cooldown[Slot.Potion]! <= 0) h.charges[Slot.Potion] = h.chargesMax[Slot.Potion]!;
+  if (y.state === Tally.Ready || y.state === Tally.Rests) recallHero(h, endOf(y));
 }
 
 /** Ends the trial, and remembers it when it was long enough. Everything is ready again, and everybody hangs as at first. */
@@ -140,11 +156,11 @@ function beginAnew(w: World): void {
   const y = w.yard;
   if (counts(w)) {
     y.before[y.group] = sinceFirst(w);
-    y.beforeT[y.group] = y.last * FIXED_DT;
+    y.beforeT[y.group] = endOf(y).steps * FIXED_DT;
     y.past.set(y.course, y.group * YARD.course);
   }
   y.group = y.wanted;
-  y.due = y.state = y.steps = y.last = y.idle = y.seen = 0;
+  y.due = y.state = y.steps = y.damage = y.idle = y.seen = 0;
   w.run.damage = w.run.maxHit = 0;
   w.run.maxHitBy = Source.None;
   w.run.bySource.fill(0);
@@ -152,7 +168,8 @@ function beginAnew(w: World): void {
   for (let i = 0; i < w.projectiles.cap; i++) freeProjectile(w, i);
   for (let i = 0; i < w.hazards.cap; i++) freeHazard(w, i);
   refreshHero(w);
-  keepHero(w);
+  mark(w, y.blow);
+  mark(w, y.stroke);
   w.rng.reseed(y.seed);
   hang(w);
 }
@@ -176,21 +193,25 @@ function refreshHero(w: World): void {
   resetHero(w);
 }
 
-function keepHero(w: World): void {
-  const h = w.hero;
-  const { kept } = w.yard;
-  kept.cooldown.set(h.cooldown);
-  kept.cooldownMax.set(h.cooldownMax);
-  kept.charges.set(h.charges);
-  kept.resource = h.resource;
+/** Writes the trial and the hero down as they are after this step. */
+function mark({ hero: h, yard: y }: World, m: Mark): void {
+  m.steps = y.steps;
+  m.damage = y.damage;
+  m.cooldown.set(h.cooldown);
+  m.cooldownMax.set(h.cooldownMax);
+  m.charges.set(h.charges);
+  m.resource = h.resource;
+  m.life = h.hp;
+  m.healing = h.potionT;
 }
-function recallHero(w: World): void {
-  const h = w.hero;
-  const { kept } = w.yard;
-  h.cooldown.set(kept.cooldown);
-  h.cooldownMax.set(kept.cooldownMax);
-  h.charges.set(kept.charges);
-  h.resource = kept.resource;
+/** What a break gives back is taken away again. Life too: there is a set that pays with it. */
+function recallHero(h: HeroSim, m: Mark): void {
+  h.cooldown.set(m.cooldown);
+  h.cooldownMax.set(m.cooldownMax);
+  h.charges.set(m.charges);
+  h.resource = m.resource;
+  h.hp = m.life;
+  h.potionT = m.healing;
 }
 
 /** Writes down what the hero is made of. True when that is something else than a step ago. */
