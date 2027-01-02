@@ -28,6 +28,7 @@ Later releases. The owner decided that every finished piece of work goes to `mai
 | 7: three rooms, An Open Grave, The Last Measure, a shape for every helm and chest (2027-01-02, 04:50) | 6 minutes | 516 of 516 files, 43.0 MB as sent | title, combat, boss, loot, panels, runs, daily, perf: 8 of 8; WebGL 2 title, combat: 2 of 2 |
 | 8: rounds 11 to 20, blows from inside the picture and heroes who hold their weapons (2027-01-02, 05:27) | 7 minutes | 516 of 516 files, 43.0 MB as sent | title, walk, combat, boss, loot, panels, runs, daily: 8 of 8; WebGL 2 title, combat: 2 of 2 |
 | 11 and 12: the mantle of the Rimebinder lies under the cloak, new pictures of the heroes in the character panel (2027-01-02, 09:50) | 8 minutes | 516 of 516 files, 43.0 MB as sent | 7 of 7, then 5 of 5 |
+| 13: a hero in a file, help of one's own choice, less blood, the practice yard, copies for portals, and the small server for the first time (2027-01-02, 12:54) | 8 minutes | 518 of 518 files, 43.2 MB as sent | title, combat, yard, file, panels, runs, daily: 7 of 7. Of the server: its volume is bound, strangers get 403, nonsense 400, 200 kB 413; a message sent from outside is read with the owner's command; a visit in a usual browser is counted |
 
 The first try of release 3 stopped before the image: a test that needs 29 s on GitHub's machine had a limit of 30 s, passed on the pull request and failed on `main`. The page kept the old version meanwhile. A test that takes long there gets at least three times its measured time.
 
