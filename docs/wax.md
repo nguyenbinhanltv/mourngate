@@ -51,7 +51,7 @@ For the player in one sentence: **strike what still burns, but not with fire.** 
 | `World.wax` | the pool, 96 rows, made in `createWorld`. A full one gives up the set pool with the least time left, then the soft one |
 | `core/ids.ts` | `WaxState`, `WaxBeat` (what `Ev.Wax` tells in `a`), `WaxFlag`. `v` is the radius; of a merge `w` is the number of lumps |
 | `render/wax-view.ts` | one draw for all pools and wicks, nothing while none lies. It keeps a pool for 0.4 s after the rules have dropped it, and lets lumps flow together when a Clot rises |
-| `vfx/system.ts`, `waxTurns` | smoke of a wick, shards, frost over a pool. Who is made of wax splashes wax, with or without "less blood" |
+| `vfx/system.ts`, `waxTurns` | the last sparks and the smoke of a wick, shards, frost that runs in from the rim, drops thrown out of a fresh pool and into a merge. Who is made of wax splashes wax, with or without "less blood"; a Clot without fire (`waxsplash`, variant 2) |
 | `views.ts` | marks of wax on the floor are left out inside the rectangles: what slows must not look like what does not |
 | `sim/bot.ts` | `BOT.cost.warm`: soft wax is a third as bad as a lasting danger. It does **not** learn to put out wicks. A number that holds only for a clever bot says nothing about people |
 | `ui/debug.ts` | Waxen, Pour wax, Melt, Set, Wax |
@@ -59,12 +59,12 @@ For the player in one sentence: **strike what still burns, but not with fire.** 
 
 **The hooks.** `strikeWedge` and the chains (`combat.ts`), areas (`hazards.ts`) and missiles (`projectiles.ts`) of the hero tell the wax what they touch; `kill` tells it who died and of what. An area with neither damage nor ailment is no blow and is not heard. Whoever adds a new way to strike has to call `waxHears` too.
 
-**How it looks (s).** Gloss and movement say soft, cracks and stillness say firm, so it reads without colour. 20 pools in grey, drawn at random places and named before the key was opened: 20 right. But the one who named them had built them. (o) Somebody else should do it again.
+**How it looks (s).** Gloss and movement say soft, cracks and stillness say firm, so it reads without colour. 20 pools in grey, drawn at random places and named before the key was opened: 20 right. But the one who named them had built them. Done again on 2027-01-02 by the builder of the bodies, 16 in grey and 16 in colour, some half under the panels of the HUD: all 32 right. He had not built the pools, but he had looked at them for a day. (o) Somebody who has never seen them should do it once.
 
 Changed after a look at the game:
 
 * The wick stands above the body and its depth is pulled 0.45 m forward. At first the fallen Taperling hid it, and nobody could have seen what still burns.
-* Who is made of wax does not fall over but sinks into his own pool (motion `sink` in `character-loader.ts`). The models should do the same, for the same reason.
+* Who is made of wax does not fall over but sinks into his own pool, the models as well as the stand-ins (motion `sink` in `character-loader.ts`).
 * Soft wax is greyer than planned (`#93805c`). Beside the fire of a vat the first brown turned orange, and orange-red is for danger.
 * Its gloss is painted as thin bent lines. Lamps are no lights for what lies on the floor (`render/lights.ts`).
 
@@ -87,11 +87,34 @@ A Clot is a rare sight here, and the Rimebinder hardly ever meets one: her frost
 
 **Cost:** `stepWax` takes 0.0006 ms with a full pool. Nothing is allocated. 40 pools are one draw more, and the first one compiles nothing.
 
-## 5. Still to make for these two
+## 5. Bodies and sounds
 
-* **Models**: `taperling.glb` (5,000 triangles, at most 6,000, about 0.9 MB) and `clot.glb` (9,000, at most 12,000, 1.1 MB). Until then both are figures out of code. When a file is there: take its name out of `UNMADE` in `scripts/asset-manifest.ts`, write its row in `export-spec.ts` and `CHARACTER_BUDGET`, and `tests/late.test.ts` checks the rest.
-  The Taperling is a candle with legs: thin, old and sooty, a bent pale tip, one small light. **Nothing of a child.** The Clot is as broad as high, with three to six dead wicks at odd angles. `Attack1` of the one strikes with the tip, `Attack2` of the other slams.
-* **Sounds**: all are borrowed (`WAX_SOUND`, `ATTACKS`, `DEATH` and `VOICE` in `audio/cues.ts`). First a voice for the merge. It happens behind the player, so he has to hear it.
+**Bodies.** `tools/blender/characters/taperling.py` and `clot.py` (looks in `art-bible.md`, section 3). 4,604 and 8,552 triangles, 0.53 and 0.93 MB, fetched only for a floor with wax works, both before the first step on it: a Clot is on no list of spawns (`WAXEN` in `views.ts`).
+
+* **What melts changes its size.** A pose can say `swell_<bone>`: how much a bone and all it carries grows across and along. The heap spreads when it comes down and draws itself together before it rises. The bake of the crowd takes scales as they are.
+* **The last pose of a death stays.** The Taperling runs down through the floor until 0.19 m of it look out, and there `wax-view.ts` draws the wick. Whoever changes one of the two has to change the other (`STUB`, `LOOK.flame.foot`). The Clot sinks to a low mound in the pool that it pours.
+* **The heap is weighted by height**, not by the nearest bone. Every part of a heap is equally far from every bone in it, and a curtain of runs tore when an arm rose. Its two limbs are parts of their own.
+
+What changed after looking at it in the game, six rounds beside all the others, in colour and in grey: the first Clot was a dark crab with gun barrels for candles. Now the ends of its candles are nearly flat and the palest thing on it, they stand more upright, and the tallow is lighter and less red. The next one had a face by accident. The stub of the Taperling took three. Pressed flat it was a black cog; sunk into the floor it was a black pot with a hole, and only the film of a whole fight showed it, because twenty of them lie about afterwards. Now the top of the candle is pale as far down as it looks out in the end, its well has hardly any soot, and the last pose flattens it. The pale tip also helps the one that still walks.
+
+**Whole fights, read picture by picture** (the hall of seed 303, both heroes, level 1, a picture every half second):
+
+* Played by the bot there is **no Clot**. All 21 Taperlings run into the first blow and fall within half a second, and the next blow puts out every wick. That is the 0.03 to 0.60 Clots a run of section 4, seen from near.
+* So the Clots were filmed with the candles felled by hand and the hero standing still until three had risen. Each is a heap of candles at once, and its circle is easy to read. Three side by side run into one mass: one sees that it is many, but not how many.
+* Beside fire the tallow of a Clot turns the colour of flesh. It stays far from the red of danger, so it was left.
+
+**Sounds.** Sixteen, out of `scripts/bake-audio.ts` like all others, 0.17 MB, in a group of their own (`wax` in `audio/cues.ts`) that is fetched only where wax lies.
+
+| | When | Level |
+|---|---|---|
+| `wax.merge`, 0.72 s later `wax.rise` | a heap rises. Boiling, which nothing else in the game does, then a thud, then clogged throats | On the bus of the warnings, past the crowd, which steps back for it. At 12 m, two beyond the edge of the picture, it is louder than any blow beside the hero (`tests/audio.test.ts`) |
+| `wax.out` | the hero has put out a wick: a snap and a hiss | over the blows, because it is what he should learn |
+| `wax.shatter`, `wax.set`, `wax.thaw` | he breaks, freezes, melts wax | below the blow that did it |
+| `step.wax` | he walks in soft wax: dull, and a short suck when the boot comes out | like other steps. It says "slow" before he has seen why |
+| `enemy.taperling.*` | a wick that spits; no voice | the quietest enemy, there are eight |
+| `enemy.clot.*`, `impact.tallow` | three throats full of wax, a wet slam; a blow into it is dull | like the Hauler |
+
+What the floor does by itself stays silent, but for the merge: pools that set and wicks that burn out alone ask nothing of him.
 
 ## 6. The way on
 

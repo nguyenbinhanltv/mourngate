@@ -12,7 +12,7 @@ Written on 2027-01-02. The owner has chosen groups A, B and C, in this order, al
 
 | | Today (M) |
 |---|---|
-| Common enemies | 4, and the two of wax since B1 was begun |
+| Common enemies | 4, and the two of wax |
 | Great enemies | 2 |
 | Regions | 3 moods, one hand-made road, one kind of undervault |
 | People to talk to, story, tasks that last longer than a run | none |
@@ -60,7 +60,7 @@ The four materials of the art bible give four regions. Each has its own rule in 
 
 | | Feature | What it is, and why | Size |
 |---|---|---|---|
-| B1 | **The Chandlers' Ward** (wax) | A quarter that melts. Fire opens walls of wax and leaves ground that slows; frost makes it hard to walk on again. **Begun**: the rule and the first two enemies are in the undervaults, the quarter itself is not (`wax.md`) | L |
+| B1 | **The Chandlers' Ward** (wax) | A quarter that melts. Fire opens walls of wax and leaves ground that slows; frost makes it hard to walk on again. **Begun**: the rule and the first two enemies, with their models and sounds, are in the undervaults, the quarter itself is not (`wax.md`) | L |
 | B2 | **The Nailworks** (nails) | Foundries with hammers that fall in time. Who knows the beat lets them strike the enemy | L |
 | B3 | **The Undertow** (water) | Halls where the tide comes and goes. At high water one fights on the biers and the pews | L |
 | B4 | **The Field of Bells** (bells) | A snowfield where the fallen bells of the abbey lie. Loud skills wake what sleeps beneath | L |
