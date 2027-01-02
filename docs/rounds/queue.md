@@ -2,13 +2,14 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-21-30`. **Rounds on it:** 9 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7) and 11 to 20 (pull request 9).
+**Branch:** `feat/rounds-21-30`. **Rounds on it:** 10 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7) and 11 to 20 (pull request 9).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 30 | Whole build against the one before round 21 | look | the last round of every ten: it finds what the single votes did not look at |
+| 31 | A new critique: somebody who built nothing of it plays through the pictures and ranks five faults | look | the list of the last one is worked off, and round 30 names no fault on the new side |
+| 32 | The names of the buttons as they are printed on the gamepad in the hand | feature | left over from round 29: every gamepad is shown with A, B, X, Y |
 
 ## Done
 
@@ -43,6 +44,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 27 | The left forearm of the Penitent no longer turns over while he gets up, and his third blow begins with the hand near the hilt | One reviewer, as for an obvious fault: 5 to 0, 4 the same, defect seen 3 times before, 0 after (`votes.md`). Most of the forearm in one frame: 110° to 44° in `spawn`, 105° to 65° in `attack3`. Two numbers in two poses: he lets go of the hilt before the sword swings down and not after it, and the first pose of the blow has the hand half way to the hilt. The repair of round 23 (`calm`) was tried first and made `spawn` worse, 124°: there the hand is held by the hilt, and the forearm has to follow. Only clips are new; body, pictures and events are as before |
 | 28 | A warning shows through the great enemy who stands before it | 34 to 0, 2 the same (`votes.md`). The hero was found already: since rounds 6 and 11 he is drawn in front of Osmund and Wystan, also before the hanging bells. What was missing lay on the floor: half of a cone, or the far side of the ring the hero stood in. Great enemies are drawn first now; while they alone are in the depth buffer every warning is drawn once more, only where something is nearer, so the line lies on them to the pixel and never on the hero, a small enemy or a wall. Where nothing is hidden not one pixel changes. Ground that stays on fire does not show through him: its cracks would be lost among the glowing cracks of his own body |
 | 29 | Buttons of one's own: every action of the gamepad on the button the player wants, the names of loot on RT, and every sign on the screen shows the button while he plays with it | A feature of rules and words, so tests and a played check, no vote. The rules are those of the keys (round 22), from the same functions: two actions never share a button, the page says who had it, only what differs is saved, and Start is the way out as Esc is. While the page asks for a button, the next one is the answer and nothing else, also B, which closes a panel everywhere else. The roadmap had claimed since the beginning that the last device decides which signs are shown; now it is true: action bar, map, places, panels and hints change with the hand, and the mouse or a key brings the keys back. To paint the bar for that took 20 ms, more than a frame; its iron is kept now and the change takes 0.2 ms. Eight tests and the check `pad` of `verify.mjs` on WebGPU and WebGL 2; six rules broken on purpose, each was caught. HUD 49 of 49. The walks through every panel: 0 problems with both; with the gamepad only after the walk itself puts the buttons back, as it did for the keys: it had changed them on the page of controls and then pressed the old ones |
+| 30 | Whole build against the one before round 21 | 16 to 0 with 56 the same, at twenty-four places and moments that no round had looked at; defect seen 11 times before, none after (`votes.md`). Nothing got worse and nothing had to be corrected. Bot, 120 dungeons of the same seeds: the same to the last digit, so who switches nothing on plays by the rules of before. Speed in turn, three runs each, locked at 60 Hz: the slowest frame takes 16.8 ms with both. Code 0.7 % larger. Brightness, contrast, fine detail and edges are inside their limits, at most 2.9 % over all. Reference: pictures 86 of 86, rules 101 of 101, HUD 49 of 49; `light-pillar` passes this time. All 21 browser checks pass on WebGPU and on WebGL 2, and the walks through every panel with keys and with the gamepad find no problem |
 
 ## Open for the owner
 

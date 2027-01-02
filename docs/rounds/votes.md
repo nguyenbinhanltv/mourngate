@@ -477,3 +477,16 @@ vote. A second version left the great enemies alone and followed the baked light
 
 So an edge that is seen makes a pack too bright, and one that keeps to the rule is not seen. The vote against names fallen bodies that glow pale: whoever tries a
 third time must leave out the dead, and should look at the light of the floor instead of the edge of the body. A vote on a change to all enemies needs a still of each great enemy.
+
+## Round 30: the whole build against the one before round 21
+
+Twenty stills of ten kinds of scene and four films of eight pictures, 50 ms apart, at places and in fights that no round had looked at (seeds 15, 16 and, for the films, 17), three judges,
+one pair twice the same; the older side is `7d285e7`. No switch hangs on this vote.
+
+| | Votes | Defect seen |
+|---|---|---|
+| ten rounds against none | 16 to 0, 56 the same | 11 times before, 0 after |
+
+The judges have 4, 8 and 4 to 0. The votes come from Wystan in his yard (5 to 0), the fights in the snow, in the crypt and in the undervaults (3 to 0 each), the empty arena and Osmund (1 to 0
+each). What they name on the old side is the black web of a heavy blow (round 25), by all three and mostly sure, and single pale slabs in the floor (round 21). On foot, in the halls and with the
+second hero they see no difference, and nobody names a fault on the new side or on both.
