@@ -187,7 +187,7 @@ function readProfile(raw: Raw): Profile {
     quality: s.quality === 'low' || s.quality === 'medium' || s.quality === 'high' ? s.quality : 'auto',
     wasd: bool(s.wasd, d.wasd), damageNumbers: bool(s.damageNumbers, d.damageNumbers),
     numberScale: num(s.numberScale, d.numberScale, 0.7, 1.6), warnings: s.warnings === 'clear' ? 'clear' : 'ember', flashes: num(s.flashes, d.flashes, 0.15, 1), keys: readKeys(s.keys), pad: readButtons(s.pad),
-    attackStays: bool(s.attackStays, d.attackStays), namesStay: bool(s.namesStay, d.namesStay),
+    attackStays: bool(s.attackStays, d.attackStays), namesStay: bool(s.namesStay, d.namesStay), blood: bool(s.blood, d.blood),
   };
   const bests = isRaw(raw.bests) ? raw.bests : {};
   for (const kind of RUN_KINDS) {

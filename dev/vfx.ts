@@ -7,7 +7,7 @@
 //   ?web=<n>&sheet=<t>,<t>     the web of Wystan with n nails, seconds after the first one is thrown; &held=1 = he stands in it, &slack=<k> = cord k stays slack
 //   ?load=1                    worst case of the budget, prints timings in window.__load
 //   ?mem=1                     create, warm up, dispose, twice; window.__mem
-// Common: &mood=snow|crypt|boss &gl=1 &floor=snow|stone|wet &dist=1.5 (camera further away) &crop=640x480 (film) &warn=clear (colours of the warnings)
+// Common: &mood=snow|crypt|boss &gl=1 &floor=snow|stone|wet &dist=1.5 (camera further away) &crop=640x480 (film) &warn=clear (colours of the warnings) &blood=0 (ash and wax)
 //   &r= &variant= &power= override the pose, &still=1 takes the line out of it. window.__shown turns true when the picture is final.
 import { GPUTimer, Mesh, MeshStandardNodeMaterial, type CapsuleGeometry } from 'three/webgpu';
 import { mix, positionWorld, smoothstep, float, texture } from 'three/tsl';
@@ -17,8 +17,12 @@ import { DamageType, EnemyType, HazardKind, HazardShape, Life, ProjectileKind, R
 import type { GameSettings } from '@/game/api';
 import { NOISE, U } from '@/game/render/uniforms';
 import { createTelegraphs } from '@/game/render/telegraphs';
+import type { LevelDef } from '@/contracts/level';
+import { createBells } from '@/game/sim/bells';
 import { createBossFight, Web } from '@/game/sim/boss';
 import { cordCount } from '@/game/sim/bosses/wright';
+import { createContract } from '@/game/sim/contracts';
+import { createFallen } from '@/game/sim/fallen';
 import { ENEMIES, WRIGHT_AI } from '@/game/sim/tuning';
 import { createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World } from '@/game/sim/world';
 import { PRESETS } from '@/game/vfx/presets';
@@ -54,14 +58,18 @@ stage.cam.update = (x, z, vx, vz, dt) => {
   c.updateMatrixWorld();
 };
 
+const NOWHERE = {} as LevelDef;
 const world = {
   events: new EventQueue(), tick: 0, time: 0, hitstop: 0, hero: createHeroSim(),
   enemies: createEnemyPool(), projectiles: createProjectilePool(), hazards: createHazardPool(), loot: createLootPool(),
   boss: -1, director: { boss: createBossFight(), mode: 'dungeon' },
+  // No bells, no contract, nobody fallen.
+  level: NOWHERE, bells: createBells(NOWHERE), contract: createContract(NOWHERE), fallen: createFallen(),
 } as unknown as World;
 world.hero.hp = 100;
 
 const vfx = createVfx(stage);
+vfx.setBlood(query.get('blood') !== '0');
 const telegraphs = createTelegraphs(stage);
 telegraphs.setColours((query.get('warn') as GameSettings['warnings'] | null) ?? 'ember');
 

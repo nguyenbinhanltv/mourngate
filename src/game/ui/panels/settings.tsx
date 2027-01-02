@@ -39,6 +39,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Slider label="Screen shake" value={s.shake} onChange={(shake) => set({ shake })} />
         <Slider label="Flashes" hint="Lightning, bursts of light and everything that pulses." value={s.flashes} min={0.15} onChange={(flashes) => set({ flashes })} />
         <Choice label="Warning colours" value={s.warnings} options={WARNINGS} onChange={(warnings) => set({ warnings })} />
+        <Toggle label="Blood" hint="Off: ash and wax fly instead." value={s.blood} onChange={(blood) => set({ blood })} />
         <Toggle label="Damage numbers" value={s.damageNumbers} onChange={(damageNumbers) => set({ damageNumbers })} />
         <Slider label="Size of the numbers" value={s.numberScale} min={0.7} max={1.6} disabled={!s.damageNumbers} onChange={(numberScale) => set({ numberScale })} />
         <Preview settings={s} />

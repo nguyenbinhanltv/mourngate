@@ -48,6 +48,8 @@ export interface EmitSpec {
   glow: number;
   /** Peak cover for `matter`; brightness left at the end for `light`. */
   alpha: number;
+  /** Only blood has it: what flies in its place when the player wants none. */
+  dry?: EmitSpec;
 }
 type Rgb = readonly [number, number, number];
 const _c = new Color();
@@ -62,6 +64,8 @@ const make = (batch: EmitSpec['batch'], shape: number, s: SpecInput): EmitSpec =
 });
 export const matter = (shape: number, s: SpecInput): EmitSpec => make('matter', shape, s);
 export const glowing = (shape: number, s: SpecInput): EmitSpec => make('light', shape, s);
+/** Blood. Without it flies as much ash or wax, as fast and as far, from `dry0` at birth to `dry1`: a blow keeps its weight and only changes its matter. */
+export const wet = (shape: number, s: SpecInput, dry0: number, dry1: number): EmitSpec => ({ ...matter(shape, s), dry: matter(shape, { ...s, c0: dry0, c1: dry1 }) });
 
 /** Library shared by the presets. Sizes are half extents in metres. */
 export const E = {
@@ -89,8 +93,8 @@ export const E = {
   soot: matter(Matter.Puff, { c0: 0x2c1c16, c1: 0x141212, life: [0.7, 1.5], speed: [0.5, 1.8], spread: 0.6, area: 0.3, size: [0.28, 0.5], grow: 2.6, drag: 2, gravity: -0.9, spin: 0.06, alpha: 0.62 }),
   mist: matter(Matter.Puff, { c0: 0xb8dcf2, c1: 0x74a2c6, life: [0.7, 1.5], speed: [0.4, 1.8], spread: 0.3, area: 0.3, size: [0.24, 0.46], grow: 2.6, drag: 2.4, gravity: 0, spin: 0.05, glow: 0.12, alpha: 0.34 }),
   murk: matter(Matter.Puff, { c0: 0x32264e, c1: 0x0e0b18, life: [0.6, 1.4], speed: [0.3, 1.6], spread: 0.5, area: 0.3, size: [0.26, 0.5], grow: 2.4, drag: 2, gravity: -0.5, spin: 0.08, glow: 0.1, alpha: 0.6 }),
-  gore: matter(Matter.Puff, { c0: 0x9c0c1c, c1: 0x3a0408, life: [0.15, 0.27], speed: [2, 5], spread: 0.35, area: 0.08, size: [0.16, 0.28], grow: 2.4, drag: 7, gravity: 1.5, spin: 0.2, glow: 0.2, alpha: 0.8 }),
-  blood: matter(Matter.Drop, { c0: 0x8c0a14, c1: 0x3c0408, life: [0.35, 0.75], speed: [2.5, 7.5], spread: 0.38, area: 0.06, rise: 0.2, size: [0.018, 0.042], grow: 0.8, drag: 0.9, gravity: 13, stretch: 0.35, glow: 0.12, alpha: 0.95 }),
+  gore: wet(Matter.Puff, { c0: 0x9c0c1c, c1: 0x3a0408, life: [0.15, 0.27], speed: [2, 5], spread: 0.35, area: 0.08, size: [0.16, 0.28], grow: 2.4, drag: 7, gravity: 1.5, spin: 0.2, glow: 0.2, alpha: 0.8 }, 0xe2dacd, 0x5a534c),
+  blood: wet(Matter.Drop, { c0: 0x8c0a14, c1: 0x3c0408, life: [0.35, 0.75], speed: [2.5, 7.5], spread: 0.38, area: 0.06, rise: 0.2, size: [0.018, 0.042], grow: 0.8, drag: 0.9, gravity: 13, stretch: 0.35, glow: 0.12, alpha: 0.95 }, 0xd2c8b2, 0x8c826e),
   wax: matter(Matter.Drop, { c0: 0xe8d6a8, c1: 0xb09a6c, life: [0.45, 0.9], speed: [2, 6], spread: 0.6, area: 0.1, rise: 0.3, size: [0.03, 0.065], grow: 0.85, drag: 0.8, gravity: 12, stretch: 0.22, glow: 0.35, alpha: 0.98 }),
   bone: matter(Matter.Chip, { c0: 0xb5aa88, c1: 0x8d8468, life: [0.7, 1.4], speed: [2, 6], spread: 0.6, area: 0.15, rise: 0.4, size: [0.03, 0.075], grow: 0.9, drag: 0.7, gravity: 12, spin: 2.4, alpha: 1 }),
   stone: matter(Matter.Chip, { c0: 0x6a6660, c1: 0x4a4742, life: [0.6, 1.2], speed: [2.5, 6.5], spread: 0.5, area: 0.3, size: [0.03, 0.09], grow: 0.9, drag: 0.6, gravity: 13, spin: 2, alpha: 1 }),

@@ -202,6 +202,8 @@ export class Views {
     this.telegraphs.setColours(s.warnings);
     stage.setWarnings(s.warnings);
     U.flashes.value = s.flashes;
+    // What lies on the ground was made before the switch was turned.
+    if (this.vfx.setBlood(s.blood)) this.decals.clear();
     const quality = s.quality === 'auto' ? (stage.backend === 'webgpu' ? 'high' : 'medium') : s.quality;
     stage.autoResolution = s.quality === 'auto';
     if (stage.quality !== quality) stage.setQuality(quality);

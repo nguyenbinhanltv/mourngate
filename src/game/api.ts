@@ -100,6 +100,8 @@ export interface GameSettings {
   keys: KeyMap;
   /** The same for the buttons of the gamepad. */
   pad: KeyMap;
+  /** False: ash and wax fly and stay on the ground instead of blood. */
+  blood: boolean;
   /** One press starts the basic skill or shows the names of loot and the next one ends it, for whoever cannot hold a key down. */
   attackStays: boolean; namesStay: boolean;
 }
