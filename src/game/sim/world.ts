@@ -281,6 +281,8 @@ export interface HeroInput {
   aimX: number; aimZ: number;
   /** Bit per SkillSlot. */
   held: number; pressed: number;
+  /** One press keeps the basic skill on: it counts as held, but it waits until somebody is in reach. */
+  stays: boolean;
   /** LMB on ground means walk there (click-to-move) unless `stand` (Shift). */
   clickMove: boolean; stand: boolean;
   hoverEnemy: number; hoverLoot: number; hoverStation: number;
@@ -383,6 +385,8 @@ export interface World {
   time: number; tick: number;
   /** A stop of the whole world, seconds: always 0, because hits hold only the enemy they strike (EnemyPool.pause). timeScale for slow motion. */
   hitstop: number; timeScale: number;
+  /** What the screen of the player shows of SIGHT: `narrow` is the share of its width, `near` of all of it, for who has zoomed in. Set by the game, 1 = everything. */
+  view: { narrow: number; near: number };
   hero: HeroSim;
   /** Recomputed by systems/stats.ts whenever gear, level, skills or paragon change. */
   stats: HeroStats;
@@ -437,7 +441,7 @@ export function createHeroSim(): HeroSim {
 
 export function createInput(): HeroInput {
   return {
-    moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, held: 0, pressed: 0, clickMove: false, stand: false,
+    moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, held: 0, pressed: 0, stays: false, clickMove: false, stand: false,
     hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false, interact: false,
   };
 }

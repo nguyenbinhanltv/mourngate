@@ -16,7 +16,9 @@ import {
   alignY, AMBER, BILE, blended, cloneGeometry, DANGER, FROST, GOLD, lift, LIFT, line, litAt, LiveRamp, noise, Order, owned, ramp, rgb, span, ss, TAU, type F, type Look, type Stop, type V2, type V3,
   type V4,
 } from '../vfx/shared';
+import { GREAT_ORDER } from './ahead';
 import { groundHolds, groundUnder } from './ground-field';
+import { BLENDED } from './silhouette';
 import type { Stage } from './types';
 import { U } from './uniforms';
 import { staysInWeb } from './web';
@@ -58,6 +60,9 @@ const OWN_STAYS = 0.5;
 const ROPED = 3;
 /** Seconds the rope takes to come and to go. */
 const ROPE_FADE = 0.6;
+
+/** A warning on the body of a great enemy before it: half width of its line in metres and how hot it is, the field before and behind the front of the wind-up, and the dark seat of the line. */
+const THROUGH = { line: 0.055, heat: 0.5, far: 0.03, near: 0.1, seat: 0.4 } as const;
 
 const Tone = { Danger: 0, Amber: 1 } as const;
 const Soil = { Fire: 0, Poison: 1, Frost: 2, Holy: 3, Ember: 4, Cord: 5 } as const;
@@ -110,11 +115,13 @@ const OVER_HERO = 14;
 
 class Batch {
   readonly mesh: Mesh;
+  /** The same areas on a great enemy who stands before them. */
+  readonly behind: Mesh | null = null;
   private readonly geometry: BufferGeometry;
   private readonly rows: InstancedBufferAttribute[];
   n = 0;
   private readonly order: number;
-  constructor(name: string, private readonly cap: number, order: number, private readonly material: MeshBasicNodeMaterial) {
+  constructor(name: string, private readonly cap: number, order: number, material: MeshBasicNodeMaterial, through: MeshBasicNodeMaterial | null = null) {
     this.geometry = cloneGeometry('ground');
     this.rows = NAMES.map((k) => {
       const a = new InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
@@ -128,7 +135,14 @@ class Batch {
     this.order = order;
     this.mesh.renderOrder = order;
     this.mesh.frustumCulled = false;
-    this.show(0);
+    if (through) {
+      through.forceSinglePass = true;
+      this.behind = new Mesh(this.geometry, through);
+      this.behind.name = `${name} behind somebody`;
+      this.behind.renderOrder = GREAT_ORDER + 1;
+      this.behind.frustumCulled = false;
+    }
+    this.show(0, false);
   }
   add(x: number, z: number, yaw: number, code: number, r: number, r2: number, gap: number, seed: number, wind: number, blast: number, strength: number, thin: number, shape: number): void {
     if (this.n >= this.cap) return;
@@ -146,20 +160,27 @@ class Batch {
       d.setXYZW(k, 0, 0, out, out);
     }
   }
-  private show(n: number): void {
+  private show(n: number, great: boolean): void {
     this.mesh.count = n;
     this.mesh.visible = n > 0;
+    if (this.behind) {
+      this.behind.count = n;
+      this.behind.visible = great && n > 0 && LOOKS.through > 0;
+    }
     this.mesh.renderOrder = this.order + (LOOKS.warnings ? OVER_HERO : 0);
   }
-  flush(): void {
+  /** `great` = a great enemy is there, who may stand before an area. */
+  flush(great = false): void {
     if (this.n > 0) for (const a of this.rows) a.needsUpdate = true;
-    this.show(this.n);
+    this.show(this.n, great);
     this.n = 0;
   }
   dispose(): void {
-    this.mesh.removeFromParent();
+    for (const mesh of [this.mesh, this.behind]) {
+      mesh?.removeFromParent();
+      (mesh?.material as MeshBasicNodeMaterial | undefined)?.dispose();
+    }
     this.geometry.dispose();
-    this.material.dispose();
   }
 }
 
@@ -199,6 +220,12 @@ const fields: Readonly<Record<number, (m: V2, s: V4) => Field>> = {
   [HazardShape.Rect]: (m, s) => ({ d: m.x.abs().sub(s.y).max(m.y.negate()).max(m.y.sub(s.x)) as F, along: m.y.div(s.x) as F, around: m.y.mul(0.13).add(m.x.mul(0.05)) as F }),
 };
 
+/** Three beats in the last fifth of a wind-up. */
+const beatOf = (wind: F): F => {
+  const late = span(wind, 0.8, 1) as F;
+  return late.mul(Math.PI * 5).sin().abs().mul(ss(0, 0.05, late)) as F;
+};
+
 function warningLook(shape: number, m: V2): Look {
   const at = flat4(spot);
   const s = flat4(size);
@@ -223,7 +250,7 @@ function warningLook(shape: number, m: V2): Look {
   const halo = ss(w.mul(-6) as F, 0, d).mul(inside) as F;
 
   const late = span(wind, 0.8, 1) as F;
-  const beat = late.mul(Math.PI * 5).sin().abs().mul(ss(0, 0.05, late)) as F;
+  const beat = beatOf(wind);
   const warns = ss(-0.02, -0.2, blast) as F;
   // A ring on its way is dimmer than its announcement: it crosses the whole picture.
   const travels = thin.mul(ss(0.98, 1, wind)) as F;
@@ -261,6 +288,28 @@ function warningLook(shape: number, m: V2): Look {
   const field = mix(paints.fill.rgb, paints.amberFill.rgb, bomb) as unknown as V3;
   const paint = field.mul(fill).add(paints.seat.rgb.mul(seat).mul(fill.oneMinus())).div(cover.max(1e-3)) as V3;
   return { glow: mix(danger.at(heat), amber.at(heat), bomb) as unknown as V3, paint, alpha: cover.mul(strength) as F };
+}
+
+/** The same area on the body of a great enemy before it: its line without gaps and a breath of the field. The flames stay on the floor. */
+function throughLook(shape: number, m: V2): Look {
+  const at = flat4(spot);
+  const s = flat4(size);
+  const st = flat4(state);
+  const { d, along } = fields[shape]!(m, s);
+  const wind = st.x as F;
+  const thin = st.w as F;
+  const inside = ss(0.03, -0.03, d) as F;
+  const warns = ss(-0.02, -0.2, st.y).mul(st.z) as F;
+  const beat = beatOf(wind);
+  const reached = ss(wind.add(0.05) as F, wind.sub(0.1) as F, along) as F;
+  const heat = line(d, -0.02, THROUGH.line).mul(beat.mul(0.16).add(THROUGH.heat)).mul(warns).clamp(0, 1) as F;
+  const fill = inside.mul(mix(THROUGH.far, THROUGH.near, reached).add(beat.mul(0.04))).mul(thin.oneMinus()) as F;
+  const seat = ss(THROUGH.line * 4, THROUGH.line, d.abs() as F).mul(THROUGH.seat) as F;
+  const cover = fill.oneMinus().mul(seat.oneMinus()).oneMinus() as F;
+  const bomb = at.w.clamp(0, 1) as F;
+  const field = mix(paints.fill.rgb, paints.amberFill.rgb, bomb) as unknown as V3;
+  const paint = field.mul(fill).add(paints.seat.rgb.mul(seat).mul(fill.oneMinus())).div(cover.max(1e-3)) as V3;
+  return { glow: mix(danger.at(heat), amber.at(heat), bomb) as unknown as V3, paint, alpha: cover.mul(warns) as F };
 }
 
 /** A cord on the floor, harmless and matte: `slack` 1 = it lies in a bow, 0 = straight; `laid` = how much of it is there. */
@@ -433,12 +482,13 @@ export function createTelegraphs(stage: Stage): Telegraphs {
   const [{ warnings, soil }, free] = owned(() => {
     const { m, pos, lies } = plot();
     return {
-      warnings: [HazardShape.Circle, HazardShape.Ring, HazardShape.Cone, HazardShape.Rect].map((shape) => new Batch(`warning ${shape}`, WARNINGS, Order.telegraph + 1, blended(warningLook(shape, m), pos, null, lies, true))),
+      warnings: [HazardShape.Circle, HazardShape.Ring, HazardShape.Cone, HazardShape.Rect].map((shape) => new Batch(`warning ${shape}`, WARNINGS, Order.telegraph + 1, blended(warningLook(shape, m), pos, null, lies, true),
+        Object.assign(blended(throughLook(shape, m), pos, null, lies, true), BLENDED, { transparent: false }))),
       soil: new Batch('burning ground', CAP.hazards + NAILS + ROPED + 1, Order.telegraph, blended(soilLook(m, pos), pos, null, lies, true)),
     };
   });
   const nails = new NailWalls();
-  group.add(soil.mesh, ...warnings.map((b) => b.mesh), nails.mesh);
+  group.add(soil.mesh, ...warnings.flatMap((b) => [b.mesh, b.behind!]), nails.mesh);
   stage.layers.fx.add(group);
 
   const ghosts: Ghost[] = Array.from({ length: GHOSTS }, () => ({ age: AFTER, shape: 0, x: 0, z: 0, yaw: 0, r: 1, r2: 0, gap: 0, tone: 0, thin: 0 }));
@@ -589,7 +639,7 @@ export function createTelegraphs(stage: Stage): Telegraphs {
       drawWeb(w.director.boss, dt);
       drawContract(w, dt);
       drawOwn(w, dt);
-      for (const b of warnings) b.flush();
+      for (const b of warnings) b.flush(w.boss >= 0);
       soil.flush();
       nails.flush();
     },

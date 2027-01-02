@@ -49,6 +49,11 @@ describe('the ballot', () => {
     expect(tally(key, fooled)).toMatchObject({ valid: false, changes: { glow: { keep: false } } });
   });
 
+  it('needs two judges who voted, whatever number the ballot was made for', () => {
+    expect(tally(key, [judge(key[0]!, () => 'new'), {}, {}])).toMatchObject({ valid: false, changes: { glow: { keep: false } } });
+    expect(tally(key, [judge(key[0]!, () => 'new'), judge(key[1]!, () => 'new'), {}])).toMatchObject({ valid: true, changes: { glow: { keep: true } } });
+  });
+
   it('reads the lines of a judge, whatever stands around them', () => {
     const v = readVotes('Here are my votes:\n01 | A | high | defect in B | clearer\n| 2 | same | low | none | -\n**03** | b | low | both | dark\n');
     expect(v).toMatchObject({ '01': { side: 'A', high: true }, '03': { side: 'B', defect: 'both' } });

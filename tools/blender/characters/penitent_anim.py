@@ -490,7 +490,7 @@ def combo():
     gather = dict(hips=(9, -28, 0), hips_pos=(-.05, -.09, -.21), spine=(8, -11, 0), chest=(9, -26, 0), head=(-6, 40, 0), foot_L=(.03, .12, 0, 0, 8), foot_R=(-.07, -.22, 0, 0, 44), sw=(-.40, .02, -.30, -146, -2, -40))
     high = dict(hips=(-7, -32, 0), hips_pos=(-.04, -.07, .01), spine=(-9, -15, -4), chest=(-15, -28, -9), neck=(4, 18, 0), head=(4, 46, 0), foot_L=(.03, .24, .18, 18, 6), foot_R=(-.06, -.20, 0, -20, 44), sw=(-.17, .13, .34, -168, 42, -30))
     deep = dict(hips=(24, 28, 0), hips_pos=(.05, .26, -.36), spine=(16, 12, 6), chest=(18, 28, 10), neck=(-6, -10, 0), head=(-26, -30, 0), foot_L=(.06, .70, 0, 0, 14), foot_R=(-.05, -.36, 0, -54, 36), sw=(.29, .36, -.44, 96, -20, 20))
-    c.append(Act('attack3', .7, [(0, {**mix(STANCE, gather, .6), 'sw': (-.40, .10, -.32, -118, -14, -50)}), (.09, gather, 'out'), (.21, high, 'inout'), (.27, {**high, 'chest': (-19, -33, -10), 'sw': (-.18, .10, .39, -176, 47, -30)}, 'linear'),
+    c.append(Act('attack3', .7, [(0, {**mix(STANCE, gather, .6), 'sw': (-.40, .10, -.32, -118, -14, -50), 'grip': .5}), (.09, gather, 'out'), (.21, high, 'inout'), (.27, {**high, 'chest': (-19, -33, -10), 'sw': (-.18, .10, .39, -176, 47, -30)}, 'linear'),
                                  (.33, dict(hips=(6, -4, 0), hips_pos=(.0, .13, -.19), spine=(4, 0, 0), chest=(6, -2, 0), head=(-8, 6, 0), foot_L=(.05, .62, .05, 16, 8), foot_R=(-.05, -.28, 0, -34, 40), sw=(-.13, .53, -.06, -50, 3, -26)), 'in'),
                                  (.42, dict(hips=(19, 17, 0), hips_pos=(.04, .24, -.33), spine=(12, 8, 3), chest=(14, 17, 6), head=(-18, -16, 0), foot_L=(.06, .70, 0, 0, 12), foot_R=(-.05, -.35, 0, -48, 38), sw=(.15, .54, -.30, 44, -18, -18)), 'linear'),
                                  (.52, deep, 'out'), (.70, {**deep, 'hips_pos': (.05, .24, -.385), 'chest': (20, 31, 11), 'sw': (.30, .33, -.46, 107, -24, 20)}, 'out'),
@@ -563,7 +563,7 @@ def body():
                  events=[cue(.0, 'hero.death', 'Socket_Chest'), vfx(.0, 'herodeath'), step(.44)]))
     rest_ = dict(hips=(4, 0, 0), hips_pos=(0, .0, -.49), spine=(12, 0, 0), chest=(14, 0, 0), neck=(8, 0, 0), head=(22, 0, 0), foot_L=(.05, .30, 0, 0, 12), foot_R=(-.03, -.42, .05, -58, 8), sw=(-.03, .44, .26, 0, -86, 10), grip=1.0, open=0.0)
     c.append(Act('spawn', .9, [(0, rest_), (.22, {**rest_, 'chest': (16, 0, 0), 'head': (18, 0, 0)}, 'inout'), (.42, {**rest_, 'hips_pos': (0, .10, -.40), 'chest': (18, 0, 0), 'hips': (14, 0, 0), 'head': (-6, 0, 0)}, 'inout'),
-                               (.70, dict(hips=(1, -8, 0), hips_pos=(0, .04, -.03), spine=(-1, 0, 0), chest=(-6, -2, 0), head=(-8, 10, 0), foot_L=(.04, .22, 0, 0, 12), foot_R=(-.05, -.18, .02, -14, 30), sw=(-.24, .38, -.10, -14, -62, -40), grip=.35, open=.1), 'inout'), (1, {}, 'inout')],
+                               (.70, dict(hips=(1, -8, 0), hips_pos=(0, .04, -.03), spine=(-1, 0, 0), chest=(-6, -2, 0), head=(-8, 10, 0), foot_L=(.04, .22, 0, 0, 12), foot_R=(-.05, -.18, .02, -14, 30), sw=(-.24, .38, -.10, -14, -62, -40), grip=0.0, open=.1), 'inout'), (1, {}, 'inout')],
                  base=STANCE, overlap=.02, springs=SPR, events=[cue(.0, 'hero.respawn', SG), vfx(.0, 'gravespawn'), step(.62)]))
     return c
 

@@ -4,6 +4,7 @@ import type { GameApi } from '../api';
 import { CAP, FIXED_DT, TAU } from '../core/constants';
 import { Ev } from '../core/events';
 import { BellRule, BuffId, EnemyState, Life, Slot, Tier } from '../core/ids';
+import type { Action } from '../core/keys';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { canPay } from '../sim/combat';
@@ -17,7 +18,7 @@ import { Globe, GLOBE, paintGlobeRing, paintHound, paintRinger, RESOURCE_NAMES }
 import { css, FONT, frameTint, HUD_LIGHT, iconCanvas, makeCanvas, noise2, Relief, type Ctx, type Rgb } from './icons';
 import { MessageLog } from './log';
 import { Look } from './look';
-import { drawKeycap, LootLabels, PickupTray } from './loot-labels';
+import { capWidth, drawCap, LootLabels, PickupTray } from './loot-labels';
 import { SidePanel } from './minimap';
 import { Frame, Nameplates, Overlay, TopBar } from './nameplates';
 import { Toasts } from './toasts';
@@ -33,6 +34,8 @@ export interface Hud {
   setVisible(v: boolean): void;
   /** Names of everything on the ground, also of what the loot filter hides (Alt). */
   setLabels(all: boolean): void;
+  /** One press has started the basic skill, or ended it. */
+  setAttack(on: boolean): void;
   /** Opens or closes the large map; returns the new state. */
   toggleMap(open?: boolean): boolean;
   dispose(): void;
@@ -48,20 +51,21 @@ const BUFF = { x: -17.4, y: 83.2, size: 3.6, pitch: 4.03 } as const;
 const ROUND = 4.3;
 /** Key caps under the squares. */
 const KEY = { w: 1.95, h: 2.1, cy: 97.9 } as const;
+/** A word needs a wider cap than a letter, up to that of SPACE beside the evade. */
 /** How far light reaches past a square, half the way to the next one, and past what has more room around it. */
 const HALO = { square: 0.32, free: 0.68 } as const;
 
-/** The six squares from left to right with their keys. */
+/** The six squares from left to right with what their keys do; the last two belong to the mouse, if he has one in his hand. */
 const ORDER = [Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Swap, Slot.Basic, Slot.Core] as const;
-const KEYS = ['Q', 'E', 'R', 'X', 'left', 'right'] as const;
+const KEYS = ['tactical', 'guard', 'ultimate', 'swap', 'basic', 'core'] as const;
 
-interface RoundDef { x: number; y: number; icon: string; key: string; keyX: number; keyW: number; slot: number }
-const EVADE: RoundDef = { x: 26.7, y: 84.6, icon: 'evade', key: 'SPACE', keyX: 20.9, keyW: 4.4, slot: Slot.Evade };
+interface RoundDef { x: number; y: number; icon: string; key: Action; keyX: number; keyW: number; slot: number }
+const EVADE: RoundDef = { x: 26.7, y: 84.6, icon: 'evade', key: 'evade', keyX: 20.9, keyW: 4.4, slot: Slot.Evade };
 const ROUNDS: readonly RoundDef[] = [
-  { x: -26.9, y: 84.6, icon: 'potion', key: 'F', keyX: -21.9, keyW: 1.95, slot: Slot.Potion },
+  { x: -26.9, y: 84.6, icon: 'potion', key: 'potion', keyX: -21.9, keyW: 1.95, slot: Slot.Potion },
   EVADE,
-  { x: -25.8, y: 96.4, icon: 'satchel', key: 'C', keyX: -21.75, keyW: 1.95, slot: -1 },
-  { x: 25.4, y: 96.4, icon: 'map', key: 'M', keyX: 21.5, keyW: 1.95, slot: -1 },
+  { x: -25.8, y: 96.4, icon: 'satchel', key: 'character', keyX: -21.75, keyW: 1.95, slot: -1 },
+  { x: 25.4, y: 96.4, icon: 'map', key: 'map', keyX: 21.5, keyW: 1.95, slot: -1 },
 ];
 
 /** `light`: a rule of a standing bell. Its tile has the colour of its sign on the ground and beats with it. */
@@ -90,6 +94,8 @@ const WORTH_A_GLOW = 3;
 
 /** Seconds a pressed icon stays dark, and the length of the ready ripple. ref: hud-slot-press, hud-ready-flash. */
 const PRESS = 5 / 60;
+/** Light round the basic skill while one press keeps it on. */
+const KEPT: Rgb = [240, 208, 128];
 const FLASH = 0.62;
 /** Below this strength of flashes nothing blinks on and off. */
 const CALM = 0.6;
@@ -128,7 +134,7 @@ class HudView implements Hud {
   private readonly look = new Look();
   private readonly overlay: Overlay;
   private readonly plates: Nameplates;
-  private readonly labels = new LootLabels();
+  private readonly labels = new LootLabels(this.look);
   private readonly text = new CombatText();
   private readonly bar: ActionBar;
   private readonly top: TopBar;
@@ -140,6 +146,7 @@ class HudView implements Hud {
   private world: World | null = null;
   private frame: Frame | null = null;
   private staleSince = -1;
+  private caps = 0;
   private visible = true;
   private lastTick = 0;
   private lag = 0;
@@ -173,6 +180,11 @@ class HudView implements Hud {
   }
   setLabels(all: boolean): void {
     this.labels.showAll = all;
+    if (this.api.profile.settings.namesStay) this.bar.say(all ? 'Loot names stay on' : 'Loot names off');
+  }
+  setAttack(on: boolean): void {
+    this.bar.kept = on;
+    this.bar.say(on ? 'Basic skill stays on' : 'Basic skill off');
   }
   toggleMap(open?: boolean): boolean {
     this.side.map.toggle(open);
@@ -225,7 +237,7 @@ class HudView implements Hud {
 
   /** Settings and window size, also while the HUD is hidden: a title screen can stand still, a fight cannot. */
   private prepare(): void {
-    if (this.look.read(this.api.profile.settings)) this.relook();
+    if (this.look.read(this.api.profile.settings, this.api.onPad)) this.relook();
     // Baking the iron takes a while, so a window that is being dragged keeps the old layout until it rests.
     if (!this.frame || (this.staleSince >= 0 && performance.now() - this.staleSince > 150)) this.layout();
   }
@@ -308,8 +320,15 @@ class HudView implements Hud {
   /** The player changed how danger, light or numbers look. */
   private relook(): void {
     this.el.style.setProperty('--flash', String(this.look.flashes));
+    const moved = this.caps !== this.look.caps;
+    this.caps = this.look.caps;
+    if (moved) this.side.relabel();
     if (!this.frame) return;
     this.text.resize(this.frame.d, this.look.numberScale);
+    if (moved) {
+      this.bar.relabel();
+      this.labels.relabel();
+    }
     this.top.recolor();
     this.side.map.recolor();
   }
@@ -376,6 +395,8 @@ class ActionBar {
   private readonly lifeMeter = new Meter();
   private readonly resourceMeter = new Meter();
   private readonly base = makeCanvas(1, 1);
+  /** What `base` shows without its caps. To bake it costs more than a frame, and the caps change with every reach for the gamepad. */
+  private readonly iron = makeCanvas(1, 1);
   private readonly live = makeCanvas(1, 1);
   private readonly proc = document.createElement('div');
   private readonly buttons: HTMLButtonElement[] = [];
@@ -393,6 +414,8 @@ class ActionBar {
   private xp = -1;
   private buffCount = 0;
   private procT = 0;
+  /** The basic skill goes on by itself: one press has started it. */
+  kept = false;
 
   constructor(parent: HTMLElement, private readonly api: GameApi, private readonly look: Look, toggleMap: () => void) {
     this.life = new Globe(true, look);
@@ -418,6 +441,10 @@ class ActionBar {
     }
   }
 
+  /** The first two skills show the mouse, whatever key lies beside it. */
+  private onMouse(a: Action): boolean { return !this.look.onPad && (a === 'basic' || a === 'core'); }
+  private keyWidth(a: Action): number { return this.onMouse(a) ? KEY.w : capWidth(this.look.cap(a)); }
+
   private readonly x = (x: number): number => (BAR.half + x) * this.d;
   private readonly y = (y: number): number => (y - BAR.top) * this.d;
 
@@ -428,6 +455,8 @@ class ActionBar {
       c.height = Math.ceil(BAR.h * f.d);
       f.place(c, -BAR.half, BAR.top, true);
     }
+    this.iron.canvas.width = this.base.canvas.width;
+    this.iron.canvas.height = this.base.canvas.height;
     for (const [g, x] of [[this.life, -32.5], [this.resource, 32.3]] as const) {
       g.resize(f.d);
       f.place(g.canvas, x - GLOBE.canvas / 2, 91.85 - GLOBE.canvas / 2, true);
@@ -438,15 +467,23 @@ class ActionBar {
       b.style.top = `${f.height - (100 - r.y + ROUND / 2) * f.u}px`;
     });
     this.disc = paintDisc(f.d);
-    const step = BELL_RGB[BellRule.Step]!;
-    const around = (rule: number): { square: HTMLCanvasElement; key: HTMLCanvasElement } =>
-      ({ square: paintHalo(SLOT.w, SLOT.h, 0.1, HALO.square, BELL_RGB[rule]!, f.d), key: paintHalo(KEY.w, KEY.h, 0.3, HALO.free, BELL_RGB[rule]!, f.d) });
-    this.halos = {
-      slots: { [Slot.Core]: around(BellRule.Dead), [Slot.Swap]: around(BellRule.Vow) },
-      round: paintHalo(ROUND, ROUND, ROUND / 2, HALO.free, step, f.d), space: paintHalo(EVADE.keyW, KEY.h, 0.3, HALO.free, step, f.d),
-    };
-    this.paintBase();
+    this.paintIron();
+    this.relabel();
     this.classId = -1;
+  }
+
+  /** Another key or button for something, or the other device in his hands. */
+  relabel(): void {
+    const { d } = this;
+    const step = BELL_RGB[BellRule.Step]!;
+    const around = (light: Rgb, key: Action): { square: HTMLCanvasElement; key: HTMLCanvasElement } =>
+      ({ square: paintHalo(SLOT.w, SLOT.h, 0.1, HALO.square, light, d), key: paintHalo(this.keyWidth(key), KEY.h, 0.3, HALO.free, light, d) });
+    this.halos = {
+      slots: { [Slot.Core]: around(BELL_RGB[BellRule.Dead]!, 'core'), [Slot.Swap]: around(BELL_RGB[BellRule.Vow]!, 'swap'), [Slot.Basic]: around(KEPT, 'basic') },
+      round: paintHalo(ROUND, ROUND, ROUND / 2, HALO.free, step, d), space: paintHalo(EVADE.keyW, KEY.h, 0.3, HALO.free, step, d),
+    };
+    this.paintCaps();
+    this.repaint();
   }
 
   /** A new level: no flash for skills that were still cooling down in the old one. */
@@ -465,7 +502,7 @@ class ActionBar {
   deny(slot: number, reason: number, classId: number): void {
     this.say(reason === 1 ? `Not enough ${RESOURCE_NAMES[classId as keyof typeof RESOURCE_NAMES]}` : slot === Slot.Potion ? 'No draught to drink' : 'Not ready yet');
   }
-  private say(text: string): void {
+  say(text: string): void {
     if (this.proc.textContent !== text) this.proc.textContent = text;
     this.proc.classList.add('is-on');
     this.procT = 1.1;
@@ -493,6 +530,10 @@ class ActionBar {
     this.resourceMeter.name(RESOURCE_NAMES[classId as keyof typeof RESOURCE_NAMES]);
     this.tiles.length = 0;
     for (const slot of ORDER) this.tiles.push(paintTile(SKILLS[classId]![slot]!.id, this.d));
+    this.repaint();
+  }
+  /** Everything that moves is drawn again in the next frame. */
+  private repaint(): void {
     this.keys.fill(-1);
     this.xpKey = -1;
     this.live.clearRect(0, 0, this.live.canvas.width, this.live.canvas.height);
@@ -542,7 +583,8 @@ class ActionBar {
     const slot = ORDER[i]!;
     const h = w.hero;
     const usable = !camp && !h.dead && canPay(w, slot);
-    const call = usable ? this.call(w, slot) : 0;
+    const kept = slot === Slot.Basic && this.kept;
+    const call = kept ? BREATH.steps : usable ? this.call(w, slot) : 0;
     const key = this.stateKey(w, slot, dt, usable) * 16 + call;
     if (key === this.keys[i]) return;
     this.keys[i] = key;
@@ -593,6 +635,7 @@ class ActionBar {
       this.halo(around.square, mx, my, call);
     }
     if (h.chargesMax[slot]! > 1) count(c, SMALL[h.charges[slot]!]!, x + W - 0.55 * d, y + H - 0.6 * d, d);
+    if (kept) paintRound(c, x + W - 1.15 * d, y + 1.15 * d, 0.62 * d);
   }
 
   private drawRound(w: World, i: number, dt: number): void {
@@ -725,9 +768,9 @@ class ActionBar {
     paintDiamond(c, this.x(LEVEL.x), this.y(LEVEL.y), s, String(p.level), d);
   }
 
-  /** Tray, statues, globe rings and key caps: everything that never moves. */
-  private paintBase(): void {
-    const c = this.base;
+  /** Tray, statues and globe rings: everything that never changes. */
+  private paintIron(): void {
+    const c = this.iron;
     const d = this.d;
     const { x, y } = this;
     c.clearRect(0, 0, c.canvas.width, c.canvas.height);
@@ -752,13 +795,27 @@ class ActionBar {
     c.drawImage(paintHound(d), Math.round(x(17.15)), Math.round(y(88.45)));
     c.restore();
     paintTray(c, x, y, d);
+  }
+
+  private paintCaps(): void {
+    const c = this.base;
+    const { d, x, y } = this;
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    c.drawImage(this.iron.canvas, 0, 0);
+    const cap = drawCap(this.look);
     for (let i = 0; i < KEYS.length; i++) {
       const cx = x((i - 2.5) * SLOT.pitch);
       const k = KEYS[i]!;
-      if (k === 'left' || k === 'right') paintMouse(c, cx, y(KEY.cy), k, d);
-      else drawKeycap(c, k, cx, y(KEY.cy), KEY.w * d, KEY.h * d, d);
+      if (this.onMouse(k)) paintMouse(c, cx, y(KEY.cy), k === 'basic' ? 'left' : 'right', d);
+      else if (this.look.cap(k)) cap(c, this.look.cap(k).toUpperCase(), cx, y(KEY.cy), this.keyWidth(k) * d, KEY.h * d, d);
     }
-    for (const r of ROUNDS) drawKeycap(c, r.key, x(r.keyX), y(r.y), r.keyW * d, (r.keyW > 2 ? 2.2 : 2.1) * d, d);
+    for (const r of ROUNDS) {
+      const text = this.look.cap(r.key);
+      if (!text) continue;
+      const w = Math.max(r.keyW, capWidth(text));
+      // A wider cap grows away from its button.
+      cap(c, text.toUpperCase(), x(r.keyX - (Math.sign(r.x) * (w - r.keyW)) / 2), y(r.y), w * d, (w > 2 ? 2.2 : 2.1) * d, d);
+    }
   }
 }
 
@@ -828,6 +885,29 @@ function count(c: Ctx, text: string, right: number, base: number, d: number): vo
   c.strokeText(text, right, base);
   c.fillStyle = '#e8ebe8';
   c.fillText(text, right, base);
+}
+
+/** Two arrows that chase each other: this goes on by itself. */
+function paintRound(c: Ctx, x: number, y: number, r: number): void {
+  c.lineCap = 'butt';
+  for (const [colour, line, tip] of [['rgba(8,10,11,0.92)', 0.72, 0.86], [css(KEPT), 0.34, 0.6]] as const) {
+    c.strokeStyle = c.fillStyle = colour;
+    c.lineWidth = line * r;
+    for (const from of [0, Math.PI]) {
+      const to = from + 2.2;
+      c.beginPath();
+      c.arc(x, y, r, from + 0.2, to);
+      c.stroke();
+      // The head lies along the circle where the line ends.
+      const [ex, ey] = [x + Math.cos(to) * r, y + Math.sin(to) * r];
+      const [tx, ty] = [-Math.sin(to) * tip * r, Math.cos(to) * tip * r];
+      c.beginPath();
+      c.moveTo(ex + tx * 1.3, ey + ty * 1.3);
+      c.lineTo(ex - ty, ey + tx);
+      c.lineTo(ex + ty, ey - tx);
+      c.fill();
+    }
+  }
 }
 
 /** Mean luma, inside the frame, of a skill picture whose cooldown plate has the measured #3f2d23. */

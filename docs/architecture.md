@@ -25,6 +25,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `core/asset-url.ts` | `assetUrl(path)`: address of a file below `assets/`, null when the build has no such file. `LISTED`, `DOWNLOAD`. The build writes the table of names into `index.html` |
 | `core/asset-file.ts` | `readAsset(path, read, tries?)` asks again after a failure and throws `LostFile` when a file of the build stays away. `glbBytes`, `json`, `picture` read an answer, and give null when it is not the file |
 | `core/model-file.ts`, `core/unpack.worker.ts`, `core/packed-glb.ts` | `readModel(path)`: a model as plain GLB. `pnpm build` packs every model (`scripts/pack-glb.ts`), and one worker unpacks them; if it fails, the page does. `public/` and the dev server have the plain files |
+| `core/keys.ts` | `actionOf(map, key)`, `keyFor(map, action)`, `bind(map, action, key)`: which key does what. The save keeps only what differs from the game's own keys. `keyName(key)`: what is printed on it. Whoever shows a key asks here, or `look.cap(action)` in the HUD; no key stands in a text. `bindButton`, `buttonFor` and `actionOfButton` are the same for the gamepad, and both answer with a button while `onPad` of the game is set |
+| `core/input.ts` | `InputLayer`: keys, mouse and gamepad as one `HeroInput` per frame. What one press keeps on lives here (`stay`), and the simulation is only told `stays`: it decides when such a skill strikes and when it rests (`waits` in `sim/hero.ts`) |
 | `core/next-frame.ts` | `nextFrame()`, `patiently(p, ms)` |
 | `core/notice.ts` | `showNotice(text, press)`: one message with one button in front of everything, without React, so it works before the game is there and after it has stopped |
 | `sim/world.ts` | pools, `HeroSim`, `HeroInput`, `World` (given) |
@@ -61,7 +63,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/levels/contracts.ts` | `placeContract(level, plan, seed, tier, force?)`: the one contract of a finished undervault, after the bells and like them with dice of its own |
 | `systems/dungeon-gen.ts` | `generateDungeon(seed, tier, contract?): LevelDef`; `contract` forces a `ContractKind` for tests and pictures, -1 = none. Every undervault ends in Wystan's yard, a sealed rotunda with a bare floor of 9 m. A seed names the same halls for good (the daily descent lives on it): whoever takes something out keeps its draws from `rng`. `recast` furnishes up to three rooms anew, with dice of its own: a bone hall for an ossuary, a cistern for a flooded hall, wax works for a nave or chapel |
 | `render/stage.ts` | `createStage(canvas, opts): Promise<Stage>` renderer, scene, camera, pipeline, light pool, quality |
-| `render/camera.ts` | `IsoCamera` follow, look-ahead, zoom, trauma shake, free orbit, `screenToGround(nx, ny, out)`, `worldToScreen(x, y, z, out)` |
+| `render/camera.ts` | `IsoCamera` follow, zoom, the picture on narrow screens and what is seen of it (`World.view`, read by `sim/sight.ts`), trauma shake, free orbit, `screenToGround(nx, ny, out)`, `worldToScreen(x, y, z, out)` |
 | `render/lights.ts` | `LightPool` fixed number of point lights; `flash(x, y, z, color, intensity, radius, life)`, `setStatic(lights: LightDef[])` |
 | `render/level-view.ts` | `createLevelView(stage, level, kit): LevelView` instanced kit, floor, fog cards, occluder fade, gates, breakables, water in the moat and in `LevelDef.pools`, the coffin of a contract; its ring is drawn by `contract-glyph.ts`. The kit loads `vault.glb` (`LATE_KIT`) only for a level that stands pieces of it, or once the first frame is drawn |
 | `render/terrain.ts` | `createTerrain(level, fields, layers, rock): Terrain` snow ground of the yards with its lips, drifts and footprints; `heightAt`, `seat` (see engine-notes) |
@@ -75,8 +77,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/hero-shell.ts` | `HeroShell`: body, helm and chest in one mesh, for his outline behind walls, his shadows and his afterimages |
 | `render/gear.ts` | the dyes of helms and chests |
 | `render/crowd.ts` | baked-animation instancing (see engine-notes) |
-| `render/decals.ts` | fixed ring buffer `DecalRing.add(kind, x, z, yaw, size, life)` |
-| `render/telegraphs.ts` | draws `HazardPool` wind-ups and active areas, the web of Wystan, and what hurts nobody: the nails before a nailed coffin and the rope of a contract |
+| `render/decals.ts` | fixed ring buffer `DecalRing.add(kind, x, z, yaw, size, life)`; cracks are kept as a distance in the last row of its atlas |
+| `render/telegraphs.ts` | draws `HazardPool` wind-ups and active areas, wind-ups once more on a great enemy who hides them (he is drawn first, `GREAT_ORDER` in `ahead.ts`), the web of Wystan, and what hurts nobody: the nails before a nailed coffin and the rope of a contract |
 | `render/loot-view.ts` | drops, beams, globes |
 | `render/weather.ts` | snow, ash, embers, rain around the camera |
 | `render/bells-view.ts` | swings the standing bells and leads the sign of the rule that holds under the hero; the signs are drawn by `bell-glyph.ts`, their four lights are `BELL_LIGHT` in `bell-look.ts` for every view |

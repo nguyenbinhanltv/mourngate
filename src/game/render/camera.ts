@@ -10,6 +10,13 @@ import type { IsoCam } from './types';
 export const CAMERA = {
   pitchDeg: 47.7,
   fovDeg: 35,
+  /**
+   * The shape of the picture, width by height, that all of this was measured at. A narrower one keeps its width and shows more above and
+   * below instead, down to `narrowest`, where the HUD begins to shrink too (ui/nameplates.ts). Past that the sides are lost, and the
+   * simulation is told how much of them (World.view).
+   */
+  shape: 16 / 9,
+  narrowest: 4 / 3,
   distance: 15.9,
   /** Look point: hero position shifted towards the camera, metres. */
   lookBack: 0.42,
@@ -36,7 +43,7 @@ export const CAMERA = {
 const _v = new Vector3();
 
 export class IsoCamera implements IsoCam {
-  readonly camera = new PerspectiveCamera(CAMERA.fovDeg, 16 / 9, 1, 140);
+  readonly camera = new PerspectiveCamera(CAMERA.fovDeg, CAMERA.shape, 1, 140);
   private tx = 0;
   private tz = 0;
   private zoom = 1;
@@ -59,8 +66,18 @@ export class IsoCamera implements IsoCam {
   setSize(w: number, h: number): void {
     this.width = w;
     this.height = h;
-    this.camera.aspect = w / h;
+    const shape = (this.camera.aspect = w / h);
+    const taller = Math.max(1, CAMERA.shape / Math.max(shape, CAMERA.narrowest));
+    this.camera.fov = (Math.atan(Math.tan((CAMERA.fovDeg * Math.PI) / 360) * taller) * 360) / Math.PI;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Share of the full width that the screen shows, and how close the player has zoomed in; 1 for all there is to see, or more. */
+  get narrow(): number {
+    return Math.min(1, this.camera.aspect / CAMERA.narrowest);
+  }
+  get near(): number {
+    return Math.min(1, this.zoom);
   }
 
   snap(x: number, z: number): void {
@@ -111,7 +128,7 @@ export class IsoCamera implements IsoCam {
       const tau = CAMERA.shakeTau[this.shakeLevel]!;
       if (this.shakeT > tau * 5) this.shakeLevel = 0;
       else {
-        const span = 2 * Math.tan((CAMERA.fovDeg * Math.PI) / 360) * dist;
+        const span = 2 * Math.tan((this.camera.fov * Math.PI) / 360) * dist;
         const v = CAMERA.shakeAmp[this.shakeLevel]! * Math.exp(-this.shakeT / tau) * Math.sin(this.shakeT * CAMERA.shakeHz[this.shakeLevel]! * Math.PI * 2) * span * this.shakeScale;
         this.camera.translateY(v);
         this.camera.translateX(v * CAMERA.shakeSide);

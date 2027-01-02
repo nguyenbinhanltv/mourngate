@@ -9,6 +9,9 @@ export type Quality = 'low' | 'medium' | 'high';
 /** Screen helpers use CSS pixels of the canvas. */
 export interface IsoCam {
   readonly camera: PerspectiveCamera;
+  /** What the player sees of the ground, for World.view. */
+  readonly narrow: number;
+  readonly near: number;
   /** Rigid follow of the interpolated hero position; `dt` real seconds. Applies zoom, shake or free orbit. */
   update(x: number, z: number, vx: number, vz: number, dt: number): void;
   snap(x: number, z: number): void;

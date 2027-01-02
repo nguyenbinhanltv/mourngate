@@ -53,17 +53,20 @@ export function readVotes(text) {
 export function tally(key, votes, repairs = []) {
   const notes = [];
   const counted = [];
+  let present = 0; // a judge who never voted is no judge
   key.forEach((list, j) => {
     const missing = list.filter((p) => !votes[j][p.pair]);
     if (missing.length) notes.push(`judge ${j + 1}: no vote on ${missing.map((p) => p.pair).join(', ')}`);
+    if (missing.length === list.length) return;
+    present++;
     const decided = list.filter((p) => p.change !== TWIN && ['A', 'B'].includes(votes[j][p.pair]?.side));
     const a = decided.filter((p) => votes[j][p.pair].side === 'A').length;
     if (decided.length >= 6 && Math.max(a, decided.length - a) / decided.length > STUCK) notes.push(`judge ${j + 1} does not count: ${a} of ${decided.length} on side A`);
     else counted.push(j);
   });
   const fooled = key.filter((list, j) => { const v = votes[j][list.find((p) => p.change === TWIN).pair]; return v && v.side !== 'same' && v.high; }).length;
-  const valid = fooled < key.length / 2 && counted.length >= 2;
-  if (!valid) notes.push(`the vote is void: ${fooled} of ${key.length} judges were sure about identical pictures, ${counted.length} judges count`);
+  const valid = fooled < present / 2 && counted.length >= 2;
+  if (!valid) notes.push(`the vote is void: ${fooled} of ${present} judges were sure about identical pictures, ${counted.length} judges count`);
   const changes = {};
   for (const j of counted) for (const p of key[j]) {
     const v = votes[j][p.pair];

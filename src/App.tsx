@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { GameApi, PanelId } from './game/api';
+import { askLayout } from './game/core/keys';
 import { EquipSlot } from './game/systems/items';
 import { GameContext, useGame } from './game/ui/use-game';
 import { paintCursor, type CursorKind } from './game/ui/cursor';
@@ -44,6 +45,7 @@ export function App({ api }: { api: GameApi }): ReactNode {
   useFocusKeeper(root);
   useEffect(() => {
     void warmItemArt();
+    void askLayout();
     // The HUD's forged cursor, also over the panels.
     const image = (kind: CursorKind): string => `image-set(url(${paintCursor(kind, 1).toDataURL()}) 1x, url(${paintCursor(kind, 2).toDataURL()}) 2x) 2 2`;
     root.current!.style.setProperty('--cursor', `${image('point')}, default`);

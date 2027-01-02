@@ -9,7 +9,7 @@ import { getIcon } from '../icons';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rule, type GlyphName } from './art';
 import { Marked, SLOT_NAMES, skillBody, skillLines, skillOf, typeName } from './skill-text';
-import { Btn, CLASSES, CloseBtn, Confirm, CUE, cx, Key, keyFocus, SLOT_KEYS, Tabs } from './ui';
+import { Btn, Cap, CLASSES, CloseBtn, Confirm, CUE, cx, keyFocus, SLOT_KEYS, Tabs, useKeyName } from './ui';
 
 const STAT_GLYPH: Partial<Record<StatId, GlyphName>> = {
   hpPct: 'heart', maxHp: 'heart', hpRegen: 'heart', bleedDamage: 'blood', physicalDamage: 'sword', damagePct: 'swords', fireDamage: 'flame', frostDamage: 'flake', shadowDamage: 'moon', holyDamage: 'star',
@@ -176,6 +176,7 @@ const ZOOM = { min: 0.4, start: 0.86, max: 1.5, step: 1.18 } as const;
 
 export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
   const game = useGame();
+  const keyOf = useKeyName();
   const p = game.profile;
   const { classId } = p;
   const skills = p.skills[classId]!;
@@ -302,10 +303,9 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
         <div className="assign">
           <h3>Skill Keys</h3>
           <ul>{[Slot.Basic, Slot.Core, Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Swap, Slot.Evade].map((slot) => {
-            const key = SLOT_KEYS[slot]!;
             const name = skillOf(classId, slot)?.name ?? skillNode(classId, 'evade')!.name;
             return (
-              <li key={slot} title={name}><img src={slotIcon(classId, slot)} alt={name} />{key.startsWith('mouse') ? <MouseGlyph button={key === 'mouse-left' ? 'left' : 'right'} /> : <Key>{key}</Key>}</li>
+              <li key={slot} title={name}><img src={slotIcon(classId, slot)} alt={name} />{!game.onPad && (slot === Slot.Basic || slot === Slot.Core) ? <MouseGlyph button={slot === Slot.Basic ? 'left' : 'right'} /> : <Cap name={keyOf(SLOT_KEYS[slot]!) || '–'} />}</li>
             );
           })}</ul>
         </div>

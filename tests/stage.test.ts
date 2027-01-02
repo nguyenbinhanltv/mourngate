@@ -192,6 +192,38 @@ describe('DecalRing', () => {
     ring.dispose();
     expect(stage.layers.ground.children).toHaveLength(0);
   });
+
+  it('breaks stone in lines that thin out, in four pictures that differ', () => {
+    const marks = new DecalRing(stage);
+    const { map } = (marks as unknown as { atlas: { map: { image: { data: Uint8Array; width: number; height: number } } } }).atlas;
+    const { data, width, height } = map.image;
+    const cell = width / 4;
+    expect(height).toBe(cell * 5);
+    const pictures = [0, 1, 2, 3].map((k) => {
+      /** Share of open crack in three rings from the middle out, and the farthest point of one. */
+      const open = [0, 0, 0];
+      const all = [0, 0, 0];
+      let reach = 0;
+      for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) {
+        const r = Math.hypot(((x + 0.5) / cell) * 2 - 1, ((y + 0.5) / cell) * 2 - 1);
+        if (r >= 0.96) { expect(data[((cell * 4 + y) * width + k * cell + x) * 4]).toBeLessThan(128); continue; }
+        const ring = Math.min(2, Math.floor(r / 0.32));
+        all[ring]!++;
+        if (data[((cell * 4 + y) * width + k * cell + x) * 4]! > 128) { open[ring]!++; reach = Math.max(reach, r); }
+      }
+      return { shares: open.map((n, i) => n / all[i]!), reach };
+    });
+    for (const { shares: [near, middle, far], reach } of pictures) {
+      expect(near).toBeGreaterThan(0.08);
+      // The plates between the lines stay whole.
+      expect(near).toBeLessThan(0.4);
+      expect(near! / middle!).toBeGreaterThan(1.5);
+      expect(middle! / far!).toBeGreaterThan(1.3);
+      expect(reach).toBeGreaterThan(0.75);
+    }
+    expect(new Set(pictures.map((p) => p.shares.join())).size).toBe(4);
+    marks.dispose();
+  });
 });
 
 describe('looks', () => {

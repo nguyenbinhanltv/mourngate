@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ClassId, Slot, type RarityT } from '../../core/ids';
 import type { PanelId } from '../../api';
+import { buttonFor, keyFor, keyName, PAD_BUTTONS, type Action } from '../../core/keys';
 import { RESOURCE_NAMES } from '../globes';
 import { useGame } from '../use-game';
 import { Glyph, type GlyphName } from './art';
@@ -21,9 +22,14 @@ export const CLASSES: readonly ClassText[] = [
   { id: ClassId.Rimebinder, name: 'Rimebinder', weapon: 'Bone staff and frost', line: 'Freezes the dead where they stand and breaks them from afar.', resource: RESOURCE_NAMES[ClassId.Rimebinder] },
 ];
 
-/** Key caps per action-bar slot, as bound in core/input.ts. */
-export const SLOT_KEYS: Readonly<Record<number, string>> = {
-  [Slot.Basic]: 'mouse-left', [Slot.Core]: 'mouse-right', [Slot.Tactical]: 'Q', [Slot.Guard]: 'E', [Slot.Ultimate]: 'R', [Slot.Swap]: 'X', [Slot.Evade]: 'Space', [Slot.Potion]: 'F',
+/** What the key of an action-bar slot does in core/keys.ts; with a mouse in the hand the first two belong to it. */
+export const SLOT_KEYS: Readonly<Record<number, Action>> = {
+  [Slot.Basic]: 'basic', [Slot.Core]: 'core', [Slot.Tactical]: 'tactical', [Slot.Guard]: 'guard', [Slot.Ultimate]: 'ultimate', [Slot.Swap]: 'swap', [Slot.Evade]: 'evade', [Slot.Potion]: 'potion',
+};
+/** What stands on the key of an action, or on its button while he plays with the gamepad. '' without one. */
+export const useKeyName = (): ((action: Action) => string) => {
+  const { onPad, profile: { settings: { keys, pad } } } = useGame();
+  return (action) => (onPad ? buttonFor(pad, action) : keyName(keyFor(keys, action)));
 };
 
 // ------------------------------------------------------------------ escape stack
@@ -209,16 +215,22 @@ export function CloseBtn({ onClose }: { onClose: () => void }): ReactNode {
 }
 
 export const Key = ({ children }: { children: ReactNode }): ReactNode => <kbd className="key">{children}</kbd>;
+/** A button of the gamepad: the four under the right thumb have their colours. */
+export const PadKey = ({ name }: { name: string }): ReactNode => <kbd className="pad" data-tone={name.toLowerCase()}>{name}</kbd>;
+/** What useKeyName says, as the cap of what he has in his hands. */
+export const Cap = ({ name }: { name: string }): ReactNode => (useGame().onPad ? <PadKey name={name} /> : <Key>{name}</Key>);
 
-export interface TabDef<T extends string> { id: T; label: string; glyph?: GlyphName; badge?: boolean; hotkey?: string }
+export interface TabDef<T extends string> { id: T; label: string; glyph?: GlyphName; badge?: boolean; action?: Action }
 /** Tab row. With glyphs only the picture shows and the label becomes its name. */
 export function Tabs<T extends string>({ tabs, active, onSelect, label, className }: { tabs: readonly TabDef<T>[]; active: T; onSelect: (id: T) => void; label: string; className?: string }): ReactNode {
   const game = useGame();
+  const keyOf = useKeyName();
+  const named = (t: TabDef<T>): string => { const key = t.action && keyOf(t.action); return key ? `${t.label} (${key})` : t.label; };
   return (
     <div className={cx('tabs', className)} role="tablist" aria-label={label}>
       {tabs.map((t) => (
         <button
-          key={t.id} type="button" role="tab" aria-selected={t.id === active} aria-label={t.glyph ? t.label : undefined} title={t.glyph ? t.label + (t.hotkey ? ` (${t.hotkey})` : '') : undefined}
+          key={t.id} type="button" role="tab" aria-selected={t.id === active} aria-label={t.glyph ? t.label : undefined} title={t.glyph ? named(t) : undefined}
           className={cx('tab', t.glyph && 'tab-glyph')} onClick={() => { if (t.id === active) return; game.playUi(CUE.click); onSelect(t.id); }}
         >
           {t.glyph ? <Glyph name={t.glyph} /> : t.label}
@@ -263,18 +275,20 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 
 /** Header bar of docked panels: title, its key and the way to the sibling panels. */
 const PANEL_TABS: readonly TabDef<PanelId>[] = [
-  { id: 'character', label: 'Character', glyph: 'helm', hotkey: 'C' },
-  { id: 'skills', label: 'Skill Tree', glyph: 'tree', hotkey: 'K' },
-  { id: 'paragon', label: 'Litany', glyph: 'paragon', hotkey: 'P' },
+  { id: 'character', label: 'Character', glyph: 'helm', action: 'character' },
+  { id: 'skills', label: 'Skill Tree', glyph: 'tree', action: 'skills' },
+  { id: 'paragon', label: 'Litany', glyph: 'paragon', action: 'paragon' },
   { id: 'settings', label: 'Settings', glyph: 'gear' },
-  { id: 'help', label: 'Controls', glyph: 'book', hotkey: 'H' },
+  { id: 'help', label: 'Controls', glyph: 'book', action: 'help' },
 ];
-export function HeadBar({ title, hotkey, active, badges, children }: { title: string; hotkey?: string; active?: PanelId; badges?: Partial<Record<PanelId, boolean>>; children?: ReactNode }): ReactNode {
+export function HeadBar({ title, action, active, badges, children }: { title: string; action?: Action; active?: PanelId; badges?: Partial<Record<PanelId, boolean>>; children?: ReactNode }): ReactNode {
   const game = useGame();
+  const keyOf = useKeyName();
+  const key = action && keyOf(action);
   return (
     <header className="headbar">
       <h2>{title}</h2>
-      {hotkey && <><i className="tick" aria-hidden="true" /><Key>{hotkey}</Key></>}
+      {key && <><i className="tick" aria-hidden="true" /><Cap name={key} /></>}
       {active && <Tabs label="Panels" active={active} onSelect={(id) => game.openPanel(id)} tabs={PANEL_TABS.map((t) => ({ ...t, badge: badges?.[t.id] }))} />}
       {children}
     </header>
@@ -301,6 +315,15 @@ export function Confirm({ title, text, yes, onYes, onNo }: { title: string; text
 // ------------------------------------------------------------------ gamepad
 
 const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
+/** While set, the next button answers a question of the page and does nothing else. */
+let asked: ((button: string) => void) | null = null;
+export function usePadAnswer(handler: ((button: string) => void) | null): void {
+  useEffect(() => {
+    asked = handler;
+    return () => { asked = null; };
+  }, [handler]);
+}
+
 const PAD_DIRS: readonly (readonly [Direction, number, number, number])[] = [['up', PAD.up, 1, -1], ['down', PAD.down, 1, 1], ['left', PAD.left, 0, -1], ['right', PAD.right, 0, 1]];
 /** One step of a slider, as the arrow keys do it. */
 function slide(input: HTMLInputElement, more: boolean): void {
@@ -334,6 +357,14 @@ export function useGamepad(root: RefObject<HTMLElement | null>, active: boolean,
       for (let i = 0; i < pad.buttons.length && i < 20; i++) if (pad.buttons[i]!.pressed) bits |= 1 << i;
       const focus = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
       const first = old < 0;
+      if (asked) {
+        // A browser shows a gamepad only after its first press, and that press is an answer too.
+        const button = PAD_BUTTONS.find((_, i) => (bits & ~Math.max(0, old)) & (1 << i));
+        old = bits;
+        armed = 0;
+        if (button) asked(button);
+        return;
+      }
       const down = first ? 0 : bits & ~old;
       const up = armed & ~bits;
       armed = (armed | down) & bits;

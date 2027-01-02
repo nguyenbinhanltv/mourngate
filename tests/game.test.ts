@@ -44,8 +44,8 @@ let saves: number;
 beforeEach(() => {
   game = new Game();
   inside = game as unknown as Inside;
-  const hud = { setVisible: (v: boolean) => { hudVisible = v; }, setLabels: () => {}, toggleMap: () => false };
-  game.views = { hud, frame: () => {}, wear: () => {}, lacksFoe: () => false, settings: () => {}, audio: { play: () => {} }, level: { setStation: () => {} } } as unknown as Game['views'];
+  const hud = { setVisible: (v: boolean) => { hudVisible = v; }, setLabels: () => {}, setAttack: () => {}, toggleMap: () => false };
+  game.views = { hud, frame: () => {}, wear: () => {}, lacksFoe: () => false, settings: () => {}, audio: { play: () => {} }, level: { setStation: () => {} }, stage: { cam: { narrow: 1, near: 1 } } } as unknown as Game['views'];
   inside.input = { poll: () => {}, consume: () => {} };
   game.profile = createProfile();
   computeStats(game.profile, game.stats);
@@ -63,6 +63,15 @@ beforeEach(() => {
 });
 afterEach(() => void vi.unstubAllGlobals());
 const seconds = (n: number): void => { for (let i = 0; i < n * 60; i++) game.advance(1 / 60); };
+
+describe('the picture', () => {
+  it('is what the rules count with, from the next step on', () => {
+    expect(w.view).toEqual({ narrow: 1, near: 1 });
+    Object.assign(game.views.stage.cam, { narrow: 0.6, near: 0.75 });
+    seconds(0.1);
+    expect(w.view).toEqual({ narrow: 0.6, near: 0.75 });
+  });
+});
 
 describe('title', () => {
   it('lets the hero breathe before a run without starting its clock', () => {

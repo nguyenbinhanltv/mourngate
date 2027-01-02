@@ -1,3 +1,4 @@
+import type { KeyMap } from './core/keys';
 import type { World } from './sim/world';
 import type { CraftCost } from './systems/crafting';
 import type { EquipSlotT, Item, Profile } from './systems/items';
@@ -95,6 +96,12 @@ export interface GameSettings {
   warnings: 'ember' | 'clear';
   /** Strength of white flashes, bursts of bloom and lightning, 0.15 to 1. */
   flashes: number;
+  /** Actions on other keys than the game's own. */
+  keys: KeyMap;
+  /** The same for the buttons of the gamepad. */
+  pad: KeyMap;
+  /** One press starts the basic skill or shows the names of loot and the next one ends it, for whoever cannot hold a key down. */
+  attackStays: boolean; namesStay: boolean;
 }
 
 /**
@@ -105,6 +112,8 @@ export interface GameApi {
   readonly version: number;
   subscribe(cb: () => void): () => void;
   readonly profile: Profile;
+  /** He plays with the gamepad at the moment: whoever shows a key shows its button then. */
+  readonly onPad: boolean;
   readonly stats: HeroStats;
   readonly world: World | null;
   readonly panel: PanelId | null;

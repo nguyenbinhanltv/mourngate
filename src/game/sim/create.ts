@@ -23,7 +23,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     level,
     rng: new Rng(seed),
     events: new EventQueue(),
-    time: 0, tick: 0, hitstop: 0, timeScale: 1,
+    time: 0, tick: 0, hitstop: 0, timeScale: 1, view: { narrow: 1, near: 1 },
     hero: createHeroSim(),
     stats,
     enemies: createEnemyPool(),

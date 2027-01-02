@@ -517,6 +517,13 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   if (src.roughnessMap) rough = rough.mul(read(src.roughnessMap).g) as F;
   if (src.metalnessMap) metal = metal.mul(read(src.metalnessMap).b) as F;
   if (src.aoMap) ao = read(src.aoMap).r as F;
+  // A stone worn smooth shines a little; only standing water is a mirror. Before the damp, or every wet stone would count as one.
+  // It spreads the light that it mirrored before, so its own colour gives some back: the floor as a whole stays as bright as it was.
+  if (role === 'floor') {
+    const dull = look('worn').mul(metal.oneMinus()).mul(rough.negate().add(0.55).max(0)).toVar();
+    rough = rough.add(dull) as F;
+    albedo = albedo.mul(dull.mul(0.8).oneMinus()) as V3;
+  }
   if (src.procedural) {
     rough = st.x as F;
     metal = st.y as F;

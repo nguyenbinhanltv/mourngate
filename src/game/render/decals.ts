@@ -42,9 +42,14 @@ const LOOKS: Readonly<Record<DecalKind, Look>> = {
 // ------------------------------------------------------------------------------------------------------------- atlas
 
 const GRID = 4;
+/** The last row holds the cracks of the switch `cracked`; those before it are in cells 10 and 11. */
+const ROWS = 5;
 const CELL = 256;
 /** Content stays inside this radius, so mip levels of neighbours never meet. */
 const EDGE = 0.93;
+
+/** What lies beside a crack: colour of freshly broken stone, how much there is of its chips, of dust and of the shade on the lower plate, and how ragged the edge is. */
+const CHIP = { stone: 0x8d8579, chips: 0.62, dust: 0.8, shade: 0.45, rough: 0.05 } as const;
 
 /** One picture on -1..1: `mask` with its outline at 0.5, `height` for the relief, `tone` around 0.5. */
 class Canvas {
@@ -99,6 +104,95 @@ function noise(u: number, v: number, channel: number): number {
   return (top + (low - top) * (y - iy)) / 255;
 }
 
+/** How far from a crack its picture still knows the distance, in units of the cell. The mask falls by 1 over twice this way. */
+const NEAR = 0.08;
+/** A piece of a crack: from, to, half the width at both ends. */
+type Piece = readonly [x0: number, y0: number, x1: number, y1: number, w0: number, w1: number];
+
+/**
+ * Stone under a heavy blow: a few crooked lines run out from the middle, fork and thin out to hairs; short ones join them;
+ * the middle is crushed. Written as a distance, not as ink, so that a line stays sharp when the mark is 10 m wide.
+ */
+function fracture(c: Canvas, rng: Rng): void {
+  const pieces: Piece[] = [];
+  /** Returns the corners it went through. */
+  const run = (x: number, y: number, heading: number, length: number, w: number, depth: number): (readonly [number, number])[] => {
+    const path: (readonly [number, number])[] = [[x, y]];
+    let gone = 0;
+    let a = heading;
+    while (gone < length) {
+      const step = rng.range(0.03, 0.12);
+      // Straight to the next corner, and back towards where it was going: stone breaks, it does not grow.
+      a = heading + (a > heading ? -1 : 1) * rng.range(0.05, 0.75);
+      const [nx, ny] = [x + Math.cos(a) * step, y + Math.sin(a) * step];
+      if (Math.hypot(nx, ny) > EDGE - 0.02) break;
+      const at = (d: number): number => w * (1 - Math.min(1, d / length)) ** 1.4 + 0.0042;
+      pieces.push([x, y, nx, ny, at(gone) * rng.range(0.6, 1.4), at(gone + step)]);
+      gone += step;
+      [x, y] = [nx, ny];
+      path.push([x, y]);
+      if (depth < 2 && gone < length * 0.85 && rng.chance(0.3)) run(x, y, a + (rng.chance(0.5) ? 1 : -1) * rng.range(0.5, 1.05), (length - gone) * rng.range(0.35, 0.8), at(gone) * 0.45, depth + 1);
+    }
+    return path;
+  };
+  const join = (p: readonly [number, number], q: readonly [number, number], w: number): void => {
+    const n = Math.max(2, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.06));
+    let [x, y] = p;
+    for (let k = 1; k <= n; k++) {
+      const loose = k < n ? 0.022 : 0;
+      const [nx, ny] = [p[0] + ((q[0] - p[0]) * k) / n + rng.range(-loose, loose), p[1] + ((q[1] - p[1]) * k) / n + rng.range(-loose, loose)];
+      pieces.push([x, y, nx, ny, w, w]);
+      [x, y] = [nx, ny];
+    }
+  };
+  const n = rng.int(7, 9);
+  const start = rng.range(0, 6.2832);
+  const mains = Array.from({ length: n }, (_, k) => {
+    const a = start + ((k + rng.range(-0.36, 0.36)) / n) * 6.2832;
+    const long = k % 3 === 0;
+    const d = rng.range(0.01, 0.05);
+    return run(Math.cos(a) * d, Math.sin(a) * d, a, long ? rng.range(0.8, 1.1) : rng.range(0.35, 0.75), long ? rng.range(0.009, 0.013) : rng.range(0.003, 0.007), 0);
+  });
+  // Plates break off across the lines, most of them near the blow.
+  for (const [k, main] of mains.entries()) {
+    const beside = mains[(k + 1) % n]!;
+    for (const [at, chance] of [[1, 0.9], [3, 0.8], [5, 0.5], [8, 0.35]] as const) {
+      const other = at + rng.int(-1, 1);
+      if (main[at] && beside[other] && rng.chance(chance)) join(main[at], beside[other], rng.range(0.0028, 0.005));
+    }
+  }
+  for (let k = 0; k < 22; k++) {
+    const a = rng.range(0, 6.2832);
+    const d = 0.17 * Math.sqrt(rng.next());
+    run(Math.cos(a) * d, Math.sin(a) * d, rng.range(0, 6.2832), rng.range(0.04, 0.09), 0.003, 2);
+  }
+
+  const far = new Float32Array(CELL * CELL).fill(NEAR);
+  /** Which side of its crack a point lies on: one plate stands higher than the other. */
+  const lower = new Float32Array(CELL * CELL);
+  for (const [x0, y0, x1, y1, w0, w1] of pieces) {
+    const [dx, dy] = [x1 - x0, y1 - y0];
+    const len2 = dx * dx + dy * dy || 1e-9;
+    c.each((x0 + x1) / 2, (y0 + y1) / 2, Math.max(Math.abs(dx), Math.abs(dy)) / 2 + w0 + NEAR, (i, px, py) => {
+      const t = clamp01(((px - x0) * dx + (py - y0) * dy) / len2);
+      const d = Math.hypot(px - x0 - dx * t, py - y0 - dy * t) - (w0 + (w1 - w0) * t);
+      if (d >= far[i]!) return;
+      far[i] = d;
+      lower[i] = (px - x0) * dy - (py - y0) * dx > 0 ? 0.3 + ease(0.003, 0.008, w0) * 0.7 : 0;
+    });
+  }
+  const [ox, oy] = [rng.next(), rng.next()];
+  c.each(0, 0, 1, (i, x, y) => {
+    const d = far[i]!;
+    const r = Math.hypot(x, y);
+    c.mask[i] = clamp01(0.5 - d / (2 * NEAR));
+    c.height[i] = ease(-0.008, 0.02, d) * 0.5;
+    const powder = noise(x * 0.8 + ox, y * 0.8 + oy, 2);
+    const dust = clamp01(1.1 - r * 2.4) * ease(0.3, 0.6, powder) + clamp01(1 - r) * ease(NEAR * 0.7, 0, d) * ease(0.45, 0.7, powder) * 0.4;
+    c.tone[i] = 0.5 + clamp01(dust) * 0.5 - lower[i]! * ease(NEAR, 0, d) * 0.5;
+  });
+}
+
 type Painter = (c: Canvas, rng: Rng) => void;
 const wobble = (c: Canvas, rng: Rng, amount: number): void => {
   const [ox, oy] = [rng.next(), rng.next()];
@@ -111,7 +205,8 @@ const liquid = (c: Canvas): void => c.each(0, 0, 1, (i) => {
   c.tone[i] = 0.72 - deep * 0.32;
 });
 
-const PAINT: Readonly<Record<'blood' | 'streak' | 'scorch' | 'frost' | 'crack' | 'ash' | 'slime', Painter>> = {
+const PAINT: Readonly<Record<'blood' | 'streak' | 'scorch' | 'frost' | 'crack' | 'ash' | 'slime' | 'fracture', Painter>> = {
+  fracture,
   blood(c, rng) {
     const turn = rng.range(-0.3, 0.3);
     for (let i = 0; i < 7; i++) c.blob(-0.14 + rng.range(-0.2, 0.22), rng.range(-0.19, 0.19), rng.range(0.16, 0.33));
@@ -262,7 +357,7 @@ const PAINT: Readonly<Record<'blood' | 'streak' | 'scorch' | 'frost' | 'crack' |
     liquid(c);
   },
 };
-const ORDER: readonly (keyof typeof PAINT)[] = ['blood', 'blood', 'blood', 'blood', 'streak', 'streak', 'scorch', 'scorch', 'frost', 'frost', 'crack', 'crack', 'ash', 'ash', 'slime', 'slime'];
+const ORDER: readonly (keyof typeof PAINT)[] = ['blood', 'blood', 'blood', 'blood', 'streak', 'streak', 'scorch', 'scorch', 'frost', 'frost', 'crack', 'crack', 'ash', 'ash', 'slime', 'slime', 'fracture', 'fracture', 'fracture', 'fracture'];
 
 /** Corners of the outline of a picture; the element after them is its middle. */
 const SIDES = 12;
@@ -289,7 +384,7 @@ function outline(c: Canvas): Vector2[] {
 /** Texture: r mask (edge at 0.5), gb slope of the relief, a tone. Outlines: SIDES + 1 points per cell. */
 function createAtlas(): { map: DataTexture; outlines: Vector2[] } {
   const size = GRID * CELL;
-  const data = new Uint8Array(size * size * 4);
+  const data = new Uint8Array(size * ROWS * CELL * 4);
   const rng = new Rng(4421);
   const outlines: Vector2[] = [];
   for (const [cell, name] of ORDER.entries()) {
@@ -311,7 +406,7 @@ function createAtlas(): { map: DataTexture; outlines: Vector2[] } {
       }
     }
   }
-  const t = new DataTexture(data, size, size);
+  const t = new DataTexture(data, size, ROWS * CELL);
   t.name = 'decal atlas';
   t.magFilter = LinearFilter;
   t.minFilter = LinearMipmapLinearFilter;
@@ -390,7 +485,11 @@ export class DecalRing {
     // Cell axes on the floor: x along the yaw, y to its left, so that x cross y points up.
     const along = place.zw;
     const across = vec2(along.y, along.x.negate());
-    const cell = clock.y.mul(GRID).add(clock.x);
+    // Cells 10 and 11 stand for the four cracks of the last row; which one it is hangs on the chance number of the mark.
+    const isCrack = clock.y.mul(GRID).add(clock.x).sub(10.5).abs().lessThan(0.75).select(1, 0).mul(on('cracked'));
+    const spot = mix(clock.xy, vec2(clock.x.sub(attribute<'vec4'>('dLook', 'vec4').w.greaterThan(0.5).select(2, 0)), ROWS - 1), isCrack);
+    const cell = spot.y.mul(GRID).add(spot.x);
+    const broken = varying(isCrack);
     const outline = uniformArray<'vec2'>(outlines, 'vec2'), first = cell.mul(SIDES + 1).add(0.5);
     const corner = mix(outline.element(int(first.add(SIDES))), outline.element(int(first.add(positionGeometry.x))), positionGeometry.y).toVar();
     // A mark that has faded stays in the ring until its slot is used again. Without an area it costs nothing.
@@ -402,7 +501,7 @@ export class DecalRing {
     const pull = float(LIFT).div(positionView.length()).oneMinus();
     material.vertexNode = cameraProjectionMatrix.mul(vec4(positionView.mul(pull), 1));
 
-    const uv = varying(corner.mul(0.5).add(0.5).add(clock.xy).div(GRID));
+    const uv = varying(corner.mul(0.5).add(0.5).add(spot).div(vec2(GRID, ROWS)));
     const t = texture(map, uv).toVar();
     const age = varying(U.time.sub(clock.z));
     const left = varying(clock.w.sub(U.time.sub(clock.z)).div(clock.w.mul(0.33).min(FADE_OUT)).clamp());
@@ -410,16 +509,27 @@ export class DecalRing {
 
     const grain = texture(NOISE, positionWorld.xz.mul(0.47).add(look.w)).toVar();
     const spread = smoothstep(float(0), float(0.22), age).oneMinus().mul(0.12);
-    const mask = t.r.add(grain.b.sub(0.5).mul(look.y.mul(0.5).add(0.05))).sub(spread).sub(left.oneMinus().mul(0.25)).toVar();
-    const w = max(look.y, fwidth(mask).mul(0.75));
-    const cover = smoothstep(w.negate(), w, mask.sub(0.5)).mul(smoothstep(float(0.02), float(0.12), t.r)).toVar();
+    // Marks dry up from their edge. A crack only fades: stone does not heal.
+    const dries = mix(float(0.25), float(0.03), broken);
+    const mask = t.r.add(grain.b.sub(0.5).mul(mix(look.y.mul(0.5).add(0.05), float(CHIP.rough), broken))).sub(spread).sub(left.oneMinus().mul(dries)).toVar();
+    const w = max(mix(look.y, float(0.03), broken), fwidth(mask).mul(0.75));
+    const ink = smoothstep(w.negate(), w, mask.sub(0.5)).mul(smoothstep(float(0.02), float(0.12), t.r)).toVar();
+    // On one side of a crack the edge is chipped and pale, the plate on the other lies lower and in the shade, and there is dust where the blow fell.
+    const fallen = float(0.5).sub(t.a).max(0).mul(2);
+    const chips = smoothstep(float(0.38), float(0.48), mask).mul(smoothstep(float(0.35), float(0.6), grain.r)).mul(fallen.mul(2).oneMinus().max(0)).mul(CHIP.chips);
+    const dust = t.a.sub(0.5).max(0).mul(2).mul(grain.b.mul(0.8).add(0.4)).mul(CHIP.dust);
+    const pale = chips.oneMinus().mul(dust.oneMinus()).oneMinus();
+    const shade = fallen.mul(CHIP.shade);
+    const around = pale.oneMinus().mul(shade.oneMinus()).oneMinus();
+    const cover = mix(ink, ink.oneMinus().mul(around.oneMinus()).oneMinus(), broken).toVar();
+    const stone = vec3(...new Color(CHIP.stone).toArray()).mul(pale).mul(ink.oneMinus()).div(cover.max(1e-3));
     // Only burn marks have embers, so `z` tells them from the rest: dark while it burns, then a stain on the stones.
     const thin = mix(float(1), mix(float(0.72), float(0.48), smoothstep(float(0.2), float(1.2), age)), look.z.mul(on('scorch')));
     const opacity = cover.mul(look.x).mul(thin).mul(show).mul(left).mul(groundHolds(positionWorld.xz)).toVar();
     material.opacityNode = opacity;
     // Half of a fan lies outside of its mark: leave before the shadows and the lighting.
     material.maskNode = opacity.greaterThan(0.004);
-    material.colorNode = paint.rgb.mul(t.a.mul(1.5).add(0.25)).mul(grain.r.mul(0.5).add(0.75));
+    material.colorNode = mix(paint.rgb.mul(t.a.mul(1.5).add(0.25)), paint.rgb.mul(0.4).add(stone), broken).mul(grain.r.mul(0.5).add(0.75));
     material.roughnessNode = mix(paint.w, float(0.75), smoothstep(float(2), float(9), age).mul(0.55).mul(look.z.oneMinus()));
     material.metalnessNode = float(0);
     const axis = varying(place.zw.normalize());

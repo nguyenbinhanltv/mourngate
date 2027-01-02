@@ -18,6 +18,7 @@ import { powerSource } from './ledger';
 import { pickup, wanted } from './loot';
 import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, syncBreakables, walkLine, type Vec2 } from './nav';
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
+import { sightTo } from './sight';
 import { AI, BELL, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SETS, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
@@ -187,6 +188,8 @@ export function readInput(w: World, input: HeroInput): void {
   for (let slot: number = Slot.Core; slot < SLOT_COUNT; slot++) if (input.pressed & (1 << slot)) requestSkill(w, slot);
   if (input.pressed & (1 << Slot.Basic)) pressLeft(w, input);
   else if (!held(input, Slot.Basic) && h.lmb === LmbMode.Walk) h.lmb = LmbMode.None;
+  // What one press keeps on outlives whatever took the order away: a walk to a thing, the hero's own death.
+  else if (input.stays && inPlace(input) && h.lmb === LmbMode.None) h.lmb = LmbMode.Attack;
   if (h.lmb === LmbMode.Walk) {
     h.walkX = input.aimX;
     h.walkZ = input.aimZ;
@@ -201,7 +204,7 @@ function pressLeft(w: World, input: HeroInput): void {
   h.targetLid = 0;
   h.walkDue = 0;
   h.lmb = LmbMode.Attack;
-  if (input.stand || !input.clickMove) requestSkill(w, Slot.Basic);
+  if (inPlace(input)) requestSkill(w, Slot.Basic);
   else if (enemyAlive(w, input.hoverEnemy)) h.targetEnemy = input.hoverEnemy;
   else if (input.hoverLoot >= 0 && w.loot.active[input.hoverLoot]) {
     h.targetLoot = input.hoverLoot;
@@ -403,10 +406,43 @@ function giveOrders(w: World, input: HeroInput): void {
     startAttack(w, slot, input);
     return;
   }
-  if (h.lmb === LmbMode.Attack) pursue(w, input);
+  const rests = h.lmb === LmbMode.Attack && waits(w, input);
+  if (h.lmb === LmbMode.Attack && !rests) pursue(w, input);
   // Walking cuts the tail of an attack, unless more blows are on the way.
   const walks = steering(input) || h.walkDue === 1;
-  if (h.state === HeroState.Attack && walks && h.lmb !== LmbMode.Attack && h.bufferSlot === 0 && isFree(h, -1)) leaveAttack(h);
+  if (h.state === HeroState.Attack && walks && (rests || h.lmb !== LmbMode.Attack) && h.bufferSlot === 0 && isFree(h, -1)) leaveAttack(h);
+}
+
+/** The basic skill strikes from where the hero stands, towards the aim; else the left button also walks. */
+const inPlace = (input: HeroInput): boolean => input.stand || !input.clickMove;
+
+/**
+ * A basic skill that one press keeps on rests while its blow would meet nobody the player sees: a blow nails the hero to
+ * the spot, and whoever holds a button down lets go of it to walk.
+ */
+function waits(w: World, input: HeroInput): boolean {
+  const h = w.hero;
+  if (!input.stays || !inPlace(input) || h.targetEnemy >= 0) return false;
+  const e = w.enemies;
+  const def = skillOf(h, Slot.Basic);
+  const ax = input.aimX - h.x;
+  const az = input.aimZ - h.z;
+  const a = Math.hypot(ax, az);
+  const ux = a > 0.05 ? ax / a : Math.sin(h.yaw);
+  const uz = a > 0.05 ? az / a : Math.cos(h.yaw);
+  const n = queryEnemies(w, h.x, h.z, def.range, near);
+  for (let k = 0; k < n; k++) {
+    const i = near[k]!;
+    const dx = e.x[i]! - h.x;
+    const dz = e.z[i]! - h.z;
+    const ahead = dx * ux + dz * uz;
+    const d = Math.hypot(dx, dz);
+    const meets = i === input.hoverEnemy || (def.shape === 'shot'
+      ? ahead > 0 && Math.abs(dx * uz - dz * ux) < e.radius[i]! + HERO.besideAim
+      : ahead > d * Math.cos((def.arcDeg / 2) * DEG));
+    if (meets && d < sightTo(dx, dz, w.view) && lineOfSight(w.nav, h.x, h.z, e.x[i]!, e.z[i]!)) return false;
+  }
+  return true;
 }
 
 /** Left button on an enemy or in place: walk into range, strike, go on while it is held. */
@@ -421,11 +457,11 @@ function pursue(w: World, input: HeroInput): void {
       h.lmb = LmbMode.None;
       return;
     }
-    if (input.clickMove && !input.stand && !steering(input)) {
+    if (!inPlace(input) && !steering(input)) {
       h.targetEnemy = nextVictim(w, input);
-      // Nobody left: the held button leads the hero again.
+      // Nobody left: the held button leads the hero again. One that is not held leads nowhere.
       if (h.targetEnemy < 0) {
-        h.lmb = LmbMode.Walk;
+        h.lmb = input.stays ? LmbMode.None : LmbMode.Walk;
         return;
       }
     }

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three/webgpu';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ENEMY_ASSET } from '@/game/core/ids';
+import { ENEMY_ASSET, EnemyType } from '@/game/core/ids';
+import { GREAT_ORDER, LIMBS } from '@/game/render/ahead';
 import { buildStandIn, HERO_ASSET, loadCharacter, loadWeapon, WEAPON_BASES, type ActorAssets, type CharacterAsset, type WeaponAsset } from '@/game/render/character-loader';
 import { Crowd } from '@/game/render/crowd';
 import { HeroView } from '@/game/render/hero-view';
@@ -55,6 +56,18 @@ describe('the crowd', () => {
     return { crowd: new Crowd(parent, new Group(), assets), assets, parent };
   };
   const draws = (g: Group, name: string): Mesh<BufferGeometry>[] => g.children.filter((o) => o.name.startsWith(`crowd ${name}`)) as Mesh<BufferGeometry>[];
+
+  it('draws the great enemies before everybody else, so that what they hide can be drawn on them alone', () => {
+    const { parent } = crowd();
+    const first = parent.children.filter((o) => o.renderOrder !== 0);
+    expect(new Set(first.map((o) => o.renderOrder))).toEqual(new Set([GREAT_ORDER]));
+    // The body and the one that dissolves.
+    const great = [EnemyType.Boss, EnemyType.Wright];
+    expect(Object.keys(LIMBS).map(Number)).toEqual(great);
+    expect(first).toHaveLength(2 * great.length);
+    for (const type of great) expect(draws(parent, ENEMY_ASSET[type]!).every((m) => first.includes(m)), ENEMY_ASSET[type]).toBe(true);
+    expect(parent.children.length).toBeGreaterThan(first.length);
+  });
 
   it.each(FOES)('takes a model in without a new mesh, material or picture: %s', async (id) => {
     const s = crowd();

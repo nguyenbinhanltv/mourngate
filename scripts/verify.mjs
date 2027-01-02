@@ -293,6 +293,230 @@ const CHECKS = {
     }
     note('panels', 9);
   },
+  async keys(page, note) {
+    await enter(page);
+    const choose = async (name, key) => { await page.click(`.pick button[aria-label^="${name}:"]`); await page.keyboard.press(key); };
+    const said = () => page.textContent('.controls-foot p');
+    const own = () => page.evaluate(() => ({ ...__game.profile.settings.keys }));
+    await page.keyboard.press('KeyH');
+    await page.waitForTimeout(450);
+    await shot(page, '19a-keys');
+    await page.click('.pick button[aria-label^="Evade:"]');
+    await shot(page, '19b-keys-waiting');
+    await page.keyboard.press('Escape');
+    ensure((await page.evaluate('__game.panel')) === 'help' && Object.keys(await own()).length === 0, 'Esc does not only leave the choice');
+    await choose('Evade', 'F5');
+    ensure(/taken/.test(await said()), 'F5 was not refused');
+    await page.keyboard.press('KeyQ');
+    const first = await said();
+    await choose('Defensive skill', 'Digit1');
+    await choose('Core skill', 'ShiftLeft');
+    await choose('Walk up', 'ArrowUp');
+    await choose('Map', 'Numpad5');
+    await choose('Talk, open, take', 'KeyT');
+    const map = await own();
+    ensure(map.evade === 'KeyQ' && map.tactical === 'Space' && map.guard === 'Digit1' && map.core === 'Shift' && map.stand === '' && map.up === 'ArrowUp', `chosen: ${JSON.stringify(map)}`);
+    await shot(page, '19c-keys-chosen');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    // The old key does nothing, the new one does it. Slots: 2 tactical, 3 guard, 5 evade are read off their cooldowns.
+    const cooling = () => page.evaluate(() => { const h = __game.world.hero; return [...h.cooldown].map((c, i) => (c > 0 || h.charges[i] < h.chargesMax[i] ? i : -1)).filter((i) => i >= 0); });
+    const before = await cooling();
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(250);
+    const old = await cooling();
+    await page.keyboard.press('Digit1');
+    await page.waitForTimeout(500);
+    const guard = await cooling();
+    await page.keyboard.press('KeyQ');
+    await page.waitForTimeout(600);
+    const evade = await cooling();
+    ensure(before.length === 0 && old.length === 0 && guard.length === 1 && evade.length === 2, `cooling down: ${JSON.stringify({ before, old, guard, evade })}`);
+    const z = await page.evaluate('__game.world.hero.z');
+    await page.keyboard.down('ArrowUp');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('ArrowUp');
+    const walked = z - (await page.evaluate('__game.world.hero.z'));
+    ensure(walked > 1, `the new key walks ${walked} m`);
+    await shot(page, '19d-keys-hud');
+    await page.evaluate(() => __game.save());
+    await page.reload();
+    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    const flat = (o) => JSON.stringify(Object.entries(o).sort());
+    const kept = await own();
+    ensure(flat(kept) === flat(map), `after a reload: ${JSON.stringify(kept)}`);
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(400);
+    await page.click('.controls-foot .btn');
+    ensure(Object.keys(await own()).length === 0, 'the keys do not go back');
+    note('said', first);
+    note('walked', +walked.toFixed(2));
+  },
+  async pad(page, note) {
+    const NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'];
+    /** A gamepad that the check presses. */
+    const plug = () => page.evaluate(() => {
+      window.__pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+      navigator.getGamepads = () => [window.__pad];
+    });
+    const set = (name, pressed) => page.evaluate(([i, pressed]) => { __pad.buttons[i].pressed = pressed; }, [NAMES.indexOf(name), pressed]);
+    const push = async (name, ms = 120) => { await set(name, true); await page.waitForTimeout(ms); await set(name, false); await page.waitForTimeout(ms); };
+    const said = () => page.textContent('.controls-foot p');
+    const own = () => page.evaluate(() => ({ ...__game.profile.settings.pad }));
+    const panel = () => page.evaluate('__game.panel');
+    const names = () => page.evaluate('__game.views.hud.labels.showAll');
+    const cap = () => page.textContent('.hud-cap');
+    const choose = async (action, name) => { await page.focus(`.pick button[aria-label^="${action} on the gamepad:"]`); await push('A'); await push(name); };
+    await enter(page);
+    await plug();
+    ensure((await cap()) === 'M', `before the first press the map has the key ${await cap()}`);
+    await push('L3');
+    ensure((await cap()) === 'Back', `with the gamepad in the hands the map has the button ${await cap()}`);
+    await page.evaluate(() => { __cmd.dropLegendary(); });
+    await set('RT', true);
+    await page.waitForTimeout(400);
+    ensure(await names(), 'RT does not show the names of loot');
+    await shot(page, '21a-pad-hud');
+    await set('RT', false);
+    await page.waitForTimeout(150);
+    ensure(!(await names()), 'the names stay on without RT');
+    await push('Right', 250);
+    ensure((await panel()) === 'character', 'the D-pad does not open the character');
+    await shot(page, '21b-pad-character');
+    await push('B');
+    ensure((await panel()) === null, 'B does not close the panel');
+
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(450);
+    await shot(page, '21c-pad-controls');
+    await page.focus('.pick button[aria-label^="Evade on the gamepad:"]');
+    await push('A');
+    await shot(page, '21d-pad-waiting');
+    await push('Start');
+    ensure((await panel()) === 'help' && Object.keys(await own()).length === 0, 'Start does not only leave the choice');
+    await choose('Evade', 'R3');
+    const first = await said();
+    // B closes a panel everywhere else. Here it is an answer, and the defensive skill takes the button that is free now.
+    await choose('Core skill', 'B');
+    ensure((await panel()) === 'help', 'the answer B closes the page');
+    const second = await said();
+    await choose('Show loot names', 'L3');
+    await page.focus('.pick button[aria-label^="Map on the gamepad:"]');
+    await push('A');
+    await page.keyboard.press('KeyZ');
+    ensure(/That is a key/.test(await said()), `a key is answered with "${await said()}"`);
+    await page.keyboard.press('Backspace');
+    const map = await own();
+    const flat = (o) => JSON.stringify(Object.entries(o).sort());
+    ensure(flat(map) === flat({ evade: 'R3', core: 'B', guard: 'X', labels: 'L3', map: '' }), `chosen: ${JSON.stringify(map)}`);
+    ensure((await page.evaluate(() => Object.keys(__game.profile.settings.keys).length)) === 0, 'the keys have changed too');
+    await shot(page, '21e-pad-chosen');
+    await push('B');
+    await page.waitForTimeout(300);
+    ensure((await panel()) === null, 'B does not close the page any more');
+
+    const cooling = () => page.evaluate(() => { const h = __game.world.hero; return [...h.cooldown].map((c, i) => (c > 0 || h.charges[i] < h.chargesMax[i] ? i : -1)).filter((i) => i >= 0); });
+    const before = await cooling();
+    await push('RB', 250);
+    const old = await cooling();
+    await push('X', 300);
+    const guard = await cooling();
+    await page.waitForTimeout(400);
+    await push('R3', 300);
+    const evade = await cooling();
+    ensure(before.length === 0 && old.length === 0 && guard.length === 1 && evade.length === 2, `cooling down: ${JSON.stringify({ before, old, guard, evade })}`);
+    await set('L3', true);
+    await page.waitForTimeout(200);
+    ensure(await names(), 'the new button does not show the names of loot');
+    await shot(page, '21f-pad-own-hud');
+    await set('L3', false);
+    await page.waitForTimeout(150);
+    await page.mouse.move(500, 300);
+    await page.waitForTimeout(150);
+    ensure((await cap()) === 'M', `with the mouse in the hand the map has the key ${await cap()}`);
+
+    await page.evaluate(() => __game.save());
+    await page.reload();
+    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    ensure(flat(await own()) === flat(map), `after a reload: ${JSON.stringify(await own())}`);
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: 'Reset gamepad' }).click();
+    ensure(Object.keys(await own()).length === 0, 'the buttons do not go back');
+    note('said', [first, second]);
+  },
+  async stays(page, note) {
+    await enter(page);
+    const said = () => page.textContent('.hud-proc');
+    const hits = () => page.evaluate('__game.world.run.damage');
+    const names = () => page.evaluate('__game.views.hud.labels.showAll');
+    const click = async () => { await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); };
+    await page.evaluate(() => { __game.openPanel('settings'); __game.world.debug.god = true; });
+    await page.waitForTimeout(400);
+    for (const name of [/^Attack with one press/, /^Loot names with one press/]) await page.getByRole('switch', { name }).click();
+    await shot(page, '20a-stays-settings');
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(400);
+    await shot(page, '20b-stays-controls');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+
+    // One click, and the hands are off the button from here on. With nobody there he walks as ever.
+    await page.mouse.move(640, 250);
+    await click();
+    await page.waitForTimeout(700);
+    ensure(/stays on/.test(await said()), `the click says "${await said()}"`);
+    const from = await hero(page);
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('KeyW');
+    const walked = from.z - (await hero(page)).z;
+    ensure(walked > 2, `he walks ${walked.toFixed(2)} m with the basic skill on and nobody there`);
+    await page.evaluate(() => { __cmd.spawnPack(); __cmd.spawnPack(); });
+    await page.waitForTimeout(900);
+    const before = await hits();
+    for (let i = 0; i < 4; i++) { await aim(page); await page.waitForTimeout(500); }
+    const dealt = (await hits()) - before;
+    ensure(dealt > 0, 'one click does not keep the basic skill on');
+    await shot(page, '20c-stays-fight');
+
+    await page.evaluate(() => __cmd.spawnPack());
+    await page.waitForTimeout(600);
+    await aim(page);
+    await click();
+    ensure(/off/.test(await said()), `the second click says "${await said()}"`);
+    await page.waitForTimeout(700);
+    const ended = await hits();
+    await page.waitForTimeout(1200);
+    ensure((await hits()) === ended, 'the second click does not end the basic skill');
+
+    // Where the button also walks, one click on an enemy is the whole fight against him.
+    await page.evaluate(() => { __game.setSettings({ wasd: false }); __cmd.spawnPack(); const w = __game.world; w.enemies.hp.fill(400); w.enemies.maxHp.fill(400); });
+    await page.waitForTimeout(600);
+    await aim(page);
+    await click();
+    await page.mouse.move(640, 60);
+    await page.waitForTimeout(600);
+    const first = await hits();
+    await page.waitForTimeout(1500);
+    const chased = (await hits()) - first;
+    ensure(chased > 0, 'one click on an enemy is one blow');
+    await page.evaluate(() => __game.setSettings({ wasd: true }));
+
+    await page.keyboard.press('AltLeft');
+    await page.waitForTimeout(200);
+    const shown = await names();
+    await shot(page, '20d-stays-names');
+    await page.keyboard.press('AltLeft');
+    ensure(shown && !(await names()), 'Alt does not show the names and hide them again');
+    await page.evaluate(() => __game.save());
+    await page.reload();
+    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    ensure(await page.evaluate('__game.profile.settings.attackStays && __game.profile.settings.namesStay'), 'the settings are lost after a reload');
+    note('walked', +walked.toFixed(2));
+    note('damage', Math.round(dealt));
+    note('chased', Math.round(chased));
+  },
   async death(page, note) {
     await enter(page);
     await page.evaluate(() => { const w = __game.world; for (let i = 0; i < 3; i++) __cmd.spawnPack(); w.hero.hp = 1; });
@@ -537,6 +761,54 @@ const CHECKS = {
       note('calm start', start);
       ensure(start.flashes < 0.5 && start.shake === 0, 'prefers-reduced-motion does not make a new profile calm');
     } finally { await calm.close(); }
+  },
+  /** The window in other shapes in the middle of a fight, and the wheel all the way in: whoever begins a blow stands in the picture. */
+  async shapes(page, note) {
+    await enter(page);
+    await page.evaluate(() => { __game.world.debug.god = true; __cmd.spawnPack(); __cmd.spawnPack(); });
+    const fight = (seconds) => page.evaluate(async (seconds) => {
+      const { world: w, views } = __game;
+      const { cam } = views.stage;
+      const e = w.enemies;
+      const o = {};
+      const seen = { begun: 0, unseen: 0 };
+      const winds = (i) => e.life[i] === 1 && e.state[i] === 3; // Life.Alive, EnemyState.Windup
+      // A blow that was on its way when the window changed began in another picture.
+      const was = Array.from({ length: e.cap }, (_, i) => winds(i));
+      const end = performance.now() + seconds * 1000;
+      while (performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        if (e.alive < 12) __cmd.spawnPack();
+        for (let i = 0; i < e.cap; i++) {
+          if (winds(i) && !was[i] && e.tier[i] < 2) {
+            cam.worldToScreen(e.x[i], 1, e.z[i], o);
+            seen.begun++;
+            if (o.x < 0 || o.x > innerWidth || o.y < 0 || o.y > innerHeight) seen.unseen++;
+          }
+          was[i] = winds(i);
+        }
+      }
+      return { ...seen, view: [w.view.narrow, w.view.near].map((v) => +v.toFixed(3)) };
+    }, seconds);
+    for (const [name, w, h, want] of [['16 to 10', 1280, 800, 1], ['4 to 3', 960, 720, 1], ['square', 800, 800, 0.75], ['tall', 540, 960, 0.422]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(300);
+      const r = await fight(3);
+      note(name, r);
+      await shot(page, `20-${name.replaceAll(' ', '-')}`);
+      ensure(Math.abs(r.view[0] - want) < 0.002 && r.view[1] === 1, `${name}: the rules take the picture for ${r.view[0]} of its width, not ${want}`);
+      ensure(r.begun > 0, `${name}: nobody strikes`);
+      ensure(r.unseen === 0, `${name}: ${r.unseen} of ${r.begun} blows began outside the picture`);
+    }
+    await page.setViewportSize({ width, height });
+    await page.mouse.move(width / 2, height / 2);
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(900);
+    const close = await fight(3);
+    note('zoomed in', close);
+    await shot(page, '20-zoomed-in');
+    ensure(Math.abs(close.view[1] - 0.75) < 0.01, `the rules do not know that the player has zoomed in: ${close.view[1]}`);
+    ensure(close.begun > 0 && close.unseen === 0, `zoomed in: ${close.unseen} of ${close.begun} blows began outside the picture`);
   },
   /** 40 enemies, 20 missiles, 12 effects, 60 decals: the budget of the brief. */
   async perf(page, note) {

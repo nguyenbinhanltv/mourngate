@@ -38,8 +38,8 @@ class ShadeMaterial extends MeshBasicNodeMaterial {
     return middle.add(vec3(positionGeometry.x.mul(SHADE.wide), positionGeometry.y.mul(SHADE.high), 0)).sub(normalize(middle).mul(CLEAR));
   }
 }
-/** Blended, but sorted with the solid things: not `transparent`. */
-const BLENDED = { depthWrite: false, depthFunc: GreaterDepth, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } as const;
+/** Only where something stands in front. Blended, but sorted with the solid things: not `transparent`. */
+export const BLENDED = { depthWrite: false, depthFunc: GreaterDepth, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } as const;
 
 /**
  * The hero where a body or a wall covers him: his own cloth and iron, dim and half transparent, with a thin edge in the

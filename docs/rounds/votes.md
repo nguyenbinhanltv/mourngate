@@ -354,6 +354,104 @@ with its frame now.
 
 Named on both sides, and so the work of the next rounds: one slab of the floor that is white (`crypt-walk.12`), and Osmund, who hides most of the hero (`cantor.11`).
 
+## Round 21: the white slab in the floor
+
+No vote, but the one reviewer whom the rules ask for an obvious fault: a judge of round 20 had named it, and its cause was measured. Stills of old and new as in a vote, blind, with one pair twice the same; another judge for each version. `tally` calls the second void, as it should with a single judge. It had passed the first, because it also counted judges who never voted; that is repaired.
+
+| Switch | Pairs | New, old, the same | Defect seen | Result |
+|---|---|---|---|---|
+| `worn`, first version: least roughness 0.5, set after the damp | 7, none of the arena | 2, 0, 5 | 1 before, 0 after | changed: it put the empty arena one step over the range of the reference |
+| `worn`, in the game: least roughness 0.55 for dry stone, which gives back some of its colour | 8, six of them of the arena | 3, 0, 5 | 3 before, 0 after | **kept**, as a repair |
+
+Of the old side: "a flat pale square on the floor that looks broken" (`crypt-walk.12`, sure), "glaring flat tile below the hero pulls the eye" (`arena.6`, sure), "a bright flat tile near the bottom that distracts" (`arena.5`). Both identical pairs were called the same.
+
+## Round 23: the free left hand of the Rimebinder
+
+No vote, but one reviewer for an obvious fault, as in round 21, and another for each version: strips of seven frames, 1/30 s apart, with the camera on the left forearm; eleven moves and
+one pair twice the same. The cause was measured before. The palm was written as +90 when it looks up and as -90 when it looks down, so the way between them led past 0: the thumb down and
+outward, where no arm turns. There the twist of the forearm jumped by a whole turn.
+
+| Most in one frame of 1/30 s | Before | Now |
+|---|---|---|
+| forearm | 177° (`hit`), 175° (`tactical`), 174° (`death`), 172° (`guard`) | 72° (`attack3`) |
+| hand | 164° (`hit`), 137° (`attack1`), 135° (`attack2`) | 97° (`attack3`: the blow itself, both fists on the staff) |
+| free hand against its forearm | past 180° | 36° |
+
+| Version | New, old, the same | Defect seen | Result |
+|---|---|---|---|
+| first: the natural way round, at most 45° in a frame | 6, 4, 1 | 0 before, 0 after | changed: in `attack3` and `death` the palm turned over and back again, and `evade` did it all in three frames |
+| in the game: at most 36°, and a place for the free hand in those poses | 6, 2, 3 | 2 before, 0 after | **kept**, as a repair |
+
+Of the old side, both sure: "forearm and hand flip at frames 5-6; sleeve end crumples" (`guard`) and "hand flips palm-up between frames 1-2, then rolls back" (`death`). For the old side,
+neither sure: `evade`, in both versions, because the hand still swings from behind him to the front in the last third, and `tactical`, where the fist opens while it turns. The identical pairs were
+called the same.
+
+Found on the way, in the tool and not in the game: every scene with the second hero (`frost-fight`, `frost`, `flight`, `chilled`, `hands`, `hidden` and others) showed him in the helm and the
+plate of the first and with a greatsword in his hand, because it changed his class and not his clothes. In the game one does not go without the other. `be` in `scenes.mjs` does both now. The earlier votes
+on ice, bolts and stars stand, since both sides of a pair had the same wrong clothes; but no judge of those scenes has seen him in his robe with the staff, and that holds for his half of `hands`
+in round 16, too. How he holds the staff was measured there, and looked at in Blender only.
+
+## Round 25: broken stone
+
+`cracked` draws what a heavy blow leaves on the floor: the bell and the chains of Osmund, the lid of Wystan, the nails, the Last Nail and the ultimate. It was a
+spider's web of straight black strokes with the same width from the middle to the tip. Now a few crooked lines fork and thin out to hairs, one edge is
+chipped and pale, the plate on the other side lies in the shade, and the middle is crushed and dusty. Ten stills, three judges, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `cracked` | 30 to 0 | 30 times before, 0 after | **kept** |
+
+One judge finds the pale tips of the largest cracks a bit embossed. No picture of the vote shows the end of a mark: until then the cracks closed within a second, which
+a film showed; now they only fade.
+
+A still lies about what takes time. The faint cone of round 11 was a picture from the first 0.08 s of a warning. Whoever calls something faint should see it in a film first.
+
+## Round 27: the left forearm of the Penitent
+
+One reviewer for an obvious fault, as in rounds 21 and 23: strips of seven frames, 1/30 s apart, with the camera on the left forearm, `spawn` from three sides and in two parts,
+`attack3` at the start from three sides and at the end from one, and one pair twice the same.
+
+| Most of the forearm in one frame of 1/30 s | Before | Now |
+|---|---|---|
+| `spawn` | 110° | 44° |
+| `attack3`, first frame | 105° | 55° |
+| `attack3`, all of it | 105° | 65° (the blow itself) |
+
+| Move | New, old, the same | Defect seen | Result |
+|---|---|---|---|
+| `spawn` | 5, 0, 0 | 3 before, 0 after | **kept**, as a repair |
+| `attack3` | 0, 0, 4 | 0, 0 | kept: the number is better, and the eye sees no difference |
+
+Of the old side: "forearm vanishes into the tabard, leaving a hand" (sure) and "forearm jumps between third and fourth frames". The identical pair was called the same, not sure. `ballot.mjs tally`
+calls a vote with one judge void, and it is none.
+
+Cause in `spawn`: the left hand held on to the hilt (35 % at .70 of the clip) while the sword swung down and across, so the arm had to wrap round the front of the body and
+snapped back when the hold grew weak. Now it has let go by then.
+
+Tried and dropped: the limit of round 23 for a free hand (`spawn` 124°, because the hand is not free there), and a twist that goes on from the frame before, with a price on
+more than 100° (`spawn` 111° all the same, `attack3` and `ultimate` worse).
+
+A measure that was wrong at first: counted from the rest pose, the ultimate seemed to twist the hand by 140° at the landing. Counted from a handshake, as an arm does, it is 114°
+at most, for one frame, on the way to the hanging arm. Nothing was changed there.
+
+## Round 28: a warning behind a great enemy
+
+Twenty-six moments of Osmund and Wystan were photographed, and every one with more than 300 changed pixels went into the vote: twelve, six of each. In the others the change
+touched nothing. Three judges, one pair twice the same, which nobody took for different.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `through` | 34 to 0, 2 the same | once before, once after, the same pale patches on his body | **kept** |
+
+All three said unasked that the thin even line looks a bit like an overlay, or a wire, on his body, and that this is worth it. So a second version took the line of the
+floor, which is ragged and burns in parts:
+
+| Second version | Votes | Result |
+|---|---|---|
+| the line of the floor against the even one, six moments, three judges | 0 to 0, 18 the same | dropped: nobody sees it, and the even line is simpler |
+
+Looked at besides: the blue and yellow set of colours, and WebGL 2. Both show the same.
+
 ## Dark halls, the beam of the ultimate, litter (beside the rounds)
 
 Sixteen stills, three judges, one pair twice the same (nobody was fooled); the older side is `ae2832e`. Each change has a switch of its own.
@@ -379,3 +477,16 @@ vote. A second version left the great enemies alone and followed the baked light
 
 So an edge that is seen makes a pack too bright, and one that keeps to the rule is not seen. The vote against names fallen bodies that glow pale: whoever tries a
 third time must leave out the dead, and should look at the light of the floor instead of the edge of the body. A vote on a change to all enemies needs a still of each great enemy.
+
+## Round 30: the whole build against the one before round 21
+
+Twenty stills of ten kinds of scene and four films of eight pictures, 50 ms apart, at places and in fights that no round had looked at (seeds 15, 16 and, for the films, 17), three judges,
+one pair twice the same; the older side is `7d285e7`. No switch hangs on this vote.
+
+| | Votes | Defect seen |
+|---|---|---|
+| ten rounds against none | 16 to 0, 56 the same | 11 times before, 0 after |
+
+The judges have 4, 8 and 4 to 0. The votes come from Wystan in his yard (5 to 0), the fights in the snow, in the crypt and in the undervaults (3 to 0 each), the empty arena and Osmund (1 to 0
+each). What they name on the old side is the black web of a heavy blow (round 25), by all three and mostly sure, and single pale slabs in the floor (round 21). On foot, in the halls and with the
+second hero they see no difference, and nobody names a fault on the new side or on both.

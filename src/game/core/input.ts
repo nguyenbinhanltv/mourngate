@@ -1,8 +1,11 @@
 import { BELL_HANG, KIT } from '@/contracts/kit';
+import type { GameSettings } from '../api';
 import type { IsoCam } from '../render/types';
 import { canOpenLid } from '../sim/contracts';
+import { LmbMode } from '../sim/hero';
 import type { HeroInput, World } from '../sim/world';
 import { BellState, Life, Slot } from './ids';
+import { actionOf, actionOfButton, buttonFor, keyOfEvent, PAD_BUTTONS, type Action, type KeyMap } from './keys';
 import { clamp01 } from './math';
 
 /** The thing whose name is under the cursor: an index, or -1; the lid is there or not. */
@@ -15,30 +18,38 @@ export interface InputHost {
   /** True while a panel, menu or cutscene owns the controls. */
   blocked(): boolean;
   wasd(): boolean;
+  /** What the player put on other keys. */
+  keys(): KeyMap;
+  /** And on other buttons of the gamepad. */
+  buttons(): KeyMap;
+  /** What one press keeps on for this player. */
+  keeps(): Readonly<Pick<GameSettings, 'attackStays' | 'namesStay'>>;
   /** What the names on the screen say is under the cursor (set by the HUD). */
   named(): Named;
   hotkey(key: Hotkey): void;
 }
-export type Hotkey = 'character' | 'skills' | 'paragon' | 'map' | 'escape' | 'interact' | 'debug' | 'labels-on' | 'labels-off' | 'help';
+export type Hotkey = 'character' | 'skills' | 'paragon' | 'map' | 'escape' | 'interact' | 'debug' | 'labels-on' | 'labels-off' | 'attack-on' | 'attack-off' | 'help';
 
 const bit = (slot: number): number => 1 << slot;
-const KEY_SLOT: Readonly<Record<string, number>> = {
-  KeyQ: Slot.Tactical, KeyE: Slot.Guard, KeyR: Slot.Ultimate, KeyX: Slot.Swap, Space: Slot.Evade, KeyF: Slot.Potion,
+const SLOT_OF: Readonly<Partial<Record<Action, number>>> = {
+  tactical: Slot.Tactical, guard: Slot.Guard, ultimate: Slot.Ultimate, swap: Slot.Swap, evade: Slot.Evade, potion: Slot.Potion, basic: Slot.Basic, core: Slot.Core,
 };
-const KEY_HOT: Readonly<Record<string, Hotkey>> = {
-  KeyC: 'character', KeyI: 'character', KeyK: 'skills', KeyP: 'paragon', Tab: 'map', KeyM: 'map', Escape: 'escape', KeyG: 'interact', F3: 'debug', KeyH: 'help',
+const HOT_OF: Readonly<Partial<Record<Action, Hotkey>>> = {
+  character: 'character', skills: 'skills', paragon: 'paragon', map: 'map', interact: 'interact', help: 'help', labels: 'labels-on',
 };
-/** Standard gamepad buttons: A basic, X core, B guard, Y ultimate, RB evade, LB tactical, LT swap, D-pad up potion. */
-const PAD_SLOT: readonly (readonly [number, number])[] = [
-  [0, Slot.Basic], [2, Slot.Core], [1, Slot.Guard], [3, Slot.Ultimate], [5, Slot.Evade], [4, Slot.Tactical], [6, Slot.Swap], [12, Slot.Potion],
-];
-const PAD_HOT: readonly (readonly [number, Hotkey])[] = [[9, 'escape'], [8, 'map'], [13, 'interact'], [14, 'skills'], [15, 'character']];
+/** These two are not for the player to move. */
+const FIXED: Readonly<Record<string, Hotkey>> = { Escape: 'escape', F3: 'debug' };
+/** With a panel open they belong to the focused control, whatever they do in the fight. */
+const PANEL_KEY = /^(?:Tab|Space|Enter|Arrow\w+)$/;
 const DEAD_ZONE = 0.22;
 /** A click selects an enemy within this many pixels of its body, scaled by its size. */
 const PICK_PX = 30;
 
 /** Half the width of a standing bell on the screen, as a share of the height up to its axle. */
 const BELL_WIDTH = 0.45;
+
+/** What one press of the basic skill has started: blows from where the hero stands, or the pursuit of whoever was clicked. */
+const Kept = { Nothing: 0, InPlace: 1, Pursuit: 2 } as const;
 
 const _ground = { x: 0, z: 0 };
 const _scr = { x: 0, y: 0, visible: false };
@@ -49,6 +60,8 @@ function readPad(): Gamepad | null {
   return pad?.connected ? pad : null;
 }
 
+/** How far a stick is pushed: 0 the left one, 2 the right one. */
+const stick = (pad: Gamepad, axis: number): number => Math.hypot(pad.axes[axis] ?? 0, pad.axes[axis + 1] ?? 0);
 /** The buttons of a gamepad that are down, one bit each. */
 function padDown(pad: Gamepad | null): number {
   let buttons = 0;
@@ -106,15 +119,23 @@ export function lidAt(w: World, cam: IsoCam, px: number, py: number): boolean {
 export class InputLayer {
   private readonly keys = new Set<string>();
   private mouse = 0;
-  private held = 0;
   /** Presses since the last sim step; kept until a step consumed them so that quick taps between steps are not lost. */
   private pressed = 0;
   private interact = false;
+  /** Where the presses of the basic skill since the last frame came from: the left button, or a key or the gamepad. */
+  private clicked = false;
+  private struck = false;
+  private kept: number = Kept.Nothing;
+  /** The names are on, and the key that shows them is down. */
+  private names = false;
+  private namesDown = false;
+  /** The same for the button of the gamepad. */
+  private namesPad = false;
   private px = 0;
   private py = 0;
   private padButtons = 0;
   private readonly stop = new AbortController();
-  /** 'pad' hides the cursor and aims with the stick. */
+  /** What he has in his hands. 'pad' hides the cursor, aims with the stick, and everything that shows a key shows a button. */
   mode: 'mouse' | 'pad' = 'mouse';
 
   constructor(private readonly host: InputHost, private readonly canvas: HTMLElement) {
@@ -137,46 +158,53 @@ export class InputLayer {
   /** The window lost the focus: no key or button that is down now will report its release. */
   private release(): void {
     this.keys.clear();
-    this.mouse = this.held = this.pressed = 0;
-    this.interact = false;
-    this.host.hotkey('labels-off');
+    this.mouse = this.pressed = 0;
+    this.interact = this.clicked = this.struck = false;
+    // Alt that led to another window was not meant for the names.
+    if (this.namesDown || !this.host.keeps().namesStay) this.showNames(this.host.keeps().namesStay && !this.names);
+    this.namesDown = this.namesPad = false;
+  }
+  private showNames(on: boolean): void {
+    this.names = on;
+    this.host.hotkey(on ? 'labels-on' : 'labels-off');
   }
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
-    if (e.metaKey || e.ctrlKey) return;
-    if (e.code === 'AltLeft' || e.code === 'AltRight') {
+    // A control of a panel has used the key already.
+    if (e.metaKey || e.ctrlKey || e.defaultPrevented) return;
+    this.mode = 'mouse';
+    const blocked = this.host.blocked();
+    if (blocked && PANEL_KEY.test(e.code)) return;
+    const action = this.actionOf(e.code);
+    const hot = FIXED[e.code] ?? (action && HOT_OF[action]);
+    if (hot) {
       e.preventDefault();
-      if (!e.repeat) this.host.hotkey('labels-on');
-      return;
+      if (e.repeat) return;
+      if (hot === 'interact') this.interact = true;
+      if (hot !== 'labels-on') return this.host.hotkey(hot);
+      // Behind a panel nobody would see what it did.
+      if (blocked && this.host.keeps().namesStay) return;
+      this.namesDown = true;
+      return this.showNames(!this.host.keeps().namesStay || !this.names);
     }
-    const hot = KEY_HOT[e.code];
-    // With a panel open, Tab, arrows and Space belong to the focused control.
-    if (hot && !(this.host.blocked() && (e.code === 'Tab'))) {
-      e.preventDefault();
-      if (!e.repeat) {
-        if (hot === 'interact') this.interact = true;
-        this.host.hotkey(hot);
-      }
-      return;
-    }
-    if (this.host.blocked()) return;
-    const slot = KEY_SLOT[e.code];
-    if (slot !== undefined) {
-      e.preventDefault();
-      if (!e.repeat) this.pressed |= bit(slot);
-      this.held |= bit(slot);
-    }
+    if (blocked || !action) return;
+    e.preventDefault();
+    const slot = SLOT_OF[action];
+    if (slot !== undefined && !e.repeat) this.pressed |= bit(slot);
+    if (slot === Slot.Basic && !e.repeat) this.struck = true;
     this.keys.add(e.code);
   };
 
   private readonly onKeyUp = (e: KeyboardEvent): void => {
-    if (e.code === 'AltLeft' || e.code === 'AltRight') this.host.hotkey('labels-off');
+    if (this.actionOf(e.code) === 'labels') {
+      this.namesDown = false;
+      if (!this.host.keeps().namesStay && !this.namesPad) this.showNames(false);
+    }
     this.keys.delete(e.code);
-    const slot = KEY_SLOT[e.code];
-    if (slot !== undefined) this.held &= ~bit(slot);
   };
+  private actionOf(code: string): Action | undefined { return actionOf(this.host.keys(), keyOfEvent(code)); }
 
   private readonly onDown = (e: PointerEvent): void => {
     if (this.host.blocked()) return;
@@ -198,7 +226,10 @@ export class InputLayer {
   /** Takes the buttons that are down, as in PointerEvent.buttons: 1 left, 2 right. */
   private press(buttons: number): void {
     const fresh = buttons & ~this.mouse;
-    if (fresh & 1) this.pressed |= bit(Slot.Basic);
+    if (fresh & 1) {
+      this.pressed |= bit(Slot.Basic);
+      this.clicked = true;
+    }
     if (fresh & 2) this.pressed |= bit(Slot.Core);
     this.mouse = buttons & 3;
   }
@@ -207,16 +238,25 @@ export class InputLayer {
   poll(out: HeroInput): void {
     out.moveX = out.moveZ = 0;
     out.held = 0;
+    out.stays = false;
+    const keeps = this.host.keeps();
+    const pad = readPad();
+    const buttons = padDown(pad);
+    // Let go of, with a panel in between or not, and also by a gamepad that is gone.
+    this.namesPad &&= (buttons & this.maskOf('labels')) !== 0;
+    if (this.names && !keeps.namesStay && !this.namesDown && !this.namesPad) this.showNames(false);
+    if (pad && (buttons || stick(pad, 0) > DEAD_ZONE || stick(pad, 2) > DEAD_ZONE)) this.mode = 'pad';
     if (this.host.blocked()) {
       this.pressed = 0;
-      this.interact = false;
+      this.interact = this.clicked = this.struck = false;
+      if (this.kept === Kept.Pursuit) this.keep(Kept.Nothing);
       out.pressed = 0;
       out.interact = false;
       out.clickMove = false;
       out.hoverEnemy = out.hoverLoot = out.hoverStation = out.hoverBell = -1;
       out.hoverLid = false;
       // What is still down when the panel closes was meant for the panel.
-      this.padButtons = padDown(readPad());
+      this.padButtons = buttons;
       return;
     }
     const w = this.host.world();
@@ -227,29 +267,64 @@ export class InputLayer {
       out.aimX = _ground.x;
       out.aimZ = _ground.z;
     }
-    if (this.host.wasd()) {
-      if (this.keys.has('KeyW')) out.moveZ -= 1;
-      if (this.keys.has('KeyS')) out.moveZ += 1;
-      if (this.keys.has('KeyA')) out.moveX -= 1;
-      if (this.keys.has('KeyD')) out.moveX += 1;
-      const l = Math.hypot(out.moveX, out.moveZ);
-      if (l > 1) { out.moveX /= l; out.moveZ /= l; }
+    const wasd = this.host.wasd();
+    let keys = 0;
+    out.stand = false;
+    for (const code of this.keys) {
+      const action = this.actionOf(code);
+      if (!action) continue;
+      const slot = SLOT_OF[action];
+      if (slot !== undefined) keys |= bit(slot);
+      // Without W A S D the left button also walks; a key for the same skill only strikes.
+      if (action === 'stand' || (action === 'basic' && !wasd && !keeps.attackStays)) out.stand = true;
+      if (!wasd) continue;
+      if (action === 'up') out.moveZ -= 1;
+      else if (action === 'down') out.moveZ += 1;
+      else if (action === 'left') out.moveX -= 1;
+      else if (action === 'right') out.moveX += 1;
     }
-    out.stand = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    out.held = this.held | (this.mouse & 1 ? bit(Slot.Basic) : 0) | (this.mouse & 2 ? bit(Slot.Core) : 0);
-    out.pressed |= this.pressed;
+    const l = Math.hypot(out.moveX, out.moveZ);
+    if (l > 1) { out.moveX /= l; out.moveZ /= l; }
+    out.held = keys | (this.mouse & 1 ? bit(Slot.Basic) : 0) | (this.mouse & 2 ? bit(Slot.Core) : 0);
     out.interact ||= this.interact;
-    this.pressed = 0;
     this.interact = false;
-    this.pollPad(out, w);
+    if (pad) this.pollPad(out, w, pad, buttons);
     // With WASD the left button never walks, as in twin-stick controls.
-    out.clickMove = this.mode === 'mouse' && !this.host.wasd();
+    out.clickMove = this.mode === 'mouse' && !wasd;
     out.hoverEnemy = w && this.mode === 'mouse' ? this.pickEnemy(w, mx, my) : out.hoverEnemy;
     out.hoverLoot = this.host.named().hoverLoot;
     out.hoverStation = w ? this.pickStation(w, out.aimX, out.aimZ) : -1;
     out.hoverBell = -1;
     out.hoverLid = false;
     if (w && this.mode === 'mouse') this.pickPlace(out, w, mx, my);
+    if (keeps.attackStays) this.stay(out, w);
+    else if (this.kept) this.keep(Kept.Nothing);
+    out.pressed |= this.pressed;
+    this.pressed = 0;
+    this.clicked = this.struck = false;
+  }
+
+  /** One press starts the basic skill and the next one ends it. Where the left button also walks, every click is an order of its own. */
+  private stay(out: HeroInput, w: World | null): void {
+    const basic = bit(Slot.Basic);
+    if (this.struck || (this.clicked && (out.stand || !out.clickMove))) {
+      this.keep(this.kept ? Kept.Nothing : Kept.InPlace);
+      // The press that ends it is no blow.
+      if (!this.kept) this.pressed &= ~basic;
+    } else if (this.clicked) this.keep(out.hoverEnemy >= 0 ? Kept.Pursuit : Kept.Nothing);
+    else if (this.kept === Kept.Pursuit && !(out.pressed & basic) && w?.hero.lmb !== LmbMode.Attack) this.keep(Kept.Nothing);
+    // Only the walk still follows a button that is down.
+    if (this.kept || !out.clickMove || !(this.mouse & 1)) out.held &= ~basic;
+    if (!this.kept) return;
+    out.held |= basic;
+    out.stays = true;
+    if (this.kept === Kept.InPlace) out.stand ||= out.clickMove;
+  }
+  private keep(what: number): void {
+    const was = this.kept;
+    this.kept = what;
+    // A pursuit begins and ends with a click on somebody: that needs no words.
+    if (was === Kept.InPlace || what === Kept.InPlace) this.host.hotkey(what ? 'attack-on' : 'attack-off');
   }
 
   /** A name hangs above its thing, so the ground behind the name is another place: the name counts first. */
@@ -289,16 +364,18 @@ export class InputLayer {
     return -1;
   }
 
-  private pollPad(out: HeroInput, w: World | null): void {
-    const pad = readPad();
-    if (!pad) return;
+  /** The button of an action as a bit, 0 without one. */
+  private maskOf(action: Action): number {
+    const i = (PAD_BUTTONS as readonly string[]).indexOf(buttonFor(this.host.buttons(), action));
+    return i < 0 ? 0 : 1 << i;
+  }
+
+  private pollPad(out: HeroInput, w: World | null, pad: Gamepad, buttons: number): void {
     const lx = pad.axes[0] ?? 0;
     const ly = pad.axes[1] ?? 0;
     const rx = pad.axes[2] ?? 0;
     const ry = pad.axes[3] ?? 0;
     const l = Math.hypot(lx, ly);
-    const buttons = padDown(pad);
-    if (l > DEAD_ZONE || buttons || Math.hypot(rx, ry) > DEAD_ZONE) this.mode = 'pad';
     if (this.mode !== 'pad') { this.padButtons = buttons; return; }
     if (l > DEAD_ZONE) {
       const k = Math.min(1, (l - DEAD_ZONE) / (1 - DEAD_ZONE)) / l;
@@ -307,11 +384,28 @@ export class InputLayer {
     }
     const edge = buttons & ~this.padButtons;
     this.padButtons = buttons;
-    for (const [b, slot] of PAD_SLOT) {
-      if (buttons & (1 << b)) out.held |= bit(slot);
-      if (edge & (1 << b)) out.pressed |= bit(slot);
+    for (let b = 0; b < PAD_BUTTONS.length; b++) {
+      if (!(buttons & (1 << b))) continue;
+      const button = PAD_BUTTONS[b]!;
+      const fresh = (edge & (1 << b)) !== 0;
+      const action = actionOfButton(this.host.buttons(), button);
+      const slot = action && SLOT_OF[action];
+      if (slot !== undefined) {
+        out.held |= bit(slot);
+        if (fresh) this.pressed |= bit(slot);
+        if (fresh && slot === Slot.Basic) this.struck = true;
+        continue;
+      }
+      const hot = button === 'Start' ? 'escape' : action && HOT_OF[action];
+      if (!fresh || !hot) continue;
+      if (hot === 'labels-on') {
+        this.namesPad = true;
+        this.showNames(!this.host.keeps().namesStay || !this.names);
+        continue;
+      }
+      if (hot === 'interact') out.interact = true;
+      this.host.hotkey(hot);
     }
-    for (const [b, key] of PAD_HOT) if (edge & (1 << b)) { if (key === 'interact') out.interact = true; this.host.hotkey(key); }
     if (!w) return;
     // Aim: right stick, else the nearest enemy in front, else the move direction.
     const h = w.hero;

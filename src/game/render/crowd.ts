@@ -12,6 +12,7 @@ import { Affix, Anim, ANIM_COUNT, ENEMY_TYPE_COUNT, EnemyState, EnemyType, Life,
 import { clamp01, lerp, lerpAngle, smoothstep as smooth } from '../core/math';
 import { COMBAT, ENEMIES, WRIGHT_AI } from '../sim/tuning';
 import type { World } from '../sim/world';
+import { GREAT_ORDER, LIMBS } from './ahead';
 import { disposeTree, type CharacterAsset, type ClipInfo } from './character-loader';
 import { groundHolds, groundUnder } from './ground-field';
 import { fits, inSlices, pourPictures, pourVertices, refill, type Pause } from './late';
@@ -573,7 +574,10 @@ export class Crowd {
   private draws(type: number, dissolves: boolean): CrowdMesh[] {
     const a = this.assets[type]!;
     const list = a.meshes.map((mesh) => new CrowdMesh(this.baked[type]!, mesh, a.height, dissolves, LOOKS[type]));
-    for (const d of list) this.parent.add(d.mesh);
+    for (const d of list) {
+      if (LIMBS[type]) d.mesh.renderOrder = GREAT_ORDER;
+      this.parent.add(d.mesh);
+    }
     return list;
   }
 

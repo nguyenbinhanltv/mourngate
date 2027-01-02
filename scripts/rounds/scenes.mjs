@@ -22,6 +22,8 @@ export const SCENES = {
   flight: 'the shots of the second hero on their way into a pack (film it): 1 and 2 one bolt, 3 and 4 the three of the last cast, 5 to 8 the star; odd seeds in the crypt, even ones in the snow',
   blast: 'fire has just struck the ground in a pack, and the next warning lies over it: 1 and 4 a falling stone, 2 and 5 a heavy blow, 3 and 6 lightning; odd seeds on snow, even ones in the crypt',
   hands: 'the hero nearer than the game ever shows him, for what his hands do; odd seeds the first hero, even ones the second: 1 and 2 he stands, 3 and 4 he runs, 5 and 6 the basic attack, 7 and 8 the core skill, 9 to 15 he stands with each of the other weapons',
+  warned: 'an enemy has announced a blow, halfway to it: 1 and 2 the cone of Osmund, 3 and 4 that of Wystan, 5 and 6 that of a hauler on snow, 7 and 8 in the crypt; 9 a circle and 10 a lane of Osmund, 11 a lane of Wystan, to compare',
+  cracks: 'the floor a moment after a heavy blow: 1 and 2 the bell of Osmund in his choir, 3 and 4 his chains, 5 and 6 the lid of Wystan; 7 the bell on snow, 8 in the crypt, 9 and 10 the nails of the first hero; 11 the bell in the crypt from its first moment on (film it)',
   hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
@@ -65,6 +67,11 @@ export async function stageScenes() {
     await game.startRun(run);
     game.openPanel(null);
     w = game.world; h = w.hero; e = w.enemies; level = w.level;
+  };
+  /** This hero, and in his own clothes: the class alone leaves him in those of the other, as no player ever sees him. */
+  const be = (classId) => {
+    h.classId = game.profile.classId = classId;
+    views.wear(game.profile.equipped[classId]);
   };
   /** Everything as if the page had just opened: the clock at 0, no lights of old blows, no marks, nobody there. */
   const reset = (seed) => {
@@ -183,7 +190,7 @@ export async function stageScenes() {
     'crypt-fight': [() => CAMPAIGN, (s) => brawl(pickOf(fights('crypt'), s), s)],
     'hall-walk': [hall, (s) => { const at = inHall(s); visit(at.x, at.z); walk(s); }],
     'hall-fight': [hall, (s) => brawl(inHall(s), s)],
-    'frost-fight': [() => CAMPAIGN, (s) => { h.classId = ClassId.Rimebinder; brawl(pickOf(fights('crypt'), s + 3), s); }],
+    'frost-fight': [() => CAMPAIGN, (s) => { be(ClassId.Rimebinder); brawl(pickOf(fights('crypt'), s + 3), s); }],
     arena: [() => CAMPAIGN, (s) => { const { boss } = level; visit(boss.x + Math.sin(s * 2) * 4, boss.z + Math.cos(s * 2) * 4); walk(s); }],
     cantor: [() => ({ kind: 'bossrush', tier: 0, seed: 11 }), (s) => great(EnemyType.Boss, s)],
     wright: [() => ({ kind: 'bossrush', tier: 0, seed: 11 }), (s) => great(EnemyType.Wright, s)],
@@ -191,7 +198,7 @@ export async function stageScenes() {
     core: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Core); play(16); }],
     ultimate: [() => CAMPAIGN, (s) => { ring(s); press(Slot.Ultimate); play(40); }],
     nail: [() => CAMPAIGN, (s) => {
-      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
       ring(s);
       const i = foe(EnemyType.Oathbound, 1.3, 1.7, Tier.Elite);
       e.hp[i] = e.maxHp[i] * 0.08;
@@ -201,7 +208,7 @@ export async function stageScenes() {
       play(2);
     }],
     answer: [() => CAMPAIGN, (s) => {
-      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
       ring(s);
       for (let k = 0; k < 4; k++) foe(EnemyType.Husk, 3.4 + (k % 2) * 0.9, 4.2 + k * 0.5);
       w.debug.god = false;
@@ -217,13 +224,13 @@ export async function stageScenes() {
       };
     }],
     frost: [() => CAMPAIGN, (s) => {
-      h.classId = ClassId.Rimebinder;
+      be(ClassId.Rimebinder);
       ring(s);
       press(s % 2 ? Slot.Tactical : Slot.Guard);
       play(s % 2 ? 42 : 34);
     }],
     flight: [() => CAMPAIGN, (s) => {
-      h.classId = ClassId.Rimebinder;
+      be(ClassId.Rimebinder);
       const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
       visit(spot.x, spot.z, 0.6);
       for (let k = 0; k < 6; k++) foe([0, 3, 0, 1, 0, 3][k], (s > 2 && s < 5 ? 7 : 4.5) + Math.sin(k * 1.05 + s) * 1.6, (s > 2 && s < 5 ? 9.3 : 6) + Math.cos(k * 1.05 + s) * 1.4);
@@ -246,8 +253,39 @@ export async function stageScenes() {
       spawnHazard(w, Object.assign(hazardSpec(ids.HazardKind.MortarRed, ids.HazardShape.Circle, 1, h.x + 0.5, h.z + 0.4, 2.3), { windup: 1.6 }));
       play(Math.min(30, hit) + [9, 18, 30][(s * 2) % 3]);
     }],
+    warned: [(s) => (s > 4 && s < 9 ? CAMPAIGN : { kind: 'bossrush', tier: 0, seed: 11 }), (s) => {
+      const { Cone, Circle, Rect } = ids.HazardShape;
+      const want = s === 9 ? Circle : s > 9 ? Rect : Cone;
+      if (s > 4 && s < 9) {
+        const spot = pickOf(s < 7 ? fights('snow') : fights('crypt'), s);
+        visit(spot.x, spot.z, 0.6);
+        for (let k = 0; k < 3; k++) foe([EnemyType.Hauler, EnemyType.Husk, EnemyType.Husk][k], Math.sin(k * 2.1 + s) * 2.4, Math.cos(k * 2.1 + s) * 2.4);
+        game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 1, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      } else great(s === 3 || s === 4 || s === 11 ? EnemyType.Wright : EnemyType.Boss, s % 2 ? 0 : 2);
+      const { hazards } = w;
+      const halfway = () => hazards.active.findIndex((on, i) => on && hazards.team[i] === 1 && hazards.shape[i] === want && hazards.t[i] >= hazards.windup[i] * 0.5 && hazards.t[i] < hazards.windup[i] * 0.75);
+      w.debug.god = true;
+      for (let n = 0; n < 2400 && halfway() < 0; n++) {
+        for (let i = 0; i < e.cap; i++) if (e.life[i] && i !== w.boss) e.hp[i] = e.maxHp[i] = 1e5;
+        play(1);
+      }
+      if (halfway() < 0) console.error(`warned.${s}: nobody announced such a blow`);
+    }],
+    cracks: [() => CAMPAIGN, (s) => {
+      const { boss } = level;
+      const spot = s < 7 ? { x: boss.x + Math.sin(s * 2) * 5, z: boss.z + Math.cos(s * 2) * 5 } : pickOf(s % 2 && s < 11 ? fights('snow') : fights('crypt'), s);
+      visit(spot.x, spot.z, 0.6);
+      game.autopilot = (_, out) => Object.assign(out, { moveX: 0, moveZ: 0, aimX: h.x + 1, aimZ: h.z + 1, held: 0, pressed: 0, clickMove: false, stand: true, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+      const yaw = s * 1.7;
+      const lane = (power, length) => ({ power, x: h.x - Math.sin(yaw) * length * 0.45, z: h.z - Math.cos(yaw) * length * 0.45, dx: Math.sin(yaw), dz: Math.cos(yaw), tx: h.x + Math.sin(yaw) * length * 0.55, tz: h.z + Math.cos(yaw) * length * 0.55 });
+      const [id, at] = s > 8 && s < 11 ? ['naildrive', { radius: 2.4, x: h.x + 1.4, z: h.z + 0.8 }]
+        : s > 6 || s < 3 ? ['slamcrack', { radius: 4.4, x: h.x - 1.2, z: h.z + 0.6 }]
+          : s < 5 ? ['chainline', lane(1.2, 15)] : ['coffinlid', { ...lane(1.6, 7), radius: 1.6 }];
+      vfx.play(id, { yaw, ...at });
+      play(s > 10 ? 1 : 110);
+    }],
     chilled: [() => CAMPAIGN, (s) => {
-      h.classId = s < 3 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s < 3 ? ClassId.Penitent : ClassId.Rimebinder);
       const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
       visit(spot.x, spot.z, 0.6);
       const kinds = [EnemyType.Husk, EnemyType.Oathbound, EnemyType.Votary, EnemyType.Hauler];
@@ -267,7 +305,7 @@ export async function stageScenes() {
     hidden: [(s) => (s === 5 || s === 6 ? { kind: 'bossrush', tier: 0, seed: 11 } : CAMPAIGN), (s) => {
       const man = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
       if (s > 6) {
-        h.classId = man;
+        be(man);
         const spot = pickOf(s % 2 ? fights('crypt') : fights('snow'), s - 6);
         visit(spot.x - 1.8, spot.z, 1.5);
         const i = foe(EnemyType.Hauler, 1.8, 1.5);
@@ -279,10 +317,10 @@ export async function stageScenes() {
       }
       if (s > 4) {
         great(s === 5 ? EnemyType.Boss : EnemyType.Wright, 0);
-        h.classId = man;
+        be(man);
         cam.snap(h.x, h.z);
       } else {
-        h.classId = man;
+        be(man);
         const spot = pickOf(s < 3 ? fights('crypt') : fights('snow'), s);
         visit(spot.x, spot.z, 0.2);
         foe(EnemyType.Hauler, s % 2 ? 0.35 : -0.4, 1.35, s === 4 ? Tier.Elite : Tier.Normal);
@@ -302,7 +340,7 @@ export async function stageScenes() {
       }
     }],
     hands: [() => CAMPAIGN, (s) => {
-      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
       const at = pickOf(fights('snow'), 1 + (s % 3));
       cam.wantZoom = 0.3;
       visit(at.x, at.z, 0.5);
@@ -315,7 +353,7 @@ export async function stageScenes() {
       else play(60);
     }],
     fallen: [() => CAMPAIGN, (s) => {
-      h.classId = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
       const at = pickOf(s % 2 ? fights('crypt') : fights('snow'), s);
       visit(at.x, at.z);
       Object.assign(w.fallen, { state: 2, x: h.x + 2.6, z: h.z + 1.2, yaw: s, classId: h.classId, wave: 0, ash: 0 });
@@ -349,13 +387,13 @@ export async function stageScenes() {
     await enter(run(seed), seed);
     // The second hero comes from the network when he is first asked for. A blow that began before that had no ribbon, and only in the first film.
     if (!met) for (const one of [ClassId.Rimebinder, ClassId.Penitent]) {
-      h.classId = one;
+      be(one);
       views.actors.sync(w, 0);
       await views.actors.ready(views.lacksFoe(w));
       views.actors.sync(w, 0);
     }
     met = true;
-    h.classId = ClassId.Penitent;
+    be(ClassId.Penitent);
     reset(seed);
     go(seed);
     views.actors.sync(w, 0);

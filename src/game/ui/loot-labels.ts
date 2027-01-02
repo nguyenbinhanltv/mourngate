@@ -12,6 +12,7 @@ import { CONTRACT_WORDS, NAIL_WORDS } from './contract-words';
 import type { Cursor } from './cursor';
 import { FONT, getIcon, makeCanvas, type Ctx } from './icons';
 import { loadItemFile } from './item-files';
+import type { Look } from './look';
 import type { Overlay } from './nameplates';
 
 /** Label colours per Rarity, the same as --rarity-* in theme.css. */
@@ -19,8 +20,6 @@ export const RARITY_COLORS = ['#e9e1de', '#88aebe', '#dfda80', '#d08a4a', '#7fcc
 export const STATION_NAMES: Readonly<Record<StationKind, string>> = {
   smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Crossroads', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest',
 };
-/** Key cap shown beside a station within reach. */
-const USE_KEY = 'G';
 
 const ROWS = 48;
 /** Units of 1 % of the screen height. ref: hud.md loot-labels. */
@@ -72,6 +71,11 @@ export class LootLabels {
   private rowH = 1;
   private stations = 0;
   private bellCount = 0;
+
+  constructor(private readonly look: Look) {}
+
+  /** The key beside a station may be another one: everything is written again. */
+  relabel(): void { this.owner.fill(-1); }
 
   resize(u: number): void {
     this.rowH = Math.ceil(PLATE * u);
@@ -193,9 +197,11 @@ export class LootLabels {
       const lid = place - this.stations - this.bellCount;
       text = station ? STATION_NAMES[station.kind] : lid < 0 ? STANDING_BELL : lid === 0 ? CONTRACT_WORDS[ContractKind.Lid]!.title : NAIL_WORDS[key]!;
       color = lid > 0 ? '#e2c48c' : '#f0ebdc';
-      if (key > 0 && lid <= 0) {
-        drawKeycap(c, USE_KEY, pen + 0.95 * u, top + h / 2, 1.9 * u, 1.95 * u, u);
-        pen += 2.5 * u;
+      const cap = this.look.cap('interact');
+      if (key > 0 && lid <= 0 && cap) {
+        const wide = cap.length < 2 ? 1.9 : capWidth(cap);
+        drawCap(this.look)(c, cap, pen + (wide / 2) * u, top + h / 2, wide * u, 1.95 * u, u);
+        pen += (wide + 0.6) * u;
       }
     } else {
       const l = w.loot;
@@ -333,6 +339,33 @@ function starMark(c: Ctx, x: number, y: number, r: number, color: string): void 
     c.lineTo(x + Math.sin(a) * q, y - Math.cos(a) * q);
   }
   c.fill();
+}
+
+/** Room a cap needs for what stands on it, in units of the HUD. */
+export const capWidth = (text: string): number => (text.length < 2 ? 1.95 : Math.min(4.4, 0.4 + 1.05 * text.length));
+/** What he has in his hands: keys are grey and square, buttons dark and round, as on the page of controls. */
+export const drawCap = (look: Look): typeof drawKeycap => (look.onPad ? drawPadcap : drawKeycap);
+
+/** The colours of the four buttons under the right thumb, the same as .pad in panels/ui.css. */
+const PAD_TONE: Readonly<Record<string, string>> = { A: '#9ed68b', B: '#ef8379', X: '#8ebfe8', Y: '#ecd481' };
+function drawPadcap(c: Ctx, label: string, x: number, y: number, w: number, h: number, u: number): void {
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.8)';
+  c.shadowBlur = 0.3 * u;
+  c.fillStyle = '#1c2122';
+  c.beginPath();
+  c.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+  c.fill();
+  c.shadowColor = 'transparent';
+  c.strokeStyle = '#6a7678';
+  c.lineWidth = Math.max(0.75, 0.12 * u);
+  c.stroke();
+  c.fillStyle = PAD_TONE[label] ?? '#d6d0c5';
+  c.font = `bold ${(label.length < 2 ? 1.7 : 1.45) * u}px ${FONT.body}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  c.fillText(label, x, y + (label.length < 2 ? 0.58 : 0.5) * u, w - 0.7 * u);
+  c.restore();
 }
 
 /** Grey cap with a dark bold letter, centred on x, y. */
