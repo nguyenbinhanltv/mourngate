@@ -69,11 +69,34 @@ export function assetNames(zipped = false): Plugin {
   };
 }
 
+/**
+ * The font of the Vietnamese version is made out of somebody else's, so its licence stands among those of the libraries.
+ * `post`: Vite writes its own list in the same step. Not in writeBundle, or scripts/verify.mjs would take every dist/ for an old one.
+ */
+export function fontLicence(): Plugin {
+  let config: ResolvedConfig;
+  return {
+    name: 'mourngate:font-licence',
+    apply: 'build',
+    configResolved(c) { config = c; },
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const { license } = config.build;
+        const list = typeof license === 'object' ? bundle[license.fileName] : undefined;
+        if (list?.type !== 'asset') this.error('there is no list of licences to write that of the font into');
+        const text = readFileSync(join(config.publicDir, 'assets/fonts/OFL.txt'), 'utf8').replaceAll('\r\n', '\n').trim();
+        list.source = `${list.source}\n## Vollkorn - 5.000 (OFL-1.1)\n\nThe font of the Vietnamese version is a part of it, changed for this game.\n\n${text}\n`;
+      },
+    },
+  };
+}
+
 /** Builds for the page of a portal, by `--mode`; src/game/core/portal.ts says what differs in the game. */
 const PORTALS = ['itch', 'crazygames'];
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), assetNames(mode === 'crazygames')],
+  plugins: [react(), assetNames(mode === 'crazygames'), fontLicence()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // `node server/main.ts` beside it takes messages and counts (docs/deployment.md, section 8). As an object, because the short form
   // would tell the server another host than the browser did, and it compares the two. Without the server they fail as they do on a bad line.

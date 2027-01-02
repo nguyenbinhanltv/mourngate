@@ -77,7 +77,8 @@ describe('contract validators', () => {
   it('refuse private, escaping and malformed manifest entries', () => {
     const entry = { id: 'a', kind: 'icon', path: 'ui/a.png', bytes: 1, sha256: 'a'.repeat(64), source: 'blender', licence: 'project-made' };
     expect(validateAssetManifest({ version: 1, assets: [entry] })).toEqual([]);
-    for (const bad of [{ path: '../a.png' }, { path: '/etc/passwd' }, { sha256: 'xyz' }, { bytes: 0 }, { licence: 'user-private' }]) expect(validateAssetManifest({ version: 1, assets: [{ ...entry, ...bad }] })).toHaveLength(1);
+    for (const bad of [{ path: '../a.png' }, { path: '/etc/passwd' }, { sha256: 'xyz' }, { bytes: 0 }, { licence: 'user-private' }, { kind: 'film' }, { source: 'internet' }, { licence: 'free' }, { source: 'upstream' }]) expect(validateAssetManifest({ version: 1, assets: [{ ...entry, ...bad }] })).toHaveLength(1);
+    expect(validateAssetManifest({ version: 1, assets: [{ ...entry, kind: 'font', source: 'upstream', licence: 'third-party' }] })).toEqual([]);
     expect(validateAssetManifest({ version: 1, assets: [entry, entry] })).toHaveLength(1);
   });
 });
@@ -607,6 +608,16 @@ describe('asset manifest', () => {
     expect(checkAssets(assets).problems).toContain('characters/husk/husk.glb: in manifest.json, but not on disk');
   });
 
+  it('lets no font go out without its licence', async () => {
+    const assets = await filled();
+    mkdirSync(join(assets, 'fonts'));
+    writeFileSync(join(assets, 'fonts/viet.woff2'), 'x');
+    const missing = 'fonts/OFL.txt: missing, and no font may go out without its licence';
+    expect(checkAssets(assets).problems).toContain(missing);
+    writeFileSync(join(assets, 'fonts/OFL.txt'), 'x');
+    expect(checkAssets(assets).problems).not.toContain(missing);
+  });
+
   it('keeps its date while nothing changes', async () => {
     const assets = await filled();
     const old = { ...buildManifest(assets).manifest, generatedAt: '2026-01-01T00:00:00.000Z' };
@@ -619,7 +630,8 @@ describe('asset manifest', () => {
     expect(classify('env/tex/stone_color.webp')).toMatchObject({ kind: 'texture' });
     expect(classify('gear/penitent/gear.json')).toMatchObject({ id: 'gear-penitent', kind: 'gear' });
     expect(classify('gear/rimebinder/mantle_frost.glb')).toMatchObject({ id: 'gear-rimebinder-mantle_frost', kind: 'gear' });
-    for (const p of ['gear/penitent/coif.webp', 'gear/coif.glb', 'characters/husk/other.glb', 'readme.md', '../env/arch.glb', 'env/arch.blend']) expect(classify(p)).toBeNull();
+    for (const p of ['fonts/viet.woff2', 'fonts/OFL.txt']) expect(classify(p)).toMatchObject({ kind: 'font', source: 'upstream', licence: 'third-party' });
+    for (const p of ['fonts/viet.ttf', 'fonts/readme.txt', 'gear/penitent/coif.webp', 'gear/coif.glb', 'characters/husk/other.glb', 'readme.md', '../env/arch.glb', 'env/arch.blend']) expect(classify(p)).toBeNull();
   });
 
   it('looks at the gear of both heroes', () => {

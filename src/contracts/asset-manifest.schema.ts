@@ -39,15 +39,19 @@ export interface AnimEventsFile {
   clips: Record<string, ClipEvents>;
 }
 
+const KINDS = ['character', 'environment', 'texture', 'audio', 'icon', 'weapon', 'gear', 'font'] as const;
+/** `upstream`: made by others and taken over, perhaps changed. */
+const SOURCES = ['blender', 'aaa-studio', 'elevenlabs', 'procedural', 'upstream'] as const;
+const LICENCES = ['project-made', 'third-party', 'user-private'] as const;
 export interface AssetEntry {
   id: string;
-  kind: 'character' | 'environment' | 'texture' | 'audio' | 'icon' | 'weapon' | 'gear';
+  kind: (typeof KINDS)[number];
   /** Relative to public/assets. */
   path: string;
   bytes: number;
   sha256: string;
-  source: 'blender' | 'aaa-studio' | 'elevenlabs' | 'procedural';
-  licence: 'project-made' | 'third-party' | 'user-private';
+  source: (typeof SOURCES)[number];
+  licence: (typeof LICENCES)[number];
 }
 /** assets/manifest.json, written by scripts/sync-from-studio.ts */
 export interface AssetManifest {
@@ -112,6 +116,8 @@ export function validateAssetManifest(v: unknown): string[] {
     if (typeof a.path !== 'string' || a.path.startsWith('/') || a.path.includes('..')) out.push(`assets[${i}].path: must be relative, inside public/assets`);
     if (typeof a.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(a.sha256)) out.push(`assets[${i}].sha256: malformed`);
     if (!isNum(a.bytes) || a.bytes <= 0) out.push(`assets[${i}].bytes: must be > 0`);
+    for (const [field, words] of [['kind', KINDS], ['source', SOURCES], ['licence', LICENCES]] as const) if (!(words as readonly unknown[]).includes(a[field])) out.push(`assets[${i}].${field}: unknown "${String(a[field])}"`);
+    if (a.source === 'upstream' && a.licence === 'project-made') out.push(`assets[${i}]: made by others, so the licence cannot be project-made`);
     if (a.licence === 'user-private') out.push(`assets[${i}]: user-private files must not enter the game build`);
     const key = `${String(a.kind)}:${String(a.id)}`;
     if (seen.has(key)) out.push(`assets[${i}]: duplicate ${key}`);

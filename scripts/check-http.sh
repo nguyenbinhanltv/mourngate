@@ -52,7 +52,7 @@ node - "$base" "$tmp" "$here/dist" ${options[@]+"${options[@]}"} <<'EOJ' || fail
 const { spawnSync } = require('node:child_process');
 const { existsSync, readFileSync, statSync, writeFileSync } = require('node:fs');
 const [base, tmp, dist, ...options] = process.argv.slice(2);
-const TYPES = { glb: 'model/gltf-binary', ogg: 'audio/ogg', webp: 'image/webp', json: 'application/json', js: 'text/javascript', css: 'text/css' };
+const TYPES = { glb: 'model/gltf-binary', ogg: 'audio/ogg', webp: 'image/webp', json: 'application/json', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8' };
 const SHRINKS = /\.(js|css|json|glb)$/;
 
 const page = readFileSync(`${tmp}/page`, 'utf8');
