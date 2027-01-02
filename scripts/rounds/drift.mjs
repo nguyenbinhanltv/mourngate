@@ -1,7 +1,7 @@
 // How far the picture has moved from the first build. Single rounds are compared with the round before, and many small steps
 // in one direction pass every vote: this looks at the sum.
 // node scripts/rounds/drift.mjs [--against docs/rounds/start.json] [--from <folder of shoot.mjs>] [--record]
-//   --from    judges the numbers.json of that folder instead of taking 26 new pictures
+//   --from    judges the numbers.json of that folder instead of taking 32 new pictures
 //   --record  writes the numbers as the new start. Only when the owner has chosen another look
 // Exits 1 when a kind of scene has left its limits.
 import { spawnSync } from 'node:child_process';
@@ -9,6 +9,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** Two pictures of each scene, but eight of this one: what lies about in an undervault is dealt out anew with every change of its rules, and with two of them chance alone moved the fine detail by 3 %. */
+const MORE = ['hall-walk', '3,4,5,6,7,8'];
 /** Largest allowed change as a share of the start; `black` in parts of the frame. */
 export const LIMITS = { mean: 0.12, contrast: 0.15, detail: 0.15, edges: 0.15, black: 0.05 };
 /** The limits of all scenes together are tighter: there a drift shows that no single scene gives away. */
@@ -38,13 +40,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const opt = (k, d) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : d);
   const file = opt('against', 'docs/rounds/start.json');
-  let from = opt('from');
-  if (!from) {
-    from = 'artifacts/rounds/drift';
-    const r = spawnSync(process.execPath, ['scripts/rounds/shoot.mjs', '--out', from, '--seeds', '1,2'], { stdio: ['ignore', 'ignore', 'inherit'] });
-    if (r.status) process.exit(r.status ?? 1);
-  }
-  const now = perScene(JSON.parse(readFileSync(join(from, 'numbers.json'), 'utf8')));
+  const from = opt('from');
+  const shoot = (out, ...more) => {
+    const r = spawnSync(process.execPath, ['scripts/rounds/shoot.mjs', '--out', out, ...more], { stdio: ['ignore', 'ignore', 'inherit'] });
+    if (r.status !== 0) process.exit(r.status ?? 1);
+    return out;
+  };
+  const folders = from ? [from] : [shoot('artifacts/rounds/drift', '--seeds', '1,2'), shoot('artifacts/rounds/drift-more', '--scenes', MORE[0], '--seeds', MORE[1])];
+  const now = perScene(Object.assign({}, ...folders.map((f) => JSON.parse(readFileSync(join(f, 'numbers.json'), 'utf8')))));
   if (args.includes('--record')) {
     const round = (v) => Math.round(v * 1000) / 1000;
     writeFileSync(file, `${JSON.stringify(Object.fromEntries(Object.entries(now).map(([s, v]) => [s, Object.fromEntries(Object.entries(v).map(([k, n]) => [k, round(n)]))])), null, 1)}\n`);

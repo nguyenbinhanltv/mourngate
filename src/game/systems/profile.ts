@@ -33,7 +33,7 @@ export function createProfile(name = 'Pilgrim'): Profile {
     tier: 0, tierUnlocked: 0, bestWave: 0, bestBossRush: 0, lootFilter: Rarity.Common,
     settings: {
       master: 0.8, sfx: 0.9, music: 0.6, ambience: 0.7, muted: false, shake: 1, quality: 'auto', wasd: true, damageNumbers: true,
-      numberScale: 1, warnings: 'ember', flashes: 1, keys: {}, pad: {}, attackStays: false, namesStay: false, blood: true,
+      numberScale: 1, warnings: 'ember', flashes: 1, keys: {}, mouse: {}, pad: {}, padPrint: 'auto', attackStays: false, namesStay: false, blood: true,
       gameSpeed: 1, damageTaken: 1, selfPotion: false, aimLeans: false, count: true,
     },
     bests: createBests(), history: [], daily: [], fallen: {}, visits: 0,

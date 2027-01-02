@@ -1,8 +1,10 @@
 import type { LevelDef } from '@/contracts/level';
 import type { DailyDescent, GameApi, GameSettings, ItemRef, PanelId, RunOptions, RunSummary } from './api';
 import { InputLayer, type Hotkey } from './core/input';
+import { walkable } from './core/keys';
 import { Loop } from './core/loop';
 import { nextFrame } from './core/next-frame';
+import type { Print } from './core/pad-print';
 import { Rng } from './core/rng';
 import { giveHelp, paceOf } from './help';
 import { createWorld } from './sim/create';
@@ -67,6 +69,12 @@ export class Game implements GameApi {
   loading = 0;
   backend: GameApi['backend'] = 'pending';
   onPad = false;
+  /** What the browser says about the gamepad. */
+  private found: Print = 'xbox';
+  get print(): Print {
+    const { padPrint } = this.profile.settings;
+    return padPrint === 'auto' ? this.found : padPrint;
+  }
   private frameTime = 1 / 60;
   get fps(): number { return 1 / this.frameTime; }
   /** When he last changed between mouse and gamepad. */
@@ -119,7 +127,9 @@ export class Game implements GameApi {
       blocked: () => this.blocked,
       wasd: () => this.profile.settings.wasd,
       keys: () => this.profile.settings.keys,
+      mouse: () => this.profile.settings.mouse,
       buttons: () => this.profile.settings.pad,
+      playing: () => this.world !== null && !this.atTitle,
       keeps: () => this.profile.settings,
       named: () => hud.cursor,
       hotkey: (k) => this.hotkey(k),
@@ -212,6 +222,10 @@ export class Game implements GameApi {
     if (this.onPad !== (this.input.mode === 'pad') && now - this.handAt > HAND_REST) {
       this.onPad = !this.onPad;
       this.handAt = now;
+      this.notify();
+    }
+    if (this.found !== this.input.print) {
+      this.found = this.input.print;
       this.notify();
     }
     this.simMs = 0;
@@ -528,7 +542,9 @@ export class Game implements GameApi {
   }
 
   setSettings(patch: Partial<GameSettings>): void {
-    Object.assign(this.profile.settings, patch);
+    const { settings } = this.profile;
+    Object.assign(settings, patch);
+    settings.mouse = walkable(settings.mouse, settings.wasd);
     this.views.settings(this.profile.settings);
     this.changed(false);
   }

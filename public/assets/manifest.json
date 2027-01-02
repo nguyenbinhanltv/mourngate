@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T04:30:35.250Z",
+  "generatedAt": "2027-01-02T06:14:15.836Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3031,7 +3031,7 @@
       "kind": "character",
       "path": "characters/penitent/penitent.glb",
       "bytes": 3521332,
-      "sha256": "d1c5e94efdb874020a20c260744ea48d2a03b34c192cb5c48696956d465510ee",
+      "sha256": "87dde46361d1fb45035fd46b8867e3655a381a276d71ed9590e5255f34a9d6a3",
       "source": "blender",
       "licence": "project-made"
     },

@@ -14,10 +14,10 @@ import { Btn, CLASSES, clock, CloseBtn, CUE, int, Strip, Tabs } from './ui';
 type Road = Place | 'daily';
 const ROADS: readonly { id: Road; name: string; glyph: GlyphName; line: string; text: string }[] = [
   { id: 'campaign', name: ROAD_NAMES.campaign, glyph: 'gate', line: 'From the gate to the last bell', text: 'Leave the town by the lower gate and follow the sunken road, chapel by chapel, to the thing that rings beneath it.' },
-  { id: 'dungeon', name: ROAD_NAMES.dungeon, glyph: 'bones', line: 'New halls each time, with afflictions', text: 'The crypts under the town never stay in one shape. Clear the halls, open the inner gate, kill what sleeps behind it.' },
+  { id: 'dungeon', name: ROAD_NAMES.dungeon, glyph: 'bones', line: 'New halls each time, with afflictions', text: 'The crypts under the town never stay in one shape. Clear the halls, open the inner gate, kill what sleeps behind it. Every pack you lay to rest sends a grave light with you: lead it out, or set it on the still water on your way.' },
   { id: 'daily', name: DAILY_NAME, glyph: 'moon', line: 'The same for everyone until midnight', text: 'The same halls, dead and afflictions all day, however often you go. Your first win on each difficulty pays extra. Help from the settings rests here.' },
   { id: 'bossrush', name: ROAD_NAMES.bossrush, glyph: 'bell', line: 'Every great enemy, one after another', text: 'No halls and no rest: the great ones step into the ring in turn. Your time is carved into the gate.' },
-  { id: 'waves', name: ROAD_NAMES.waves, glyph: 'hourglass', line: 'Hold the ring until you fall', text: 'Wave after wave, each stronger than the one before. The vigil ends when you do.' },
+  { id: 'waves', name: ROAD_NAMES.waves, glyph: 'hourglass', line: 'Hold the ring until you fall', text: 'Wave after wave, each stronger than the one before. Between them the town\'s dead hold out candles: each gives something and asks for something. The vigil ends when you do.' },
   { id: 'yard', name: YARD_NAME, glyph: 'aim', line: 'Measure a weapon, a ring or a skill', text: 'A puppet of wax and sackcloth hangs behind the house of the ringers. It never falls and never strikes, and a tally counts what you do to it. Nothing is won or lost here. Your blows count the same on every difficulty, and what needs a dying foe does nothing.' },
 ];
 const AFFLICTION_GLYPH: Readonly<Record<DungeonAffixId, GlyphName>> = {

@@ -1,5 +1,6 @@
 import type { GameSettings } from '../api';
-import { buttonFor, keyFor, keyName, layout, type Action, type KeyMap } from '../core/keys';
+import { buttonFor, handName, layout, mouseFor, type Action, type KeyMap, type MouseButton } from '../core/keys';
+import { printOn, type Print } from '../core/pad-print';
 import { MILD } from '../core/portal';
 import { BACKUP_KEY, SAVE_KEY } from '../systems/save';
 import { iconCanvas, makeCanvas, paintGlyph, type Rgb } from './icons';
@@ -60,26 +61,33 @@ export class Look {
   flashes = 1;
   numberScale = 1;
   private keys: KeyMap | undefined;
+  private mouse: KeyMap | undefined;
   private pad: KeyMap | undefined;
   /** He has the gamepad in his hands: caps show its buttons. */
   onPad = false;
+  /** What is printed on them. */
+  print: Print = 'xbox';
   private layout = layout.version;
   /** Counts up when a key cap may show something else. */
   caps = 0;
 
-  /** What to paint on the key cap of an action, '' while it has no key. */
-  cap(action: Action): string { return this.onPad ? buttonFor(this.pad ?? {}, action) : keyName(keyFor(this.keys ?? {}, action)); }
+  /** What to paint on the cap of an action, '' while it has neither a key nor a button. */
+  cap(action: Action): string { return this.onPad ? printOn(buttonFor(this.pad ?? {}, action), this.print) : handName(this.keys ?? {}, this.mouse ?? {}, action); }
+  /** Its button of the mouse, where there is room for the picture of one. '' without one, and with a gamepad in his hands. */
+  button(action: Action): MouseButton | '' { return this.onPad ? '' : mouseFor(this.mouse ?? {}, action); }
 
   /** Takes over the settings; true when something changed. */
-  read(s: Pick<GameSettings, 'warnings' | 'flashes' | 'numberScale' | 'keys' | 'pad'>, onPad = false): boolean {
+  read(s: Pick<GameSettings, 'warnings' | 'flashes' | 'numberScale' | 'keys' | 'mouse' | 'pad'>, onPad = false, print: Print = 'xbox'): boolean {
     const danger = DANGER[s.warnings];
     const same = (now: KeyMap, then: KeyMap | undefined): boolean => now === then || (!then && !Object.keys(now).length);
-    const sameKeys = same(s.keys, this.keys) && same(s.pad, this.pad) && onPad === this.onPad && layout.version === this.layout;
+    const sameKeys = same(s.keys, this.keys) && same(s.mouse, this.mouse) && same(s.pad, this.pad) && onPad === this.onPad && print === this.print && layout.version === this.layout;
     if (danger === this.danger && s.flashes === this.flashes && s.numberScale === this.numberScale && sameKeys) return false;
     if (!sameKeys) this.caps++;
     this.keys = s.keys;
+    this.mouse = s.mouse;
     this.pad = s.pad;
     this.onPad = onPad;
+    this.print = print;
     this.layout = layout.version;
     this.danger = danger;
     this.flashes = s.flashes;

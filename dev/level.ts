@@ -2,7 +2,7 @@ import { CapsuleGeometry, GPUTimer, Mesh, MeshStandardNodeMaterial } from 'three
 import type { ZoneMood } from '@/contracts/level';
 import { CAP } from '@/game/core/constants';
 import { loadKit } from '@/game/render/kit-loader';
-import { createLevelView } from '@/game/render/level-view';
+import { createLevelView, piecesOf } from '@/game/render/level-view';
 import { instancePosition } from '@/game/render/materials-env';
 import { U } from '@/game/render/uniforms';
 import { createNav, setGate } from '@/game/sim/nav';
@@ -27,7 +27,7 @@ history.replaceState(null, '', `?${query}`);
 const b = await bench();
 const { stage } = b;
 const kit = await loadKit(query.get('stand') === '1' ? '/none/' : query.get('base') ?? undefined);
-await kit.need(level.props);
+await kit.need(piecesOf(level));
 
 const nav = createNav(level);
 const breakables = createBreakablePool();

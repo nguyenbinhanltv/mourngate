@@ -11,7 +11,7 @@ import { CAP } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
 import { EnemyType } from '@/game/core/ids';
 import { CAMERA } from '@/game/render/camera';
-import { DecalRing } from '@/game/render/decals';
+import { type DecalKind, DecalRing } from '@/game/render/decals';
 import { flicker, LIGHT_DEFAULTS, pickFixtures, PooledLighting, PooledLights } from '@/game/render/lights';
 import { MOODS, QUALITY, ResolutionGovernor, reveal } from '@/game/render/stage';
 import type { Stage } from '@/game/render/types';
@@ -198,7 +198,7 @@ describe('DecalRing', () => {
     const { map } = (marks as unknown as { atlas: { map: { image: { data: Uint8Array; width: number; height: number } } } }).atlas;
     const { data, width, height } = map.image;
     const cell = width / 4;
-    expect(height).toBe(cell * 5);
+    expect(height).toBe(cell * 6);
     const pictures = [0, 1, 2, 3].map((k) => {
       /** Share of open crack in three rings from the middle out, and the farthest point of one. */
       const open = [0, 0, 0];
@@ -223,6 +223,51 @@ describe('DecalRing', () => {
     }
     expect(new Set(pictures.map((p) => p.shares.join())).size).toBe(4);
     marks.dispose();
+  });
+
+  it('spills blood that is thin at the rim and stands in the middle, in four pictures that differ', () => {
+    const marks = new DecalRing(stage);
+    const { map } = (marks as unknown as { atlas: { map: { image: { data: Uint8Array; width: number } } } }).atlas;
+    const { data, width } = map.image;
+    const cell = width / 4;
+    /** Of what is wet: how much is a thin film, how much a pool, and how long the outline is for its area (a disc has 1). */
+    const wet = (row: number, k: number): { film: number; pool: number; ragged: number; reach: number } => {
+      const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= cell || y >= cell ? 0 : data[((cell * row + y) * width + k * cell + x) * 4]! / 255);
+      let [all, film, pool, edge, reach] = [0, 0, 0, 0, 0];
+      for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) {
+        const m = at(x, y);
+        if (m < 0.5) continue;
+        all++;
+        reach = Math.max(reach, Math.hypot(((x + 0.5) / cell) * 2 - 1, ((y + 0.5) / cell) * 2 - 1));
+        if (m < 0.75) film++;
+        if (m > 0.85) pool++;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (at(x + dx, y + dy) < 0.5) edge++;
+      }
+      return { film: film / all, pool: pool / all, ragged: edge / 4 / Math.sqrt((all * 4) / Math.PI), reach };
+    };
+    const now = [0, 1, 2, 3].map((k) => wet(5, k));
+    for (const { film, pool, ragged, reach } of now) {
+      // The blots before had 0.13 of film, 0.82 of pool and an outline of 5.
+      expect(film).toBeGreaterThan(0.3);
+      expect(pool).toBeGreaterThan(0.3);
+      expect(ragged).toBeGreaterThan(6.5);
+      expect(reach).toBeLessThan(0.99);
+    }
+    expect(new Set(now.map((n) => n.film)).size).toBe(4);
+    marks.dispose();
+  });
+
+  it('tells the floor what lies on it: blood and wax soak and set, only fire has embers', () => {
+    const ring = new DecalRing(stage);
+    const sort = (kind: DecalKind): number => {
+      ring.clear();
+      ring.add(kind, 0, 0, 0, 1, 5);
+      return ring.mesh.geometry.getAttribute('dLook').getZ(0);
+    };
+    expect([sort('blood'), sort('streak'), sort('wax')]).toEqual([-1, -1, -2]);
+    expect(sort('scorch')).toBe(1);
+    for (const kind of ['frost', 'crack', 'ash', 'slime'] as const) expect(sort(kind)).toBe(0);
+    ring.dispose();
   });
 });
 

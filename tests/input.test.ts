@@ -4,8 +4,10 @@ import type { LevelDef } from '@/contracts/level';
 import { BellState, ContractKind, ContractState, Life, Slot } from '@/game/core/ids';
 import { InputLayer, type InputHost, type Named } from '@/game/core/input';
 import {
-  actionOf, actionOfButton, ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, learn, PAD_ACTIONS, PAD_BUTTONS, readButtons, readKeys, type KeyMap,
+  actionOf, actionOfButton, actionOfMouse, ACTIONS, bind, bindButton, bindMouse, buttonFor, handName, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, learn, MOUSE_ACTIONS, MOUSE_BUTTONS, mouseButton, mouseFor,
+  PAD_ACTIONS, PAD_BUTTONS, readButtons, readKeys, readMouse, walkable, type KeyMap,
 } from '@/game/core/keys';
+import { printOf, printOn, PRINTS, shapeOf, toneOf } from '@/game/core/pad-print';
 import { IsoCamera } from '@/game/render/camera';
 import { createWorld } from '@/game/sim/create';
 import { LmbMode } from '@/game/sim/hero';
@@ -27,7 +29,9 @@ let input: InputLayer;
 let cam: InputHost['cam'];
 let named: Named;
 let keys: KeyMap;
+let mouse: KeyMap;
 let buttons: KeyMap;
+let playing: boolean;
 let wasd: boolean;
 let keeps: { attackStays: boolean; namesStay: boolean };
 const intent = createInput();
@@ -54,7 +58,9 @@ beforeEach(() => {
   blocked = false;
   wasd = true;
   keys = {};
+  mouse = {};
   buttons = {};
+  playing = true;
   keeps = { attackStays: false, namesStay: false };
   named = { hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false };
   vi.stubGlobal('addEventListener', win.addEventListener.bind(win));
@@ -68,7 +74,7 @@ beforeEach(() => {
     worldToScreen: (x: number, _y: number, z: number, out: { x: number; y: number; visible: boolean }) => Object.assign(out, { x: x * 100, y: z * 100, visible: true }),
     zoomBy: () => {},
   } as unknown as InputHost['cam'];
-  input = new InputLayer({ cam, world: () => world, blocked: () => blocked, wasd: () => wasd, keys: () => keys, buttons: () => buttons, keeps: () => keeps, named: () => named, hotkey: (k) => hotkeys.push(k) }, canvas as unknown as HTMLElement);
+  input = new InputLayer({ cam, world: () => world, blocked: () => blocked, wasd: () => wasd, keys: () => keys, mouse: () => mouse, buttons: () => buttons, playing: () => playing, keeps: () => keeps, named: () => named, hotkey: (k) => hotkeys.push(k) }, canvas as unknown as HTMLElement);
 });
 afterEach(() => {
   input.dispose();
@@ -536,6 +542,150 @@ describe('keys of one\'s own', () => {
   });
 });
 
+describe('buttons of the mouse of one\'s own', () => {
+  /** Presses and lets go of one button, as MouseEvent.button counts it, and tells what a frame made of it. */
+  const press = (button: number): readonly [pressed: number, held: number] => {
+    const mask = 1 << MOUSE_BUTTONS.indexOf(mouseButton(button)!);
+    canvas.dispatchEvent(pointer('pointerdown', button, mask));
+    poll();
+    const seen = [intent.pressed, intent.held] as const;
+    canvas.dispatchEvent(pointer('pointerup', button, 0));
+    poll();
+    expect(intent.held).toBe(0);
+    return seen;
+  };
+  /** The event that the browser sends beside the pointer event; true when its own answer to it was taken away. */
+  const side = (type: string, button: number, target: EventTarget = canvas): boolean => {
+    const e = Object.assign(new Event(type, { cancelable: true }), { button });
+    Object.defineProperty(e, 'target', { value: target });
+    win.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+
+  it('does on another button what it did on the old one, and nothing there any more', () => {
+    for (const button of [1, 3, 4]) expect(press(button)).toEqual([0, 0]);
+    mouse = bindMouse(bindMouse(bindMouse({}, 'evade', 'back'), 'potion', 'right'), 'ultimate', 'middle');
+    expect(press(0)).toEqual([bit(Slot.Basic), bit(Slot.Basic)]);
+    expect(press(1)).toEqual([bit(Slot.Ultimate), bit(Slot.Ultimate)]);
+    expect(press(2)).toEqual([bit(Slot.Potion), bit(Slot.Potion)]);
+    expect(press(3)).toEqual([bit(Slot.Evade), bit(Slot.Evade)]);
+    expect(press(4)).toEqual([0, 0]);
+  });
+
+  it('opens, talks and strikes in place from the mouse', () => {
+    mouse = bindMouse(bindMouse(bindMouse({}, 'map', 'middle'), 'interact', 'forward'), 'stand', 'back');
+    press(1);
+    canvas.dispatchEvent(pointer('pointerdown', 4, 16));
+    poll();
+    expect(intent.interact).toBe(true);
+    expect(hotkeys).toEqual(['map', 'interact']);
+    intent.interact = false;
+    canvas.dispatchEvent(pointer('pointerup', 4, 0));
+    wasd = false;
+    canvas.dispatchEvent(pointer('pointerdown', 3, 8));
+    poll();
+    expect([intent.stand, intent.pressed, intent.held]).toEqual([true, 0, 0]);
+    canvas.dispatchEvent(pointer('pointerup', 3, 0));
+    poll();
+    expect(intent.stand).toBe(false);
+  });
+
+  it('shows the names of loot while the button is down, also while the key is, or until the next press', () => {
+    mouse = bindMouse({}, 'labels', 'middle');
+    canvas.dispatchEvent(pointer('pointerdown', 1, 4));
+    poll();
+    key('keydown', 'AltLeft');
+    key('keyup', 'AltLeft');
+    poll();
+    expect(hotkeys).toEqual(['labels-on', 'labels-on']);
+    canvas.dispatchEvent(pointer('pointerup', 1, 0));
+    poll();
+    expect(hotkeys.pop()).toBe('labels-off');
+    keeps = { ...keeps, namesStay: true };
+    hotkeys = [];
+    press(1);
+    poll();
+    expect(hotkeys).toEqual(['labels-on']);
+    press(1);
+    expect(hotkeys).toEqual(['labels-on', 'labels-off']);
+  });
+
+  it('walks with the button of the basic skill, wherever that is', () => {
+    wasd = false;
+    keeps = { ...keeps, attackStays: true };
+    mouse = bindMouse({}, 'basic', 'right');
+    expect(mouse).toEqual({ basic: 'right', core: 'left' });
+    canvas.dispatchEvent(pointer('pointerdown', 2, 2));
+    poll();
+    poll();
+    // Nobody is under the cursor: the hero follows the button that is down, and the other one does not walk.
+    expect([intent.held, intent.clickMove, intent.stays]).toEqual([bit(Slot.Basic), true, false]);
+    canvas.dispatchEvent(pointer('pointerup', 2, 0));
+    expect(press(0)).toEqual([bit(Slot.Core), bit(Slot.Core)]);
+    // Without W A S D that button cannot be missing; whoever has the left one gives it back.
+    const none = bindMouse(bindMouse({}, 'evade', 'left'), 'potion', 'right');
+    expect([mouseFor(none, 'basic'), mouseFor(none, 'core')]).toEqual(['', '']);
+    expect(walkable(none, true)).toBe(none);
+    expect(walkable(none, false)).toEqual({ core: '', potion: 'right' });
+    expect(walkable(mouse, false)).toBe(mouse);
+  });
+
+  it('never leaves two actions on one button, and reads only what makes sense out of a save', () => {
+    let map: KeyMap = {};
+    for (let i = 0; i < 200; i++) {
+      map = bindMouse(map, MOUSE_ACTIONS[(i * 7) % MOUSE_ACTIONS.length]!, ['', ...MOUSE_BUTTONS][(i * 5) % 6]!);
+      const used = ACTIONS.map((a) => mouseFor(map, a)).filter(Boolean);
+      expect(new Set(used).size).toBe(used.length);
+      for (const b of used) expect(mouseFor(map, actionOfMouse(map, b)!)).toBe(b);
+      expect(readMouse(JSON.parse(JSON.stringify(map)))).toEqual(map);
+    }
+    expect(readMouse({ evade: 'KeyQ', up: 'middle', guard: 3, potion: 'back' })).toEqual({ potion: 'back' });
+    expect(readMouse({ evade: 'left' })).toEqual({});
+  });
+
+  it('keeps the page where it is when a thumb presses, and only while somebody plays', () => {
+    for (const type of ['mousedown', 'mouseup', 'auxclick']) for (const button of [3, 4]) expect(side(type, button), type).toBe(true);
+    expect([side('mousedown', 1), side('mousedown', 1, win), side('mousedown', 0), side('mousedown', 2)]).toEqual([true, false, false, false]);
+    playing = false;
+    expect(side('mouseup', 3)).toBe(false);
+  });
+
+  it('closes with the thumb what the thumb has opened, and leaves the other three buttons to the panel', () => {
+    mouse = bindMouse(bindMouse({}, 'character', 'back'), 'skills', 'middle');
+    press(3);
+    side('mousedown', 3);
+    expect(hotkeys).toEqual(['character']);
+    blocked = true;
+    side('mousedown', 3, win);
+    side('mouseup', 3, win);
+    side('mousedown', 1, win);
+    side('mousedown', 4, win);
+    expect(hotkeys).toEqual(['character', 'character']);
+  });
+
+  it('opens no menu on a panel that the same press has opened', () => {
+    mouse = bindMouse({}, 'character', 'right');
+    const menu = (button: number): boolean => {
+      const e = Object.assign(new Event('contextmenu', { cancelable: true }), { button });
+      win.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    press(2);
+    expect(menu(2)).toBe(true);
+    // The gamepad asks an item for its action with an event of the same name.
+    expect(menu(0)).toBe(false);
+    win.dispatchEvent(pointer('pointerdown', 2, 2));
+    expect(menu(2)).toBe(false);
+  });
+
+  it('has a short name for where a key would stand', () => {
+    expect(handName({}, {}, 'evade')).toBe('Space');
+    expect(handName({}, {}, 'core')).toBe('RMB');
+    expect(handName({ evade: '' }, { evade: 'back' }, 'evade')).toBe('M4');
+    expect(handName({ evade: '' }, {}, 'evade')).toBe('');
+  });
+});
+
 describe('buttons of one\'s own', () => {
   const at = (name: (typeof PAD_BUTTONS)[number]): number => PAD_BUTTONS.indexOf(name);
   const plug = (): void => { pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; };
@@ -681,5 +831,54 @@ describe('buttons of one\'s own', () => {
     win.dispatchEvent(pointer('pointermove', -1, 0));
     poll();
     expect(input.mode).toBe('mouse');
+  });
+});
+
+describe('what is printed on the gamepad', () => {
+  /** As the browsers write them: Chromium, Firefox, Safari. */
+  const IDS: readonly (readonly [string, string])[] = [
+    ['DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', 'playstation'],
+    ['Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', 'playstation'],
+    ['054c-05c4-Wireless Controller', 'playstation'],
+    ['DUALSHOCK 4 Wireless Controller Extended Gamepad', 'playstation'],
+    ['Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', 'nintendo'],
+    ['Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 200e)', 'nintendo'],
+    ['57e-2009-Pro Controller', 'nintendo'],
+    ['Pro Controller Extended Gamepad', 'nintendo'],
+    // One Joy-Con lies on its side: its letters are turned by a quarter.
+    ['Joy-Con (R) (STANDARD GAMEPAD Vendor: 057e Product: 2007)', 'xbox'],
+    ['Xbox 360 Controller (XInput STANDARD GAMEPAD)', 'xbox'],
+    ['Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', 'xbox'],
+    ['Some Revolution Pro Controller (STANDARD GAMEPAD Vendor: 146b Product: 0d01)', 'xbox'],
+    ['Some Revolution Pro Controller', 'xbox'],
+    ['', 'xbox'],
+  ];
+  it.each(IDS)('knows %s', (id, print) => {
+    expect(printOf({ id, mapping: 'standard' })).toBe(print);
+  });
+
+  it('does not guess where the order of the buttons is unknown, or nothing is told', () => {
+    expect(printOf({ id: IDS[0]![0], mapping: '' })).toBe('xbox');
+    expect(printOf({})).toBe('xbox');
+  });
+
+  it('has a name of its own for every button, and a sign or a colour only where the gamepad has one', () => {
+    for (const print of PRINTS) if (print !== 'auto') expect(new Set(PAD_BUTTONS.map((b) => printOn(b, print))).size, print).toBe(PAD_BUTTONS.length);
+    expect(['A', 'B', 'X', 'Y'].map((b) => printOn(b, 'nintendo'))).toEqual(['B', 'A', 'Y', 'X']);
+    expect(['A', 'RT', 'L3', 'L stick'].map((b) => printOn(b, 'playstation'))).toEqual(['Cross', 'R2', 'L3', 'L stick']);
+    expect(PAD_BUTTONS.filter((b) => shapeOf(printOn(b, 'playstation')))).toEqual(['A', 'B', 'X', 'Y']);
+    expect(PAD_BUTTONS.some((b) => shapeOf(b) || toneOf(printOn(b, 'nintendo'), 'nintendo'))).toBe(false);
+  });
+
+  it('finds out as soon as a gamepad is there, and once more for another one', () => {
+    pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    poll();
+    expect(input.print).toBe('xbox');
+    Object.assign(pad, { id: IDS[0]![0], mapping: 'standard' });
+    poll();
+    expect([input.mode, input.print]).toEqual(['mouse', 'playstation']);
+    Object.assign(pad, { id: IDS[4]![0] });
+    poll();
+    expect(input.print).toBe('nintendo');
   });
 });

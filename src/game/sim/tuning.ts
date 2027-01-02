@@ -1070,6 +1070,14 @@ export const CONTRACT = {
   purse: { ash: [4, 8, 12], perTier: [1, 2, 2], sigils: [0, 1, 1], rich: [0, 1, 2], richFrom: 3 },
 } as const;
 
+/**
+ * The grave lights of an undervault (sim/wisps.ts). `most` go with him at a time. One goes out when his life falls below `low`,
+ * where the edge of the screen turns red, and the next one not before he was above `well` again. On the water of the basin each
+ * takes `weaker` of the life of the great enemy; led past him, each is worth `gifts` more throws of the last chest. Measured with
+ * the bot (docs/grave-lights.md): from the fourth difficulty on both bring about the same per minute, before that the chest brings more.
+ */
+export const WISPS = { most: 5, low: 0.35, well: 0.5, weaker: 0.06, gifts: 1 } as const;
+
 /** Wave survival. A wave is a purse of points; every enemy type has a price. */
 export const WAVES = {
   /** Points of the first wave, more per wave, and growth on top. */
@@ -1113,6 +1121,43 @@ export const WAVES = {
   /** Life and damage in the first wave: a horde is thicker than a pack on the road, so each of them is weaker. */
   firstHp: 0.58,
   firstDamage: 0.65,
+} as const;
+
+/**
+ * The candles of a vigil (sim/candles.ts). Each Light gives something and asks for something, both until he falls. Measured
+ * with the bot (docs/vigil-candles.md): one alone moves the wave he reaches by about two at most.
+ */
+export const CANDLES = {
+  /** Three rise after every so many waves. They burn for `seconds`; after the choice the next wave is `rest` away. */
+  every: 2,
+  seconds: 12,
+  rest: 2.5,
+  /** Seconds until they can be taken, and how long he has to stand by one, this close, metres. */
+  rise: 0.6,
+  dwell: 0.7,
+  reach: 1.15,
+  /** Places around him, metres; he is taken to stand at most `pull` from the middle of the ring. `room`: how far one may move for an obstacle. */
+  places: [[-4.6, -0.5], [0, -2.7], [4.6, -0.5]],
+  pull: 5,
+  room: 1.5,
+  /** His pace and theirs. */
+  ferrywoman: { pace: 1.15, theirs: 1.12 },
+  /** His blows and theirs. */
+  smith: { strike: 1.2, theirs: 1.1 },
+  /** A globe for every so many slain; no vials between the waves. */
+  midwife: { every: 10 },
+  /** The Last Nail falls at so many times the life; more elites in every wave. */
+  hangman: { below: 2, elites: 1 },
+  /** The slain burst with this share of their life; more of them come. */
+  gravedigger: { life: 0.15, radius: 2.2, delay: 0.3, knock: 1.5, more: 1.25 },
+  /** Critical strikes; what his barriers hold. */
+  glassblower: { crit: 0.15, barrier: 0.5 },
+  /** Share of a cooldown that is left; share of healing that is left. */
+  sexton: { cooldown: 0.8, healing: 0.75 },
+  /** Share of the cooldown of the evade; champions are so many times as likely. */
+  lamplighter: { evade: 0.5, champions: 3 },
+  /** Gold, magic find on top; life of the dead. */
+  almoner: { gold: 2, find: 0.5, theirs: 1.15 },
 } as const;
 
 /** Boss rush, the Trial of Bells: Osmund and Wystan in turn, harder every time. */

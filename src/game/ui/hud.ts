@@ -4,7 +4,7 @@ import type { GameApi } from '../api';
 import { CAP, FIXED_DT, TAU } from '../core/constants';
 import { Ev } from '../core/events';
 import { BellRule, BuffId, EnemyState, Life, Slot, Tier } from '../core/ids';
-import type { Action } from '../core/keys';
+import type { Action, MouseButton } from '../core/keys';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { canPay } from '../sim/combat';
@@ -12,6 +12,8 @@ import { BELL, SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { xpForLevel } from '../systems/stats-compute';
 import { BELL_RGB, BELL_WORDS } from './bell-words';
+import { BasinCard } from './basin-card';
+import { CandleCards } from './candle-cards';
 import { CombatText } from './combat-text';
 import { Cursor } from './cursor';
 import { Globe, GLOBE, paintGlobeRing, paintHound, paintRinger, RESOURCE_NAMES } from './globes';
@@ -136,6 +138,8 @@ class HudView implements Hud {
   private readonly overlay: Overlay;
   private readonly plates: Nameplates;
   private readonly labels = new LootLabels(this.look);
+  private readonly candles = new CandleCards();
+  private readonly basin = new BasinCard();
   private readonly text = new CombatText();
   private readonly bar: ActionBar;
   private readonly top: TopBar;
@@ -221,6 +225,8 @@ class HudView implements Hud {
     this.lastHit = this.boss = -1;
     this.text.clear();
     this.labels.clear();
+    this.candles.clear();
+    this.basin.clear();
     this.toasts.reset();
     this.log.clear();
     this.tray.clear();
@@ -241,7 +247,7 @@ class HudView implements Hud {
 
   /** Settings and window size, also while the HUD is hidden: a title screen can stand still, a fight cannot. */
   private prepare(): void {
-    if (this.look.read(this.api.profile.settings, this.api.onPad)) this.relook();
+    if (this.look.read(this.api.profile.settings, this.api.onPad, this.api.print)) this.relook();
     // Baking the iron takes a while, so a window that is being dragged keeps the old layout until it rests.
     if (!this.frame || (this.staleSince >= 0 && performance.now() - this.staleSince > 150)) this.layout();
   }
@@ -260,6 +266,8 @@ class HudView implements Hud {
     this.plates.draw(o, w, cam, alpha, dt);
     this.labels.banner = this.toasts.bannerUp;
     this.labels.draw(o, w, cam, c, dt);
+    this.candles.draw(o, w, cam, this.toasts.topReach);
+    this.basin.draw(o, w, cam, this.toasts.topReach);
     this.text.draw(o, cam, dt);
 
     c.hoverEnemy = c.hoverLoot >= 0 ? -1 : c.pickEnemy(w, cam);
@@ -317,6 +325,8 @@ class HudView implements Hud {
     this.overlay.resize(w, h, dpr, f.u);
     this.plates.resize(f.d);
     this.labels.resize(f.d);
+    this.candles.clear();
+    this.basin.clear();
     this.text.resize(f.d, this.look.numberScale);
     this.bar.resize(f);
     this.top.resize(f);
@@ -448,9 +458,8 @@ class ActionBar {
     }
   }
 
-  /** The first two skills show the mouse, whatever key lies beside it. */
-  private onMouse(a: Action): boolean { return !this.look.onPad && (a === 'basic' || a === 'core'); }
-  private keyWidth(a: Action): number { return this.onMouse(a) ? KEY.w : capWidth(this.look.cap(a)); }
+  /** What lies on the mouse shows the mouse, whatever key lies beside it. */
+  private keyWidth(a: Action): number { return this.look.button(a) ? KEY.w : capWidth(this.look.cap(a)); }
 
   private readonly x = (x: number): number => (BAR.half + x) * this.d;
   private readonly y = (y: number): number => (y - BAR.top) * this.d;
@@ -813,12 +822,16 @@ class ActionBar {
     for (let i = 0; i < KEYS.length; i++) {
       const cx = x((i - 2.5) * SLOT.pitch);
       const k = KEYS[i]!;
-      if (this.onMouse(k)) paintMouse(c, cx, y(KEY.cy), k === 'basic' ? 'left' : 'right', d);
+      const button = this.look.button(k);
+      if (button) paintMouse(c, cx, y(KEY.cy), button, d);
       else if (this.look.cap(k)) cap(c, this.look.cap(k).toUpperCase(), cx, y(KEY.cy), this.keyWidth(k) * d, KEY.h * d, d);
     }
     for (const r of ROUNDS) {
       const text = this.look.cap(r.key);
-      if (!text) continue;
+      const button = this.look.button(r.key);
+      // As near to its round as a key of one letter.
+      if (button) paintMouse(c, x(r.keyX + (Math.sign(r.x) * (r.keyW - KEY.w)) / 2), y(r.y), button, d);
+      if (button || !text) continue;
       const w = Math.max(r.keyW, capWidth(text));
       // A wider cap grows away from its button.
       cap(c, text.toUpperCase(), x(r.keyX - (Math.sign(r.x) * (w - r.keyW)) / 2), y(r.y), w * d, (w > 2 ? 2.2 : 2.1) * d, d);
@@ -1073,7 +1086,8 @@ function paintTray(c: Ctx, x: (v: number) => number, y: (v: number) => number, d
   c.restore();
 }
 
-function paintMouse(c: Ctx, x: number, y: number, side: 'left' | 'right', d: number): void {
+/** A mouse with the button lit that is meant; those under the thumb have a number. */
+function paintMouse(c: Ctx, x: number, y: number, button: MouseButton, d: number): void {
   const w = 1.95 * d;
   const h = 2.0 * d;
   const l = x - w / 2;
@@ -1098,11 +1112,23 @@ function paintMouse(c: Ctx, x: number, y: number, side: 'left' | 'right', d: num
   lit.addColorStop(0, '#f4cf4d');
   lit.addColorStop(1, '#c8951f');
   c.fillStyle = lit;
+  if (button === 'back' || button === 'forward') {
+    c.beginPath();
+    c.roundRect(l, t, w, h, 0.38 * d);
+    c.fill();
+    c.fillStyle = '#1b1814';
+    c.font = `bold ${1.8 * d}px ${FONT.body}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(button === 'back' ? '4' : '5', x, y + 0.08 * d);
+    c.restore();
+    return;
+  }
   c.beginPath();
-  if (side === 'left') c.roundRect(l, t, bw, h * 0.62, [0.38 * d, 0, 0, 0.1 * d]);
-  else c.roundRect(l + w - bw, t, bw, h * 0.62, [0, 0.38 * d, 0.1 * d, 0]);
+  if (button === 'left') c.roundRect(l, t, bw, h * 0.62, [0.38 * d, 0, 0, 0.1 * d]);
+  if (button === 'right') c.roundRect(l + w - bw, t, bw, h * 0.62, [0, 0.38 * d, 0.1 * d, 0]);
   c.fill();
-  c.fillStyle = '#2e2d2a';
+  c.fillStyle = button === 'middle' ? lit : '#2e2d2a';
   c.beginPath();
   c.roundRect(x - 0.17 * d, t + 0.16 * d, 0.34 * d, h * 0.42, 0.15 * d);
   c.fill();

@@ -1,10 +1,13 @@
 import { Ev } from '../core/events';
 import { ContractKind, ContractState } from '../core/ids';
+import { candlesStand } from '../sim/candles';
 import { ChestState } from '../sim/director';
 import { ENEMIES } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { BELL_CUT, BELL_PAID, BELL_WORDS, bellLine } from './bell-words';
 import { BOSS_WORDS, type BossWords } from './boss-words';
+import { CANDLE_KEPT, CANDLE_WORDS, CANDLES_LIT } from './candle-words';
+import { ledHome, WISP_OUT, WISP_RISES, wispsSet } from './wisp-words';
 import { formatNumber } from './combat-text';
 import { beatLine, CONTRACT_PAID, CONTRACT_WORDS, HAULER_WAITS, lostLine, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from './contract-words';
 import { css, HUD_LIGHT, iconCanvas, makeCanvas, paintGlyph, Relief } from './icons';
@@ -57,6 +60,8 @@ const TEXT: Readonly<Record<Exclude<ToastId, typeof Toast.BossSlain>, ToastText>
 };
 /** Seconds on screen. ref: hud.md toast-timing, zone-reveal, top-banner, big-banner, levelup-text, subtitle. */
 const LIFE = { side: 5.75, big: 5.6, line: 2.8, zone: 3.75, level: 3.5, boss: 3.6, speech: 4.6 } as const;
+/** Lower edges of what stands at the top, units (hud.css). */
+const REACH = { big: 25.5, level: 21, line: 18 } as const;
 type Kind = keyof typeof LIFE;
 /** Fade of a card that something else replaces (hud.css). */
 const CUT = 0.2;
@@ -253,6 +258,8 @@ export class Toasts {
     for (let i = 0; i < q.count; i++) {
       const e = q.items[i]!;
       if (e.type === Ev.Toast && e.a === Toast.ChestOpened && paysNow(w)) this.sideCard({ ...PURSE_FOUND, xp: 0, gold: 0 });
+      else if (e.type === Ev.Toast && e.a === Toast.ChestOpened && w.wisps.home > 0) this.sideCard({ ...TEXT[Toast.ChestOpened], xp: 0, gold: 0, note: ledHome(w.wisps.home) });
+      else if (e.type === Ev.Toast && e.a === Toast.WaveCleared && candlesStand(w)) this.heldBeside(e.b, e.v, e.w);
       else if (e.type === Ev.Toast) this.toast(e.a as ToastId, e.b, e.v, e.w);
       else if (e.type === Ev.LevelUp) this.levelUp(e.a > 0 ? e.a : level, 'A skill point awaits');
       else if (e.type === Ev.BossPhase) this.phase(w, e.a, e.v > 0 ? RAGE : e.b);
@@ -267,6 +274,15 @@ export class Toasts {
       else if (e.type === Ev.BellPaid) this.bellPaid(e.b);
       else if (e.type === Ev.BellOver && BELL_CUT[e.v]) this.message(BELL_CUT[e.v]!);
       else if (e.type === Ev.Fallen) this.sideCard(ownDead(e.v));
+      else if (e.type === Ev.CandlesLit) this.say(CANDLES_LIT.kicker, CANDLES_LIT.title);
+      else if (e.type === Ev.CandleKept) this.sideCard({ icon: 'candle', kicker: CANDLE_KEPT, title: CANDLE_WORDS[e.a]!.name, xp: 0, gold: 0 });
+      else if (e.type === Ev.WispRises) {
+        if (e.a === 1 && w.wisps.lost === 0) this.sideCard({ ...WISP_RISES, icon: 'basin', xp: 0, gold: 0 });
+      } else if (e.type === Ev.WispOut && !w.hero.dead) this.message(WISP_OUT);
+      else if (e.type === Ev.WispsSet) {
+        const { kicker, title } = wispsSet(w);
+        this.say(kicker, title);
+      }
       else if (e.type === Ev.Contract) this.contract(e.a, e.b, e.v);
       else if (e.type === Ev.ContractBeat) this.beat(beatLine(e.a, e.v, w.level.contract?.kind));
     }
@@ -306,6 +322,11 @@ export class Toasts {
     if (this.topBusy) this.interrupt();
     this.topQueue.unshift(job);
   }
+  /** The wave is over and candles stand: their cards need the place of the wide banner. */
+  private heldBeside(wave: number, xp: number, gold: number): void {
+    const { icon, kicker, title } = TEXT[Toast.WaveCleared];
+    this.sideCard({ icon, kicker, title: `${title} ${roman(wave)}`, xp, gold });
+  }
   private bellPaid(rule: number): void {
     this.sideCard({ ...BELL_PAID, icon: BELL_WORDS[rule]!.icon, xp: 0, gold: 0 });
   }
@@ -344,6 +365,11 @@ export class Toasts {
   /** The wide banner covers the place of the enemy bar. */
   get bannerUp(): boolean {
     return this.big.busy;
+  }
+
+  /** How far down the message at the top reaches, in units: what hangs in the world keeps below it. */
+  get topReach(): number {
+    return this.big.busy ? REACH.big : this.level.busy ? REACH.level : this.line.busy ? REACH.line : 0;
   }
 
   /** Forget everything of the last level. */

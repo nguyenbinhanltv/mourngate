@@ -3,6 +3,7 @@ import type { GameApi } from '../api';
 import { CELL, TAU } from '../core/constants';
 import { BellState, ContractState, EnemyType, FallenState, Life, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
+import { shapeOf, toneOf } from '../core/pad-print';
 import { contractMark } from '../sim/contracts';
 import { ChestState, Encounter, Objective } from '../sim/director';
 import { gateOpen } from '../sim/nav';
@@ -10,11 +11,13 @@ import { CONTRACT_GROUP, type World } from '../sim/world';
 import { TIERS } from '../systems/tiers';
 import { BELL_RGB, STANDING_BELL } from './bell-words';
 import { BOSS_WORDS, type BossWords } from './boss-words';
+import { CANDLE_WORDS, CANDLES_HELD } from './candle-words';
 import { CONTRACT_MARK, CONTRACT_ROWS, CONTRACT_WORDS, contractRows, RINGERS_ASK } from './contract-words';
 import { css, fbm, FONT, iconCanvas, makeCanvas, noise2, paintGlyph, paintLit, type Ctx, type Rgb } from './icons';
 import type { Look } from './look';
 import { STATION_NAMES } from './loot-labels';
 import type { Frame } from './nameplates';
+import { wispLine } from './wisp-words';
 
 /** Units of 1 % of the screen height. ref: hud.md minimap. */
 const MAP = { w: 26.5, h: 19.4 } as const;
@@ -32,11 +35,11 @@ const ICON_SIZE = 2.7;
 /** The mark of the contract, in sizes of an icon, and how far above its place. */
 const MARK = { size: 1.25, over: 0.6 } as const;
 
-const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest' };
+const STATION_ICON: Readonly<Record<StationKind, string>> = { smith: 'smith', stash: 'stash', waypoint: 'waypoint', exit: 'exit', shrine: 'shrine', chest: 'chest', basin: 'basin' };
 type LegendRow = readonly (readonly [icon: string, name: string])[];
 const LEGEND: readonly LegendRow[] = [
   [['elite', 'Champion'], ['boss', 'Great Enemy'], ['gate', 'Sealed Gate'], ['bell', STANDING_BELL], ['contract', CONTRACT_MARK], ['fallen', 'Your Headstone']],
-  (['smith', 'stash', 'waypoint', 'shrine', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
+  (['smith', 'stash', 'waypoint', 'shrine', 'basin', 'chest', 'exit'] as const).map((k) => [STATION_ICON[k], STATION_NAMES[k]]),
 ];
 
 /** Two lines under the large map: who may be there, and the places. A bell, a contract and his own stone (`fallen`) only where there is one. */
@@ -561,6 +564,9 @@ export class SidePanel {
   /** Breather between two waves. */
   private readonly timer = new ClockBar();
   private readonly contract = new ContractEntry();
+  /** The candles he keeps through a vigil or the grave lights he leads through an undervault, and what is written there of them. */
+  private readonly kept = document.createElement('div');
+  private keptShown = '';
   private readonly column = document.createElement('div');
   private zoneShown = '';
   private tierShown = -1;
@@ -589,7 +595,9 @@ export class SidePanel {
     tier.className = 'hud-tier';
     tier.append(this.tierName, this.emblem.canvas);
     this.tracker.className = 'hud-tracker';
-    this.tracker.append(this.title, ...this.rows.map((r) => r.el), this.timer.el, this.contract.el);
+    this.kept.className = 'hud-kept';
+    this.kept.hidden = true;
+    this.tracker.append(this.title, ...this.rows.map((r) => r.el), this.timer.el, this.kept, this.contract.el);
     this.column.append(tier, this.tracker);
     parent.append(this.column);
   }
@@ -597,7 +605,16 @@ export class SidePanel {
   /** The large map may be on another key. */
   relabel(): void {
     const key = this.look.cap('map');
+    const shape = this.look.onPad ? shapeOf(key) : undefined;
     this.cap.textContent = key;
+    if (shape) {
+      const sign = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      sign.setAttribute('viewBox', '0 0 24 24');
+      line.setAttribute('d', shape);
+      sign.append(line);
+      this.cap.replaceChildren(sign);
+    }
+    this.cap.style.color = (this.look.onPad && toneOf(key, this.look.print)) || '';
     this.cap.hidden = !key;
     this.cap.classList.toggle('on-pad', this.look.onPad);
   }
@@ -618,6 +635,7 @@ export class SidePanel {
     // Text changes a few times a minute: four looks per second are enough.
     this.wait -= dt;
     this.breatherTick(w);
+    this.showKept(w);
     this.contract.tick(w);
     if (this.wait > 0) return;
     this.wait = 0.25;
@@ -672,6 +690,20 @@ export class SidePanel {
     for (; n < ROWS; n++) this.rows[n]!.set('', '');
   }
 
+  /** Whose candles he has taken on, in that order; in an undervault how many lights go with him. */
+  private showKept(w: World): void {
+    const { taken, order } = w.candles;
+    const lights = wispLine(w.wisps);
+    const key = taken > 0 ? String(taken) : lights;
+    if (key === this.keptShown) return;
+    this.keptShown = key;
+    this.kept.hidden = key === '';
+    this.kept.classList.toggle('is-lights', lights !== '');
+    this.kept.replaceChildren(...(lights ? [span('', lights)] : Array.from(order.subarray(0, taken), (light) => span('', CANDLE_WORDS[light]!.name))));
+    if (lights) this.kept.removeAttribute('aria-label');
+    else this.kept.setAttribute('aria-label', CANDLES_HELD);
+  }
+
   private breatherTick(w: World): void {
     const s = w.director;
     const left = s.objective === Objective.Waves ? s.breather : 0;
@@ -687,9 +719,10 @@ function waiting(left: Int16Array): number {
   return n;
 }
 
-function span(className: string): HTMLSpanElement {
+function span(className: string, text = ''): HTMLSpanElement {
   const s = document.createElement('span');
   s.className = className;
+  s.textContent = text;
   return s;
 }
 

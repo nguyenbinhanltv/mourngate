@@ -13,7 +13,8 @@ function print(seed: number, tier: number): string {
   const mix = (v: number): void => { h = Math.imul(h ^ (Math.round(v * 100) | 0), 0x01000193); };
   level.cells.forEach(mix);
   level.zone.forEach(mix);
-  for (const at of [...level.spawns, ...level.gates, ...level.stations]) [at.x, at.z].forEach(mix);
+  // The basin for the grave lights came later and moved nothing that was there (levels/basin.ts).
+  for (const at of [...level.spawns, ...level.gates, ...level.stations.filter((s) => s.kind !== 'basin')]) [at.x, at.z].forEach(mix);
   return `${level.w}x${level.h} ${(h >>> 0).toString(16)}`;
 }
 

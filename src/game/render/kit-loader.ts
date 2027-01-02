@@ -30,7 +30,7 @@ export interface KitAsset {
 export interface Kit {
   /** The pieces of a late file (LATE_KIT) are there after `need`. */
   get(id: KitPieceId): KitAsset;
-  /** Before a level is built: brings the late files that one of its props comes from. Calls that find all there do nothing. */
+  /** Before a level is built: brings the late files that one of its pieces comes from (`piecesOf`). Calls that find all there do nothing. */
   need(props: readonly { readonly piece: string }[]): Promise<void>;
   /** Fetches the late files, so that `need` only has to read them. What does not arrive is asked for again then. */
   prefetch(): Promise<void>;
@@ -227,7 +227,7 @@ export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: 
       const key = `${source}/${role}`;
       let m = materials.get(key);
       if (!m) {
-        m = role === 'drift' ? createDriftMaterial(fields, ground) : createEnvMaterial(sources[source]!, role, fields);
+        m = role === 'drift' ? createDriftMaterial(fields, ground) : createEnvMaterial(sources[source]!, role, fields, ground);
         materials.set(key, m);
       }
       return m;

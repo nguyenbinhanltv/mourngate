@@ -9,7 +9,7 @@ import { CAMERA } from './render/camera';
 import { loadActorAssets, type ActorAssets } from './render/character-loader';
 import { DecalRing } from './render/decals';
 import { loadKit, type Kit } from './render/kit-loader';
-import { createLevelView } from './render/level-view';
+import { createLevelView, piecesOf } from './render/level-view';
 import { createStage, type StageHandle } from './render/stage';
 import { createTelegraphs, type Telegraphs } from './render/telegraphs';
 import type { LevelView } from './render/types';
@@ -75,7 +75,7 @@ export class Views {
 
   /** Before `enter`: brings what this place has and the title had not. */
   furnish(def: LevelDef): Promise<void> {
-    return this.kit.need(def.props);
+    return this.kit.need(piecesOf(def));
   }
 
   /** Replaces the place. The next frame draws the new one. */

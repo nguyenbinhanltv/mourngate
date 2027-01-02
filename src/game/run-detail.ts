@@ -35,6 +35,7 @@ const NAMES: readonly (Named | undefined)[] = Array.from({ length: SOURCE_COUNT 
   if (by === Source.Bleed) return { source: 'bleed', name: 'Bleeding' };
   if (by === Source.Thorns) return { source: 'thorns', name: 'Thorns' };
   if (by < Source.Thorns) return REACTIONS[by - Source.Reaction];
+  if (by === Source.Candle) return { source: 'candle', name: 'The Gravedigger\'s candle' };
   const bell = BELL_WORDS[by - Source.Bell];
   if (bell) return { source: bell.icon, name: bell.name };
   const power = POWERS[by - Source.Power];
@@ -57,6 +58,8 @@ export function runDetail(w: World): RunDetail {
     damage, dealt: run.damage, bestHit: { ...(NAMES[run.maxHitBy] ?? { source: '', name: '' }), amount: run.maxHit },
     taken: run.taken, eliteKills: run.eliteKills, potions: run.potions, deaths: run.deaths, killer: killerOf(run.killer),
     contract: contract ? { name: CONTRACT_WORDS[contract.kind]!.title, kept: w.contract.state === ContractState.Kept } : null,
+    candles: w.candles.taken,
+    lights: w.wisps.home + w.wisps.set > 0 ? { home: w.wisps.home, set: w.wisps.set } : null,
   };
 }
 

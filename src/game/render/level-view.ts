@@ -25,8 +25,10 @@ import type { LevelView, Stage } from './types';
 import { HERO_SHADOW_LAYER, U } from './uniforms';
 
 const STATION_PIECE: Readonly<Record<StationKind, KitPieceId>> = {
-  smith: 'anvil', stash: 'stash_reliquary', waypoint: 'waypoint', exit: 'portal_frame', shrine: 'shrine', chest: 'chest',
+  smith: 'anvil', stash: 'stash_reliquary', waypoint: 'waypoint', exit: 'portal_frame', shrine: 'shrine', chest: 'chest', basin: 'water_basin',
 };
+/** What has to be there before the level is built (`Kit.need`): a station is no prop, and the basin comes from a late file. */
+export const piecesOf = (level: LevelDef): { piece: string }[] => [...level.props, ...level.stations.map((s) => ({ piece: STATION_PIECE[s.kind] }))];
 const BREAKABLE_PIECE: readonly KitPieceId[] = ['urn', 'crate', 'barrel'];
 
 /** Black water of the arena, below the floor. */
@@ -227,7 +229,7 @@ class Batches {
 }
 
 const FLOOR_PIECE = /^(floor_|arena_wedge|arena_center)/;
-const isGround = (role: EnvRole): boolean => role === 'floor' || role === 'cloth';
+const isGround = (role: EnvRole): boolean => role === 'floor' || role === 'yard' || role === 'cloth';
 const roleOf = (id: KitPieceId, y: number, scale: number, forced: boolean | undefined): EnvRole => {
   if (id.startsWith('rug_')) return 'cloth';
   if (id.startsWith('snow_drift')) return 'drift';
@@ -246,6 +248,8 @@ const NEVER_FADES: ReadonlySet<string> = new Set<KitPieceId>(['facade', 'cliff_a
 const FRESH = /^(corpse|bones|skull|bell_fallen)/;
 /** The snow at the edge of a yard belongs to the ground (brink.ts); on the rock below it only a little stays. */
 const SWEPT = /^cliff/;
+/** Broken stones that the feet push about: under a clean white top they looked like crumpled paper. */
+const LOOSE = /^(rubble_s|shard_)/;
 /** What lies flat on the ground or on a wall gains nothing from a shadow but costs a draw in the shadow pass. */
 const castsShadow = (id: KitPieceId): boolean => id !== 'torch_wall' && id !== 'banner_wall' && id !== 'bell_standing_bell' && KIT[id].size[2] >= (KIT[id].solid === 0 ? 0.7 : 0.45) && !id.startsWith('cliff') && !id.startsWith('snow_drift');
 
@@ -607,8 +611,13 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const breakCount = Math.min(level.breakables.length, CAP.breakables);
   const breakPiece = (i: number): KitPieceId => BREAKABLE_PIECE[level.breakables[i]!.kind] ?? 'urn';
 
+  /** A slab that is let into a yard is part of its ground. */
+  const roleAt = (id: KitPieceId, x: number, y: number, z: number, scale: number, forced: boolean | undefined): EnvRole => {
+    const role = roleOf(id, y, scale, forced);
+    return role === 'floor' && onSnow(level, x, z) ? 'yard' : role;
+  };
   for (const f of floors) batches.want(f.id, 'floor');
-  for (const p of known) batches.want(p.piece, roleOf(p.piece, p.y ?? 0, p.scale ?? 1, p.occluder));
+  for (const p of known) batches.want(p.piece, roleAt(p.piece, p.x, p.y ?? 0, p.z, p.scale ?? 1, p.occluder));
   for (let i = 0; i < breakCount; i++) batches.want(breakPiece(i), 'prop');
   for (const s of level.stations) {
     const id = STATION_PIECE[s.kind];
@@ -641,9 +650,9 @@ export function createLevelView(stage: Stage, level: LevelDef, kit: Kit): LevelV
   const rng = new Rng(level.seed);
 
   const place = (id: KitPieceId, x: number, y: number, z: number, yaw: number, scale: number, occluder?: boolean): number => {
-    const role = roleOf(id, y, scale, occluder);
+    const role = roleAt(id, x, y, z, scale, occluder);
     const batch = batches.get(id, role);
-    const snow = FRESH.test(id) ? 0.3 : SWEPT.test(id) ? 0.12 : 1;
+    const snow = FRESH.test(id) ? 0.3 : SWEPT.test(id) ? 0.12 : LOOKS.slab && LOOSE.test(id) ? 0.45 : 1;
     const i = batch.add(x, y, z, yaw, scale, rng.range(0.88, 1.12), rng.next(), role === 'occluder' ? topAndSnow(y + kit.get(id).max.y * scale, snow) : snow);
     const { flames: anchors, parts } = kit.get(id);
     if (CARRIES.test(id)) for (const { geometry } of parts) field.mesh(geometry, x, y, z, yaw, scale, STEPS.test(id));

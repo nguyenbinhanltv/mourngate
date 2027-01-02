@@ -453,15 +453,16 @@ def moves():
                                    (.83, dict(hips=(5, -2, -3), chest=(5, 1, 2), hips_pos=(-.026, 0, -.034), sw=(-.315, .14, -.45, -46, -20, -58), upperarm_L=(2, 0, -26), forearm_L=(32, 0, 0)))],
                  base={**STANCE, **w}, loop=True, gait=dict(stride=1.6, lift=.10, duty=.60, width=1.15, heel=38, toe=18), overlap=.05,
                  springs=springs(cape=dict(gravity=.55, flutter=.05), tab=dict(wind=(0, .22, 0), gravity=.4), spread=.05)))
-    # run: leaning into it, blade trailing low behind the right hip, free arm driving; lowest in mid-stance, highest between the steps
+    # run: leaning into it, blade trailing low and out to the right in an arm that hangs from the shoulder and swings against the left one; lowest in mid-stance, highest between the steps.
+    # Straight behind him the cloak hid the blade in half of all directions, and the arm did not move. The blade comes a little after the hand, as a weight does
     rb = dict(hips=(20, 0, 0), spine=(10, 0, 0), chest=(10, 0, 0), neck=(-7, 0, 0), head=(-22, 0, 0), foot_L=(0, 0, 0, 0, 2), foot_R=(0, 0, 0, 0, 4), grip=0.0, forearm_L=(80, 0, 0), upperarm_L=(5, 0, -26), open=.2)
     lA, lB = dict(hips=(19, -14, -2), spine=(10, 5, 0), chest=(10, 18, 3), upperarm_L=(-48, 0, -18), forearm_L=(66, 0, 0)), dict(hips=(19, 14, 2), spine=(10, -5, 0), chest=(10, -20, -3), upperarm_L=(50, 0, -22), forearm_L=(92, 0, 0))
-    c.append(Act('run', 16 / 30, [(0, {**lA, 'hips_pos': (-.008, .03, -.085), 'sw': (-.395, -.11, -.52, -166, -10, -56)}),
-                                  (.13, dict(hips=(23, -8, 3), spine=(11, 3, 0), chest=(11, 10, 0), hips_pos=(.014, .035, -.135), upperarm_L=(-34, 0, -20), forearm_L=(74, 0, 0), sw=(-.405, -.14, -.55, -170, -13, -56))),
-                                  (.38, dict(hips=(17, 8, 1), spine=(9, -3, 0), chest=(9, -12, -2), hips_pos=(.006, .05, -.035), upperarm_L=(34, 0, -23), forearm_L=(90, 0, 0), sw=(-.42, -.23, -.49, -179, -3, -56))),
-                                  (.5, {**lB, 'hips_pos': (.008, .03, -.085), 'sw': (-.425, -.27, -.52, -182, -10, -56)}),
-                                  (.63, dict(hips=(23, 8, -3), spine=(11, -3, 0), chest=(11, -12, 0), hips_pos=(-.014, .035, -.135), upperarm_L=(38, 0, -21), forearm_L=(88, 0, 0), sw=(-.42, -.25, -.55, -179, -14, -56))),
-                                  (.88, dict(hips=(17, -8, -1), spine=(9, 3, 0), chest=(9, 10, 2), hips_pos=(-.006, .05, -.035), upperarm_L=(-32, 0, -20), forearm_L=(70, 0, 0), sw=(-.405, -.15, -.49, -170, -3, -56)))],
+    c.append(Act('run', 16 / 30, [(0, {**lA, 'hips_pos': (-.008, .03, -.085), 'sw': (-.344, .036, -.626, -146, -25, -19)}),
+                                  (.13, dict(hips=(23, -8, 3), spine=(11, 3, 0), chest=(11, 10, 0), hips_pos=(.014, .035, -.135), upperarm_L=(-34, 0, -20), forearm_L=(74, 0, 0), sw=(-.335, .008, -.640, -145, -26, -19))),
+                                  (.38, dict(hips=(17, 8, 1), spine=(9, -3, 0), chest=(9, -12, -2), hips_pos=(.006, .05, -.035), upperarm_L=(34, 0, -23), forearm_L=(90, 0, 0), sw=(-.338, -.290, -.538, -149, -19, -19))),
+                                  (.5, {**lB, 'hips_pos': (.008, .03, -.085), 'sw': (-.334, -.350, -.498, -151, -15, -19)}),
+                                  (.63, dict(hips=(23, 8, -3), spine=(11, -3, 0), chest=(11, -12, 0), hips_pos=(-.014, .035, -.135), upperarm_L=(38, 0, -21), forearm_L=(88, 0, 0), sw=(-.345, -.290, -.545, -151, -14, -19))),
+                                  (.88, dict(hips=(17, -8, -1), spine=(9, 3, 0), chest=(9, 10, 2), hips_pos=(-.006, .05, -.035), upperarm_L=(-32, 0, -20), forearm_L=(70, 0, 0), sw=(-.345, -.053, -.600, -148, -21, -19)))],
                  base={**STANCE, **rb}, loop=True, gait=dict(stride=3.5, lift=.26, duty=.30, width=.72, heel=62, toe=10), overlap=.03,
                  springs=springs(cape=dict(stiffness=78, damping=9, gravity=.24, inertia=.35, flutter=.20, collide=.12, floor=.12), spread=.42,
                                  tab=dict(stiffness=90, damping=10, gravity=.12, inertia=.2, floor=.12, wind=(0, .85, 0)))))

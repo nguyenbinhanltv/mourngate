@@ -1,9 +1,11 @@
 import type { StationKind } from '@/contracts/level';
 import { BellState, ContractKind, LootKind, Rarity } from '../core/ids';
 import { clamp01, damp } from '../core/math';
+import { shapeOf, toneOf, type Print } from '../core/pad-print';
 import type { IsoCam } from '../render/types';
 import { canOpenLid } from '../sim/contracts';
 import { CONTRACT, HERO } from '../sim/tuning';
+import { basinWaits } from '../sim/wisps';
 import type { World } from '../sim/world';
 import { shownName } from '../systems/item-gen';
 import { STANDING_BELL } from './bell-words';
@@ -18,7 +20,7 @@ import type { Overlay } from './nameplates';
 /** Label colours per Rarity, the same as --rarity-* in theme.css. */
 export const RARITY_COLORS = ['#e9e1de', '#88aebe', '#dfda80', '#d08a4a', '#7fccb8'] as const;
 export const STATION_NAMES: Readonly<Record<StationKind, string>> = {
-  smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Crossroads', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest',
+  smith: 'Ash Anvil', stash: 'Reliquary', waypoint: 'Crossroads', exit: 'The Way Out', shrine: 'Shrine', chest: 'Sealed Chest', basin: 'Still Basin',
 };
 
 const ROWS = 48;
@@ -34,6 +36,8 @@ const BANNER_ROOM = { half: 31, bottom: 25.5 } as const;
 const DELAY = 0.11;
 const FADE = 0.034;
 const STATION_NEAR = 5.5;
+/** Metres over the floor: the name of the basin leaves its water free. The card with the choice hangs on top of it. */
+export const BASIN_LABEL = 2.2;
 const STATION_REACH = 2.6;
 /** The coffin of a contract: metres above the floor and units above that, so that its two lines leave the lid and the nails free. */
 const LID_LABEL = { y: 1.1, raise: 2.2 } as const;
@@ -100,9 +104,10 @@ export class LootLabels {
     this.stations = s.length;
     const h = w.hero;
     for (let k = 0; k < s.length; k++) {
+      if (s[k]!.kind === 'basin' && !basinWaits(w)) continue;
       const d2 = (s[k]!.x - h.x) ** 2 + (s[k]!.z - h.z) ** 2;
       const near = d2 < STATION_NEAR * STATION_NEAR;
-      if (near || cursor.hoverStation === k) this.claim(o, w, cam, -2 - k, s[k]!.x, 1.6, s[k]!.z, d2 < STATION_REACH * STATION_REACH ? 1 : 0, 2);
+      if (near || cursor.hoverStation === k) this.claim(o, w, cam, -2 - k, s[k]!.x, s[k]!.kind === 'basin' ? BASIN_LABEL : 1.6, s[k]!.z, d2 < STATION_REACH * STATION_REACH ? 1 : 0, 2);
     }
     this.bells(o, w, cam, cursor);
     this.lid(o, w, cam, cursor);
@@ -199,7 +204,7 @@ export class LootLabels {
       color = lid > 0 ? '#e2c48c' : '#f0ebdc';
       const cap = this.look.cap('interact');
       if (key > 0 && lid <= 0 && cap) {
-        const wide = cap.length < 2 ? 1.9 : capWidth(cap);
+        const wide = cap.length < 2 || shapeOf(cap) ? 1.9 : capWidth(cap);
         drawCap(this.look)(c, cap, pen + (wide / 2) * u, top + h / 2, wide * u, 1.95 * u, u);
         pen += (wide + 0.6) * u;
       }
@@ -342,13 +347,11 @@ function starMark(c: Ctx, x: number, y: number, r: number, color: string): void 
 }
 
 /** Room a cap needs for what stands on it, in units of the HUD. */
-export const capWidth = (text: string): number => (text.length < 2 ? 1.95 : Math.min(4.4, 0.4 + 1.05 * text.length));
+export const capWidth = (text: string): number => (text.length < 2 || shapeOf(text) ? 1.95 : Math.min(4.4, 0.4 + 1.05 * text.length));
 /** What he has in his hands: keys are grey and square, buttons dark and round, as on the page of controls. */
-export const drawCap = (look: Look): typeof drawKeycap => (look.onPad ? drawPadcap : drawKeycap);
+export const drawCap = (look: Look): typeof drawKeycap => (look.onPad ? (c, label, x, y, w, h, u) => drawPadcap(c, label, x, y, w, h, u, look.print) : drawKeycap);
 
-/** The colours of the four buttons under the right thumb, the same as .pad in panels/ui.css. */
-const PAD_TONE: Readonly<Record<string, string>> = { A: '#9ed68b', B: '#ef8379', X: '#8ebfe8', Y: '#ecd481' };
-function drawPadcap(c: Ctx, label: string, x: number, y: number, w: number, h: number, u: number): void {
+function drawPadcap(c: Ctx, label: string, x: number, y: number, w: number, h: number, u: number, print: Print): void {
   c.save();
   c.shadowColor = 'rgba(0,0,0,0.8)';
   c.shadowBlur = 0.3 * u;
@@ -360,11 +363,23 @@ function drawPadcap(c: Ctx, label: string, x: number, y: number, w: number, h: n
   c.strokeStyle = '#6a7678';
   c.lineWidth = Math.max(0.75, 0.12 * u);
   c.stroke();
-  c.fillStyle = PAD_TONE[label] ?? '#d6d0c5';
-  c.font = `bold ${(label.length < 2 ? 1.7 : 1.45) * u}px ${FONT.body}`;
-  c.textAlign = 'center';
-  c.textBaseline = 'alphabetic';
-  c.fillText(label, x, y + (label.length < 2 ? 0.58 : 0.5) * u, w - 0.7 * u);
+  const tone = toneOf(label, print) ?? '#d6d0c5';
+  const shape = shapeOf(label);
+  if (shape) {
+    const k = (1.3 * u) / 24;
+    c.translate(x - 12 * k, y - 12 * k);
+    c.scale(k, k);
+    c.strokeStyle = tone;
+    c.lineWidth = 3.4;
+    c.lineJoin = 'round';
+    c.stroke(new Path2D(shape));
+  } else {
+    c.fillStyle = tone;
+    c.font = `bold ${(label.length < 2 ? 1.7 : 1.45) * u}px ${FONT.body}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    c.fillText(label, x, y + (label.length < 2 ? 0.58 : 0.5) * u, w - 0.7 * u);
+  }
   c.restore();
 }
 

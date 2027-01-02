@@ -3,6 +3,7 @@ import { EventQueue } from '../core/events';
 import { Rng } from '../core/rng';
 import type { HeroStats } from '../systems/stats';
 import { createBells } from './bells';
+import { createCandles } from './candles';
 import { createContract } from './contracts';
 import { createDirector } from './director';
 import { createFallen } from './fallen';
@@ -10,6 +11,7 @@ import { createHelp } from './help';
 import { placeHero, resetHero } from './hero';
 import { Source, SOURCE_COUNT } from './ledger';
 import { createNav } from './nav';
+import { createWisps } from './wisps';
 import {
   createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World,
 } from './world';
@@ -39,6 +41,8 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     bells: createBells(level),
     contract: createContract(level),
     fallen: createFallen(),
+    candles: createCandles(),
+    wisps: createWisps(),
     yard: createYard(),
     zone: 0,
     boss: -1,

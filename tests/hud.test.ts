@@ -807,16 +807,22 @@ describe('how the interface looks', () => {
     expect(look.read(settings)).toBe(false);
     settings.master = 0.1;
     expect(look.read(settings)).toBe(false);
-    for (const patch of [{ warnings: 'clear' }, { flashes: 0.4 }, { numberScale: 1.4 }, { keys: { guard: 'Digit1' } }, { pad: { guard: 'L3' } }] as const) {
+    for (const patch of [{ warnings: 'clear' }, { flashes: 0.4 }, { numberScale: 1.4 }, { keys: { guard: 'Digit1' } }, { mouse: { evade: 'back' } }, { pad: { guard: 'L3' } }] as const) {
       expect(look.read(Object.assign(settings, patch))).toBe(true);
       expect(look.read(settings)).toBe(false);
     }
     expect(look).toMatchObject({ danger: DANGER.clear, flashes: 0.4, numberScale: 1.4 });
-    expect([look.cap('guard'), look.cap('evade'), look.cap('core')]).toEqual(['1', 'Space', '']);
+    expect([look.cap('guard'), look.cap('evade'), look.cap('core')]).toEqual(['1', 'Space', 'RMB']);
+    // The mouse is drawn where there is room for it, beside the gamepad never.
+    expect([look.button('guard'), look.button('evade'), look.button('core')]).toEqual(['', 'back', 'right']);
     // With the gamepad in his hands every cap is a button.
     const { caps } = look;
     expect([look.read(settings, true), look.read(settings, true), look.caps]).toEqual([true, false, caps + 1]);
     expect([look.cap('guard'), look.cap('evade'), look.cap('core'), look.cap('paragon')]).toEqual(['L3', 'RB', 'X', '']);
+    expect(look.button('evade')).toBe('');
+    // And the cap of another maker's gamepad says what is printed there.
+    expect([look.read(settings, true, 'playstation'), look.read(settings, true, 'playstation'), look.caps]).toEqual([true, false, caps + 2]);
+    expect([look.cap('guard'), look.cap('evade'), look.cap('core'), look.cap('paragon')]).toEqual(['L3', 'R1', 'Square', '']);
     expect([look.read(settings), look.cap('evade')]).toEqual([true, 'Space']);
   });
 
