@@ -62,5 +62,7 @@ export const LOOKS = {
   soaked: 1,
   /** A globe of life is a ball of dark glass in a brass band, and sparks rise from it; the vial is glass too. Both were flat red, and the globe wore a red ring like a warning. */
   vessel: 1,
+  /** Where the ultimate lands, a ring with a sharp edge runs out from the hero. A white band a metre wide lay over the enemies and their warnings. */
+  landing: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

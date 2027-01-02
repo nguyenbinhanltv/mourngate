@@ -19,6 +19,8 @@ const PILLARS = 9;
 const BEHIND = 1.3;
 /** Its width in metres, and its light beside that of the other pillars: whoever stands behind it is seen through it. */
 const SHAFT = { width: 1.2, glow: 0.22 } as const;
+/** Seconds that the pillars of the later tolls stay bright beyond the first one. With less the last of them is now and then too short for the reference (light-pillar). */
+const LINGER = 0.03;
 
 /** Fast flash and slow afterglow since toll `n`. */
 const since = (p: F, n: number, seconds: number): F => ss(at(n) - 0.004, at(n), p).mul(span(p, at(n), at(n) + seconds / DURATION).oneMinus()) as F;
@@ -41,8 +43,10 @@ const swing = (c: Ctx): F => {
 };
 /** Metres to the crest of the ring where his blade comes down. */
 const BLOW = 2.9;
-/** The white disc of the reference, two frames long, but no brighter than it takes: its bloom lies over the hero in the middle of it. */
+/** The white disc of the reference, two frames long: its bloom lay over the hero in the middle of it, and over every warning round him. */
 const LANDING: RingSpec = { ...R.gold, gain: 0.5 };
+/** The same blow as a ring that is hollow from its first frame, like that of the core skill. */
+const OPENING: RingSpec = { ...R.goldOpen, gain: 0.6 };
 const HANG = 3.3;
 const SIZE = 2.7;
 
@@ -100,7 +104,9 @@ export default preset({
       look(c, x, y) {
         const s = strike(c.i);
         const k = c.p.sub(s).mul(DURATION);
-        const core = ss(-0.02, 0.01, k as F).mul(ss(mix(0.19, 0.12, look('tolls')) as F, mix(0.07, 0.03, look('tolls')) as F, k as F)) as F;
+        // The first is over soonest: he stands right before it.
+        const later = ss(0.4, 0.6, c.i).mul(LINGER);
+        const core = ss(-0.02, 0.01, k as F).mul(ss(mix(0.19, later.add(0.12), look('tolls')) as F, mix(0.07, later.add(0.03), look('tolls')) as F, k as F)) as F;
         const ghost = ss(0.06, 0.14, k as F).mul(ss(0.56, 0.2, k as F)) as F;
         const lit = pillar(x, y, c.t, c.seed.add(c.i.mul(0.217)) as F, core, ghost, GOLD);
         // Seen from above a pillar ends in the front half of a circle, not in a straight cut.
@@ -143,7 +149,7 @@ export default preset({
     TOLLS.forEach((_, n) => b.cue(at(n), toll(n)));
     b.stream(HIT, 0.8, 24, (i) => emitRing(E.holyMote, i.x, 0.1, i.z, i.radius * 0.55, 1, 0.1, 1, 1.1));
     b.cue(HIT, (i) => {
-      ring(LANDING, i.x, 0.05, i.z, BLOW, 0.26);
+      ring(LOOKS.landing ? OPENING : LANDING, i.x, 0.05, i.z, BLOW, 0.26);
       emitRing(E.stone, i.x, 0.1, i.z, 0.8, 16, 0.8, 1, 1.2);
       decal('crack', i.x, i.z, i.yaw, BLOW * 1.25);
     });

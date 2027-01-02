@@ -528,3 +528,31 @@ Three judges, one pair twice the same.
 All three said unasked that the old discs read as danger and the new flasks as loot. Both votes for "the same" fell on one fight in the crypt, where the globe lies at the edge.
 Not voted on: a first version with a pale glow before the glass. Near the camera it was pretty; from where one plays it was one candle among many. The glow now lies round the glass and
 leaves it its red, and the ball is a quarter larger.
+
+## Round 37: a great enemy who steps back, and the light of the ultimate
+
+Second of the critique: Osmund and Wystan swallow the hero. `calm` made their bodies dark and grey within two metres round him, kept their folds, and left the red edge of a coming blow as it was. Fifteen
+moments, seven with Osmund, six with Wystan and two in which the hero is hidden; nine of them nobody had looked at before. Three judges, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `calm` | 10 to 2, 33 the same | none before, none after | dropped |
+
+What they saw, they mostly liked ("lifts the hero out of the boss"), but one judge alone gave eight of the ten votes, and both votes against came from the pale skull of Wystan, which faded to a smudge.
+Above all nobody missed the hero in the old pictures. Rounds 6 and 11 had settled that; what the critique meant shows only when one looks for it. Several pairs hardly differ, because the hero stands
+clear of the body there; they should have been sorted out before the vote, as in round 33. That would not have turned it.
+
+Third of the critique: great blows bleach the middle of the picture. In the ultimate it was one ring, filled and a metre wide, where he lands. The core skill had the same until round 2. `landing` is the
+ring that round 2 gave the core skill. Ten stills at the blow, eight of them nobody had looked at before, and two films of six pictures over 0.2 s. The same judges' brief, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `landing`, stills | 30 to 0 | 3 times before ("a blown-out white patch"), none after | |
+| `landing`, films | 0 to 0, 6 the same | none | |
+| together | 30 to 0, 6 the same | | **kept** |
+
+In motion nobody can tell them apart: the difference lasts for about six frames. It is kept because in those frames the red of a warning could not be read, and a warning goes before everything else.
+
+Found on the way, by the comparison with the reference: the pillars of the last toll were bright for 0.1 s, which is the least that `light-pillar` allows, and for 0.083 s in two of twelve measurements, once with
+the old landing and once with the new one. They had come there when the tolls became quieter (`016ac1c`). They stay bright 0.03 s longer now: 0.117 s in four measurements of four, where the reference
+has 0.13. Not voted on, since it is one frame.
