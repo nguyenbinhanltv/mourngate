@@ -406,6 +406,34 @@ a film showed; now they only fade.
 
 A still lies about what takes time. The faint cone of round 11 was a picture from the first 0.08 s of a warning. Whoever calls something faint should see it in a film first.
 
+## Round 27: the left forearm of the Penitent
+
+One reviewer for an obvious fault, as in rounds 21 and 23: strips of seven frames, 1/30 s apart, with the camera on the left forearm, `spawn` from three sides and in two parts,
+`attack3` at the start from three sides and at the end from one, and one pair twice the same.
+
+| Most of the forearm in one frame of 1/30 s | Before | Now |
+|---|---|---|
+| `spawn` | 110° | 44° |
+| `attack3`, first frame | 105° | 55° |
+| `attack3`, all of it | 105° | 65° (the blow itself) |
+
+| Move | New, old, the same | Defect seen | Result |
+|---|---|---|---|
+| `spawn` | 5, 0, 0 | 3 before, 0 after | **kept**, as a repair |
+| `attack3` | 0, 0, 4 | 0, 0 | kept: the number is better, and the eye sees no difference |
+
+Of the old side: "forearm vanishes into the tabard, leaving a hand" (sure) and "forearm jumps between third and fourth frames". The identical pair was called the same, not sure. `ballot.mjs tally`
+calls a vote with one judge void, and it is none.
+
+Cause in `spawn`: the left hand held on to the hilt (35 % at .70 of the clip) while the sword swung down and across, so the arm had to wrap round the front of the body and
+snapped back when the hold grew weak. Now it has let go by then.
+
+Tried and dropped: the limit of round 23 for a free hand (`spawn` 124°, because the hand is not free there), and a twist that goes on from the frame before, with a price on
+more than 100° (`spawn` 111° all the same, `attack3` and `ultimate` worse).
+
+A measure that was wrong at first: counted from the rest pose, the ultimate seemed to twist the hand by 140° at the landing. Counted from a handshake, as an arm does, it is 114°
+at most, for one frame, on the way to the hanging arm. Nothing was changed there.
+
 ## Dark halls, the beam of the ultimate, litter (beside the rounds)
 
 Sixteen stills, three judges, one pair twice the same (nobody was fooled); the older side is `ae2832e`. Each change has a switch of its own.
