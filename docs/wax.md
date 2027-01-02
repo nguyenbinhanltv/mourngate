@@ -40,7 +40,7 @@ For the player in one sentence: **strike what still burns, but not with fire.** 
 **It has to stay last.** It reads what bells and contracts have chosen, and whoever comes after it would choose from other packs than before.
 
 * `generateDungeon(seed, tier, contract, false)` is the undervault of before, to the bit. `tests/levels.test.ts` holds a hash for each of the two.
-* A level without `wax` has the pool switched off: every function returns at once. Campaign, Trial and vigil are as they were (eight runs of the bot hash the same before and after (m)).
+* A level without `wax` has the pool switched off: every function returns at once. Eight runs of the bot, in the campaign and in undervaults without wax, hash the same before and after (m). The Trial and the vigil have no wax either, but nobody has compared them that way.
 * (m) 300 seeds: 216 have a chandlery, 286 packs were exchanged, 30 floors with a chandlery have no pack in it. 166 packs reach the cap of 8, so they are a little cheaper than what they replace. One body becomes 1.4.
 
 ## 3. In the code
