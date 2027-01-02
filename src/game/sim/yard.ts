@@ -28,9 +28,12 @@ const OUTLASTS = stepsOf(YARD.outlasts);
 const KEPT = WINDOW + OUTLASTS + REST + 1;
 const SECOND = stepsOf(1);
 
-const FIELDS = Object.keys(createStats()) as (keyof HeroStats)[];
+const FIELDS = (Object.keys(createStats()) as (keyof HeroStats)[]).filter((name) => name !== 'written');
 /** Numbers a build consists of: all stats, and the class. */
-const BUILD_SIZE = Object.values(createStats()).reduce<number>((n, v) => n + (typeof v === 'number' ? 1 : (v as ArrayLike<number>).length), 1);
+const BUILD_SIZE = FIELDS.reduce((n, name) => n + numbersIn(createStats()[name]), 1);
+function numbersIn(v: number | ArrayLike<number>): number {
+  return typeof v === 'number' ? 1 : v.length;
+}
 
 /** A blow with which the trial may end: steps and damage of the trial up to it, and the hero as it left him. */
 function createMark() {
@@ -58,8 +61,8 @@ export function createYard() {
     before: new Float64Array(2), beforeT: new Float64Array(2),
     /** Damage per second since the first blow at the end of every second of this trial, and of those two. */
     course: new Float64Array(YARD.course), past: new Float64Array(YARD.course * 2),
-    /** The build of this trial. */
-    build: new Float64Array(BUILD_SIZE),
+    /** The build of this trial, and HeroStats.written when it was noted. */
+    build: new Float64Array(BUILD_SIZE), written: -1,
   };
 }
 export type YardSim = ReturnType<typeof createYard>;
@@ -216,8 +219,12 @@ function recallHero(h: HeroSim, m: Mark): void {
 
 /** Writes down what the hero is made of. True when that is something else than a step ago. */
 function noteBuild(w: World): boolean {
-  const { build } = w.yard;
+  const y = w.yard;
+  const { build } = y;
   let changed = note(build, 0, w.hero.classId);
+  // To go through all stats costs memory, and there is something new only when somebody has written them.
+  if (y.written === w.stats.written) return changed;
+  y.written = w.stats.written;
   let n = 1;
   for (let k = 0; k < FIELDS.length; k++) {
     const v = w.stats[FIELDS[k]!];

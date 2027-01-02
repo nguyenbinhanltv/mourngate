@@ -407,6 +407,19 @@ describe('the tally', () => {
     play(v, FIXED_DT, { idle: true });
     expect(v.w.run.damage).toBe(0);
   });
+
+  it('goes through the stats only when they have been written anew', () => {
+    const v = near(visit());
+    const { magicFind } = v.stats;
+    let read = 0;
+    // Nothing else in a yard without loot asks for it.
+    Object.defineProperty(v.stats, 'magicFind', { get: () => (read++, magicFind), set: () => {} });
+    play(v, 2);
+    expect(read).toBe(0);
+    computeStats(v.p, v.stats);
+    play(v, 2);
+    expect(read).toBe(1);
+  });
 });
 
 describe('nothing flatters the number', () => {
