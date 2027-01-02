@@ -3,6 +3,7 @@ import { EventQueue } from '../core/events';
 import { Rng } from '../core/rng';
 import type { HeroStats } from '../systems/stats';
 import { createBells } from './bells';
+import { createCandles } from './candles';
 import { createContract } from './contracts';
 import { createDirector } from './director';
 import { createFallen } from './fallen';
@@ -37,6 +38,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     bells: createBells(level),
     contract: createContract(level),
     fallen: createFallen(),
+    candles: createCandles(),
     zone: 0,
     boss: -1,
     tier: { index: 0, hp: 1, damage: 1, xp: 1, loot: 1, affixes: 0 },

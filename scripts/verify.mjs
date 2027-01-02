@@ -738,6 +738,61 @@ const CHECKS = {
     await page.waitForTimeout(400);
     await shot(page, '06-fallen-roads');
   },
+  /** Three candles of a vigil: they rise after the second wave, he walks to one with the keys and keeps it, and goes past the next three. */
+  async vigil(page, note) {
+    await enter(page);
+    await page.evaluate(async () => { await __game.startRun({ kind: 'waves', tier: 0, seed: 4 }); __game.world.debug.god = true; });
+    const state = () => page.evaluate(() => { const { hero: h, candles: c, director: d } = __game.world; return { x: h.x, z: h.z, offer: [...c.offer], cx: [...c.x], cz: [...c.z], by: c.by, kept: c.kept, taken: c.taken, wave: d.wave, breather: d.breather }; });
+    /** Everybody of this wave and of those before `wave` lies down at once. */
+    const clear = async (wave) => {
+      for (let k = 0; k < 120; k++) {
+        const s = await state();
+        if (s.wave === wave && s.breather > 0) return;
+        await page.evaluate((wave) => { const { director: d } = __game.world; if (d.wave > 0 && d.wave <= wave && d.breather <= 0) { d.waveLeft.fill(0); __cmd.killAll(); } else if (d.wave < wave) d.breather = Math.min(d.breather, 0.1); }, wave);
+        await page.waitForTimeout(100);
+      }
+      throw new Error(`wave ${wave} does not end`);
+    };
+    await clear(2);
+    await page.waitForTimeout(1500);
+    await shot(page, '06-vigil-candles');
+    const said = await page.evaluate(() => [...document.querySelectorAll('.hud-card-speech')].map((e) => e.textContent).join());
+    ensure(/Three candles rise/.test(said), `he is told "${said}"`);
+    const before = await state();
+    ensure(new Set(before.offer).size === 3 && Math.min(...before.offer) >= 0, `the candles are ${before.offer}`);
+    ensure(before.breather > 8, `only ${before.breather} s to choose`);
+    // To the one on the right, as a player goes.
+    const held = new Set();
+    const hold = async (key, on) => { if (held.has(key) === on) return; if (on) held.add(key); else held.delete(key); await page.keyboard[on ? 'down' : 'up'](key); };
+    for (let k = 0; k < 80; k++) {
+      const s = await state();
+      const [dx, dz] = [s.cx[2] - s.x, s.cz[2] - s.z];
+      const go = s.by !== 2;
+      await hold('KeyD', go && dx > 0.3); await hold('KeyA', go && dx < -0.3); await hold('KeyS', go && dz > 0.3); await hold('KeyW', go && dz < -0.3);
+      if (!go) break;
+      await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(300);
+    await shot(page, '06-vigil-stands');
+    await until(page, '__game.world.candles.taken === 1', 3000);
+    const after = await state();
+    ensure(after.kept === 1 << before.offer[2], `he keeps ${after.kept} and not light ${before.offer[2]}`);
+    ensure(after.breather <= 2.6, `the next wave is ${after.breather} s away`);
+    await page.waitForTimeout(700);
+    await shot(page, '06-vigil-kept');
+    const names = () => page.evaluate(() => [...document.querySelectorAll('.hud-kept:not([hidden]) > span')].map((e) => e.textContent));
+    const first = await names();
+    ensure(first.length === 1 && first[0].startsWith('The '), `the tracker names ${first}`);
+    await until(page, '__game.world.director.wave === 3', 4000);
+    await clear(4);
+    await page.waitForTimeout(900);
+    const second = await state();
+    ensure(Math.min(...second.offer) >= 0 && !second.offer.includes(before.offer[2]), `the second time the candles are ${second.offer}`);
+    await page.evaluate(() => { __game.world.director.breather = 0.4; });
+    await until(page, '__game.world.director.wave === 5 && __game.world.candles.offer[0] < 0', 4000);
+    ensure((await state()).taken === 1, 'he keeps what he has not chosen');
+    note('candles', { offered: before.offer, kept: first });
+  },
   async save(page, note) {
     await enter(page);
     await page.evaluate(() => { __cmd.levelUp(); __cmd.dropLegendary(); });

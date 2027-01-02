@@ -11,6 +11,7 @@ import { CONTRACT_GROUP, type World } from '../sim/world';
 import { TIERS } from '../systems/tiers';
 import { BELL_RGB, STANDING_BELL } from './bell-words';
 import { BOSS_WORDS, type BossWords } from './boss-words';
+import { CANDLE_WORDS, CANDLES_HELD } from './candle-words';
 import { CONTRACT_MARK, CONTRACT_ROWS, CONTRACT_WORDS, contractRows, RINGERS_ASK } from './contract-words';
 import { css, fbm, FONT, iconCanvas, makeCanvas, noise2, paintGlyph, paintLit, type Ctx, type Rgb } from './icons';
 import type { Look } from './look';
@@ -562,6 +563,9 @@ export class SidePanel {
   /** Breather between two waves. */
   private readonly timer = new ClockBar();
   private readonly contract = new ContractEntry();
+  /** The candles he keeps through a vigil, and how many of them are written there. */
+  private readonly kept = document.createElement('div');
+  private keptShown = 0;
   private readonly column = document.createElement('div');
   private zoneShown = '';
   private tierShown = -1;
@@ -590,7 +594,9 @@ export class SidePanel {
     tier.className = 'hud-tier';
     tier.append(this.tierName, this.emblem.canvas);
     this.tracker.className = 'hud-tracker';
-    this.tracker.append(this.title, ...this.rows.map((r) => r.el), this.timer.el, this.contract.el);
+    this.kept.className = 'hud-kept';
+    this.kept.hidden = true;
+    this.tracker.append(this.title, ...this.rows.map((r) => r.el), this.timer.el, this.kept, this.contract.el);
     this.column.append(tier, this.tracker);
     parent.append(this.column);
   }
@@ -628,6 +634,7 @@ export class SidePanel {
     // Text changes a few times a minute: four looks per second are enough.
     this.wait -= dt;
     this.breatherTick(w);
+    this.showKept(w);
     this.contract.tick(w);
     if (this.wait > 0) return;
     this.wait = 0.25;
@@ -682,6 +689,16 @@ export class SidePanel {
     for (; n < ROWS; n++) this.rows[n]!.set('', '');
   }
 
+  /** Whose candles he has taken on, in that order. */
+  private showKept(w: World): void {
+    const { taken, order } = w.candles;
+    if (taken === this.keptShown) return;
+    this.keptShown = taken;
+    this.kept.hidden = taken === 0;
+    this.kept.replaceChildren(...Array.from(order.subarray(0, taken), (light) => span('', CANDLE_WORDS[light]!.name)));
+    this.kept.setAttribute('aria-label', CANDLES_HELD);
+  }
+
   private breatherTick(w: World): void {
     const s = w.director;
     const left = s.objective === Objective.Waves ? s.breather : 0;
@@ -697,9 +714,10 @@ function waiting(left: Int16Array): number {
   return n;
 }
 
-function span(className: string): HTMLSpanElement {
+function span(className: string, text = ''): HTMLSpanElement {
   const s = document.createElement('span');
   s.className = className;
+  s.textContent = text;
   return s;
 }
 

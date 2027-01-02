@@ -141,6 +141,10 @@ export const BellState = { Unrung: 0, Called: 1, Held: 2, Spent: 3 } as const;
 /** Why a rule ended. */
 export const BellEnd = { RanOut: 0, HeroFell: 1, OtherBell: 2, Silenced: 3 } as const;
 
+/** Whose candle he keeps through a vigil (docs/vigil-candles.md). Each gives something and asks for something. */
+export const Light = { Ferrywoman: 0, Smith: 1, Midwife: 2, Hangman: 3, Gravedigger: 4, Glassblower: 5, Sexton: 6, Lamplighter: 7, Almoner: 8 } as const;
+export const LIGHT_COUNT = 9;
+
 /** The body that the hero left where he fell. Falling: he still lies there himself. */
 export const FallenState = { None: 0, Falling: 1, Lies: 2 } as const;
 

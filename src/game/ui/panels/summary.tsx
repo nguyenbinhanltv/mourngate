@@ -67,6 +67,7 @@ export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
           <Fact name="Potions drunk">{int(detail.potions)}</Fact>
           {detail.deaths > 0 && !waves && <Fact name="Times fallen">{int(detail.deaths)}</Fact>}
           {detail.contract && <Fact name={detail.contract.name}>{detail.contract.kept ? 'Kept' : 'Not kept'}</Fact>}
+          {detail.candles > 0 && <Fact name="Candles kept">{int(detail.candles)}</Fact>}
           <Fact name="Items found">{int(run.items)}</Fact>
           <Fact name="Gold"><Coin />{int(run.gold)}</Fact>
         </dl>

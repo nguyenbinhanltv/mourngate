@@ -7,13 +7,14 @@ import { canEquip } from '../systems/profile';
 import { SKILL_TREES, freeSkillPoints } from '../systems/skill-tree';
 import { attackScore, compareItem, toughnessScore } from '../systems/stats-compute';
 import { canRing, isStronger, packOnItsWay, worthApart } from './bells';
+import { candlesStand } from './candles';
 import { canPay, lifePrice } from './combat';
 import { ChestState, Encounter, GroupState, groupAwake } from './director';
 import { pointInHazard } from './hazards';
 import { LmbMode } from './hero';
 import { findPath, isOpen, lineOfSight, nearestOpen, queryEnemies, walkLine } from './nav';
 import { BOT, CONTRACT, HERO, NAV, SKILLS } from './tuning';
-import { CONTRACT_GROUP, type HeroInput, type World } from './world';
+import { CANDLE_PLACES, CONTRACT_GROUP, type HeroInput, type World } from './world';
 
 /** What the bot needs of the game to look after its gear. A Game fits. Without it, it plays with what it wears. */
 export type BotKit = Pick<GameApi, 'profile' | 'equip' | 'salvageAll' | 'allocateSkill'>;
@@ -30,7 +31,7 @@ export function createBot(kit: BotKit | null = null, heeds = true, takes = true)
   return (w, out) => mind.drive(w, out);
 }
 
-const Goal = { None: 0, Loot: 1, Station: 2, Group: 3, Beacon: 4, Point: 5, Bell: 6, Contract: 7 } as const;
+const Goal = { None: 0, Loot: 1, Station: 2, Group: 3, Beacon: 4, Point: 5, Bell: 6, Contract: 7, Candle: 8 } as const;
 /** Paths may end this far from their goal and still count as leading there. */
 const ARRIVES = 2.5;
 /** Points for the core skill, the ultimate and the basic skill first, then down the tree. */
@@ -359,6 +360,8 @@ class Mind {
       return;
     }
     if (this.goal === Goal.Point && arrived) return;
+    // He stands still by a candle until it is his.
+    if (this.goal === Goal.Candle && w.candles.by === this.goalAt) return;
     if (this.pot >= 0) this.toPot(w, out);
     else this.walkTo(w, this.goalX, this.goalZ, out);
   }
@@ -378,6 +381,7 @@ class Mind {
     if (this.goal === Goal.Beacon) return w.director.beacons.lit[this.goalAt] === 0;
     if (this.goal === Goal.Bell) return canRing(w, this.goalAt);
     if (this.goal === Goal.Contract) return w.contract.state === ContractState.Open;
+    if (this.goal === Goal.Candle) return candlesStand(w);
     return this.goal !== Goal.None;
   }
 
@@ -403,7 +407,7 @@ class Mind {
       this.farStations.fill(0);
       this.badContract = false;
     }
-    if (this.toDrop(w)) return;
+    if (this.toCandle(w) || this.toDrop(w)) return;
     if (w.hero.charges[Slot.Potion]! <= BOT.shrineAt && this.toStation(w, 'shrine')) return;
     // The way to it may lead past a bell and away again: whoever has set out for it goes on.
     if (this.goal === Goal.Contract && this.toContract(w, true)) return;
@@ -419,6 +423,14 @@ class Mind {
     this.goal = Goal.None;
     // Nothing left to do and still not won: packs given up earlier deserve another try.
     this.openGates = -1;
+  }
+
+  /** One of the three, another place every time: he has no taste. */
+  private toCandle(w: World): boolean {
+    if (!this.takes || !candlesStand(w)) return false;
+    const k = w.candles.taken % CANDLE_PLACES;
+    this.aimFor(w, Goal.Candle, k, w.candles.x[k]!, w.candles.z[k]!);
+    return true;
   }
 
   private aimFor(w: World, goal: number, at: number, x: number, z: number): void {

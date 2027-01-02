@@ -10,8 +10,8 @@ import { Ev } from '../core/events';
 import { LootKind, Rarity } from '../core/ids';
 import { LOOKS } from '../core/looks';
 import { clamp01, lerp, smoothstep as smooth } from '../core/math';
-import { LOOT } from '../sim/tuning';
-import type { World } from '../sim/world';
+import { CANDLES, LOOT } from '../sim/tuning';
+import { CANDLE_PLACES, type World } from '../sim/world';
 import { EquipSlot, type Item } from '../systems/items';
 import { fresnel, turnY } from './crowd';
 import type { Stage } from './types';
@@ -68,6 +68,8 @@ const GOLD = new Color(0xffd27a);
 const LIFE = new Color(0xff2a24);
 /** Red on the ground warns. What gives life shines like a candle. */
 const BALM = new Color(0xffa27a);
+/** The candles of a vigil: wax gold, like the contract's mark on the map. */
+const CANDLE = new Color(0xffc46a);
 const FLASH = new Color(0xfffaea);
 const WHITE = new Color(1, 1, 1);
 
@@ -84,6 +86,7 @@ const gold: Look = { c: 0xe0a844, r: 0.28, m: 1, e: 0.05 };
 const gem: Look = { c: 0xcfe0f0, r: 0.12, m: 0, e: 0.5 };
 const blood: Look = { c: 0xc0100c, r: 0.16, m: 0, e: 1.5 };
 const wax: Look = { c: 0xd9cba6, r: 0.6, m: 0 };
+const tallow: Look = { c: 0xe6cf9c, r: 0.5, m: 0, e: 0.34 };
 const gilt: Look = { c: 0xc99a4e, r: 0.36, m: 0.7, e: 0.5 };
 /** Below 0 the metalness says glass with blood in it: `solidMaterial` paints its depth, its rim and the lights on it. */
 const glass: Look = { c: 0x1c0304, r: 0.12, m: -1 };
@@ -119,7 +122,25 @@ function coins(): BufferGeometry[] {
   return out;
 }
 
-const Model = { Gold: 0, Globe: 1, Blade: 2, Mace: 3, Staff: 4, Orb: 5, Helm: 6, Chest: 7, Ring: 8, Amulet: 9, Ash: 10, Sigil: 11, Flask: 12, Vessel: 13, Vial: 14 } as const;
+/** A church candle as thick as an arm on its iron foot, burnt down on one side, with what ran from it. */
+function candle(): BufferGeometry[] {
+  const lathe = (points: readonly (readonly [number, number])[], seg = 16): BufferGeometry => new LatheGeometry(points.map(([x, y]) => new Vector2(x, y)), seg);
+  const out = [
+    part(lathe([[0.001, 0], [0.2, 0.004], [0.19, 0.03], [0.07, 0.06], [0.035, 0.12], [0.035, 0.26], [0.06, 0.3], [0.17, 0.33], [0.19, 0.37], [0.175, 0.375], [0.15, 0.35], [0.001, 0.345]]), brass, [0, 0, 0]),
+    part(torus(0.045, 0.014), brass, [0, 0.19, 0], [90, 0, 0]),
+    part(lathe([[0.085, 0], [0.096, 0.02], [0.088, 0.1], [0.09, 0.3], [0.084, 0.43], [0.076, 0.45], [0.05, 0.43], [0.001, 0.42]]), tallow, [0, 0.35, 0]),
+    part(rod(0.006, 0.008, 0.05, 5), iron, [0, 0.79, 0], [0, 0, 8]),
+  ];
+  // What ran down and set: long and short, in no order.
+  for (let k = 0; k < 7; k++) {
+    const a = k * 2.4;
+    const long = 0.09 + 0.16 * Math.abs(Math.sin(k * 5.3));
+    out.push(part(ball(0.02), tallow, [Math.sin(a) * 0.088, 0.78 - long * 0.5, Math.cos(a) * 0.088], [0, 0, 0], [1, long * 26, 1]));
+  }
+  return out;
+}
+
+const Model = { Gold: 0, Globe: 1, Blade: 2, Mace: 3, Staff: 4, Orb: 5, Helm: 6, Chest: 7, Ring: 8, Amulet: 9, Ash: 10, Sigil: 11, Flask: 12, Vessel: 13, Vial: 14, Candle: 15 } as const;
 const MODELS: readonly (() => BufferGeometry[])[] = [
   coins,
   () => [part(new SphereGeometry(0.17, 20, 14), blood, [0, 0, 0])],
@@ -162,6 +183,7 @@ const MODELS: readonly (() => BufferGeometry[])[] = [
     part(new LatheGeometry([[0.001, 0], [0.085, 0.01], [0.105, 0.08], [0.078, 0.15], [0.032, 0.19], [0.032, 0.24]].map(([x, y]) => new Vector2(x, y)), 18), glass, [0, 0, 0]),
     part(rod(0.036, 0.028, 0.06), wood, [0, 0.265, 0]), part(torus(0.038, 0.013), gilt, [0, 0.215, 0], [90, 0, 0]), part(torus(0.086, 0.013), gilt, [0, 0.012, 0], [90, 0, 0]),
   ],
+  candle,
 ];
 
 const WEAPON_MODEL: Readonly<Record<string, number>> = {
@@ -272,14 +294,14 @@ const gauss = (d: F, w: F | number): F => {
 };
 const band = (at: number, w: number, r: F): F => smoothstep(float(w), float(0), r.sub(at).abs()) as F;
 
-const FlareMode = { Ground: 0, Flash: 1, Globe: 2, Glint: 3, Rise: 4 } as const;
+const FlareMode = { Ground: 0, Flash: 1, Globe: 2, Glint: 3, Rise: 4, Flame: 5, Ring: 6 } as const;
 /** Quads that lie on the ground or face the camera. iA position + size, iB colour + FlareMode, iC strength, seed, age 0..1, turn. */
 function flareMaterial(right: V3, up: V3, back: V3): MeshBasicNodeMaterial {
   const [a, b, c] = slots();
   const m = glowOnly('loot flares');
-  const flat = b.w.lessThan(0.5);
+  const flat = b.w.lessThan(0.5).or(b.w.greaterThan(5.5));
   const p = positionLocal.xy;
-  m.positionNode = a.xyz.add(flat.select(vec3(p.x, 0, p.y.negate()), right.mul(p.x).add(up.mul(p.y))).mul(a.w)).add(flat.select(vec3(0, 0.03, 0), back.mul(0.35)));
+  m.positionNode = a.xyz.add(flat.select(vec3(p.x, 0, p.y.negate()), right.mul(p.x).add(up.mul(p.y))).mul(a.w)).add(flat.select(vec3(0, 0.03, 0), back.mul(b.w.greaterThan(4.5).select(0.06, 0.35))));
   const q = uv().sub(0.5).mul(2).toVar() as V2;
   const r = q.length().toVar() as F;
   const fade = smoothstep(float(1), float(0.75), r);
@@ -299,7 +321,18 @@ function flareMaterial(right: V3, up: V3, back: V3): MeshBasicNodeMaterial {
     const dot = q.sub(vec2(sway.mul(0.1).add(Math.sin(k * 2.4) * 0.26), up.mul(1.15).sub(0.2))).length();
     return gauss(dot as F, 0.036).mul(smoothstep(float(0), float(0.15), up)).mul(float(1).sub(up));
   }).reduce((sum, one) => sum.add(one) as F).add(gauss(around, 0.34).mul(smoothstep(float(0.1), float(0.3), around)).mul(0.2));
-  const shape = b.w.lessThan(0.5).select(ground, b.w.lessThan(1.5).select(flash, b.w.lessThan(2.5).select(globe, b.w.lessThan(3.5).select(glint, rise))));
+  // A flame: a drop with a pale heart that leans and trembles, and its light in the air.
+  const lean = U.time.mul(2.3).add(c.y.mul(40)).sin().mul(0.5).add(U.time.mul(5.1).add(c.y.mul(70)).sin().mul(0.3)).mul(0.07);
+  const high = q.y.add(0.1).toVar() as F;
+  const off = q.x.sub(lean.mul(high.add(0.2).max(0))).abs() as F;
+  const wide = smoothstep(float(-0.22), float(-0.06), high).mul(smoothstep(float(0.42), float(-0.05), high)).mul(0.1).add(0.002);
+  const tongue = smoothstep(wide, wide.mul(0.35), off).mul(smoothstep(float(-0.22), float(-0.16), high)).mul(smoothstep(float(0.42), float(0.3), high));
+  const flame = tongue.mul(2.6).add(gauss(q.add(vec2(0, 0.02)).length() as F, 0.3).mul(0.34));
+  // The ring he stands in: a thin line, and over it how much of the time is over, from the far side round.
+  const round = q.x.negate().atan(q.y).div(TAU).add(0.5);
+  const done = round.lessThan(c.z).select(float(1), float(0));
+  const ring = band(0.86, 0.03, r as F).mul(0.5).add(band(0.86, 0.075, r as F).mul(done).mul(1.7)).add(gauss(r as F, 0.5).mul(0.1).mul(done.mul(0.6).add(0.7)));
+  const shape = b.w.greaterThan(5.5).select(ring, b.w.greaterThan(4.5).select(flame, b.w.lessThan(0.5).select(ground, b.w.lessThan(1.5).select(flash, b.w.lessThan(2.5).select(globe, b.w.lessThan(3.5).select(glint, rise))))));
   setGlow(m, b.rgb.mul(shape).mul(fade).mul(c.x).toVar() as V3, 0.45);
   return m;
 }
@@ -361,6 +394,9 @@ function streakMaterial(back: V3): MeshBasicNodeMaterial {
 
 const DRAW_RADIUS = 27;
 const CHEST = 1.15;
+/** Seconds in which a candle sinks back into the ground, and how much larger than life it stands. */
+const SINK = 0.5;
+const CANDLE_SIZE = 1.25;
 
 export class LootView {
   private readonly solid = solidMaterial();
@@ -376,6 +412,8 @@ export class LootView {
   /** Pickup streaks: start xyz, age (>= 1 = free), colour. */
   private readonly pulls = new Float32Array(STREAKS * 7);
   private nextPull = 0;
+  /** Seconds since the candle at this place was kept or went out. */
+  private readonly gone = new Float32Array(CANDLE_PLACES).fill(9);
   private world: World | null = null;
 
   constructor(private readonly stage: Pick<Stage, 'layers' | 'cam'>) {
@@ -407,10 +445,12 @@ export class LootView {
     if (w !== this.world) {
       this.world = w;
       this.pulls.fill(1);
+      this.gone.fill(9);
     }
     for (const b of this.all) b.begin();
     const l = w.loot;
     if (l.used > 0) for (let i = 0; i < l.cap; i++) if (l.active[i] && !l.hidden[i]) this.drop(w, i, alpha, hx, hz);
+    this.candles(w, dt);
     this.pull(w, dt, hx, hz);
     for (const b of this.all) b.end();
   }
@@ -463,6 +503,28 @@ export class LootView {
     this.rarityGlow(look, kind === LootKind.Item, x, z, since, seed);
   }
 
+  /** They grow out of the ground, burn, and sink back when one is kept or nobody wants any. */
+  private candles(w: World, dt: number): void {
+    const c = w.candles;
+    for (let k = 0; k < CANDLE_PLACES; k++) {
+      const stands = c.offer[k]! >= 0;
+      const since = (this.gone[k] = stands ? 0 : this.gone[k]! + dt);
+      if (since > SINK) continue;
+      const on = stands ? smooth(0, CANDLES.rise, c.t) : 1 - smooth(0, SINK, since);
+      const x = c.x[k]!;
+      const z = c.z[k]!;
+      const seed = 0.13 + k * 0.31;
+      this.models[Model.Candle]!.push(x, (on - 1) * 1.1, z, seed * TAU, 0, CANDLE_SIZE, 0, seed, 0, 0, 0, 0);
+      if (!stands) continue;
+      const { r, g, b } = CANDLE;
+      const lit = smooth(0.7, 1, on);
+      const held = c.by === k ? c.held : 0;
+      this.flares.push(x, 0.93 * CANDLE_SIZE, z, 1.25, r, g, b, FlareMode.Flame, lit * (1 + 0.5 * held), seed, 0, 0);
+      this.flares.push(x, 0, z, 4.2, r, g, b, FlareMode.Ground, lit * (0.3 + 0.25 * held), seed, 0, 0);
+      this.flares.push(x, 0.02, z, (2 * CANDLES.reach) / 0.86, r, g, b, FlareMode.Ring, lit, seed, held, 0);
+    }
+  }
+
   private globe(x: number, y: number, z: number, t: number, seed: number, time: number, pulled: boolean): void {
     const float = pulled ? 0 : 0.34 + 0.035 * Math.sin(time * 2.4 + seed * TAU);
     const at = y + float;
@@ -502,10 +564,11 @@ export class LootView {
     const { events } = w;
     for (let i = 0; i < events.count; i++) {
       const e = events.items[i]!;
-      if (e.type !== Ev.LootPickup) continue;
+      const kept = e.type === Ev.CandleKept;
+      if (e.type !== Ev.LootPickup && !kept) continue;
       const o = this.nextPull * 7;
       this.nextPull = (this.nextPull + 1) % STREAKS;
-      const c = e.w === LootKind.Gold ? GOLD : e.w === LootKind.HealthGlobe || e.w === LootKind.Potion ? LIFE : e.b > 0 ? RARITY[e.b]!.core : WHITE;
+      const c = kept ? CANDLE : e.w === LootKind.Gold ? GOLD : e.w === LootKind.HealthGlobe || e.w === LootKind.Potion ? LIFE : e.b > 0 ? RARITY[e.b]!.core : WHITE;
       a[o] = e.x; a[o + 1] = 0.15; a[o + 2] = e.z; a[o + 3] = 0;
       a[o + 4] = c.r; a[o + 5] = c.g; a[o + 6] = c.b;
     }

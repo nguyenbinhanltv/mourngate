@@ -25,6 +25,7 @@ export const SCENES = {
   warned: 'an enemy has announced a blow, halfway to it: 1 and 2 the cone of Osmund, 3 and 4 that of Wystan, 5 and 6 that of a hauler on snow, 7 and 8 in the crypt; 9 a circle and 10 a lane of Osmund, 11 a lane of Wystan, to compare',
   cracks: 'the floor a moment after a heavy blow: 1 and 2 the bell of Osmund in his choir, 3 and 4 his chains, 5 and 6 the lid of Wystan; 7 the bell on snow, 8 in the crypt, 9 and 10 the nails of the first hero; 11 the bell in the crypt from its first moment on (film it)',
   life: 'globes of life and a flask lie in a pack: odd seeds in the crypt, even ones in the snow; 3 and 4 with a red warning beside them, 5 and 6 near enough to see what they are, 7 and 8 the hero is hurt and they come to him (film it); from 9 on as 1 and 2',
+  candles: 'three candles stand in the ring of a vigil: odd seeds in the snow, even ones in the crypt; 1 and 2 he looks at them, 3 and 4 he stands by one and it is half his, 5 and 6 he has just taken it (film it)',
   hidden: 'something large stands between the camera and the hero: 1 to 4 haulers, 5 Osmund, 6 Wystan, 7 and 8 he walks past one (film it); odd seeds the first hero, even ones the second',
 };
 
@@ -35,6 +36,7 @@ export async function stageScenes() {
   const { hazardSpec, spawnHazard } = await load('sim/hazards');
   const { damageHero } = await load('sim/combat');
   const { dropGlobe, dropPotion } = await load('sim/loot');
+  const { offerCandles } = await load('sim/candles');
   const { EnemyType, EnemyState, Life, Slot, Tier, ClassId } = ids;
   const game = window.__game;
   const { views } = game;
@@ -322,6 +324,23 @@ export async function stageScenes() {
       w.debug.god = false;
       // He walks up to the first of them.
       game.autopilot = (_, out) => Object.assign(out, { moveX: Math.sin(s), moveZ: Math.cos(s), aimX: h.x + Math.sin(s), aimZ: h.z + Math.cos(s), held: 0, pressed: 0, clickMove: false, stand: false, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false });
+    }],
+    candles: [(s) => ({ kind: 'waves', tier: 0, seed: s }), (s) => {
+      be(s % 4 > 1 ? ClassId.Penitent : ClassId.Rimebinder);
+      visit(Math.sin(s) * 3, Math.cos(s) * 3, 0.6);
+      w.director.wave = 2;
+      w.candles.kept = w.candles.taken = 0;
+      offerCandles(w);
+      w.director.breather = 12;
+      const c = w.candles;
+      const aim = () => (s < 3 ? [0, 0] : [c.x[1] - h.x, c.z[1] - h.z]);
+      game.autopilot = (_, out) => {
+        const [x, z] = aim();
+        const go = s > 2 && Math.hypot(x, z) > 0.6;
+        return Object.assign(out, { moveX: go ? x : 0, moveZ: go ? z : 0, aimX: h.x + x, aimZ: h.z + z + 0.01, held: 0, pressed: 0, clickMove: false, stand: false, hoverEnemy: -1, hoverLoot: -1 });
+      };
+      play(s < 3 ? 110 : 40);
+      if (s > 2) for (let k = 0; k < 90 && c.held < (s < 5 ? 0.55 : 0.95); k++) play(1);
     }],
     hidden: [(s) => (s === 5 || s === 6 ? { kind: 'bossrush', tier: 0, seed: 11 } : CAMPAIGN), (s) => {
       const man = s % 2 ? ClassId.Penitent : ClassId.Rimebinder;

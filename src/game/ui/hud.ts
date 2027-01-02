@@ -12,6 +12,7 @@ import { BELL, SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { xpForLevel } from '../systems/stats-compute';
 import { BELL_RGB, BELL_WORDS } from './bell-words';
+import { CandleCards } from './candle-cards';
 import { CombatText } from './combat-text';
 import { Cursor } from './cursor';
 import { Globe, GLOBE, paintGlobeRing, paintHound, paintRinger, RESOURCE_NAMES } from './globes';
@@ -135,6 +136,7 @@ class HudView implements Hud {
   private readonly overlay: Overlay;
   private readonly plates: Nameplates;
   private readonly labels = new LootLabels(this.look);
+  private readonly candles = new CandleCards();
   private readonly text = new CombatText();
   private readonly bar: ActionBar;
   private readonly top: TopBar;
@@ -218,6 +220,7 @@ class HudView implements Hud {
     this.lastHit = this.boss = -1;
     this.text.clear();
     this.labels.clear();
+    this.candles.clear();
     this.toasts.reset();
     this.log.clear();
     this.tray.clear();
@@ -256,6 +259,7 @@ class HudView implements Hud {
     this.plates.draw(o, w, cam, alpha, dt);
     this.labels.banner = this.toasts.bannerUp;
     this.labels.draw(o, w, cam, c, dt);
+    this.candles.draw(o, w, cam, this.toasts.topReach);
     this.text.draw(o, cam, dt);
 
     c.hoverEnemy = c.hoverLoot >= 0 ? -1 : c.pickEnemy(w, cam);
@@ -310,6 +314,7 @@ class HudView implements Hud {
     this.overlay.resize(w, h, dpr, f.u);
     this.plates.resize(f.d);
     this.labels.resize(f.d);
+    this.candles.clear();
     this.text.resize(f.d, this.look.numberScale);
     this.bar.resize(f);
     this.top.resize(f);

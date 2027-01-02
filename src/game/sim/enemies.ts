@@ -1,11 +1,12 @@
 import { CAP, TAU } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
-import { Affix, Anim, DamageType, EnemyState, EnemyType, HazardKind, HazardShape, Life, Tier } from '../core/ids';
+import { Affix, Anim, DamageType, EnemyState, EnemyType, HazardKind, HazardShape, Life, Light, Tier } from '../core/ids';
 import { angleDelta, clamp, clamp01, dist2, turnTowards, yawOf } from '../core/math';
 import { DungeonAffix } from '../systems/tiers';
 import { FRENZIED, onEnemyDeath, primeAffixes, stepAffixes, stepRising } from './affixes';
 import { stepBoss, stepBossDeath } from './boss';
 import { breakAlong } from './breakables';
+import { keeps } from './candles';
 import { damageHero } from './combat';
 import { blowShare, paceShare } from './contracts';
 import { groupAwake, noteDeath, wakeGroup } from './director';
@@ -14,7 +15,7 @@ import { attackCause, blame } from './ledger';
 import { castCircle, hashEnemy, isOpen, lineOfSight, moveCircle, nearestOpen, queryEnemies, rebuildHash, sampleFlow, syncBreakables, updateFlow, walkLine, type Vec2 } from './nav';
 import { projectileSpec, spawnProjectile } from './projectiles';
 import { inSight, roomFor } from './sight';
-import { AI, COMBAT, DUNGEON, ELITE_RING, ENEMIES, HAZARD, MODS, NAV, SIGHT, STATUS, TIER_SCALE, type EnemyAttack, type EnemyDef } from './tuning';
+import { AI, CANDLES, COMBAT, DUNGEON, ELITE_RING, ENEMIES, HAZARD, MODS, NAV, SIGHT, STATUS, TIER_SCALE, type EnemyAttack, type EnemyDef } from './tuning';
 import { AFFIX_SLOTS, ATTACK_SLOTS, REACTION_COUNT, type EnemyPool, type World } from './world';
 
 /**
@@ -314,6 +315,7 @@ export function paceOf(w: World, i: number, def: EnemyDef): number {
   if (e.chill[i]! > 0) v *= 1 - STATUS.chillSlow;
   if (has(w, i, Affix.Hasted)) v *= FRENZIED.speed;
   if (swift(w)) v *= DUNGEON.swiftDead.speed;
+  if (keeps(w, Light.Ferrywoman)) v *= CANDLES.ferrywoman.theirs;
   return v;
 }
 

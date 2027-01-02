@@ -350,6 +350,21 @@ export interface FallenSim {
   ash: number;
 }
 
+/** So many candles rise at a time. */
+export const CANDLE_PLACES = 3;
+
+/** The candles of a vigil, owned by sim/candles.ts. */
+export interface CandleSim {
+  /** A bit per Light that he keeps until the vigil is over, and the same in the order in which he took them, `taken` long. */
+  kept: number; taken: number; readonly order: Int8Array;
+  /** Light per place, -1 = no candle stands there; where it stands. */
+  readonly offer: Int8Array; readonly x: Float32Array; readonly z: Float32Array;
+  /** Seconds since they rose; the place he stands by or -1, and how much of the time it takes is over, 0..1. */
+  t: number; by: number; held: number;
+  /** Midwife: slain since her last globe. */
+  slain: number;
+}
+
 /** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
 export interface ContractSim {
   /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope and Grave = rises. */
@@ -404,6 +419,7 @@ export interface World {
   bells: BellSim;
   contract: ContractSim;
   fallen: FallenSim;
+  candles: CandleSim;
   zone: number;
   /** Enemy index of the active boss, or -1. */
   boss: number;

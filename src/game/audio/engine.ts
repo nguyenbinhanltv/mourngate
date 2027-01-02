@@ -759,6 +759,12 @@ class Engine implements AudioEngine {
       case Ev.BellPaid:
         this.emit(Q.objective, x, z);
         break;
+      case Ev.CandlesLit:
+        this.emit(Q.shrine, x, z, 0.6, 1.25);
+        break;
+      case Ev.CandleKept:
+        this.emit(Q.shrine, x, z);
+        break;
       case Ev.Contract:
         this.contract(e);
         break;

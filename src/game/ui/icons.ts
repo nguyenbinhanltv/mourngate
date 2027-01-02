@@ -746,6 +746,13 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     fill(c, 'M8 8H92V19H8Z M6 90H28V97H6Z M72 90H94V97H72Z');
     bell(c, 50, 55, 0.78);
   },
+  candle: (c) => {
+    flame(c, 50, 26, 0.72);
+    fill(c, 'M36 46C42 42 58 42 64 46L66 82H34Z');
+    cut(c, () => brush(c, 42, 50, 46, 60, 42, 70, 5));
+    fill(c, 'M18 80H82C80 90 68 96 50 96S20 90 18 80Z');
+    hoop(c, 84, 82, 8, 4);
+  },
   belldead: (c) => {
     // The six he can gather, as flames over it.
     bell(c, 50, 66, 0.62);

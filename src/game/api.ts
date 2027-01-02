@@ -34,6 +34,8 @@ export interface RunDetail {
   killer: { name: string; attack: string } | null;
   /** The contract of the ringers, null where there was none. */
   contract: { name: string; kept: boolean } | null;
+  /** Candles he kept in a vigil. */
+  candles: number;
 }
 
 /** One finished run in the history of the profile. */

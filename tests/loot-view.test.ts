@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Rarity } from '@/game/core/ids';
 import { LootView } from '@/game/render/loot-view';
 import type { Stage } from '@/game/render/types';
+import { offerCandles } from '@/game/sim/candles';
 import { dropGlobe, dropItem, dropPotion } from '@/game/sim/loot';
 import type { World } from '@/game/sim/world';
 import { generateItem } from '@/game/systems/item-gen';
@@ -31,6 +32,20 @@ describe('what lies on the floor', () => {
     const read = show(landed(w));
     expect([read('loot 13').length, read('loot 14').length]).toEqual([1, 1]);
     expect([read('loot 1').length, read('loot 12').length]).toEqual([0, 0]);
+  });
+
+  it('the candles of a vigil stand, burn and have a ring that fills for him who stands by one', () => {
+    const w = arena();
+    expect(offerCandles(w)).toBe(true);
+    w.candles.t = 3;
+    w.candles.by = 1;
+    w.candles.held = 0.5;
+    const read = show(w);
+    expect(read('loot 15')).toHaveLength(3);
+    const rings = read('loot flares').filter((f) => f[7] === 6);
+    expect(rings.map((f) => f[10])).toEqual([0, 0.5, 0]);
+    // Red on the ground warns.
+    for (const f of read('loot flares')) expect(f[5]! / f[4]!).toBeGreaterThan(0.45);
   });
 
   it('nothing to be taken glows in the red of a warning', () => {

@@ -6,7 +6,7 @@ import type { Stage, Vfx } from '../render/types';
 import { staysInWeb } from '../render/web';
 import { U } from '../render/uniforms';
 import { BossMode, SCRIPTS, Web } from '../sim/boss';
-import { ANSWER, BELL, BOSS, ENEMIES, LEAP, NAIL, SKILLS, WRIGHT_AI } from '../sim/tuning';
+import { ANSWER, BELL, BOSS, CANDLES, ENEMIES, LEAP, NAIL, SKILLS, WRIGHT_AI } from '../sim/tuning';
 import { CONTRACT_GROUP, type World } from '../sim/world';
 import { E, Particles, R } from './particles';
 import { PRESETS } from './presets';
@@ -570,6 +570,14 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     stage.lights.flash(x, 1.2, z, 0xffb060, 26 * U.flashes.value, 7, 0.9);
   };
 
+  /** Its light goes over to him; one that nobody chose leaves a thread of smoke. */
+  const candleKept = (x: number, z: number): void => {
+    particles.ring(R.gold, x, 0.05, z, CANDLES.reach * 1.4, 0.5, 0, 0.5);
+    particles.emit(E.ember, x, 0.9, z, 26, 0, 1, 0, 1.2);
+    stage.lights.flash(x, 1.4, z, 0xffc070, 22 * U.flashes.value, 6, 0.8);
+  };
+  const candleOut = (x: number, z: number): void => particles.emit(E.smoke, x, 0.9, z, 3, 0, 1, 0, 0.5);
+
   const onHero = (id: string, radius: number, w: World): void => {
     const s = start(id, fill(w.hero.x, w.hero.z, 0, 1, radius));
     if (s) s.follow = Follow.Hero;
@@ -588,6 +596,8 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       case Ev.LevelUp: return onHero('levelup', 2.4, w);
       case Ev.HeroRespawn: return onHero('levelup', 1.8, w);
       case Ev.Fallen: return fallenTaken(e.x, e.z);
+      case Ev.CandleKept: return candleKept(e.x, e.z);
+      case Ev.CandleOut: return candleOut(e.x, e.z);
       case Ev.Potion: return onHero('potion', 1, w);
       case Ev.Reaction: {
         const id = REACTION_FX[e.b];

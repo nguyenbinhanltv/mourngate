@@ -16,7 +16,7 @@ const ROADS: readonly { id: Road; name: string; glyph: GlyphName; line: string; 
   { id: 'dungeon', name: ROAD_NAMES.dungeon, glyph: 'bones', line: 'New halls each time, with afflictions', text: 'The crypts under the town never stay in one shape. Clear the halls, open the inner gate, kill what sleeps behind it.' },
   { id: 'daily', name: DAILY_NAME, glyph: 'moon', line: 'The same for everyone until midnight', text: 'The same halls, dead and afflictions all day, however often you go. Your first win on each difficulty pays extra.' },
   { id: 'bossrush', name: ROAD_NAMES.bossrush, glyph: 'bell', line: 'Every great enemy, one after another', text: 'No halls and no rest: the great ones step into the ring in turn. Your time is carved into the gate.' },
-  { id: 'waves', name: ROAD_NAMES.waves, glyph: 'hourglass', line: 'Hold the ring until you fall', text: 'Wave after wave, each stronger than the one before. The vigil ends when you do.' },
+  { id: 'waves', name: ROAD_NAMES.waves, glyph: 'hourglass', line: 'Hold the ring until you fall', text: 'Wave after wave, each stronger than the one before. Between them the town\'s dead hold out candles: each gives something and asks for something. The vigil ends when you do.' },
 ];
 const AFFLICTION_GLYPH: Readonly<Record<DungeonAffixId, GlyphName>> = {
   coldFloors: 'flake', volatileDead: 'flame', huntingStorm: 'aim', thinVeil: 'bones', famine: 'heart', heavyTithe: 'hourglass', swiftDead: 'boot', ironRanks: 'shield', bloodPrice: 'blood', longShadow: 'moon', swollenRanks: 'skull', whettedBlades: 'swords',
