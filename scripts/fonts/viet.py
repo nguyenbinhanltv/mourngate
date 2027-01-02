@@ -19,6 +19,7 @@ The same source and the same two tools give the same bytes every time.
 import hashlib
 import io
 import json
+import math
 import pathlib
 import sys
 import unicodedata
@@ -26,8 +27,11 @@ import unicodedata
 import brotli
 import fontTools
 from fontTools import subset
+from fontTools.otlLib.builder import buildPairPosGlyphsSubtable
+from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables import otTables
 from fontTools.varLib import instancer
 
 SHA256 = 'd4d26fd39d2d41c7079d12bc06081e8262d0ed03bac16ff9083481f44faf92fa'
@@ -44,13 +48,20 @@ MEASURED = (400, 600, 700)  # text, titles, bold
 # eighth of the letter size too high in every row and button. These two are what its highest letter and its deepest bracket
 # need, and with them the text is within a fiftieth of where PT Serif stands, the face of the English version.
 ASCENT, DESCENT = 1060, 280
-# How far the grave of ầ stands out on the left. The acute of ấ does it by 94 on the right, but there a V or đ may stand close.
-GRAVE = 60
+# How far the grave of ầ stands out on the left, and how much higher it hangs than in Vollkorn. The acute of ấ stands out by 94 and
+# is no higher, but the letter before is nearer than the one after. Less of either, and the grave grows together with the roof in bold.
+GRAVE_OUT, GRAVE_UP = 85, 24
+# An accent keeps this far from the letter beside it and from the accent below it, at every weight. At 14.8 px it is half a pixel.
+CLEAR = 36
 
 # Every vowel with every tone, and the barred d. In one piece (NFC), as the texts are written.
 TONES = ('', '\u0300', '\u0301', '\u0303', '\u0309', '\u0323')
 SMALL = [unicodedata.normalize('NFC', vowel + tone) for vowel in 'aăâeêioôơuưy' for tone in TONES] + ['đ']
 LETTERS = SMALL + [c.upper() for c in SMALL]
+PLAIN = 'aeiouyđ'  # no accent
+TWICE = [c for c in LETTERS if unicodedata.normalize('NFD', c)[1:] in {below + above for below in '\u0302\u0306' for above in TONES[1:5]}]  # ấ, not ậ or ớ
+# What may stand before a vowel. Only names of other languages have f, j, w and z.
+BEFORE = [*'bcdđghklmnpqrstvxiouyưBCDĐGHKLMNPQRSTVXIOUYƯ']
 ASCII = [chr(c) for c in range(0x20, 0x7f)]
 # What the texts of the game have beyond the keys of a keyboard: dashes, quotes, dots, arithmetic, and the arrows of a gamepad.
 SIGNS = [*'\u00a0–—‘’“”…·×−°←↑→↓']
@@ -89,7 +100,8 @@ def graves(font):
         name = font.getBestCmap()[ord(letter)]
         parts = [part.glyphName for part in shapes[name].components]
         roof, grave = parts.index('uni0302.case'), parts.index('gravecomb.case')
-        shapes[name].components[grave].x = shapes[name].components[roof].x - GRAVE
+        shapes[name].components[grave].x = shapes[name].components[roof].x - GRAVE_OUT
+        shapes[name].components[grave].y += GRAVE_UP
         for heavier in font['gvar'].variations[name]:
             move = heavier.coordinates
             move[grave] = (move[roof][0], move[grave][1])
@@ -115,7 +127,8 @@ def rename(font):
     new = {
         1: FAMILY, 2: 'Regular', 3: f'{version}; {POSTSCRIPT}-Regular', 4: f'{FAMILY} Regular', 6: f'{POSTSCRIPT}-Regular', 25: POSTSCRIPT,
         10: f'A part of Vollkorn, {version}, changed for the game Mourngate by scripts/fonts/viet.py: Latin and Vietnamese letters only, '
-            'weights 400 to 700, lining figures of equal width, the grave left of the circumflex, another height of the line, another name.',
+            'weights 400 to 700, lining figures of equal width, the grave left of the circumflex, more room for accents beside V, T and Y, another height of the '
+            'line, another name.',
     }
     for number, text in new.items():
         names.setName(text, number, 3, 1, 0x409)
@@ -162,25 +175,109 @@ def pairs(font, glyphs):
     return {pair: value for pair, value in out.items() if value}
 
 
-def measure(data):
-    """What a browser will find in the finished file. Numbers are thousandths of the letter size."""
-    out = {'font': hashlib.sha256(data).hexdigest(), 'line': [ASCENT, DESCENT], 'highest': {}, 'lowest': {}, 'deepest sign': {}, 'width': {}, 'kern': {}}
-    together = {}
-    for weight in MEASURED:
+class Trace(BasePen):
+    """The outline as points, at most 12 units apart, each contour by itself."""
+    def __init__(self, shapes):
+        super().__init__(shapes)
+        self.contours = []
+
+    def _moveTo(self, p):
+        self.contours.append([p])
+
+    def _lineTo(self, p):
+        self._qCurveToOne(p, p)
+
+    def _qCurveToOne(self, by, to):
+        a = self._getCurrentPoint()
+        steps = math.ceil((math.dist(a, by) + math.dist(by, to)) / 12) or 1
+        for t in (i / steps for i in range(1, steps + 1)):
+            self.contours[-1].append(tuple((1 - t) ** 2 * p + 2 * t * (1 - t) * q + t * t * r for p, q, r in zip(a, by, to)))
+
+    def _closePath(self):
+        self._lineTo(self.contours[-1][0])
+
+
+def near(a, b):
+    """How close two outlines come, or 2 * CLEAR where they do not come that close."""
+    cell = 2 * CLEAR
+    cells = {}
+    for p in b:
+        cells.setdefault((p[0] // cell, p[1] // cell), []).append(p)
+    around = (-1, 0, 1)
+    return min((math.dist(p, q) for p in a for i in around for j in around for q in cells.get((p[0] // cell + i, p[1] // cell + j), ())), default=cell)
+
+
+class Weight:
+    """The font at one weight, by sign and not by the name of the glyph."""
+    def __init__(self, data, weight):
         font = again(instancer.instantiateVariableFont(TTFont(io.BytesIO(data), recalcTimestamp=False), {'wght': weight}))
         need(font['head'].unitsPerEm == 1000, 'the units are no thousandths')
-        cmap = {chr(code): name for code, name in font.getBestCmap().items()}
-        boxes = {c: box(font.getGlyphSet(), name) for c, name in cmap.items() if not c.isspace()}
+        self.shapes, self.traces = font.getGlyphSet(), {}
+        self.names = {chr(code): name for code, name in font.getBestCmap().items()}
+        self.width = {c: font['hmtx'][name][0] for c, name in self.names.items()}
+        found = pairs(font, set(self.names.values()))
+        self.kern = {(a, b): found[left, right] for a, left in self.names.items() for b, right in self.names.items() if (left, right) in found}
+
+    def contours(self, sign):
+        if sign not in self.traces:
+            pen = Trace(self.shapes)
+            self.shapes[self.names[sign]].draw(pen)
+            self.traces[sign] = pen.contours
+        return self.traces[sign]
+
+    def beside(self, a, b, kern=None):
+        """How close the accents of b come to a, the letter before it."""
+        step = self.width[a] + (self.kern.get((a, b), 0) if kern is None else kern)
+        before = [p for c in self.contours(a) for p in c if p[0] > step - 300]
+        whole, bare = (near(before, [(x + step, y) for c in self.contours(sign) for x, y in c if x < 300]) for sign in (b, unicodedata.normalize('NFD', b)[0]))
+        return whole if whole < bare else 2 * CLEAR
+
+    def stacked(self, c):
+        """How close the two accents of ấ come to each other."""
+        return near(*sorted(self.contours(c), key=lambda contour: max(y for _, y in contour))[-2:])
+
+
+def room(font):
+    """Small letters stand under the arms of V, T and Y. Vollkorn keeps the accents of Vì and Vê out of the arms and forgot others: in
+    Vĩnh, Tĩnh and Vặn the two touch. These pairs get what they need, the same at every weight."""
+    data = io.BytesIO()
+    font.save(data)
+    weights = [Weight(data.getvalue(), w) for w in MEASURED]
+    cmap = font.getBestCmap()
+    wider = {}
+    for a in BEFORE:
+        for b in SMALL:
+            if b in PLAIN or all(w.beside(a, b) >= CLEAR for w in weights):
+                continue
+            kern = max(w.kern.get((a, b), 0) for w in weights)
+            while any(w.beside(a, b, kern) < CLEAR for w in weights):
+                kern += 1
+            wider[cmap[ord(a)], cmap[ord(b)]] = (otTables.ValueRecord(), None)
+            wider[cmap[ord(a)], cmap[ord(b)]][0].XAdvance = kern
+    first = otTables.ExtensionPos()
+    first.Format, first.ExtensionLookupType = 1, 2
+    first.ExtSubTable = buildPairPosGlyphsSubtable(wider, font.getReverseGlyphMap())
+    kerning = font['GPOS'].table.LookupList.Lookup
+    need([(lookup.LookupType, lookup.SubTable[0].ExtensionLookupType) for lookup in kerning] == [(9, 2)], 'the kerning is built in another way than it was')
+    kerning[0].SubTable.insert(0, first)
+
+
+def measure(data):
+    """What a browser will find in the finished file. Numbers are thousandths of the letter size."""
+    out = {'font': hashlib.sha256(data).hexdigest(), 'line': [ASCENT, DESCENT], 'highest': {}, 'lowest': {}, 'deepest sign': {}, 'between accents': {}, 'beside accents': {}, 'width': {}, 'kern': {}}
+    together = {}
+    for weight in MEASURED:
+        font = Weight(data, weight)
+        boxes = {c: box(font.shapes, name) for c, name in font.names.items() if not c.isspace()}
         letters = [b for c, b in boxes.items() if c.isalpha()]
         out['highest'][weight] = round(max(b[3] for b in letters))
         out['lowest'][weight] = round(-min(b[1] for b in letters))
         out['deepest sign'][weight] = round(-min(b[1] for b in boxes.values()))
-        out['width'][weight] = {c: font['hmtx'][name][0] for c, name in cmap.items()}
-        found = pairs(font, set(cmap.values()))
-        for a, left in cmap.items():
-            for b, right in cmap.items():
-                if (left, right) in found:
-                    together.setdefault((a, b), {})[weight] = found[left, right]
+        out['between accents'][weight] = math.floor(min(font.stacked(c) for c in TWICE))
+        out['beside accents'][weight] = math.floor(min(font.beside(a, b) for a in BEFORE for b in SMALL if b not in PLAIN))
+        out['width'][weight] = font.width
+        for pair, value in font.kern.items():
+            together.setdefault(pair, {})[weight] = value
     # Most letters behave like others: A like Ả. First those with the same neighbours on the right, then the same on the left.
     rows = {}
     for (a, b), value in together.items():
@@ -219,6 +316,7 @@ def main():
     font = again(instancer.instantiateVariableFont(font, {'wght': WEIGHTS}))
     lining(font)
     cut(font)
+    room(font)
     rename(font)
     lines(font)
     font.flavor = 'woff2'
@@ -234,6 +332,8 @@ def main():
     need(len(data) <= LIMIT, f'{len(data)} bytes, the limit is {LIMIT}')
     sizes = measure(data)
     need(max(sizes['highest'].values()) <= ASCENT and max(sizes['deepest sign'].values()) <= DESCENT, f'signs stand out of the line: {sizes["highest"]}, {sizes["deepest sign"]}')
+    close = [*sizes['between accents'].values(), *sizes['beside accents'].values()]
+    need(min(close) >= CLEAR, f'accents touch: {sizes["between accents"]}, {sizes["beside accents"]}')
 
     FONT.write_bytes(data)
     METRICS.write_text(table(sizes), encoding='utf-8')

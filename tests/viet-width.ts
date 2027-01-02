@@ -10,6 +10,9 @@ export interface VietMetrics {
   highest: Record<Weight, number>;
   lowest: Record<Weight, number>;
   'deepest sign': Record<Weight, number>;
+  /** The least room between the two accents of a letter, and between an accent and the letter before it. */
+  'between accents': Record<Weight, number>;
+  'beside accents': Record<Weight, number>;
   width: Record<Weight, Record<string, number>>;
   /** Letters on the left, then letters on the right, then what the pair gains at 400, 600 and 700. */
   kern: Record<string, Record<string, readonly [number, number, number]>>;

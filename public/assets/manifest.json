@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T08:28:46.225Z",
+  "generatedAt": "2027-01-02T09:24:40.097Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3750,8 +3750,8 @@
       "id": "viet",
       "kind": "font",
       "path": "fonts/viet.woff2",
-      "bytes": 24592,
-      "sha256": "56a23d496a0cdb76d249142ead9f103f6328ae10baf0144906802ebd8d228730",
+      "bytes": 24712,
+      "sha256": "17b04f8e7a71d038b2ab77e841ebb09e776c9362dd3261c3a552e3d0ad0bae5a",
       "source": "upstream",
       "licence": "third-party"
     },

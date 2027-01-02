@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
-import { build, parseAst } from 'vite';
+import { build, parseAst, type PluginOption } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AssetManifest } from '@/contracts/asset-manifest.schema';
-import { fontLicence } from '../vite.config';
+import config, { fontLicence } from '../vite.config';
 import { VIET, vietWidth } from './viet-width';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -50,6 +50,15 @@ describe('the font of the Vietnamese version', () => {
   it('has figures of one width, so that a clock stands still', () => {
     for (const w of WEIGHTS) expect(new Set([...'0123456789'].map((c) => VIET.width[w][c])).size).toBe(1);
     expect(vietWidth('1.111', 1)).toBeCloseTo(vietWidth('7.094', 1), 6);
+  });
+
+  it('keeps every accent apart from the one below it and from the letter before it', () => {
+    for (const w of WEIGHTS) {
+      expect(VIET['between accents'][w]).toBeGreaterThanOrEqual(36);
+      expect(VIET['beside accents'][w]).toBeGreaterThanOrEqual(36);
+      // The tilde of Vĩnh and Tĩnh would stand in the arm of the capital where the dot of an i has room.
+      for (const first of 'VTY') expect(vietWidth(`${first}ĩnh`, 1, w), `${first}ĩnh`).toBeGreaterThan(vietWidth(`${first}inh`, 1, w) + 0.03);
+    }
   });
 
   it('stays within the heights that the plates and lines of the game were planned for', () => {
@@ -110,6 +119,8 @@ describe('a font of somebody else', () => {
   it('is listed as such, with its licence beside it', () => {
     const fonts = list.assets.filter((a) => a.kind === 'font').map((a) => [a.path, a.source, a.licence]);
     expect(fonts).toEqual([['fonts/OFL.txt', 'upstream', 'third-party'], ['fonts/viet.woff2', 'upstream', 'third-party']]);
+    // The file as the authors wrote it. Who changes it has to change this line too, and should not.
+    expect(createHash('sha256').update(readFileSync(join(FONTS, 'OFL.txt'))).digest('hex')).toBe('53f9c99fa3d47f7d632a42ee7bab4a834a60a744f6026d676c3a223cef2b2ef3');
     expect(licence).toMatch(/^Copyright 2017 The Vollkorn Project Authors .*\n[^]*SIL OPEN FONT LICENSE Version 1\.1/);
     expect(read('NOTICE')).toMatch(/Vollkorn[^]*SIL Open Font License, Version 1\.1/);
   });
@@ -119,6 +130,13 @@ describe('a font of somebody else', () => {
     const text = readFileSync(join(root, 'dist', fileName), 'utf8');
     expect(text).toMatch(/^# Licenses\n[^]*\n## Vollkorn - 5\.000 \(OFL-1\.1\)\n/);
     expect(text).toContain(licence);
+  });
+
+  it.each([['production', 'licenses.md'], ['itch', 'licenses.txt'], ['crazygames', 'licenses.txt']])('has it in the real build for %s', (mode, fileName) => {
+    const { plugins, build: options } = config({ mode, command: 'build' });
+    const names = (all: PluginOption): string[] => (Array.isArray(all) ? all.flatMap(names) : all && 'name' in all ? [all.name] : []);
+    expect(names(plugins)).toContain(fontLicence().name);
+    expect(options?.license).toEqual({ fileName });
   });
 
   it('stops a build that writes no licences', async () => {

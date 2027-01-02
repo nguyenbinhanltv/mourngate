@@ -29,6 +29,8 @@ document.fonts.add(await face.load());
 * It has the letters of Vietnamese and the signs of our texts, and no others. `tests/viet-font.test.ts` finds a new sign; the list is in the script.
 * Figures stand on the line and are equally wide without a switch. There are no italics. Set `font-synthesis-style: none` for Vietnamese, or the browser slants the letters where a rule asks for italics, and a slanted ễ is hard to read.
 * The grave of ầ, ề and ồ stands left of the circumflex. In Vollkorn it is on the right, and at 11 to 15 px nobody could tell it from the acute.
+* Words such as Vĩnh, Tĩnh, Vặn and Về have more room behind the capital than in Vollkorn, where the accent runs into its arm. The script measures every such pair and stops when two come closer than 0.036 of the letter size.
+* At 11.2 px on an ordinary screen ế and ể look nearly the same, as do ớ and ở. Words can be read, but no smaller text should be set, and none where the tone alone decides.
 * Letters reach 1.06 of their size above the line and 0.25 below it, brackets 0.28. The font tells the browser the same, so text stands in a row where PT Serif would.
 * `vietWidth` in `tests/viet-width.ts` says how wide a text becomes.
 
