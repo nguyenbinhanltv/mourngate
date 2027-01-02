@@ -1,11 +1,16 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { Count, isVisit } from './game/count';
 import { LostFile } from './game/core/asset-file';
-import { DOWNLOAD } from './game/core/asset-url';
+import { BUILD, DOWNLOAD } from './game/core/asset-url';
+import { holdPage } from './game/core/frame';
 import { showNotice, type NoticeText } from './game/core/notice';
+import { gamepads } from './game/core/pads';
+import { OWN_SERVER } from './game/core/portal';
 import type { Tools } from './game/debug-install';
 import { Game } from './game/game';
 import { readMark } from './game/systems/mark';
+import { keepsSaves } from './game/systems/save';
 import { startCalm } from './game/ui/look';
 
 const NO_CONTROLS: NoticeText = {
@@ -25,7 +30,7 @@ const NO_FILE: NoticeText = {
 };
 const NO_DEVICE: NoticeText = {
   title: 'The light has gone out',
-  text: 'The graphics of this device stopped, and the picture with them. Your heroes and all they own are saved.',
+  text: `The graphics of this device stopped, and the picture with them.${keepsSaves() ? ' Your heroes and all they own are saved.' : ''}`,
   button: 'Return to the gate',
 };
 
@@ -37,6 +42,7 @@ const takeMark = (): void => game.setMark(readMark(location.hash));
 takeMark();
 // A link that is opened in the same tab loads no new page.
 addEventListener('hashchange', takeMark);
+holdPage();
 const stage = byId('stage') as HTMLCanvasElement;
 stage.setAttribute('role', 'img');
 stage.setAttribute('aria-label', 'The world of Mourngate, seen from above');
@@ -55,10 +61,11 @@ const fail = (e: unknown): void => {
 };
 game.onFail = fail;
 
+const tools: Tools = { debug: query.get('debug') === '1', test: query.get('test') === '1', vfx: query.get('vfx'), foe: query.get('foe'), without: query.get('without') };
+const wantsTools = tools.debug || tools.test || !!tools.vfx;
 /** Tools for developers in a file of their own. Players do not load it, and the game runs without it. */
 const loadTools = async (): Promise<void> => {
-  const tools: Tools = { debug: query.get('debug') === '1', test: query.get('test') === '1', vfx: query.get('vfx'), foe: query.get('foe'), without: query.get('without') };
-  if (!tools.debug && !tools.test && !tools.vfx) return;
+  if (!wantsTools) return;
   const { installDebug } = await import('./game/debug-install');
   installDebug(game, tools);
 };
@@ -67,16 +74,25 @@ const loadTools = async (): Promise<void> => {
 const ready = (): Promise<void> | void => {
   // Browsers differ in what a link without a style sheet looks like, so a value out of theme.css decides.
   if (!getComputedStyle(document.documentElement).getPropertyValue('--font-body')) return fail(new LostFile('the style sheet', 'it has no rules'));
+  if (game.backend !== 'pending') game.count?.note('renderer', game.backend);
   return loadTools().catch(console.error);
 };
 
 const begin = (): void => {
   createRoot(byId('app')).render(<App api={game} />);
-  game.start(stage, byId('hud'), query.get('gl') === '1').then(ready, fail);
+  game.start(stage, byId('hud'), query.get('gl') === '1').then(ready, fail).finally(holdPage);
 };
 
+const hasMouse = matchMedia('(any-pointer: fine)').matches;
+if (OWN_SERVER && isVisit(BUILD, location.hostname, wantsTools, navigator.webdriver)) {
+  const count = game.count = new Count(BUILD, () => game.profile);
+  // Before the question below, or nobody would ever know how many come with a phone.
+  count.begin();
+  addEventListener('pagehide', () => count.end(game.onPad ? 'gamepad' : hasMouse ? 'mouse' : 'touch'));
+}
+
 /** A browser keeps a gamepad to itself until one of its buttons is pressed on the page; then that press is the answer. */
-const canPlay = matchMedia('(any-pointer: fine)').matches || navigator.getGamepads?.().some((p) => p?.connected);
+const canPlay = hasMouse || gamepads().some((p) => p?.connected);
 if (canPlay) begin();
 else showNotice(NO_CONTROLS, (box) => {
   box.remove();

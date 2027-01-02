@@ -33,9 +33,10 @@ export function createProfile(name = 'Pilgrim'): Profile {
     tier: 0, tierUnlocked: 0, bestWave: 0, bestBossRush: 0, lootFilter: Rarity.Common,
     settings: {
       master: 0.8, sfx: 0.9, music: 0.6, ambience: 0.7, muted: false, shake: 1, quality: 'auto', wasd: true, damageNumbers: true,
-      numberScale: 1, warnings: 'ember', flashes: 1, keys: {}, mouse: {}, pad: {}, padPrint: 'auto', attackStays: false, namesStay: false,
+      numberScale: 1, warnings: 'ember', flashes: 1, keys: {}, mouse: {}, pad: {}, padPrint: 'auto', attackStays: false, namesStay: false, blood: true,
+      gameSpeed: 1, damageTaken: 1, selfPotion: false, aimLeans: false, count: true,
     },
-    bests: createBests(), history: [], daily: [], fallen: {},
+    bests: createBests(), history: [], daily: [], fallen: {}, visits: 0,
   };
   for (let c = 0; c < CLASS_COUNT; c++) {
     const gear = emptySlots(EQUIP_SLOT_COUNT);

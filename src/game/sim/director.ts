@@ -1,5 +1,5 @@
 import type { LevelDef, SpawnGroup, SpawnMember } from '@/contracts/level';
-import type { RunKind } from '../api';
+import type { Place } from '../api';
 import { CELL, TAU } from '../core/constants';
 import { Ev } from '../core/events';
 import { EnemyType, Life, Light, Tier } from '../core/ids';
@@ -34,7 +34,7 @@ export const Notice = {
 } as const;
 
 export interface DirectorState {
-  readonly mode: RunKind;
+  readonly mode: Place;
   /** Extra strength of enemies in wave survival and boss rush. */
   enemyHp: number;
   enemyDamage: number;
@@ -91,7 +91,7 @@ export interface DirectorState {
 const at: Vec2 = { x: 0, z: 0 };
 const HUNTED_TYPES = 4;
 
-export function createDirector(level: LevelDef, mode: RunKind = 'campaign'): DirectorState {
+export function createDirector(level: LevelDef, mode: Place = 'campaign'): DirectorState {
   const n = level.spawns.length;
   const scripted = mode === 'waves' || mode === 'bossrush';
   const goal = new Int16Array(OBJECTIVE_COUNT);
@@ -110,7 +110,7 @@ export function createDirector(level: LevelDef, mode: RunKind = 'campaign'): Dir
   if (guarded && n > 0) courtyard[exitGuards(level)] = 1;
   if (mode === 'waves') goal[Objective.Waves] = 1;
   else if (mode === 'bossrush') goal[Objective.BossRush] = BOSS_RUSH.rounds;
-  else {
+  else if (mode !== 'yard') {
     goal[Objective.Courtyard] = countOf(courtyard);
     for (const l of level.lights) {
       if (guarded || beacons.count === DIRECTOR.beacons) break;
@@ -137,7 +137,7 @@ export function createDirector(level: LevelDef, mode: RunKind = 'campaign'): Dir
 }
 
 /** How many bodies a member of a spawn group stands for. Champions and elites come as written. */
-export function headcount(mode: RunKind, group: SpawnGroup, member: SpawnMember): number {
+export function headcount(mode: Place, group: SpawnGroup, member: SpawnMember): number {
   if ((member.tier ?? Tier.Normal) !== Tier.Normal) return member.count;
   return Math.round(member.count * DIRECTOR.crowd[mode === 'campaign' ? group.mode : 'dungeon']);
 }

@@ -11,12 +11,12 @@ export type ClassIdT = (typeof ClassId)[keyof typeof ClassId];
 export const DamageType = { Physical: 0, Holy: 1, Fire: 2, Frost: 3, Shadow: 4, Bleed: 5, Poison: 6 } as const;
 export type DamageTypeT = (typeof DamageType)[keyof typeof DamageType];
 
-/** `Boss` is Osmund, the first great enemy; whether a body is one at all says its Tier. */
-export const EnemyType = { Husk: 0, Votary: 1, Hauler: 2, Oathbound: 3, Boss: 4, Wright: 5 } as const;
+/** `Boss` is Osmund, the first great enemy; whether a body is one at all says its Tier. `Puppet` hangs in the practice yard. */
+export const EnemyType = { Husk: 0, Votary: 1, Hauler: 2, Oathbound: 3, Boss: 4, Wright: 5, Puppet: 6 } as const;
 export type EnemyTypeT = (typeof EnemyType)[keyof typeof EnemyType];
-export const ENEMY_TYPE_COUNT = 6;
+export const ENEMY_TYPE_COUNT = 7;
 /** Folder under public/assets/characters for each enemy type. */
-export const ENEMY_ASSET = ['husk', 'votary', 'hauler', 'oathbound', 'cantor', 'wright'] as const;
+export const ENEMY_ASSET = ['husk', 'votary', 'hauler', 'oathbound', 'cantor', 'wright', 'puppet'] as const;
 
 export const Tier = { Normal: 0, Champion: 1, Elite: 2, Boss: 3 } as const;
 

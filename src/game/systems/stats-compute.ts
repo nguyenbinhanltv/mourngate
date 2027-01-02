@@ -113,6 +113,7 @@ export function computeStats(p: Profile, out: HeroStats): void {
   const recharge = COMMON.evadeCooldown * (1 - totals.evadeCooldown) * (1 - RANK.evade * (out.skillRank[Slot.Evade]! - 1));
   out.evadeCooldown = recharge < CAPS.evadeCooldown ? CAPS.evadeCooldown : recharge;
   out.staggerPower = 1 + totals.staggerPower;
+  out.written++;
 }
 type ClassKey = keyof typeof HERO_BASE;
 

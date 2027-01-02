@@ -352,7 +352,7 @@ export const STORM_SECONDS = 6;
 
 export const MATERIAL = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'impact.flesh'], [EnemyType.Votary, 'impact.flesh'], [EnemyType.Hauler, 'impact.bone'], [EnemyType.Oathbound, 'impact.metal'], [EnemyType.Boss, 'impact.metal'],
-  [EnemyType.Wright, 'impact.bone'],
+  [EnemyType.Wright, 'impact.bone'], [EnemyType.Puppet, 'impact.flesh'],
 ]);
 export const ELEMENT = table(8, [
   [DamageType.Holy, 'impact.holy'], [DamageType.Fire, 'impact.fire'], [DamageType.Frost, 'impact.frost'], [DamageType.Shadow, 'impact.shadow'],

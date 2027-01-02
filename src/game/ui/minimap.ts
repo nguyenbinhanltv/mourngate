@@ -273,7 +273,7 @@ export class Minimap {
     if (w.fallen.state === FallenState.Lies) put('fallen', w.fallen.x, w.fallen.z, 1, true);
     const e = w.enemies;
     for (let i = 0; i < e.cap; i++) {
-      if (e.life[i] !== Life.Alive || e.tier[i]! < Tier.Elite || !this.known(l, e.x[i]!, e.z[i]!)) continue;
+      if (e.life[i] !== Life.Alive || e.tier[i]! < Tier.Elite || e.type[i] === EnemyType.Puppet || !this.known(l, e.x[i]!, e.z[i]!)) continue;
       // The one who climbed out of his coffin has the mark of the contract.
       if (e.group[i] === CONTRACT_GROUP) continue;
       const boss = e.tier[i] === Tier.Boss;

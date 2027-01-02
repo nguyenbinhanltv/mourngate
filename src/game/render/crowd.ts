@@ -581,7 +581,7 @@ export class Crowd {
     return list;
   }
 
-  /** Puts the model of a type in the place of its shell. Nobody of this type is in the world until then. */
+  /** Puts the model of a type in the place of its shell. Nobody of this type has come into the picture until then. */
   async receive(type: number, real: CharacterAsset, pause: Pause): Promise<void> {
     const shell = this.assets[type]!;
     const [from, to] = [real.meshes[0]!, shell.meshes[0]!];
@@ -737,7 +737,8 @@ export class Crowd {
     const type = m.type[i]!;
     if (!this.emit(w, m, i, heat, boss ? 0.35 + 0.65 * e.phase[i]! : 1, i === this.hover && !dying ? 1 : 0)) return;
     const tier = e.tier[i]!;
-    if (dying || (tier !== Tier.Elite && tier !== Tier.Champion && e.shield[i]! <= 0)) return;
+    // The puppet in the middle is an elite only by the rules, and no danger.
+    if (dying || type === EnemyType.Puppet || (tier !== Tier.Elite && tier !== Tier.Champion && e.shield[i]! <= 0)) return;
     // Crimson for all of them, so that "elite" reads at once: the ring on the ground tells the affix.
     const k = tier === Tier.Elite ? 0.75 : tier === Tier.Champion ? 0.3 : 0;
     const ward = e.shield[i]! > 0 ? 0.8 + 0.2 * Math.sin(w.time * 5) : 0;

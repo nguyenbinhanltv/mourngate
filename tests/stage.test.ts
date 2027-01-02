@@ -353,17 +353,20 @@ describe('screen.mjs', () => {
 });
 
 describe('Views', () => {
-  interface Bench { views: Views; framing: number[]; sets: string[]; hurt: number[]; edges: string[] }
+  interface Bench { views: Views; framing: number[]; sets: string[]; hurt: number[]; edges: string[]; cleared: () => number }
   const bench = (): Bench => {
     const framing: number[] = [];
     const sets: string[] = [];
     const hurt: number[] = [];
     const edges: string[] = [];
-    const quiet = { update() {}, onEvents() {}, sync() {}, setHover() {}, setMix() {}, setColours: (s: string) => sets.push(s), hero: { x: 0, z: 0 }, cursor: { hoverEnemy: -1 } };
+    let blood = true;
+    let cleared = 0;
+    const setBlood = (on: boolean): boolean => on !== blood && ((blood = on), true);
+    const quiet = { setBlood, clear: () => void cleared++, update() {}, onEvents() {}, sync() {}, setHover() {}, setMix() {}, setColours: (s: string) => sets.push(s), hero: { x: 0, z: 0 }, cursor: { hoverEnemy: -1 } };
     const cam = { setFraming: (v: number) => framing.push(v), update() {}, shake() {}, snap() {}, setShakeScale() {} };
     const stage = { cam, backend: 'webgpu', quality: 'high', render() {}, setHurt: (v: number) => hurt.push(v), setWarnings: (s: string) => edges.push(s), setDeath() {}, setMood() {}, setQuality() {} };
     const make = Views as unknown as new (...parts: unknown[]) => Views;
-    return { views: new make(stage, null, null, quiet, quiet, quiet, quiet, quiet, quiet, quiet), framing, sets, hurt, edges };
+    return { views: new make(stage, null, null, quiet, quiet, quiet, quiet, quiet, quiet, quiet), framing, sets, hurt, edges, cleared: () => cleared };
   };
 
   it('steps back for the boss in the frame in which he appears, and comes closer when he is gone', () => {
@@ -399,11 +402,20 @@ describe('Views', () => {
 
   it('hands the settings of the picture on at once', () => {
     const { views, sets, edges } = bench();
-    const settings = { shake: 1, quality: 'high', warnings: 'clear', flashes: 0.3 } as GameSettings;
+    const settings = { shake: 1, quality: 'high', warnings: 'clear', flashes: 0.3, blood: true } as GameSettings;
     views.settings(settings);
     expect([sets.at(-1), edges.at(-1), U.flashes.value]).toEqual(['clear', 'clear', 0.3]);
     views.settings({ ...settings, warnings: 'ember', flashes: 1 });
     expect([sets.at(-1), edges.at(-1), U.flashes.value]).toEqual(['ember', 'ember', 1]);
+  });
+
+  it('takes the blood off the ground when the player wants none, once and not with every other setting', () => {
+    const { views, cleared } = bench();
+    const settings = { shake: 1, quality: 'high', warnings: 'clear', flashes: 1, blood: true } as GameSettings;
+    for (const [blood, times] of [[true, 0], [false, 1], [false, 1], [true, 2]] as const) {
+      views.settings({ ...settings, blood });
+      expect(cleared()).toBe(times);
+    }
   });
 
   it('flashes the edge less on a blow when the player wants less flashing, but still warns of low life', () => {

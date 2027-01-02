@@ -11,6 +11,7 @@ export class LostFile extends Error {
 /** Milliseconds before the second request; every further pause is four times as long. */
 const PAUSE = 500;
 const GLB_MAGIC = 0x46546c67;
+const GZIP_MAGIC = 0x8b1f;
 
 /**
  * Asks for a file up to `tries` times. `read` gives null for contents that are not the file, because servers answer with
@@ -39,9 +40,13 @@ export async function readAsset<T>(path: string, read: (r: Response) => Promise<
   }
 }
 
-/** The bytes of a GLB. Its header says how long it is, so a file that was cut off does not pass. */
+/**
+ * The bytes of a GLB. Its header says how long it is, so a file that was cut off does not pass. In the build for a portal
+ * that counts bytes the file itself is compressed, and its server may have opened it on the way or not.
+ */
 export async function glbBytes(r: Response): Promise<ArrayBuffer | null> {
-  const b = await r.arrayBuffer();
+  let b = await r.arrayBuffer();
+  if (b.byteLength > 20 && new DataView(b).getUint16(0, true) === GZIP_MAGIC) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   if (b.byteLength <= 20) return null;
   const head = new DataView(b);
   return head.getUint32(0, true) === GLB_MAGIC && head.getUint32(8, true) <= b.byteLength ? b : null;

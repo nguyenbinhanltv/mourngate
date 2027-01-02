@@ -1,8 +1,8 @@
 import type { LevelDef } from '@/contracts/level';
-import type { GameApi, GameSettings } from './api';
+import type { GameApi, GameSettings, Place } from './api';
 import { createAudio, type AudioEngine } from './audio/engine';
 import { Ev } from './core/events';
-import { EnemyType, Life, Tier } from './core/ids';
+import { ENEMY_ASSET, EnemyType, Life, Tier } from './core/ids';
 import { clamp01, damp, lerp } from './core/math';
 import { createActors, type ActorsView } from './render/actors';
 import { CAMERA } from './render/camera';
@@ -26,6 +26,15 @@ const LOW_LIFE = 0.35;
 /** The camera moves closer near a smith or stash, and steps back for a fight with an elite. */
 const CAMP_REACH = 9;
 const ELITE_REACH = 13;
+/** How far beside the picture somebody is about to come into it, as a share of its half: he walks, and the camera steps back for the strong. */
+const BESIDE = 0.35;
+
+const COMMON = [EnemyType.Husk, EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler] as const;
+/**
+ * Types of enemy whose models a run waits for before it begins. In front of the gate nobody waits: there they come while he
+ * reads the title and walks. Everywhere else they stand close to him at once.
+ */
+export const CAST: Readonly<Record<Place, readonly number[]>> = { campaign: [], dungeon: COMMON, waves: COMMON, bossrush: [...COMMON, EnemyType.Boss, EnemyType.Wright], yard: [EnemyType.Puppet] };
 
 /**
  * Everything the player sees and hears, in one place: creation, the order of one frame, and the change of a level.
@@ -85,13 +94,26 @@ export class Views {
     this.hurt = this.death = this.phase = U.foe.value.w = 0;
   }
 
-  /** The great enemy who stands in the world has no model yet: `warm` has to come before the next frame. */
+  /** A great enemy in the world, or somebody who is about to come into the picture, has no model yet: `warm` has to come before the next frame. */
   lacksFoe(w: World): boolean {
-    return w.boss >= 0 && this.actors.lacks(w.enemies.type[w.boss]!);
+    const e = w.enemies;
+    for (let i = 0; i < e.cap; i++) if (e.life[i] !== Life.Free && this.actors.lacks(e.type[i]!) && (i === w.boss || this.nears(w, i))) return true;
+    return false;
+  }
+  /** The camera knows, and not the rules of the fight (sim/sight.ts): a wide window, or a player who steps back, sees more than those count on. */
+  private nears({ enemies: e }: World, i: number): boolean {
+    const { cam } = this.stage;
+    return cam.shows(e.x[i]!, 0, e.z[i]!, BESIDE) || cam.shows(e.x[i]!, ENEMIES[e.type[i]!]!.height * e.scale[i]!, e.z[i]!, BESIDE);
   }
 
-  /** Compiles every shader, uploads every texture and paints the HUD behind the loading screen. `foes`: the great enemies are close. */
-  async warm(w: World, foes: boolean): Promise<void> {
+  /** The types of enemy in the world, seen or not. */
+  foes(w: World): number[] {
+    const { life, type } = w.enemies;
+    return ENEMY_ASSET.map((_, t) => t).filter((t) => life.some((v, i) => v !== Life.Free && type[i] === t));
+  }
+
+  /** Compiles every shader, uploads every texture and paints the HUD behind the loading screen. `foes`: types of enemy that have to be there. */
+  async warm(w: World, foes: readonly number[]): Promise<void> {
     this.actors.sync(w, 0, 0);
     await this.actors.ready(foes);
     this.actors.sync(w, 0, 0);
@@ -202,6 +224,8 @@ export class Views {
     this.telegraphs.setColours(s.warnings);
     stage.setWarnings(s.warnings);
     U.flashes.value = s.flashes;
+    // What lies on the ground was made before the switch was turned.
+    if (this.vfx.setBlood(s.blood)) this.decals.clear();
     const quality = s.quality === 'auto' ? (stage.backend === 'webgpu' ? 'high' : 'medium') : s.quality;
     stage.autoResolution = s.quality === 'auto';
     if (stage.quality !== quality) stage.setQuality(quality);

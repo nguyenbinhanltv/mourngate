@@ -477,7 +477,7 @@ export async function stageScenes() {
     if (!met) for (const one of [ClassId.Rimebinder, ClassId.Penitent]) {
       be(one);
       views.actors.sync(w, 0);
-      await views.actors.ready(views.lacksFoe(w));
+      await views.actors.ready(views.foes(w));
       views.actors.sync(w, 0);
     }
     met = true;
@@ -486,7 +486,7 @@ export async function stageScenes() {
     go(seed);
     views.actors.sync(w, 0);
     // Another class, or other pieces, arrive from the network a moment later: without this the second picture shows another man.
-    await views.actors.ready(views.lacksFoe(w));
+    await views.actors.ready(views.foes(w));
     views.actors.sync(w, 0);
   };
 

@@ -7,11 +7,12 @@ import { Affix, BreakableKind, ContractKind, EnemyType } from '@/game/core/ids';
 import { AFFIX_BITS } from '@/game/sim/affixes';
 import { bodyHp } from '@/game/sim/enemies';
 import { createNav, findPath, isOpen, lineOfSight, nearestOpen, setGate, walkLine, type Nav } from '@/game/sim/nav';
-import { CONTRACT, ENEMIES } from '@/game/sim/tuning';
+import { CONTRACT, ENEMIES, YARD } from '@/game/sim/tuning';
 import { generateDungeon } from '@/game/systems/dungeon-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { LevelBuilder, LOOKS } from '@/game/systems/levels/builder';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
+import { buildYard } from '@/game/systems/levels/yard';
 import { HERO_RADIUS, Walk, audit, cellOf, isElite, openNav, typeAt } from './level-audit';
 import { findConflicts, fixtureSpacing, looksAlong, wallAlignment } from './level-review';
 
@@ -278,6 +279,17 @@ describe('arena', () => {
   it('has a boss only when asked', () => {
     expect(buildArena('crypt').boss).toBeNull();
     expect(buildArena('crypt', { boss: true }).boss).toEqual({ x: 0, z: 0, arenaRadius: 13 });
+  });
+});
+
+describe('the practice yard', () => {
+  const level = buildYard();
+  it('is sound, and leaves room to walk around every puppet', () => {
+    expect(audit(level)).toEqual([]);
+    expect(findConflicts(level)).toEqual([]);
+    const nav = openNav(level);
+    for (const r of [YARD.ring, YARD.ring + 1.5, 7]) for (let a = 0; a < 16; a++) expect(isOpen(nav, YARD.x + Math.sin(a) * r, YARD.z + Math.cos(a) * r, 1.1), `${r} m at ${a}`).toBe(true);
+    for (const s of level.stations) expect(new Walk(level, nav, HERO_RADIUS).near(s.x, s.z, 2), s.kind).toBe(true);
   });
 });
 

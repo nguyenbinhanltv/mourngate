@@ -1,26 +1,27 @@
 import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
 import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, Life, Light, LootKind, ProjectileKind, Slot, SLOT_COUNT, Status } from '../core/ids';
-import { clamp, clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
+import { clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
 import { SetId } from '../systems/item-sets';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { bellCooldown, bellHearsCore, bellHearsStep, bellHearsVow, canRing, deafen, ringBell, ringNearest } from './bells';
 import { breakAlong, breakInWedge } from './breakables';
 import {
-  applyStatus, areaScale, attackSpeed, canPay, damageHero, endBuff, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
-  lifePrice, nailReady, pushTaken, refill, setBlow, skillCost, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedRoll, typedWeapon, wears,
+  applyStatus, areaScale, attackSpeed, canPay, damageHero, endBuff, fanOf, feedback, gainResource, giveBarrier, giveLife, grantBuff, hasMod, hasPower,
+  lifePrice, nailReady, pushTaken, refill, setBlow, shardsOf, skillCost, starFlight, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedRoll, typedWeapon, wears,
 } from './combat';
 import { canOpenLid, openLid } from './contracts';
 import { candleCooldown, keeps } from './candles';
 import { riseFrom } from './fallen';
 import { freeHazard, hazardSpec, spawnHazard } from './hazards';
+import { aimsAtBreakable, leanTo } from './help';
 import { powerSource } from './ledger';
 import { pickup, wanted } from './loot';
 import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, syncBreakables, walkLine, type Vec2 } from './nav';
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
 import { sightTo } from './sight';
-import { AI, BELL, CANDLES, COMBAT, ENEMIES, FROST, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SETS, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { AI, BELL, CANDLES, COMBAT, ENEMIES, FROST, HELP, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SETS, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
 import { basinWaits } from './wisps';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
@@ -188,6 +189,7 @@ export function readInput(w: World, input: HeroInput): void {
   if (h.dead) return;
   // Evade comes last among the skills: pressed together with another one, it wins the buffer.
   for (let slot: number = Slot.Core; slot < SLOT_COUNT; slot++) if (input.pressed & (1 << slot)) requestSkill(w, slot);
+  if (w.help.potions && h.hp < w.stats.maxHp * HELP.drinkBelow && h.charges[Slot.Potion]! > 0 && h.cooldown[Slot.Potion]! <= 0) drinkPotion(w);
   if (input.pressed & (1 << Slot.Basic)) pressLeft(w, input);
   else if (!held(input, Slot.Basic) && h.lmb === LmbMode.Walk) h.lmb = LmbMode.None;
   // What one press keeps on outlives whatever took the order away: a walk to a thing, the hero's own death.
@@ -261,6 +263,8 @@ function interact(w: World): void {
   else if (drop < 0) {
     ringNearest(w);
     if (w.time >= w.bells.deafUntil && lidInReach(w)) openLid(w);
+    // Neither bells nor coffins stand in the practice yard.
+    w.yard.due = w.yard.open;
   }
 }
 
@@ -368,7 +372,7 @@ function toIdle(h: HeroSim): void {
   h.stateDur = 0;
   h.slot = -1;
   h.fired = 0;
-  h.nail = -1;
+  h.nail = h.leans = -1;
   h.y = 0;
 }
 
@@ -446,7 +450,7 @@ function waits(w: World, input: HeroInput): boolean {
       : ahead > d * Math.cos((def.arcDeg / 2) * DEG));
     if (meets && d < sightTo(dx, dz, w.view) && lineOfSight(w.nav, h.x, h.z, e.x[i]!, e.z[i]!)) return false;
   }
-  return true;
+  return !w.help.aim || leanTo(w, def, input.aimX, input.aimZ, input.stand ? 0 : def.steps[h.combo]!.lunge) < 0;
 }
 
 /** Left button on an enemy or in place: walk into range, strike, go on while it is held. */
@@ -545,7 +549,7 @@ function startAttack(w: World, slot: number, input: HeroInput): void {
   const step = stepOf(h);
   h.stateDur = step.windup + step.active + step.recover;
   if (def.moveWhile === 0) h.pathLen = 0;
-  aim(w, input);
+  aim(w, input, step.lunge);
   h.dirX = h.aimX - h.x;
   h.dirZ = h.aimZ - h.z;
   const d = Math.hypot(h.dirX, h.dirZ);
@@ -555,14 +559,21 @@ function startAttack(w: World, slot: number, input: HeroInput): void {
   w.events.push(Ev.SkillCast, slot, nails ? NAIL.step : slot === Slot.Basic ? h.combo : 0, h.x, h.z, h.dirX, h.dirZ, step.windup / attackSpeed(w));
 }
 
-/** Aim point: the victim of the Last Nail, the clicked victim for Basic, else the enemy under the cursor, else the cursor. */
-function aim(w: World, input: HeroInput): void {
+/** Aim point: the victim of the Last Nail, the clicked victim for Basic, else the enemy under the cursor, else the cursor, or who stands near it when the player wants that help. `lunge`: metres he still goes forward. */
+function aim(w: World, input: HeroInput, lunge: number): void {
   const h = w.hero;
-  const shape = skillOf(h, h.slot).shape;
+  const def = skillOf(h, h.slot);
+  const aimed = def.shape === 'shot' || def.shape === 'arc';
   let i = -1;
   if (h.nail >= 0) i = enemyAlive(w, h.nail) ? h.nail : -1;
   else if (h.slot === Slot.Basic && enemyAlive(w, h.targetEnemy)) i = h.targetEnemy;
-  else if ((shape === 'shot' || shape === 'arc') && enemyAlive(w, input.hoverEnemy)) i = input.hoverEnemy;
+  else if (aimed && enemyAlive(w, input.hoverEnemy)) i = input.hoverEnemy;
+  else if (aimed && w.help.aim) {
+    const ahead = input.stand ? 0 : lunge;
+    // Whoever he has begun to turn to remains the one, or the blow would waver between two and meet neither.
+    if (!enemyAlive(w, h.leans)) h.leans = aimsAtBreakable(w, def, input.aimX, input.aimZ, ahead) ? -1 : leanTo(w, def, input.aimX, input.aimZ, ahead);
+    i = h.leans;
+  }
   h.aimX = i >= 0 ? w.enemies.x[i]! : input.aimX;
   h.aimZ = i >= 0 ? w.enemies.z[i]! : input.aimZ;
 }
@@ -576,7 +587,7 @@ function advanceAttack(w: World, input: HeroInput, dt: number): void {
   if (h.slot === Slot.Ultimate && h.classId === ClassId.Penitent) leap(w, def, step, go, dt);
   if (h.fired === 0) {
     if (def.steer) {
-      aim(w, input);
+      aim(w, input, step.lunge * (1 - (h.stateT - go) / step.windup));
       if (dist2(h.x, h.z, h.aimX, h.aimZ) > 0.0025) h.yaw = turnTowards(h.yaw, yawOf(h.aimX - h.x, h.aimZ - h.z), HERO.attackTurnRate * dt);
     }
     if (step.lunge > 0 && !input.stand) lunge(w, (step.lunge * go) / step.windup);
@@ -1051,10 +1062,9 @@ function toll(w: World, def: SkillDef, k: number): void {
 function rimeShards(w: World, def: SkillDef, step: SkillStep): void {
   const h = w.hero;
   const last = h.combo === def.steps.length - 1;
-  const split = hasMod(w, Slot.Basic, SkillMod.splitShards);
-  const shots = (last ? def.p.lastShots! : def.p.shots!) + (split ? MODS.splitShards.shots : 0);
-  const fan = (split ? MODS.splitShards.spreadDeg : def.arcDeg) * DEG;
-  const coef = step.coef * (split ? MODS.splitShards.share : 1) * (tolls(w, last) ? 1 + SETS.toll.bonus : 1);
+  const shots = shardsOf(w, def, last);
+  const fan = fanOf(w, def);
+  const coef = step.coef * (hasMod(w, Slot.Basic, SkillMod.splitShards) ? MODS.splitShards.share : 1) * (tolls(w, last) ? 1 + SETS.toll.bonus : 1);
   for (let k = 0; k < shots; k++) {
     const yaw = h.yaw + (k - (shots - 1) / 2) * fan;
     const s = projectileSpec(def.p.projectile!, 0, h.x, h.z, Math.sin(yaw), Math.cos(yaw), def.p.speed!, def.radius, coef);
@@ -1081,8 +1091,7 @@ function castStar(w: World, def: SkillDef, step: SkillStep, share: number, turn:
   const s = projectileSpec(def.p.projectile!, 0, h.x, h.z, Math.sin(yaw), Math.cos(yaw), def.p.speed!, def.radius * areaScale(w), step.coef * share);
   s.slot = Slot.Core;
   s.dtype = def.dtype;
-  // It bursts just behind the cursor: at full range the burst would miss every enemy it was aimed at.
-  s.life = clamp(Math.hypot(h.aimX - h.x, h.aimZ - h.z) + def.p.past!, def.p.nearest!, def.range) / def.p.speed!;
+  s.life = starFlight(def, Math.hypot(h.aimX - h.x, h.aimZ - h.z)) / def.p.speed!;
   s.pierce = PIERCE_ALL;
   s.tickEvery = def.p.tick!;
   s.knock = step.knock;

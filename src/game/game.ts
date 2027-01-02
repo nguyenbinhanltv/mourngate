@@ -6,13 +6,16 @@ import { Loop } from './core/loop';
 import { nextFrame } from './core/next-frame';
 import type { Print } from './core/pad-print';
 import { Rng } from './core/rng';
+import { giveHelp, paceOf } from './help';
 import { createWorld } from './sim/create';
+import type { Count } from './count';
 import { createDirector } from './sim/director';
 import { changeClass, resetHero, respawnHero } from './sim/hero';
 import { layDown } from './sim/loot';
 import { idleWorld, stepWorld } from './sim/step';
 import { HERO } from './sim/tuning';
 import { createInput, type HeroInput, type World } from './sim/world';
+import { openYard } from './sim/yard';
 import * as craft from './systems/crafting';
 import { afflictionsOf, dailyBest, dailyReward, dailySeed } from './systems/daily';
 import type { Mark } from './systems/mark';
@@ -20,6 +23,7 @@ import { generateDungeon } from './systems/dungeon-gen';
 import type { EquipSlotT, Item, Profile } from './systems/items';
 import { buildArena } from './systems/levels/arena';
 import { buildMourngate } from './systems/levels/mourngate';
+import { buildYard } from './systems/levels/yard';
 import * as paragon from './systems/paragon';
 import * as prof from './systems/profile';
 import { clearSave, loadProfile, saveProfile } from './systems/save';
@@ -28,7 +32,7 @@ import { createStats, type HeroStats } from './systems/stats';
 import { computeStats } from './systems/stats-compute';
 import { applyDifficulty } from './systems/tiers';
 import { Changed, localDay, RunRules } from './run-rules';
-import { Views } from './views';
+import { CAST, Views } from './views';
 
 /** Seconds between two saves while something keeps changing. */
 const SAVE_EVERY = 4;
@@ -46,6 +50,11 @@ const REDRAWS = 2;
 
 /** Milliseconds: a hand that lies on the mouse while the other holds a stick would change the signs in every frame. */
 const HAND_REST = 400;
+
+/** A frame that took longer, in seconds, was no frame: the page was hidden, or something was loaded. */
+const NO_FRAME = 0.5;
+/** Seconds of play that `fps` looks back. */
+const FPS_OVER = 5;
 
 /** Wires simulation, views, panels and the saved profile together. The only place that writes to all of them. */
 export class Game implements GameApi {
@@ -66,6 +75,8 @@ export class Game implements GameApi {
     const { padPrint } = this.profile.settings;
     return padPrint === 'auto' ? this.found : padPrint;
   }
+  private frameTime = 1 / 60;
+  get fps(): number { return 1 / this.frameTime; }
   /** When he last changed between mouse and gamepad. */
   private handAt = -HAND_REST;
 
@@ -75,6 +86,8 @@ export class Game implements GameApi {
   autopilot: Autopilot | null = null;
   /** Milliseconds the fixed steps of the last frame took. */
   simMs = 0;
+  /** Counts what a visit reaches; null where nobody is counted. */
+  count: Count | null = null;
   /** Runs after every frame: debug overlay, browser checks. */
   onFrame: ((dt: number) => void) | null = null;
   /** The graphics device is gone, and the game stands still for good: only a new page brings the picture back. */
@@ -145,7 +158,11 @@ export class Game implements GameApi {
     if (this.summary) return 0;
     // A run that has begun holds still behind the title; after death the world goes on.
     if (this.atTitle) return this.world.run.time > 0 ? 0 : this.speed;
-    return this.panel === null || this.panel === 'death' ? this.speed : 0;
+    return this.panel === null || this.panel === 'death' ? this.speed * paceOf(this.profile.settings, this.onDaily) : 0;
+  }
+
+  private get onDaily(): boolean {
+    return this.run?.daily !== undefined;
   }
 
   /** The title or one of its sheets is open. */
@@ -158,15 +175,16 @@ export class Game implements GameApi {
     const dt = (now - this.last) / 1000;
     this.last = now;
     if (this.busy || this.halted || !this.world) return;
+    if (!this.blocked && dt < NO_FRAME) this.frameTime += (dt - this.frameTime) * (dt / FPS_OVER);
     if (this.views.lacksFoe(this.world)) void this.awaitFoe(this.world);
     else this.advance(dt);
   }
 
-  /** On a slow line a hero can reach a great enemy before his model does: then the world waits behind the loading screen. */
+  /** On a slow line a hero can reach an enemy before its model does: then the world waits behind the loading screen. */
   private async awaitFoe(w: World): Promise<void> {
     this.busy = true;
     this.progress(0.5);
-    await this.warm(w, true).catch((e: unknown) => this.fail(e));
+    await this.warm(w, this.views.foes(w)).catch((e: unknown) => this.fail(e));
   }
 
   /** The loading screen stays, and somebody else says why. */
@@ -176,7 +194,7 @@ export class Game implements GameApi {
   }
 
   /** The last step behind the loading screen. */
-  private async warm(w: World, foes: boolean): Promise<void> {
+  private async warm(w: World, foes: readonly number[]): Promise<void> {
     await this.views.warm(w, foes);
     this.last = performance.now();
     this.busy = false;
@@ -199,6 +217,7 @@ export class Game implements GameApi {
     w.view.narrow = this.views.stage.cam.narrow;
     w.view.near = this.views.stage.cam.near;
     this.input.poll(this.intent);
+    giveHelp(w, this.profile.settings, this.onDaily, this.input.mode === 'pad');
     const now = performance.now();
     if (this.onPad !== (this.input.mode === 'pad') && now - this.handAt > HAND_REST) {
       this.onPad = !this.onPad;
@@ -234,6 +253,7 @@ export class Game implements GameApi {
     this.watchRun(w, rules, dt);
     this.views.frame(w, alpha, dt, w.timeScale, this.atTitle);
     rules.sweep();
+    if (!this.atTitle) this.count?.frame(w, this.blocked ? 0 : dt);
     w.events.clear();
     if (this.dirty && (this.saveT -= dt) <= 0) this.save();
     this.onFrame?.(dt);
@@ -308,6 +328,7 @@ export class Game implements GameApi {
     w.hero.classId = p.classId;
     applyDifficulty(w.tier, opts.tier, p.level, affixes);
     resetHero(w);
+    if (opts.kind === 'yard') openYard(w);
     this.world = w;
     this.run = opts;
     this.rules = new RunRules(w, p, opts);
@@ -316,7 +337,7 @@ export class Game implements GameApi {
     this.views.wear(p.equipped[p.classId]!);
     this.progress(from + (1 - from) * 0.45);
     await nextFrame();
-    await this.warm(w, opts.kind === 'bossrush');
+    await this.warm(w, CAST[opts.kind]);
   }
 
   /** The place of a run. Where nobody has named a seed the ringers rather ask for something else than the last time. */
@@ -340,6 +361,7 @@ export class Game implements GameApi {
       case 'dungeon': return generateDungeon(seed, opts.tier);
       case 'bossrush': return buildArena('boss', { boss: true, seed });
       case 'waves': return buildArena(seed % 2 ? 'snow' : 'crypt', { seed });
+      case 'yard': return buildYard();
     }
   }
 
@@ -363,6 +385,13 @@ export class Game implements GameApi {
 
   leaveRun(): void {
     void this.startRun({ kind: 'campaign', tier: this.run?.tier ?? this.profile.tier });
+  }
+
+  beginTrial(seven?: boolean): void {
+    const y = this.world?.yard;
+    if (!y?.open) return;
+    if (seven !== undefined) y.wanted = seven ? 1 : 0;
+    y.due = 1;
   }
 
   // ---------------------------------------------------------------------------------------------------------- panels
@@ -522,14 +551,16 @@ export class Game implements GameApi {
 
   resetSave(): void {
     clearSave();
-    const { settings } = this.profile;
-    this.profile = prof.createProfile();
+    this.loadSave(prof.createProfile());
+  }
+  loadSave(profile: Profile): void {
     // How the game looks, sounds and is played belongs to the person, not to the heroes.
-    this.profile.settings = settings;
+    profile.settings = this.profile.settings;
+    this.profile = profile;
     this.save();
     this.run = null;
     this.views.settings(this.profile.settings);
-    void this.build({ kind: 'campaign', tier: 0 }, 0).then(() => this.openPanel('title'));
+    void this.build({ kind: 'campaign', tier: profile.tier }, 0).then(() => this.openPanel('title'), (e: unknown) => this.fail(e));
   }
 
   playUi(cue: string): void {

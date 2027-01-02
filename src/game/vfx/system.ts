@@ -57,6 +57,8 @@ export interface VfxSystem extends Vfx {
   readonly heavy: number;
   /** Stops everything at once (level change, tools). */
   clear(): void;
+  /** Blood, or ash and wax in its place, from the next drop on. True when that is a change. */
+  setBlood(on: boolean): boolean;
 }
 
 const Follow = { None: 0, Hero: 1, Storm: 2 } as const;
@@ -99,11 +101,14 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
   const [[bolts, afflictions], freeViews] = owned(() => [createProjectileView(), createAfflictions()] as const);
   const aura = footring.create() as FxInstance;
   parent.add(particles.object, bolts.object, afflictions.object, aura.object);
+  const mark = opts.decal ?? (() => undefined);
+  let blood = true;
+  // Every preset goes through here, so this is the one place that knows whether blood may be seen.
   setFxHost({
-    emit: (s, x, y, z, n, dx, dy, dz, scale) => particles.emit(s, x, y, z, n, dx, dy, dz, scale),
+    emit: (s, x, y, z, n, dx, dy, dz, scale) => particles.emit(blood ? s : s.dry ?? s, x, y, z, n, dx, dy, dz, scale),
     ring: (s, x, y, z, radius, life, yaw, gain) => particles.ring(s, x, y, z, radius, life, yaw, gain),
     light: (x, y, z, color, intensity, radius, life) => stage.lights.flash(x, y, z, color, intensity, radius, life),
-    decal: opts.decal ?? (() => undefined),
+    decal: (kind, x, z, yaw, size, life) => mark(kind === 'blood' && !blood ? 'tallow' : kind, x, z, yaw, size, life),
   });
 
   const pools = new Map<string, Entry[]>();
@@ -859,6 +864,12 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       afflictions.sync(w, dt);
       particles.update(dt);
     },
+    setBlood(on) {
+      const change = on !== blood;
+      blood = on;
+      return change;
+    },
+
     clear() {
       while (running.length > 0) stop(running[running.length - 1]!);
       aloft = false;

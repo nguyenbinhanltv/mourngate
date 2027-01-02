@@ -277,7 +277,8 @@ describe('computeStats', () => {
     const first = structuredClone(out);
     computeStats(b, out);
     computeStats(a, out);
-    expect(out).toEqual(first);
+    // Only the count of the writings goes on: by it the practice yard sees that there is something to look at.
+    expect(out).toEqual({ ...first, written: first.written + 2 });
   });
 
   it('uses the armour curve of COMBAT at the monster level of the tier', () => {

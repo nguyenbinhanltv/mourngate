@@ -74,9 +74,11 @@ Metres. "Height" is the highest point in the rest pose and goes into `anim-event
 | `oathbound` | Oathbound Soldier | 1.9 | shield 0.6 x 1.3 | 1.9 | 0.36 | 14,000 | 40 | 1 | 1024 |
 | `cantor` | Osmund, the Drowned Cantor | 7 | arm span 8.5 | 7 | 1.8 | 80,000 | 80 | 3 | 2048 |
 | `wright` | Wystan, the Blind Coffinwright | 4.9 | maul to elbow 3.4 | 5 | 1.35 | 60,000 | 80 | 1 | 2048 |
+| `puppet` | Practice Puppet | 1.73 | beam of its frame 1.2 | 1.6 | 0.34 | 3,000 | 12 | 1 | 512 |
 <!-- /table:characters -->
 
 * `oathbound` is both the soldier and the elite: the game scales champions by 1.12 and elites by 1.28 and adds the rim light. Model the soldier.
+* `puppet` hangs in the practice yard. It has seven bones (`root`, `hang`, `chest`, `hips`, `head`, `hand_L`, `hand_R`), the five sockets, which carry nothing, and three clips, and the whole file stays under 300 KB. Its `idle` and `stun` are longer than the stand-in's below, because a body on ropes swings slowly. The game draws the one in the middle 1.4 times as large.
 * All meshes must be skinned to one armature. A mesh that is only parented to a bone is not drawn in a crowd: weight it to that bone instead.
 * Each material is one more draw call per enemy type, not per enemy.
 
@@ -248,6 +250,14 @@ Lengths are for attack speed 1. Times are shares of the clip, seconds in bracket
 | `special2` | seal | 2 |  | 0.55 (1.1 s) | 0.6 (1.2 s) |  |  | `special1` |
 | `special3` | walkcord | 1.8 |  | 0.611 (1.1 s) | 0.667 (1.2 s) |  |  | `special1` |
 | `roar` | phase change | 1.6 |  |  |  |  |  | `idle` |
+
+### `puppet`
+
+| Clip | Plays for | Length, s | Loop | hit_start | hit_end | cancel_window from | Stride, m | If left out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle` | standing | 3.2 | yes |  |  |  |  | must exist |
+| `hit` | flinch | 0.6 |  |  |  |  |  | `idle` |
+| `stun` | stunned, staggered | 1.4 | yes |  |  |  |  | `hit` |
 <!-- /table:clips -->
 
 #### The leap: `ultimate` of the `penitent`
@@ -581,6 +591,7 @@ Written by the script. "Stand-in" means that the code still draws it.
 | `oathbound` | 1.59 x 2.26 x 1.93 | 9,310 | 38 | attack1 1.27 s strike 0.51, attack2 0.87 s strike 0.4, death 0.73 s, death2 0.73 s, hit 0.3 s, idle 3.2 s, run 0.53 s, spawn 0.9 s, stun 1.4 s, walk 0.97 s |
 | `cantor` | 8.53 x 5.29 x 7.1 | 47,634 | 65 | attack1 1.73 s strike 0.49, attack2 2.27 s strike 0.51, attack3 1.87 s strike 0.51, death 3.6 s, hit 0.37 s, idle 3.2 s, roar 2.2 s strike 0.5, run 0.97 s, spawn 3.2 s, special1 3.8 s strike 0.34, special2 4.1 s strike 0.22, special3 3 s strike 0.33, stun 1.4 s, walk 1.2 s |
 | `wright` | 3.47 x 6.03 x 4.6 | 49,905 | 53 | attack1 1.8 s strike 0.53, attack2 1.5 s strike 0.23, attack3 3.07 s strike 0.38, death 4 s, idle 3.2 s, roar 2.4 s, run 0.5 s, spawn 1.97 s, special1 3.1 s strike 0.65, special2 2 s strike 0.55, special3 1.8 s strike 0.61, stun 1.4 s, walk 1 s |
+| `puppet` | 1.19 x 0.68 x 1.73 | 2,425 | 7 | hit 0.6 s, idle 4 s, stun 2 s |
 | `weapon-greatsword` | 0.42 x 0.08 x 1.72 | 2,970 |  |  |
 | `weapon-flail_censer` | 0.34 x 0.35 x 1.22 | 2,700 |  |  |
 | `weapon-warhammer` | 0.46 x 0.29 x 1.52 | 2,586 |  |  |

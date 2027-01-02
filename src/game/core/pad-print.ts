@@ -1,3 +1,5 @@
+import { gamepads } from './pads';
+
 /**
  * What is printed on the buttons of the gamepad in his hands. The game and the save know a button by its place, under the names of
  * the Xbox gamepad (`PAD_BUTTONS` in keys.ts); this is what the player reads on it.
@@ -47,4 +49,4 @@ export function printOf({ id = '', mapping }: { readonly id?: string; readonly m
 }
 
 /** The gamepad that counts: the first one that is there. */
-export const readPad = (): Gamepad | null => navigator.getGamepads?.().find((p) => p?.connected) ?? null;
+export const readPad = (): Gamepad | null => gamepads().find((p) => p?.connected) ?? null;

@@ -55,6 +55,7 @@ const int = (v: unknown, fallback: number, min: number, max: number): number => 
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
+/** The most of gold, and of each number of an item. No item comes near it, but a file changed by hand could make life and damage infinite, and then the hero neither lives nor dies. */
 const MAX_AMOUNT = 1e12;
 const MAX_ILVL = 200;
 
@@ -64,7 +65,7 @@ function readAffixes(v: unknown): ItemAffix[] {
     if (!isRaw(a) || typeof a.stat !== 'string' || typeof a.value !== 'number' || !Number.isFinite(a.value)) continue;
     const stat = a.stat as StatId;
     if (!affixOf(stat) || out.some((o) => o.stat === stat)) continue;
-    const affix: ItemAffix = { stat, value: a.value, roll: clamp01(num(a.roll, 0, 0, 1)) };
+    const affix: ItemAffix = { stat, value: clamp(a.value, -MAX_AMOUNT, MAX_AMOUNT), roll: clamp01(num(a.roll, 0, 0, 1)) };
     if (a.rerolled === true) affix.rerolled = true;
     out.push(affix);
   }
@@ -83,7 +84,7 @@ function readItem(v: unknown): Item | null {
     base: b.id,
     name: typeof v.name === 'string' && v.name !== '' ? v.name : b.name,
     ilvl: int(v.ilvl, 1, 1, MAX_ILVL),
-    implicit: Math.max(0, v.implicit),
+    implicit: clamp(v.implicit, 0, MAX_AMOUNT),
     affixes: readAffixes(v.affixes),
     power: int(v.power, -1, -1, POWERS.length - 1),
     upgraded: int(v.upgraded, 0, 0, CRAFT.maxUpgrade),
@@ -190,7 +191,9 @@ function readProfile(raw: Raw): Profile {
     numberScale: num(s.numberScale, d.numberScale, 0.7, 1.6), warnings: s.warnings === 'clear' ? 'clear' : 'ember', flashes: num(s.flashes, d.flashes, 0.15, 1), keys: readKeys(s.keys),
     mouse: walkable(readMouse(s.mouse), bool(s.wasd, d.wasd)), pad: readButtons(s.pad),
     padPrint: PRINTS.find((p) => p === s.padPrint) ?? 'auto',
-    attackStays: bool(s.attackStays, d.attackStays), namesStay: bool(s.namesStay, d.namesStay),
+    attackStays: bool(s.attackStays, d.attackStays), namesStay: bool(s.namesStay, d.namesStay), blood: bool(s.blood, d.blood),
+    gameSpeed: num(s.gameSpeed, d.gameSpeed, 0.7, 1), damageTaken: num(s.damageTaken, d.damageTaken, 0.4, 1), selfPotion: bool(s.selfPotion, d.selfPotion), aimLeans: bool(s.aimLeans, d.aimLeans),
+    count: bool(s.count, d.count),
   };
   const bests = isRaw(raw.bests) ? raw.bests : {};
   for (const kind of RUN_KINDS) {
@@ -201,6 +204,7 @@ function readProfile(raw: Raw): Profile {
   p.history = readHistory(raw.history);
   p.daily = readDaily(raw.daily);
   p.fallen = readFallen(raw.fallen);
+  p.visits = int(raw.visits, 0, 0, 2);
   renumber(p, int(raw.nextUid, 1, 1, Number.MAX_SAFE_INTEGER));
   return p;
 }
@@ -301,6 +305,18 @@ function browserStorage(): StorageLike | null {
     return (globalThis as { localStorage?: StorageLike }).localStorage ?? null;
   } catch {
     return null;
+  }
+}
+/** False where the browser lets this page keep nothing, as it may in a frame: then a hero lives as long as the page does. */
+export function keepsSaves(): boolean {
+  const probe = `${SAVE_KEY}.probe`;
+  try {
+    const storage = browserStorage()!;
+    storage.setItem(probe, '1');
+    storage.removeItem(probe);
+    return true;
+  } catch {
+    return false;
   }
 }
 let browserStore: SaveStore | null = null;

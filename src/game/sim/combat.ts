@@ -1,6 +1,6 @@
 import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
-import { Affix, Anim, BuffId, ClassId, DamageType, EnemyState, HeroState, Life, Light, Reaction, Slot, Status, Tier } from '../core/ids';
+import { Affix, Anim, BuffId, ClassId, DamageType, EnemyState, EnemyType, HeroState, Life, Light, Reaction, Slot, Status, Tier } from '../core/ids';
 import { clamp, clamp01 } from '../core/math';
 import { SetId } from '../systems/item-sets';
 import { LegendaryPower } from '../systems/items-powers';
@@ -14,7 +14,7 @@ import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropHeirloom, dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
-import { AFFIX, ANSWER, BOSS, BUFF, CANDLES, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE } from './tuning';
+import { AFFIX, ANSWER, BOSS, BUFF, CANDLES, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE, type SkillDef } from './tuning';
 import { REACTION_COUNT, type HeroSim, type World } from './world';
 
 /**
@@ -31,6 +31,11 @@ export const hasPower = (w: World, bit: number): boolean => (w.stats.powers & bi
 export const wears = (w: World, set: number): boolean => w.stats.set === set;
 const hasDungeonAffix = (w: World, bit: number): boolean => (w.tier.affixes & bit) !== 0;
 export const areaScale = (w: World): number => w.stats.areaSize;
+/** Shards of one cast of a basic skill that shoots, and the radians between two of them. */
+export const shardsOf = (w: World, def: SkillDef, last: boolean): number => (last ? def.p.lastShots! : def.p.shots!) + (hasMod(w, Slot.Basic, SkillMod.splitShards) ? MODS.splitShards.shots : 0);
+export const fanOf = (w: World, def: SkillDef): number => ((hasMod(w, Slot.Basic, SkillMod.splitShards) ? MODS.splitShards.spreadDeg : def.arcDeg) * Math.PI) / 180;
+/** Metres that a star flies when the aim is `a` metres away. It bursts just behind the cursor: at full range the burst would miss every enemy it was aimed at. */
+export const starFlight = (def: SkillDef, a: number): number => clamp(a + def.p.past!, def.p.nearest!, def.range);
 
 // ------------------------------------------------------------------------------------------------------- hero rolls
 
@@ -241,10 +246,12 @@ export function damageEnemy(w: World, i: number, amount: number, dtype: number, 
 
   const absorbed = Math.min(e.shield[i]!, amount);
   e.shield[i] = e.shield[i]! - absorbed;
-  const taken = Math.min(amount - absorbed, e.hp[i]!);
+  // A practice puppet never runs out: all of the blow counts, and none of it stays.
+  const endless = e.type[i] === EnemyType.Puppet;
+  const taken = endless ? amount - absorbed : Math.min(amount - absorbed, e.hp[i]!);
   if (taken <= 0) flags |= HitFlag.Blocked;
   const over = amount - absorbed - taken;
-  e.hp[i] = e.hp[i]! - taken;
+  if (!endless) e.hp[i] = e.hp[i]! - taken;
   const killed = e.hp[i]! <= 0;
   if (killed) flags |= HitFlag.Kill;
   if (!dot) e.flash[i] = 1;
@@ -689,6 +696,7 @@ export function damageHero(w: World, amount: number, attacker: number, flags: nu
   const dot = (flags & HitFlag.Dot) !== 0;
   let taken = amount * (1 - s.damageReduction) * guarded(w);
   if (dtype !== DamageType.Physical) taken *= 1 - s.resist;
+  taken *= w.help.damage;
 
   const absorbed = Math.min(h.barrier, taken);
   h.barrier -= absorbed;

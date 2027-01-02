@@ -23,6 +23,7 @@ import { Look } from './look';
 import { capWidth, drawCap, LootLabels, PickupTray } from './loot-labels';
 import { SidePanel } from './minimap';
 import { Frame, Nameplates, Overlay, TopBar } from './nameplates';
+import { TallyPanel } from './tally';
 import { Toasts } from './toasts';
 
 export interface Hud {
@@ -143,6 +144,7 @@ class HudView implements Hud {
   private readonly bar: ActionBar;
   private readonly top: TopBar;
   private readonly side: SidePanel;
+  private readonly tally: TallyPanel;
   private readonly tray: PickupTray;
   private readonly toasts: Toasts;
   private readonly log: MessageLog;
@@ -165,6 +167,7 @@ class HudView implements Hud {
     this.overlay = new Overlay(this.el);
     this.plates = new Nameplates(CAP.enemies, this.look);
     this.side = new SidePanel(this.el, api, this.look);
+    this.tally = new TallyPanel(this.el, api, this.look);
     this.top = new TopBar(this.el, this.look);
     this.tray = new PickupTray(this.el);
     this.bar = new ActionBar(this.el, api, this.look, () => this.toggleMap());
@@ -239,6 +242,7 @@ class HudView implements Hud {
     this.prepare();
     this.bar.update(w, 0, isSafeCamp(w));
     this.side.update(w, 0, 0);
+    this.tally.update(w, 0);
   }
 
   /** Settings and window size, also while the HUD is hidden: a title screen can stand still, a fight cannot. */
@@ -279,6 +283,7 @@ class HudView implements Hud {
     this.top.update(w, this.focus(w), dt);
     this.bar.update(w, dt, this.inCamp(w, dt));
     this.side.update(w, dt, alpha);
+    this.tally.update(w, dt);
     this.tray.update(dt);
     this.toasts.update(dt);
     this.log.update(dt);
@@ -299,6 +304,8 @@ class HudView implements Hud {
     const e = w.enemies;
     if (w.boss >= 0) return e.state[w.boss] === EnemyState.Cutscene && e.phase[w.boss] === 0 ? -1 : w.boss;
     if (this.toasts.bannerUp) return -1;
+    // The life of a puppet says nothing.
+    if (w.yard.open) return -1;
     const hover = this.cursor.hoverEnemy;
     if (hover >= 0) return hover;
     const i = this.lastHit;
