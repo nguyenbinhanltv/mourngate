@@ -123,7 +123,7 @@ function fakeStage() {
   const nothing = () => undefined;
   return {
     cam, layers: { ground: new Group(), props: new Group(), actors: new Group(), fx: new Group() },
-    lights: { setStatic: nothing, flash: nothing, update: nothing }, setMood: nothing, setHurt: nothing, setDeath: nothing, render: nothing,
+    lights: { setStatic: nothing, flash: nothing, update: nothing }, setMood: nothing, setHurt: nothing, setDeath: nothing, setVeil: nothing, render: nothing,
   };
 }
 
@@ -134,7 +134,7 @@ function fakeStage() {
 function show(w, { inp = m.input(), fps = 120, still = true } = {}) {
   const stage = fakeStage();
   const decals = [];
-  const quiet = { update() {}, onEvents() {}, sync() {}, cursor: { hoverEnemy: -1 } };
+  const quiet = { update() {}, onEvents() {}, sync() {}, setVeil() {}, cursor: { hoverEnemy: -1 } };
   const vfx = m.createVfx(stage, { decal: (kind, x, z, yaw, size, life) => decals.push({ kind, life }) });
   const enemies = m.ENEMY_ASSET.map((id) => m.buildStandIn(id));
   const actors = m.createActors(stage, { enemies, heroes: m.HERO_ASSET.map((id) => m.buildStandIn(id)), weapons: new Map(), gear: m.HERO_ASSET.map(() => null), dispose() {} });

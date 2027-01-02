@@ -146,6 +146,7 @@ describe('the flames of Mourngate', () => {
     for (let s = 0; s < 60 && w.waking.slot < 0; s++) play(w, FIXED_DT);
     giveAll(w);
     expect(w.hero.skills).toBe(FULL);
+    expect([w.waking.due, w.waking.slot]).toEqual([0, -1]);
     expect(play(w, 8)).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import type { StationKind } from '@/contracts/level';
+import type { LevelDef, StationKind } from '@/contracts/level';
 import { BellState, ContractKind, LootKind, Rarity } from '../core/ids';
 import { clamp01, damp } from '../core/math';
 import { shapeOf, toneOf, type Print } from '../core/pad-print';
@@ -41,6 +41,7 @@ const FADE = 0.034;
 const STATION_NEAR = 5.5;
 /** Metres over the floor: the name of the basin leaves its water free. The card with the choice hangs on top of it. */
 export const BASIN_LABEL = 2.2;
+const NOTHING: LevelDef['stations'] = [];
 const STATION_REACH = 2.6;
 /** The coffin of a contract: metres above the floor and units above that, so that its two lines leave the lid and the nails free. */
 const LID_LABEL = { y: 1.1, raise: 2.2 } as const;
@@ -105,7 +106,8 @@ export class LootLabels {
       if (kind === LootKind.HealthGlobe || ((kind === LootKind.Gold || l.hidden[i]) && !this.showAll)) continue;
       this.claim(o, w, cam, i, l.x[i]!, 0.25, l.z[i]!, kind * 1e10 + (kind === LootKind.Item ? l.item[i]! : l.amount[i]!), 1.2);
     }
-    const s = w.level.stations;
+    // Nothing before the door opens in the night, so nothing there has a name.
+    const s = w.director.night ? NOTHING : w.level.stations;
     this.stations = s.length;
     const h = w.hero;
     for (let k = 0; k < s.length; k++) {

@@ -150,7 +150,93 @@ const CHECKS = {
     note('met', seen.votaries);
     ensure(seen.votaries > 0 && seen.moved > ticks, 'the game does not go on');
   },
-  /** Somebody who has never been here wakes with few skills, and the first pack brings one back. On a slow line the game waits for the votaries behind that pack while the skill is on its way, and then it comes. */
+  /** Somebody who has never been here sees the night first: everything climbs out, the bell fells them, takes his skills and fells him, and he wakes in the yard without a page, a loading screen or a long frame between the two. */
+  async night(page, note) {
+    await enter(page, '&strength=own');
+    // The longest frame of every second of the night, and what has been on the screen that does not belong there.
+    await page.evaluate(() => {
+      const seen = (window.__seen = { longest: 0, change: 0, at: 0, panels: [], waits: 0, bodies: new Set(), dark: '', dawn: [] });
+      let last = performance.now();
+      let world = __game.world;
+      let since = 9;
+      const tick = (now) => {
+        const ms = now - last;
+        last = now;
+        since = world === __game.world ? since + ms / 1000 : 0;
+        if (since < 1) seen.change = Math.max(seen.change, ms);
+        const { views } = __game;
+        // The last picture of the night with its HUD, and how the first second of the morning comes out of it.
+        if (world.director.night) seen.dark = `${views.veil} ${+views.hud.el.style.opacity}`;
+        else if (since < 1) seen.dawn.push(views.veil);
+        if (ms > seen.longest) [seen.longest, seen.at] = [ms, __game.world.time];
+        world = __game.world;
+        if (__game.panel !== null) seen.panels.push(__game.panel);
+        if (__game.loading < 1) seen.waits++;
+        const e = world.enemies;
+        if (world.director.night) for (let i = 0; i < e.cap; i++) if (e.life[i]) seen.bodies.add(e.type[i]);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const begins = await page.evaluate(() => { const { profile, world } = __game; return [profile.strength, world.hero.skills, world.director.night !== null]; });
+    ensure(`${begins}` === '0,255,true', `a first visit does not begin with the night: ${begins}`);
+    await shot(page, '01-night-begins');
+    // He strikes as somebody does who tries the keys: at the thick of them, with everything that he has.
+    const keys = ['KeyR', 'KeyE', 'KeyQ', 'Digit1'];
+    const strike = async (i) => {
+      const at = await page.evaluate(() => {
+        const { hero: h, enemies: e } = __game.world;
+        let best = -1;
+        for (let i = 0; i < e.cap; i++) if (e.life[i] === 1 && (best < 0 || Math.hypot(e.x[i] - h.x, e.z[i] - h.z) < Math.hypot(e.x[best] - h.x, e.z[best] - h.z))) best = i;
+        if (best < 0) return null;
+        const o = {};
+        __game.views.stage.cam.worldToScreen(e.x[best], 0.6, e.z[best], o);
+        return [o.x, o.y];
+      });
+      if (at) await page.mouse.click(...at, { button: i % 2 ? 'right' : 'left' });
+      if (i % 5 === 0) await page.keyboard.press(keys[(i / 5) % keys.length]);
+      await page.waitForTimeout(140);
+    };
+    const t = () => page.evaluate('__game.world.time');
+    let taken = false;
+    for (let i = 0; (await page.evaluate('__game.world.director.night.bell')) < 0; i++) {
+      await strike(i);
+      if (!taken && (await t()) > 10) { taken = true; await shot(page, '01-night-fight'); }
+      ensure((await t()) < 30, 'no bell rings');
+    }
+    const felled = await page.evaluate(() => { const { enemies, run } = __game.world; return [enemies.alive, run.kills]; });
+    const toll = (s) => until(page, `!__game.world.director.night || __game.world.director.night.bell >= ${s}`, 8000);
+    await toll(0.3);
+    await shot(page, '01-night-toll');
+    await toll(1.9);
+    await page.keyboard.press('KeyR');
+    await page.waitForTimeout(100);
+    const words = await page.evaluate(() => [document.querySelector('.hud-proc').textContent, document.querySelector('.hud-skip').hidden]);
+    ensure(`${words}` === 'The bell has taken it,true', `a skill that the bell took says "${words}"`);
+    await shot(page, '01-night-taken');
+    await toll(3.2);
+    await shot(page, '01-night-falls');
+    const fallen = await page.evaluate(() => { const { hero: h, director: d } = __game.world; return [h.dead, h.skills, d.night.stroke, __game.panel]; });
+    ensure(`${fallen}` === '1,193,3,', `the bell does not fell him: ${fallen}`);
+    await until(page, '!__game.world.director.night', 8000);
+    await page.waitForTimeout(1000);
+    await shot(page, '01-night-wakes');
+    const wakes = await page.evaluate(() => { const { profile: p, world: w } = __game; return { strength: p.strength, skills: w.hero.skills, mode: w.director.mode, gold: p.gold, xp: p.xp, kills: w.run.kills, dead: w.hero.dead, saved: JSON.stringify(localStorage).includes('193') }; });
+    const seen = await page.evaluate(() => ({ ...__seen, longest: Math.round(__seen.longest), at: +__seen.at.toFixed(1), change: Math.round(__seen.change), bodies: [...__seen.bodies].sort() }));
+    note('felled by him and by the bell', [felled[1], felled[0]]);
+    note('frames ms', { longest: seen.longest, at: seen.at, change: seen.change });
+    note('bodies', seen.bodies);
+    ensure(JSON.stringify(wakes) === JSON.stringify({ strength: 193, skills: 193, mode: 'campaign', gold: 0, xp: 0, kills: 0, dead: 0, saved: true }), `he does not wake as somebody new: ${JSON.stringify(wakes)}`);
+    ensure(seen.panels.length === 0 && seen.waits === 0, `a page or a loading screen in the night: ${seen.panels[0]} ${seen.waits}`);
+    ensure(seen.dark === '1 0', `the worlds change in the light, veil and HUD ${seen.dark}`);
+    ensure(seen.dawn.every((v, i) => i === 0 || v <= seen.dawn[i - 1]) && seen.dawn.at(-1) === 0, `the morning flickers: ${seen.dawn.map((v) => v.toFixed(2))}`);
+    ensure(!(await page.evaluate(() => document.querySelector('.hud-log').textContent)).includes('fallen'), 'the log of the morning speaks of a fall');
+    ensure(seen.change < 100, `the change from the night to the day takes a frame of ${seen.change} ms`);
+    ensure(felled[1] > 20 && felled[0] > 0, `he felled ${felled[1]} and the bell ${felled[0]}`);
+    await enter(page, '&strength=own');
+    ensure((await page.evaluate('__game.world.director.night')) === null, 'the night comes again after he has seen it');
+  },
+  /** Somebody who has never been here wakes with few skills, and the first pack brings one back. The line is slow: in the night only husks come, and nobody waits for the others, also when he skips it. Later the game waits for the votaries behind the first pack while the skill is on its way, and then it comes. */
   async waking(page, note) {
     let send;
     const sent = new Promise((done) => { send = done; });
@@ -165,10 +251,18 @@ const CHECKS = {
       return a.reduce((n, v, k) => n + (Math.abs(v - b[k]) > 24 ? 1 : 0), 0);
     }, i);
     const strength = () => page.evaluate('__game.profile.strength');
-    ensure((await strength()) === 193, `a first visit begins with ${await strength()} and not with 193`);
+    await until(page, '__game.world.time > 5', 8000);
+    await shot(page, '01-waking-night');
+    const night = await page.evaluate(() => { const { enemies: e, director: d } = __game.world; return [__game.loading, d.night.bodies, [...e.life].every((v, i) => !v || e.type[i] === 0), e.alive]; }); // EnemyType.Husk
+    ensure(night[0] === 1 && night[1] === 1 && night[2] && night[3] > 5, `on a slow line the night is not only husks: ${night}`);
+    await page.keyboard.press('Escape');
+    await until(page, '!__game.world.director.night', 3000);
+    ensure((await strength()) === 193 && (await page.evaluate('__game.panel')) === null, `after the night he has ${await strength()} and not 193`);
+    // Whoever skipped the bell sees his squares go out now.
+    await page.waitForTimeout(900);
     const caps = [await cap(0), await cap(4), await cap(5)];
     ensure(caps[0] === 0 && caps[2] === 0 && caps[1] > 100, `the keys of missing skills are painted: ${caps}`);
-    await page.waitForTimeout(2300);
+    await page.waitForTimeout(1700);
     await shot(page, '01-waking');
     ensure((await line()).endsWith('Walk'), `nobody tells him how to walk: "${await line()}"`);
     await page.keyboard.down('KeyW');

@@ -32,7 +32,8 @@ export function stepWorld(w: World, input: HeroInput, dt: number): void {
   stepLoot(w, dt);
   stepBreakables(w, dt);
   stepDirector(w, dt);
-  if (w.hero.skills !== FULL) stepWaking(w, dt);
+  // What the bell takes does not come back in the same night.
+  if (w.hero.skills !== FULL && !w.director.night) stepWaking(w, dt);
   stepBells(w, input, dt);
   stepContract(w, dt);
   stepFallen(w);

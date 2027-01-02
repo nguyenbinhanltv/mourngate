@@ -198,7 +198,7 @@ export const CUES: readonly CueDef[] = [
   cue('gate.close', 'impact', -5, { variations: 1, cooldownMs: 400, maxConcurrent: 2, pitchJitter: 0.02, priority: 75, duck: [-4, 0.4, 0.8] }),
 
   // Standing bells. A rule may toll three times a second, so its toll is short; its own pitch tells which bell it is.
-  cue('bell.wake', 'impact', -7, { variations: 1, channels: 2, spatial: false, cooldownMs: 600, maxConcurrent: 1, pitchJitter: 0, priority: 93, duck: [-5, 1, 1.4] }),
+  cue('bell.wake', 'impact', -7, { variations: 1, channels: 2, spatial: false, cooldownMs: 600, maxConcurrent: 3, pitchJitter: 0, priority: 93, duck: [-5, 1, 1.4] }),
   cue('bell.toll', 'impact', -10, { variations: 2, cooldownMs: 70, maxConcurrent: 3, pitchJitter: 0.012, priority: 60 }),
   cue('bell.last', 'ui', -15, { cooldownMs: 400, maxConcurrent: 1, pitchJitter: 0, priority: 86 }),
   cue('bell.end', 'ui', -11, { cooldownMs: 600, maxConcurrent: 1, pitchJitter: 0, priority: 88 }),
@@ -297,6 +297,11 @@ export const ALL_THERE = { rate: 1.75, gain: 1.2 } as const;
 /** Speed and loudness of the tap with 1, 2 and 3 seconds left: it sinks and swells, or nobody hears it in a fight. */
 export const LAST_RATE = [0.88, 0.94, 1] as const;
 export const LAST_GAIN = [2, 1.7, 1.4] as const;
+
+/** Loudness and speed of the strokes in the night (Ev.Toll): one far away, as low as the last of them, and the three that come down to it. They ring over a fight of 30 bodies, so they are far louder than a standing bell. */
+export const STROKES = [[0.9, 0.6], [2.2, 0.8], [2.5, 0.7], [3, 0.6]] as const;
+/** Seconds from the last of them to his own fall: first the bell is heard. */
+export const FALL_AFTER = 0.3;
 
 /** What a contract borrows from the Coffinwright, by ContractKind: his sounds are loaded in his own yard only. Here they are softer. */
 export const CONTRACT_SOUNDS: readonly (readonly number[])[] = [[], [Q.nail, Q.lid], [Q.reel, Q.pull], [Q.lid]];

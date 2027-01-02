@@ -1,14 +1,15 @@
-// The first campaign of a new hero (docs/first-ten-minutes.md): when each skill comes back, and how often he falls on the way.
-// pnpm exec tsx tests/first-report.ts [--seeds 12] [--whole] [--blows 0.75] [--bodies 6] [--strength 193]
-// By default it stops at the undercroft; --whole plays to the end. --strength 255 is the beginning of a hero who has everything.
-// "newcomer" is a model and no person: the bot with everything a quarter of a second late, one evade in four, skills in six of ten seconds, short stops.
+// The night before a new hero wakes, and his first campaign (docs/first-ten-minutes.md): when each skill comes back, and how often he falls on the way.
+// pnpm exec tsx tests/first-report.ts [--seeds 12] [--night | --whole] [--blows 0.75] [--bodies 6] [--strength 193]
+// By default it stops at the undercroft; --night plays the night alone, --whole to the end. --strength 255 is the beginning of a hero who has everything.
+// "newcomer" is a model and no person (tests/clumsy.ts), "nobody" touches no key. Times of the campaign count from the waking.
 import { Ev } from '@/game/core/events';
-import { LootKind, Slot } from '@/game/core/ids';
-import { Rng } from '@/game/core/rng';
-import type { Bot } from '@/game/sim/bot';
+import { LootKind } from '@/game/core/ids';
+import { createBot } from '@/game/sim/bot';
 import { WAKE } from '@/game/sim/tuning';
 import { newcomer } from '@/game/systems/profile';
 import { WAKING } from '@/game/systems/strength';
+import { clumsy } from './clumsy';
+import { idle, nightWorld, recordNight } from './sim-night';
 import { Play } from './sim-play';
 
 const args = process.argv.slice(2);
@@ -16,37 +17,21 @@ const num = (k: string, d: number): number => (args.includes(`--${k}`) ? Number(
 const whole = args.includes('--whole');
 (WAKE as { blows: number }).blows = num('blows', WAKE.blows);
 
-/** Frames between a thought and the hand that follows it. */
-const LATE = 15;
-export function clumsy(seed: number): (bot: Bot) => Bot {
-  const rng = new Rng(seed * 77 + 5);
-  const thoughts: { moveX: number; moveZ: number; aimX: number; aimZ: number; held: number; pressed: number }[] = [];
-  const mood = { at: 0, v: 0 };
-  const evades = { at: 0, ok: false };
-  return (bot) => (w, input) => {
-    bot(w, input);
-    if (w.time > mood.at) Object.assign(mood, { v: rng.range(0, 1), at: w.time + 1 });
-    if (w.time > evades.at) Object.assign(evades, { ok: rng.range(0, 1) < 0.25, at: w.time + 0.6 });
-    if (mood.v < 0.4) {
-      input.held &= WAKING;
-      input.pressed &= WAKING;
-    }
-    if (!evades.ok) input.pressed &= ~(1 << Slot.Evade);
-    const { moveX, moveZ, aimX, aimZ, held, pressed } = input;
-    thoughts.push({ moveX, moveZ, aimX, aimZ, held, pressed });
-    Object.assign(input, thoughts.length > LATE ? thoughts.shift() : { moveX: 0, moveZ: 0, held: 0, pressed: 0 });
-    if (mood.v > 0.9) input.moveX = input.moveZ = input.held = 0;
-  };
-}
-
-const NAMES = ['basic', 'core', 'tactical', 'guard', 'ultimate', 'swap'];
+const NAMES = ['basic', 'core', 'tactical', 'guard', 'ultimate', 'swap', 'evade'];
 const middle = (l: readonly number[]): string => {
   const s = [...l].sort((a, b) => a - b);
   const at = (q: number): string => s[Math.min(s.length - 1, Math.floor(s.length * q))]!.toFixed(0);
   return s.length ? `${at(0.5)} (${at(0.1)}-${at(0.9)})` : '-';
 };
 
-for (const who of ['bot', 'newcomer']) for (const classId of [0, 1]) {
+for (const who of ['bot', 'newcomer', 'nobody']) for (const classId of [0, 1]) {
+  const nights = Array.from({ length: num('seeds', 12) }, (_, i) => recordNight(nightWorld(classId, i + 1), who === 'nobody' ? idle : who === 'bot' ? createBot() : clumsy(i + 1)(createBot())));
+  const used = NAMES.map((name, slot) => [name, nights.filter((n) => n.skills.includes(slot)).length] as const).filter(([, n]) => n > 0).map(([name, n]) => `${name} ${n}`);
+  console.log(`night, ${who}, class ${classId}: the bell at ${middle(nights.map((n) => n.strokes[0]!))} s, kills ${middle(nights.map((n) => n.kills))}, alive ${middle(nights.map((n) => n.alive))}, most ${Math.max(...nights.map((n) => n.most))}, nobody there for ${middle(nights.map((n) => n.empty))} s`);
+  console.log(`  life at the bell ${middle(nights.map((n) => n.life * 100))} %, least ever ${(Math.min(...nights.map((n) => n.least)) * 100).toFixed(0)} %, metres from the door ${middle(nights.map((n) => n.away))}, used: ${used.join(', ') || 'nothing'}`);
+}
+
+for (const who of args.includes('--night') ? [] : ['bot', 'newcomer']) for (const classId of [0, 1]) {
   const seeds = Array.from({ length: num('seeds', 12) }, (_, i) => i + 1);
   const at = new Map<string, number[]>();
   let [won, yard, all] = [0, 0, 0];

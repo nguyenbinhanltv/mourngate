@@ -8,10 +8,10 @@ import { staysInWeb } from '../render/web';
 import { U } from '../render/uniforms';
 import { BossMode, SCRIPTS, Web } from '../sim/boss';
 import { GroupState } from '../sim/director';
-import { ANSWER, BELL, BOSS, CANDLES, ENEMIES, LEAP, NAIL, SKILLS, WAKE, WRIGHT_AI } from '../sim/tuning';
+import { ANSWER, BELL, BOSS, CANDLES, ENEMIES, LEAP, NAIL, NIGHT, SKILLS, WAKE, WRIGHT_AI } from '../sim/tuning';
 import { CONTRACT_GROUP, type World } from '../sim/world';
 import { FULL } from '../systems/strength';
-import { E, Particles, R } from './particles';
+import { E, Particles, R, TOLLS } from './particles';
 import { PRESETS } from './presets';
 import { STORM_FADE } from './presets/starlesswinter';
 import footring, { RING_SIZE } from './presets/footring';
@@ -44,6 +44,10 @@ const LID_SHUTS = WRIGHT_AI.deathShakes[1];
 const CALL_REACH = { struck: 5.5, over: 2.4 } as const;
 /** The ring that closes on the hero when he has gathered all of the dead he has room for: from how far, metres, and how long it takes. */
 const ALL_THERE = { radius: 3.2, seconds: 0.45 } as const;
+/** The ring of a stroke in the night: in so many seconds it is where the rules say (NIGHT.front), and how bright the first is, which fells them all, and the other two. It is the white of ash: brighter it would be a flood of light without an edge. */
+const STROKE = { seconds: 1.5, first: 0.26, gain: 0.17 } as const;
+/** The five skills that the bell takes out of him, one with each square that goes out on the bar (ui/hud.ts): seconds from one to the next and to the bell, tongues a second, and metres that they rise and spread on the way. */
+const THEFT = { skills: 5, apart: 0.12, flight: 0.75, rate: 110, arc: 1.3, spread: 1.1 } as const;
 /** Where the dead of a bell climb out: the ring closes to a bit less than half of this, metres. */
 const RISE_SIZE = 0.85;
 /** Reach of the candlelight that leaves the nailed coffin, metres. */
@@ -557,6 +561,15 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     start('bellcall', p);
   };
 
+  /** The bell of the night: one ring runs out from it, in the white of ash and as fast as it fells them, with what lies on the ground. */
+  const stroke = (e: GameEvent): void => {
+    const { thin, mote } = TOLLS[BellRule.Dead]!;
+    particles.ring(thin, e.x, 0.05, e.z, e.v, STROKE.seconds, 0, (e.a === 1 ? STROKE.first : STROKE.gain) * lerp(0.5, 1, U.flashes.value));
+    emitRing(mote, e.x, 0.2, e.z, 2, 40, 1, 0.1, 1.2);
+    emitRing(E.dust, e.x, 0.1, e.z, 2, 24, 1, 0.1, 1.6);
+    stage.lights.flash(e.x, 2.2, e.z + 0.8, BELL_LIGHT[BellRule.Dead]!, 42 * U.flashes.value, 14, 1.1);
+  };
+
   /** Bell of the Dead: how many he had gathered a frame ago. */
   let gathered = 0;
   /** The last one he has room for is there: a ring closes on him. That is the moment he waits for, and his flames drown among the bodies of a fight. */
@@ -645,6 +658,40 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       // Spread over the way of this frame, or a slow machine would show beads.
       const p = clamp01((t - (dt * i) / trail) / WAKE.flight);
       burn(lerp(x, h.x, p), FLAME.height + FLIGHT.arc * 4 * p * (1 - p), lerp(z, h.z, p), 1);
+    }
+  };
+  /** Where he stood when each of them left him, and tongues that are due. */
+  const leftAt = new Float32Array(THEFT.skills * 2);
+  let taken = 0;
+  let owedTheft = 0;
+  /** With the second stroke they fly to the bell, the same flames that he will see again over the packs. */
+  const watchTheft = (w: World, dt: number): void => {
+    const n = w.director.night;
+    if (!n || n.stroke < 2) return void (taken = 0);
+    const t = n.bell - NIGHT.apart;
+    if (t > THEFT.skills * THEFT.apart + THEFT.flight) return;
+    for (; taken < THEFT.skills && t >= taken * THEFT.apart; taken++) {
+      leftAt[taken * 2] = w.hero.x;
+      leftAt[taken * 2 + 1] = w.hero.z;
+      particles.emit(E.holyMote, w.hero.x, 1.1, w.hero.z, 8, 0, 1, 0, 1);
+    }
+    owedTheft += dt * THEFT.rate;
+    const trail = Math.floor(owedTheft);
+    owedTheft -= trail;
+    for (let k = 0; k < taken; k++) {
+      const x = leftAt[k * 2]!;
+      const z = leftAt[k * 2 + 1]!;
+      const dx = n.from.x - x;
+      const dz = n.from.z - z;
+      const aside = ((k % 2 ? 1 : -1) * Math.ceil(k / 2) * THEFT.spread) / Math.max(1, Math.hypot(dx, dz));
+      for (let i = 0; i < trail; i++) {
+        const p = (t - k * THEFT.apart - (dt * i) / trail) / THEFT.flight;
+        if (p < 0 || p > 1) continue;
+        // They tear themselves away from him, slowly at first.
+        const way = p * p;
+        const bow = 4 * p * (1 - p);
+        burn(x + dx * way - dz * aside * bow, 1.1 + THEFT.arc * bow, z + dz * way + dx * aside * bow, 1);
+      }
     }
   };
   let burnt = 0;
@@ -778,6 +825,9 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         start('bosstoll', p);
         return;
       }
+      case Ev.Toll:
+        if (e.a > 0) stroke(e);
+        return;
       case Ev.BellRung:
         bellRing(e.x, e.z, e.b, CALL_REACH.struck, 0);
         stage.lights.flash(e.x, 2.2, e.z + 0.8, BELL_LIGHT[e.b]!, 42, 11, 1.1);
@@ -940,6 +990,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       watchDead(w);
       watchFallen(w, dt);
       watchSkills(w, dt);
+      watchTheft(w, dt);
       for (let i = running.length - 1; i >= 0; i--) {
         const s = running[i]!;
         place(w, s);

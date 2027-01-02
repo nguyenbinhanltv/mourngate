@@ -66,6 +66,8 @@ export interface Stage {
   /** Screen-edge effects: 0..1 low-life vignette, 0..1 desaturation on death. */
   setHurt(v: number): void;
   setDeath(v: number): void;
+  /** 0..1: how dark the whole picture is. */
+  setVeil(v: number): void;
   /** Colour of the low-life edge, from the set of warning colours. */
   setWarnings(set: GameSettings['warnings']): void;
   resize(width: number, height: number): void;

@@ -4,10 +4,11 @@ import { Ev, HitFlag, type EvType } from '@/game/core/events';
 import { Affix, BellEnd, BellRule, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, EnemyType, LootKind, Purse, Rarity, Slot } from '@/game/core/ids';
 import { buttonFor } from '@/game/core/keys';
 import { freeEnemy } from '@/game/sim/enemies';
-import { BELL, CONTRACT, ENEMIES, SKILLS } from '@/game/sim/tuning';
+import { BELL, CONTRACT, ENEMIES, NIGHT, SKILLS } from '@/game/sim/tuning';
 import { SCRIPTS } from '@/game/sim/boss';
 import { createWorld } from '@/game/sim/create';
-import { ChestState, Encounter, GroupState, Notice, Objective } from '@/game/sim/director';
+import { createNight } from '@/game/sim/night';
+import { ChestState, createDirector, Encounter, GroupState, Notice, Objective } from '@/game/sim/director';
 import { Source } from '@/game/sim/ledger';
 import { BELL_CUT, BELL_WORDS, bellLine, STANDING_BELL } from '@/game/ui/bell-words';
 import { BOSS_WORDS } from '@/game/ui/boss-words';
@@ -15,7 +16,7 @@ import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-t
 import { beatLine, CONTRACT_MARK, CONTRACT_PAID, CONTRACT_ROWS, CONTRACT_WORDS, contractRows, HAULER_WAITS, lostLine, NAIL_WORDS, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from '@/game/ui/contract-words';
 import type { IsoCam } from '@/game/render/types';
 import type { Cursor } from '@/game/ui/cursor';
-import { calledFaintly, calledSlot, isSafeCamp, Meter } from '@/game/ui/hud';
+import { calledFaintly, calledSlot, isSafeCamp, Meter, oneLess } from '@/game/ui/hud';
 import { legendOf } from '@/game/ui/minimap';
 import { runDetail } from '@/game/run-detail';
 import { frameTint, ICON_IDS, iconName } from '@/game/ui/icons';
@@ -31,6 +32,7 @@ import type { Profile } from '@/game/systems/items';
 import { createProfile } from '@/game/systems/profile';
 import { createStats } from '@/game/systems/stats';
 import { FULL, WAKING } from '@/game/systems/strength';
+import { SkipSign } from '@/game/ui/skip';
 import { Toast, Toasts } from '@/game/ui/toasts';
 import type { World } from '@/game/sim/world';
 import { arena, dummy } from './sim-arena';
@@ -127,6 +129,14 @@ describe('names on the ground', () => {
     const { frame } = stage([[16, 11], [0, 3]]);
     const height = Math.ceil(2.4 * U);
     expect(frame().map(([, y]) => y).sort((a, b) => a - b)).toEqual([3, 11].map((z) => Math.round(540 + z * METRE - 1.2 * U - height / 2)));
+  });
+  it('name no chest and no anvil in the night, where neither opens', () => {
+    const { w, frame } = stage([]);
+    w.level = { ...w.level, stations: [{ kind: 'chest', x: w.hero.x + 1, z: w.hero.z }] };
+    expect(frame()).toHaveLength(1);
+    w.director = createDirector(w.level, 'night');
+    frame();
+    expect(frame()).toHaveLength(0);
   });
   it('are picked where they are drawn', () => {
     const { frame, cursor } = stage([[0, 12]]);
@@ -281,6 +291,16 @@ describe('message log', () => {
     find(LootKind.Gold, 5);
     find(LootKind.Material, 1, Rarity.Legendary);
     expect(shown()).toEqual(['+1,240 gold', '+2 ash', '+5 gold', '+1 grave sigil']);
+  });
+
+  it('says that he has fallen, and not in the night, where it was the bell', () => {
+    const level = buildMourngate();
+    for (const [w, said] of [[createWorld(level, createStats(), 1), ['You have fallen']], [createNight(level, createStats(), ClassId.Penitent, 1), []]] as const) {
+      const { log, shown } = setup();
+      w.events.push(Ev.HeroDeath);
+      log.onEvents(w, 1);
+      expect(shown()).toEqual(said);
+    }
   });
 
   it('keeps the newest six lines and lets them go after nine seconds', () => {
@@ -746,7 +766,7 @@ describe('the line of a hero who has just woken', () => {
       for (let t = 0; t < seconds - 1e-6; t += 0.05) said.update(w, 0.05);
       return said.line;
     };
-    const walk = (): void => { w.hero.x += 2; };
+    const walk = (): void => { w.hero.x += 2; w.hero.moving = 1; };
     const wakePack = (g: number): void => { w.director.groupState[g] = GroupState.Awake; };
     return { w, said, api, look, profile, play, walk, wakePack };
   }
@@ -883,6 +903,111 @@ describe('the line of a hero who has just woken', () => {
     seen.play(0.1);
     seen.api.panel = null;
     expect(seen.play(5, [Ev.LevelUp, 2])).toBe('');
+  });
+});
+
+describe('the line in the night', () => {
+  function night() {
+    const level = buildMourngate();
+    const w = createNight(level, createStats(), ClassId.Penitent, 1);
+    const profile = createProfile();
+    const look = new Look();
+    look.read(profile.settings, false);
+    const said = new Lead(document.createElement('div'), { panel: null, profile }, look);
+    said.enter(w);
+    const play = (seconds: number, ...events: [type: EvType, a?: number][]): string => {
+      for (const [type, a = 0] of events) w.events.push(type, a);
+      said.onEvents(w);
+      w.events.clear();
+      for (let t = 0; t < seconds - 1e-6; t += 0.05) said.update(w, 0.05);
+      return said.line;
+    };
+    const wake = (): void => {
+      const day = createWorld(level, createStats(), 1);
+      day.hero.skills = WAKING;
+      said.enter(day);
+      day.hero.hp = day.stats.maxHp;
+      for (let t = 0; t < 4; t += 0.05) said.update(day, 0.05);
+    };
+    return { w, said, play, wake };
+  }
+
+  it('tells whoever does nothing of five keys, each long enough to be read', () => {
+    const { play } = night();
+    expect(play(1.9)).toBe('');
+    expect(play(0.2)).toBe('W A S D: Walk');
+    expect(play(2.5)).toBe('W A S D: Walk');
+    expect(play(1)).toBe('Left mouse button: Strike');
+    expect(play(3)).toBe(`R: ${SKILLS[0]![Slot.Ultimate]!.name}`);
+    expect(play(4)).toBe('Space: Evade');
+    expect(play(4)).toBe(`Right mouse button: ${SKILLS[0]![Slot.Core]!.name}`);
+  });
+
+  it('says nothing to whoever does it all, and is silent as soon as the bell rings', () => {
+    const { w, play } = night();
+    w.hero.x += 3;
+    w.hero.moving = 1;
+    expect(play(4.5, [Ev.SkillCast, Slot.Basic], [Ev.SkillCast, Slot.Ultimate], [Ev.Evade])).toBe('');
+    expect(play(12)).toBe(`Right mouse button: ${SKILLS[0]![Slot.Core]!.name}`);
+    w.director.night!.bell = 0;
+    expect(play(0.1)).toBe('');
+    expect(play(4)).toBe('');
+  });
+
+  it('does not teach him in the morning what he has done in the night', () => {
+    const walked = night();
+    walked.w.hero.x += 3;
+    walked.w.hero.moving = 1;
+    walked.play(1);
+    walked.wake();
+    expect(walked.said.line).toBe('');
+    // Whom the crowd pushes about has not walked.
+    const stood = night();
+    stood.w.hero.x += 3;
+    stood.play(1);
+    stood.wake();
+    expect(stood.said.line).toBe('W A S D: Walk');
+  });
+});
+
+describe('the way out of the night', () => {
+  it('stands there after a moment, until the bell rings, and never in the campaign', () => {
+    let click = (): void => {};
+    const button = { hidden: false, append() {}, blur() {}, addEventListener: (_: string, f: () => void) => { click = f; } };
+    const create = vi.spyOn(document, 'createElement').mockReturnValueOnce(button as unknown as HTMLButtonElement);
+    const skipNight = vi.fn();
+    const look = new Look();
+    look.read(createProfile().settings, false);
+    const sign = new SkipSign({ append() {} } as unknown as HTMLElement, { skipNight }, look);
+    create.mockRestore();
+    const level = buildMourngate();
+    const w = createNight(level, createStats(), ClassId.Penitent, 1);
+    const night = w.director.night!;
+    const shown = (t: number, bell = -1): boolean => {
+      Object.assign(night, { t, bell });
+      sign.update(w);
+      return !button.hidden;
+    };
+    expect([shown(0), shown(NIGHT.asks), shown(20), shown(24, 0)]).toEqual([false, true, true, false]);
+    expect(shown(20)).toBe(true);
+    click();
+    expect(skipNight).toHaveBeenCalledOnce();
+    sign.update(createWorld(level, createStats(), 1));
+    expect(button.hidden).toBe(true);
+  });
+});
+
+describe('the squares of the bar', () => {
+  it('go out from the right when the bell takes the skills, and the basic one stays', () => {
+    const order: number[] = [];
+    for (let shown = FULL; shown !== WAKING;) {
+      const next = oneLess(shown, WAKING);
+      order.push(31 - Math.clz32(shown & ~next & 0xff));
+      shown = next;
+      if (order.length > 8) break;
+    }
+    expect(order.slice(0, 5)).toEqual([Slot.Core, Slot.Swap, Slot.Ultimate, Slot.Guard, Slot.Tactical]);
+    expect(oneLess(WAKING, WAKING)).toBe(WAKING);
   });
 });
 

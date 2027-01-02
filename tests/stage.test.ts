@@ -16,6 +16,10 @@ import { flicker, LIGHT_DEFAULTS, pickFixtures, PooledLighting, PooledLights } f
 import { MOODS, QUALITY, ResolutionGovernor, reveal } from '@/game/render/stage';
 import type { Stage } from '@/game/render/types';
 import { FIXTURES, FLASHES, POOL_COL, POOL_POS, U } from '@/game/render/uniforms';
+import { createNight } from '@/game/sim/night';
+import { NIGHT } from '@/game/sim/tuning';
+import { buildMourngate } from '@/game/systems/levels/mourngate';
+import { createStats } from '@/game/systems/stats';
 import { Views } from '@/game/views';
 import { arena } from './sim-arena';
 // @ts-expect-error plain JavaScript tool without types
@@ -353,20 +357,22 @@ describe('screen.mjs', () => {
 });
 
 describe('Views', () => {
-  interface Bench { views: Views; framing: number[]; sets: string[]; hurt: number[]; edges: string[]; cleared: () => number }
+  interface Bench { views: Views; framing: number[]; sets: string[]; hurt: number[]; edges: string[]; dark: number[]; shakes: number[]; cleared: () => number }
   const bench = (): Bench => {
     const framing: number[] = [];
     const sets: string[] = [];
     const hurt: number[] = [];
     const edges: string[] = [];
+    const dark: number[] = [];
+    const shakes: number[] = [];
     let blood = true;
     let cleared = 0;
     const setBlood = (on: boolean): boolean => on !== blood && ((blood = on), true);
-    const quiet = { setBlood, clear: () => void cleared++, update() {}, onEvents() {}, sync() {}, setHover() {}, setMix() {}, setColours: (s: string) => sets.push(s), hero: { x: 0, z: 0 }, cursor: { hoverEnemy: -1 } };
-    const cam = { setFraming: (v: number) => framing.push(v), update() {}, shake() {}, snap() {}, setShakeScale() {} };
-    const stage = { cam, backend: 'webgpu', quality: 'high', render() {}, setHurt: (v: number) => hurt.push(v), setWarnings: (s: string) => edges.push(s), setDeath() {}, setMood() {}, setQuality() {} };
+    const quiet = { setBlood, clear: () => void cleared++, update() {}, onEvents() {}, sync() {}, setHover() {}, setMix() {}, setColours: (s: string) => sets.push(s), setVeil() {}, lacks: (type: number) => type === EnemyType.Hauler, hero: { x: 0, z: 0 }, cursor: { hoverEnemy: -1 } };
+    const cam = { setFraming: (v: number) => framing.push(v), update() {}, shake: (v: number) => shakes.push(v), snap() {}, setShakeScale() {} };
+    const stage = { cam, backend: 'webgpu', quality: 'high', render() {}, setHurt: (v: number) => hurt.push(v), setWarnings: (s: string) => edges.push(s), setDeath() {}, setVeil: (v: number) => dark.push(v), setMood() {}, setQuality() {} };
     const make = Views as unknown as new (...parts: unknown[]) => Views;
-    return { views: new make(stage, null, null, quiet, quiet, quiet, quiet, quiet, quiet, quiet, quiet), framing, sets, hurt, edges, cleared: () => cleared };
+    return { views: new make(stage, null, null, quiet, quiet, quiet, quiet, quiet, quiet, quiet, quiet), framing, sets, hurt, edges, dark, shakes, cleared: () => cleared };
   };
 
   it('steps back for the boss in the frame in which he appears, and comes closer when he is gone', () => {
@@ -384,6 +390,35 @@ describe('Views', () => {
       views.frame(w, 1, 1 / 60, 1, false);
       expect(framing.at(-1)).toBe(CAMERA.framing.normal);
     }
+  });
+
+  it('goes dark with the night and comes back out of it in another world', () => {
+    const { views, framing, dark, shakes, cleared } = bench();
+    const w = createNight(buildMourngate(), createStats(), 0, 1);
+    const n = w.director.night!;
+    const look = (): void => { for (let k = 0; k < 20; k++) views.frame(w, 1, 1 / 60, 1, false); };
+    look();
+    expect([framing.at(-1), dark.at(-1)]).toEqual([CAMERA.framing.normal, 0]);
+    Object.assign(n, { stroke: 1, bell: 0 });
+    w.events.push(Ev.Toll, 1);
+    look();
+    expect(framing.at(-1)).toBe(CAMERA.framing.elite);
+    expect(shakes[0]).toBe(2);
+    Object.assign(n, { stroke: 3, bell: NIGHT.black });
+    look();
+    expect([framing.at(-1), dark.at(-1)]).toEqual([CAMERA.framing.camp, 1]);
+    const before = cleared();
+    const day = arena();
+    views.change(day);
+    expect(cleared()).toBeGreaterThan(before);
+    views.frame(day, 1, 0, 1, false);
+    expect(dark.at(-1)).toBe(1);
+    for (let k = 0; k < 31; k++) views.frame(day, 1, 1 / 60, 1, false);
+    expect(dark.at(-1)).toBe(0);
+  });
+
+  it('says whose models are there', () => {
+    expect(bench().views.bodies & 0b1111).toBe(0b1111 & ~(1 << EnemyType.Hauler));
   });
 
   it('breaks the floor open and lets it burn for Osmund, never under the web of Wystan', () => {

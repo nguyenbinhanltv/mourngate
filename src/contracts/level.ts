@@ -85,13 +85,18 @@ export interface EmberDef {
   groups: readonly string[];
 }
 
-/** For as long as he lacks something the pack `group` has no more than `bodies`. The first time he wakes his own body of ash lies at x, z. */
+/**
+ * For as long as he lacks something the pack `group` has no more than `bodies`. At x, z he stands in the night before
+ * (sim/night.ts), with his face to the door behind which the bell rings, and there his own body of ash lies when he wakes.
+ */
 export interface WakingDef {
   group: string;
   bodies: number;
   x: number;
   z: number;
   yaw: number;
+  bellX: number;
+  bellZ: number;
 }
 
 /** A bell the hero may ring once: it wakes a pack and lends him one rule for a while (docs/standing-bells.md). `rule` = BellRule. */

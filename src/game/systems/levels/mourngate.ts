@@ -50,7 +50,7 @@ const EMBERS: readonly EmberDef[] = [
  * With nothing but the basic skill eight husks cost a newcomer two thirds of his life, six cost a third. His own body lies
  * before the great door: the map leads him there without a word, and its strength reaches him with the pack that waits there.
  */
-const WAKING: WakingDef = { group: 'causeway', bodies: 6, x: -12.6, z: 13.6, yaw: NORTH };
+const WAKING: WakingDef = { group: 'causeway', bodies: 6, x: -12.6, z: 13.6, yaw: NORTH, bellX: -13, bellZ: 8.5 };
 
 export function buildMourngate(): LevelDef {
   const b = new LevelBuilder(

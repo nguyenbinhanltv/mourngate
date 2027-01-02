@@ -3,6 +3,7 @@ import { Ev } from '../core/events';
 import { LootKind, Slot } from '../core/ids';
 import { mouseName, SLOT_KEYS, type Action, type MouseButton } from '../core/keys';
 import { GroupState } from '../sim/director';
+import { isDecided, type NightState } from '../sim/night';
 import { SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { FULL } from '../systems/strength';
@@ -12,10 +13,18 @@ import { capWidth, drawCap, paintMouse } from './loot-labels';
 
 /** What he is told about a skill that he lacks, on the bar and in the tree. */
 export const NOT_BACK = 'It has not come back yet';
+/** And in the last moments of the night. */
+export const TAKEN = 'The bell has taken it';
 
 const WORDS: Partial<Record<Action, string>> = { up: 'Walk', basic: 'Strike', evade: 'Evade', potion: 'Drink', character: 'Character', skills: 'Skill tree' };
 /** Seconds: the longest stay of a line and the shortest in which it can be read, how long he may stand or not strike before he is told, and how long nobody is awake before he is asked to open a panel. */
 const WAIT = { stay: 12, read: 4, walk: 2, strike: 1.5, calm: 1.5 } as const;
+/** In the night: from which second on he is told what he has not done by himself. There is no time for more than what he will need or never forget. */
+const NIGHT_LINES: readonly (readonly [from: number, what: Action])[] = [[2, 'up'], [4, 'basic'], [5, 'ultimate'], [12, 'evade'], [16, 'core']];
+/** Seconds that a line of the night has at the least, if he does not do what it says. */
+const NIGHT_READ = 3;
+/** What he has done there and will not be asked for in the morning. Skills are named again, each when it comes back. */
+const KEPT: readonly Action[] = ['up', 'basic', 'evade', 'potion'];
 /** Share of his life below which the draught is worth a word. */
 const LOW = 0.4;
 /** Height of the painted caps with their shadow, room between two of them, and the cap of a stick, in units of the HUD. */
@@ -24,7 +33,7 @@ const CAPS = { h: 3, key: 2.1, gap: 0.35, edge: 0.5, mouse: 1.95, stick: 5.6 } a
 interface KeyCap { label: string; w: number; mouse?: MouseButton }
 
 /**
- * One line over the bar: a key and what it does. Only for a hero who woke without his skills, and only about what he has
+ * One line over the bar: a key and what it does. Only in the night and for a hero who woke without his skills, and only about what he has
  * not done yet, because nobody reads a page of controls and nobody wants to be taught what he already does. It stops
  * nothing and has to be closed by nobody: the line goes when the thing is done. Of an action without a key it says nothing.
  */
@@ -35,6 +44,7 @@ export class Lead {
   private readonly text = document.createElement('span');
   private d = 1;
   private on = false;
+  private night = false;
   /** What the line speaks of, null = there is none, and since how many seconds. */
   private up: Action | null = null;
   private age = 0;
@@ -74,7 +84,9 @@ export class Lead {
 
   enter(w: World): void {
     const h = w.hero;
-    this.on = h.skills !== FULL;
+    const known = this.night ? KEPT.filter((a) => this.done.has(a)) : [];
+    this.night = w.director.night !== null;
+    this.on = this.night || h.skills !== FULL;
     this.skills = h.skills;
     this.classId = h.classId;
     this.x = h.x;
@@ -82,6 +94,7 @@ export class Lead {
     this.time = this.walked = this.woken = this.fight = this.calm = 0;
     this.hurt = this.again = false;
     for (const list of [this.done, this.told, this.owed]) list.clear();
+    for (const a of known) this.done.add(a);
     this.hide();
   }
 
@@ -114,6 +127,7 @@ export class Lead {
     this.age += dt;
     this.time += dt;
     this.follow(w, dt);
+    if (w.director.night) return this.teach(w.director.night);
     if (h.classId !== this.classId) {
       this.classId = h.classId;
       if (this.up) this.paint();
@@ -128,9 +142,17 @@ export class Lead {
     if (next) this.show(next);
   }
 
+  /** Everything in half a minute, and silence as soon as the bell rings. */
+  private teach(n: NightState): void {
+    if (isDecided(n)) return this.hide();
+    if (this.up && this.age < NIGHT_READ) return;
+    for (const [from, what] of NIGHT_LINES) if (this.time >= from && !this.done.has(what) && !this.told.has(what)) return this.show(what);
+  }
+
   private follow(w: World, dt: number): void {
     const h = w.hero;
-    this.walked += Math.hypot(h.x - this.x, h.z - this.z);
+    // A crowd pushes him about, and that is not walking.
+    if (h.moving) this.walked += Math.hypot(h.x - this.x, h.z - this.z);
     this.x = h.x;
     this.z = h.z;
     if (this.walked > 1) this.done.add('up');

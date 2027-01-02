@@ -88,7 +88,8 @@ export class Count {
     const { director: { mode, victory }, events } = w;
     // A puppet is no fight.
     if (w.run.damage > 0 && mode !== 'yard') this.note('fight');
-    if (w.hero.dead) this.note('fall');
+    // The bell of the night fells everybody, and that tells nothing.
+    if (w.hero.dead && mode !== 'night') this.note('fall');
     if (mode === 'campaign') this.note('zone', w.level.zones[w.zone]?.id);
     const lacks = mode === 'campaign' && w.hero.skills !== FULL;
     if (lacks) this.note('waking', w.hero.dead ? 'fell' : 'begun');
