@@ -83,12 +83,12 @@ Changed after a look at the game:
 
 | | Time | Lives lost | Falls, all runs | Won | Clots a run | In soft wax |
 |---|---|---|---|---|---|---|
-| Tier 0, Penitent | 276 → 277 s | 2.20 → 2.15 | 0 → 0 | 40 of 40 | 0.60 | 2.7 s |
-| Tier 0, Rimebinder | 265 → 262 s | 2.17 → 2.09 | 0 → 0 | 40 of 40 | 0.03 | 0.1 s |
-| Tier 3, Penitent | 495 → 499 s | 9.49 → 9.69 | 32 → 42 | 40 of 40 | 0.60 | 5.6 s |
-| Tier 3, Rimebinder | 469 → 464 s | 6.08 → 5.85 | 14 → 11 | 40 of 40 | 0.05 | 0.3 s |
+| Tier 0, Penitent | 276 → 276 s | 2.20 → 2.16 | 0 → 0 | 40 of 40 | 0.60 | 2.8 s |
+| Tier 0, Rimebinder | 265 → 262 s | 2.17 → 2.11 | 0 → 0 | 40 of 40 | 0.03 | 0.1 s |
+| Tier 3, Penitent | 495 → 486 s | 9.49 → 9.20 | 32 → 31 | 40 of 40 | 0.63 | 4.8 s |
+| Tier 3, Rimebinder | 469 → 462 s | 6.08 → 5.92 | 14 → 10 | 40 of 40 | 0.05 | 0.3 s |
 
-On 120 other seeds the falls of the Penitent on tier 3 were 85 → 93, his time 479 → 478 s and his lives 9.03 → 8.94. So the exchange costs nothing that this many runs can show. It gives a room another look and another question.
+On 120 other seeds (`--from 41`) the falls of the Penitent on tier 3 were 85 → 90, his time 479 → 479 s and his lives 9.03 → 9.00. So the exchange costs nothing that this many runs can show. It gives a room another look and another question.
 
 A Clot is a rare sight here, and the Rimebinder hardly ever meets one: her frost sets the lumps, and her next blow breaks them.
 

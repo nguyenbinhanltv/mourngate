@@ -3,7 +3,7 @@ import { Color, GreaterDepth, Group, Mesh, Vector3, type Material } from 'three/
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUES } from '@/game/audio/cues';
 import { Ev } from '@/game/core/events';
-import { BellEnd, BellRule, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, ProjectileKind, Slot, Tier } from '@/game/core/ids';
+import { BellEnd, BellRule, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, ProjectileKind, Slot, Tier, WaxBeat, WaxFlag } from '@/game/core/ids';
 import { GREAT_ORDER } from '@/game/render/ahead';
 import { BELL_LIGHT } from '@/game/render/bell-look';
 import { CONTRACT_LIGHT } from '@/game/render/contract-glyph';
@@ -495,6 +495,28 @@ describe('standing bells', () => {
       vfx.update(w, DT);
       expect(vfx.heavy).toBe(0);
     }
+  });
+});
+
+describe('wax', () => {
+  it('throws up what it was made into: sparks and soot, pieces, drops, frost, and nothing when it turns by itself', () => {
+    const thrown = (a: number, lump: number, flags: number): unknown[] => {
+      const { vfx } = bench();
+      const emit = vi.spyOn(vfx.particles, 'emit');
+      const w = arena({ wax: [[-9, -9, 9, 9]] });
+      w.events.push(Ev.Wax, a, lump, 3, 0, 0, 0, 2, 0, flags);
+      vfx.onEvents(w);
+      return [...new Set(emit.mock.calls.map(([spec]) => spec))];
+    };
+    const { ByHero, Poured } = WaxFlag;
+    expect(thrown(WaxBeat.Out, 1, ByHero)).toEqual([E.ember, E.soot]);
+    expect(thrown(WaxBeat.Out, 1, 0)).toEqual([E.ember, E.soot]);
+    expect(thrown(WaxBeat.Off, 1, ByHero)).toContain(E.bone);
+    expect(thrown(WaxBeat.Soft, 0, Poured)).toEqual([E.wax]);
+    expect(thrown(WaxBeat.Soft, 0, ByHero)).toContain(E.smoke);
+    expect(thrown(WaxBeat.Set, 0, ByHero)).toContain(E.frostMote);
+    expect(thrown(WaxBeat.Merge, 1, 0)).toEqual([E.wax]);
+    for (const beat of [WaxBeat.Soft, WaxBeat.Set]) expect(thrown(beat, 1, 0)).toEqual([]);
   });
 });
 
