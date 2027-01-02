@@ -30,7 +30,7 @@ const ELITE_REACH = 13;
 /** How far beside the picture somebody is about to come into it, as a share of its half: he walks, and the camera steps back for the strong. */
 const BESIDE = 0.35;
 
-/** Metres of shake with each stroke of the bell in the night, the first one from far away. */
+/** How hard the camera shakes with each stroke of the bell in the night, by CAMERA.shakeAmp. The one from far away does not shake it. */
 const TOLL_SHAKE = [0, 2, 3, 4] as const;
 /** Seconds until the dark of the night has lifted from the morning. */
 const DAWN = 0.5;

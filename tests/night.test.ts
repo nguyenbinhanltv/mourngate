@@ -3,7 +3,8 @@ import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
 import { EnemyType, Life } from '@/game/core/ids';
 import { createBot } from '@/game/sim/bot';
-import { createNight, isOver, leaveNight } from '@/game/sim/night';
+import { placeHero } from '@/game/sim/hero';
+import { createNight, isOver, leaveNight, wakeFrom } from '@/game/sim/night';
 import { stepWorld } from '@/game/sim/step';
 import { NIGHT } from '@/game/sim/tuning';
 import { createInput, type World } from '@/game/sim/world';
@@ -79,6 +80,19 @@ describe('the night before he wakes', () => {
     }
   });
 
+  it('fells each of them when the ring passes, and nobody before', () => {
+    const w = nightWorld(0, 3);
+    const late: number[] = [];
+    playNight(w, idle, (_, events) => {
+      const { from, bell } = night(w);
+      for (const e of events) if (e.type === Ev.EnemyDeath) late.push(bell * NIGHT.front - Math.hypot(e.x - from.x, e.z - from.z));
+    });
+    expect(late.length).toBeGreaterThan(10);
+    expect(Math.min(...late)).toBeGreaterThan(-0.01);
+    // Not later than one step, and those who climb out just then a little after.
+    expect(Math.max(...late)).toBeLessThan(NIGHT.front * 0.3);
+  });
+
   it('rings once from far away before that, so that he knows the sound', () => {
     const heard: [number, number][] = [];
     const w = nightWorld(0, 5);
@@ -106,6 +120,19 @@ describe('the night before he wakes', () => {
       return state(p.w);
     };
     expect(morning(true)).toBe(morning(false));
+  });
+
+  it('lays his own dead where he fell, unless that was far from the door', () => {
+    for (const [away, found] of [[NIGHT.hold - 1, true], [NIGHT.hold + 1, false]] as const) {
+      const { w: day } = new Play({ classId: 0, seed: 2, profile: { ...newcomer(), strength: WAKING } });
+      const { x: wasX, z: wasZ } = day.fallen;
+      const w = nightWorld(0, 2);
+      const at = { x: night(w).x, z: night(w).z + away };
+      placeHero(w, at.x, at.z, 0);
+      w.hero.dead = 1;
+      wakeFrom(w, day);
+      expect([day.fallen.x, day.fallen.z]).toEqual(found ? [at.x, at.z] : [wasX, wasZ]);
+    }
   });
 
   it('goes the same way again with the same seed and the same hands', () => {

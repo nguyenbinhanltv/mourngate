@@ -293,6 +293,16 @@ describe('message log', () => {
     expect(shown()).toEqual(['+1,240 gold', '+2 ash', '+5 gold', '+1 grave sigil']);
   });
 
+  it('says that he has fallen, and not in the night, where it was the bell', () => {
+    const level = buildMourngate();
+    for (const [w, said] of [[createWorld(level, createStats(), 1), ['You have fallen']], [createNight(level, createStats(), ClassId.Penitent, 1), []]] as const) {
+      const { log, shown } = setup();
+      w.events.push(Ev.HeroDeath);
+      log.onEvents(w, 1);
+      expect(shown()).toEqual(said);
+    }
+  });
+
   it('keeps the newest six lines and lets them go after nine seconds', () => {
     const { log, find, shown } = setup();
     for (let i = 0; i < 8; i++) log.say(`line ${i}`, '#fff');
