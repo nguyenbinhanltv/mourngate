@@ -87,6 +87,17 @@ A Clot is a rare sight here, and the Rimebinder hardly ever meets one: her frost
 
 **Cost:** `stepWax` takes 0.0006 ms with a full pool. Nothing is allocated. 40 pools are one draw more, and the first one compiles nothing.
 
+**Forty enemies, against the game before the wax (m).** Both versions open in one browser, 1920 x 1080, taking turns of 60 frames, ten each:
+
+| | Draws | CPU, median | Frame, median |
+|---|---|---|---|
+| WebGPU, 40 of the old four, before → now | 124 → 125 | 0.70 → 0.80 ms | 2.1 → 2.4 ms |
+| the same, pages opened in the other order | 123 → 123 | 2.80 → 2.80 ms | 13.6 → 13.6 ms |
+| WebGL 2, the same 40 | 192 → 192 | 0.40 → 0.40 ms | 1.7 → 1.7 ms |
+| now with 34 Taperlings, 3 Clots, 3 others and 20 pools: WebGPU, WebGL 2 | 122, 190 | 0.60, 0.40 ms | 1.8, 1.6 ms |
+
+The graphics chip changes its clock, so a frame takes 2 ms in one run and 14 in the next; only numbers of one row can be compared. What the wax costs a fight without wax is between nothing and 0.3 ms. A hall of wax is cheaper than one of the old four, which have more triangles. A floor with wax holds 39 MB more on the graphics chip (1,010 → 1,049).
+
 ## 5. Bodies and sounds
 
 **Bodies.** `tools/blender/characters/taperling.py` and `clot.py` (looks in `art-bible.md`, section 3). 4,604 and 8,552 triangles, 0.53 and 0.93 MB, fetched only for a floor with wax works, both before the first step on it: a Clot is on no list of spawns (`WAXEN` in `views.ts`).
@@ -103,7 +114,7 @@ What changed after looking at it in the game, six rounds beside all the others, 
 * So the Clots were filmed with the candles felled by hand and the hero standing still until three had risen. Each is a heap of candles at once, and its circle is easy to read. Three side by side run into one mass: one sees that it is many, but not how many.
 * Beside fire the tallow of a Clot turns the colour of flesh. It stays far from the red of danger, so it was left.
 
-**Sounds.** Sixteen, out of `scripts/bake-audio.ts` like all others, 0.17 MB, in a group of their own (`wax` in `audio/cues.ts`) that is fetched only where wax lies.
+**Sounds.** Sixteen, out of `scripts/bake-audio.ts` like all others, 42 files with 0.18 MB, in a group of their own (`wax` in `audio/cues.ts`) that is fetched only where wax lies.
 
 | | When | Level |
 |---|---|---|
@@ -111,10 +122,12 @@ What changed after looking at it in the game, six rounds beside all the others, 
 | `wax.out` | the hero has put out a wick: a snap and a hiss | over the blows, because it is what he should learn |
 | `wax.shatter`, `wax.set`, `wax.thaw` | he breaks, freezes, melts wax | below the blow that did it |
 | `step.wax` | he walks in soft wax: dull, and a short suck when the boot comes out | like other steps. It says "slow" before he has seen why |
-| `enemy.taperling.*` | a wick that spits; no voice | the quietest enemy, there are eight |
+| `enemy.taperling.*` | a wick that spits; no voice | the quietest enemy, because up to 21 of them come at once |
 | `enemy.clot.*`, `impact.tallow` | three throats full of wax, a wet slam; a blow into it is dull | like the Hauler |
 
 What the floor does by itself stays silent, but for the merge: pools that set and wicks that burn out alone ask nothing of him.
+
+(o) The levels are measured and the spectra looked at. **No person has listened to these sounds yet**, and that has to happen before the mix is called right.
 
 ## 6. The way on
 
