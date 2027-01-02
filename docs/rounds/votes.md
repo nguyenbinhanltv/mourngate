@@ -571,3 +571,39 @@ in what is cut into it. Small broken stones keep less than half of theirs; under
 | together | 28 to 0, 14 the same | 21 times before ("blank pale slabs look pasted on"), none after: **kept** |
 
 Two versions went before, seen by nobody else. The first took over where the snow lies, but not its texture and light: the medallion came out whiter than before. The second took over everything, and slab and medallion were gone.
+
+## Round 40: the whole build against the one before round 31
+
+Eighteen stills of nine kinds of scene and four films of eight pictures, 50 ms apart, at places and in fights that no round had looked at (seeds 81 to 85), three judges, one pair twice the same; the older side is `145bd62`.
+Left out before the vote: three pairs that differ in fewer than 800 pixels (both walks in the crypt, one core skill) and one fight that had taken another course. No switch hangs on this vote.
+
+| | Votes | Defect seen |
+|---|---|---|
+| ten rounds against none | 36 to 0, 30 the same | 30 times before, 0 after |
+
+The judges have 11, 11 and 14 to 0. Everybody prefers the new side with Osmund, with the Cantor, with Wystan and in the fights in the snow (6 to 0 each); the halls have 9 to 0 and 9 the same, the fights in the crypt 3 to 0 and 6
+the same. What they name on the old side are pale flat discs in the floor (round 39) and red rings around the globes of life, which read like a warning (round 35). On foot in the snow, with a pack and in the film of the
+ultimate they see no difference.
+
+Sorting the pictures showed a fault of round 39 first: in the yard of the campaign the large medallion under the snow was olive green between grey stone. What is carved there is grey like the stone around it now.
+
+`drift.mjs` was over its limit in one value: `hall-walk` had 15.9 % more fine detail than the first build, limit 15. It looked at two halls, and what lies about in an undervault is dealt out anew whenever its rules change.
+Over eight halls it is 12.7 %: 10.5 % came before round 31, about 2 % since, from the carpet, the floor of the chasm and loose things. It measures eight halls of that scene now, and the first build (`659c0d6`) was photographed
+again for its new start values. **The limits are the same.**
+
+### Beside it: how the heroes carry their weapons when they run
+
+The owner asked for it: round 16 had mended fingers and wrist, not the arm. The sword trails low behind the hip and the staff stands upright in front of the chest, both in an arm that does not move. Two other ways for each,
+filmed from standing into the run (`stride`) at places that nobody had looked at, three judges each time, one pair twice the same. The second and third vote show all eight directions, the first showed five and the stop.
+
+| | Votes | Defect seen |
+|---|---|---|
+| sword up over the shoulder (five directions and the stop) | 12 to 3, 3 the same | 2 times before, 0 after |
+| the same, its flat turned to the camera, all eight directions | 11 to 9, 4 the same | 3 times before, 2 after (both heroes) |
+| sword over the shoulder, nearly level | 9 to 8, 7 the same | none |
+| staff level at his side | 0 to 8, 10 the same | |
+| staff slanted beside him | 1 to 3, 20 the same | |
+
+All of them **dropped**, and the heroes run as before. What the judges say is the same in every vote: running to the left and towards the viewer the trailing sword is gone behind body and cloak, in the other directions it is
+calm and easy to read, while over the shoulder it is always there but looks stiff, and it flies up when he sets off. A blade that climbs at 34 degrees points at the camera when he runs away; that is why the first vote, which
+left those directions out, was wrong. Not tried: the old way with an arm that swings. The choice is with the owner (`queue.md`).

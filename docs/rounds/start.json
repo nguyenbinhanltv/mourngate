@@ -28,11 +28,11 @@
   "black": 0.186
  },
  "hall-walk": {
-  "mean": 61.74,
-  "contrast": 116.5,
-  "detail": 7.174,
-  "edges": 5.315,
-  "black": 0.075
+  "mean": 66.559,
+  "contrast": 96.625,
+  "detail": 6.669,
+  "edges": 5.114,
+  "black": 0.063
  },
  "hall-fight": {
   "mean": 68.632,

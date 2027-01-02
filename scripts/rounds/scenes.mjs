@@ -23,6 +23,7 @@ export const SCENES = {
   flight: 'the shots of the second hero on their way into a pack (film it): 1 and 2 one bolt, 3 and 4 the three of the last cast, 5 to 8 the star; odd seeds in the crypt, even ones in the snow',
   blast: 'fire has just struck the ground in a pack, and the next warning lies over it: 1 and 4 a falling stone, 2 and 5 a heavy blow, 3 and 6 lightning; odd seeds on snow, even ones in the crypt',
   hands: 'the hero nearer than the game ever shows him, for what his hands do; odd seeds the first hero, even ones the second: 1 and 2 he stands, 3 and 4 he runs, 5 and 6 the basic attack, 7 and 8 the core skill, 9 to 15 he stands with each of the other weapons',
+  stride: 'the hero starts to run on open snow and runs on, seen whole and from near (film it, 16x50): odd seeds the first hero, even ones the second; 1 and 2 away to one side, and every two seeds on an eighth of a turn further; 17 and 18 he runs and then stops, 19 to 25 he runs with each of the other weapons, as in `hands`, from 27 on again as from 1 on, in other places',
   warned: 'an enemy has announced a blow, halfway to it: 1 and 2 the cone of Osmund, 3 and 4 that of Wystan, 5 and 6 that of a hauler on snow, 7 and 8 in the crypt; 9 a circle and 10 a lane of Osmund, 11 a lane of Wystan, to compare',
   cracks: 'the floor a moment after a heavy blow: 1 and 2 the bell of Osmund in his choir, 3 and 4 his chains, 5 and 6 the lid of Wystan; 7 the bell on snow, 8 in the crypt, 9 and 10 the nails of the first hero; 11 the bell in the crypt from its first moment on (film it)',
   life: 'globes of life and a flask lie in a pack: odd seeds in the crypt, even ones in the snow; 3 and 4 with a red warning beside them, 5 and 6 near enough to see what they are, 7 and 8 the hero is hurt and they come to him (film it); from 9 on as 1 and 2',
@@ -143,6 +144,8 @@ export async function stageScenes() {
   const fights = (mood) => level.spawns.filter((s) => moodAt(s.x, s.z) === mood);
   const pickOf = (all, seed) => all[((seed * 5 + 1) * 7) % all.length];
 
+  /** All but the two that they begin with; odd places for the first hero, even ones for the second. */
+  const WEAPONS = ['flail_censer', 'orb_umbral', 'warhammer', 'scythe_choir', 'falchion', 'mace_nail', 'mace_nail'];
   /** The hero walks for a moment, so that he is seen in the pose the player sees most. */
   const walk = (seed) => {
     const a = seed * 2.4;
@@ -412,12 +415,30 @@ export async function stageScenes() {
       cam.wantZoom = 0.3;
       visit(at.x, at.z, 0.5);
       // He carries what the profile says, and that stays as it is: the other weapons are only put in his hand.
-      if (s > 8) { views.actors.setEquipment(['flail_censer', 'orb_umbral', 'warhammer', 'scythe_choir', 'falchion', 'mace_nail', 'mace_nail'][s - 9], null, null); play(60); }
+      if (s > 8) { views.actors.setEquipment(WEAPONS[s - 9], null, null); play(60); }
       else if (s > 6) { press(Slot.Core); play(h.classId ? 23 : 15); }
       else if (s > 4) { press(Slot.Basic); play(h.classId ? 9 : 8); }
       else if (s > 2) walk(0.2);
       // Long enough for the end of the last blow to be over.
       else play(60);
+    }],
+    stride: [() => CAMPAIGN, (s) => {
+      be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);
+      const a = Math.floor((s - 1) / 2) * (Math.PI / 4) + 0.4;
+      const [ux, uz] = [Math.sin(a), Math.cos(a)];
+      // Six metres with nothing in the way, or he would stand before a stone after half a second.
+      const lanes = [];
+      for (let z = level.originZ + 1; z < level.originZ + level.h / 2; z += 1.5) for (let x = level.originX + 1; x < level.originX + level.w / 2; x += 1.5) {
+        if (moodAt(x, z) === 'snow' && nav.isOpen(w.nav, x, z, 0.8) && nav.castCircle(w.nav, x, z, ux, uz, 6.5, 0.8) >= 6.4) lanes.push({ x, z });
+      }
+      const at = pickOf(lanes, s);
+      cam.wantZoom = 0.5;
+      visit(at.x, at.z, a);
+      play(30);
+      const go = (on) => { game.autopilot = (_, out) => Object.assign(out, { moveX: on ? ux : 0, moveZ: on ? uz : 0, aimX: h.x + ux, aimZ: h.z + uz, held: 0, pressed: 0, clickMove: false, stand: !on, hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, interact: false }); };
+      go(true);
+      if (s > 18 && s < 26) { views.actors.setEquipment(WEAPONS[s - 19], null, null); play(40); }
+      else if (s > 16 && s < 19) { play(36); go(false); }
     }],
     fallen: [() => CAMPAIGN, (s) => {
       be(s % 2 ? ClassId.Penitent : ClassId.Rimebinder);

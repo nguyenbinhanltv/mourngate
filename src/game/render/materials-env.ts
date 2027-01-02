@@ -573,6 +573,8 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
     const { color, slope } = snowSkin(fields, ground.snow, spreadOut(p), cover);
     const on = look('slab');
     const cut = smoothstep(float(0.9), float(0.45), up).max(ao.oneMinus().mul(1.4)).clamp(0, 1) as F;
+    // What looks out is as grey as the paving of the yard. The same stone is warm in the halls, and between snow that is olive.
+    albedo = mix(albedo, albedo.dot(vec3(0.2126, 0.7152, 0.0722)).mul(vec3(0.96, 1, 1.02)), on.mul(0.85)) as V3;
     snow = mix(snow, snowLeft(cover.depth.sub(0.34).add(cut.mul(0.3)) as F, cut.oneMinus() as F).mul(mask.r), on) as F;
     white = mix(white, color, on) as V3;
     // What is cut deep shows in the crust above it.
