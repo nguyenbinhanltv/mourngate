@@ -17,7 +17,7 @@ import { BACKUP_KEY, BROKEN_KEY, SAVE_KEY, createSaveStore, keepsSaves, loadProf
 import { allocateSkill } from '@/game/systems/skill-tree';
 import { LEVEL_CAP, computeStats, xpForLevel } from '@/game/systems/stats-compute';
 import { createStats } from '@/game/systems/stats';
-import { FULL, WAKING } from '@/game/systems/strength';
+import { FULL, UNSEEN, WAKING } from '@/game/systems/strength';
 
 const make = (seed: number, rarity: RarityT = Rarity.Rare, slot?: EquipSlotT, classId: number = ClassId.Penitent): Item => generateItem(new Rng(seed), 20, rarity, slot, 0, classId);
 const fill = (p: Profile, n = INVENTORY_SIZE): void => {
@@ -402,8 +402,8 @@ describe('save', () => {
 
   it('starts fresh without a save', () => {
     expect(createSaveStore(new FakeStorage()).load()).toEqual(newcomer());
-    // He wakes without most of his skills. Everywhere else a new profile is that of a whole hero: bots, tests and tools.
-    expect([newcomer().strength, createProfile().strength]).toEqual([WAKING, FULL]);
+    // The night is still to come. Everywhere else a new profile is that of a whole hero: bots, tests and tools.
+    expect([newcomer().strength, createProfile().strength]).toEqual([UNSEEN, FULL]);
   });
 
   it('falls back to the last good save and keeps the broken one', () => {
@@ -489,7 +489,8 @@ describe('save', () => {
     expect(strengthOf(WAKING)).toBe(WAKING);
     expect(strengthOf(WAKING | (1 << Slot.Core), { level: 3, history: lived().history })).toBe(WAKING | (1 << Slot.Core));
     expect(strengthOf(1 << Slot.Core)).toBe(WAKING | (1 << Slot.Core));
-    expect(strengthOf(0)).toBe(WAKING);
+    // Somebody who closed the page before the bell rang sees the night again.
+    expect(strengthOf(UNSEEN)).toBe(UNSEEN);
     expect(strengthOf(0, { level: 2 })).toBe(FULL);
     const run = { day: '2027-01-02', kind: 'campaign', tier: 0, classId: 0, victory: false, time: 60, kills: 9, wave: 0, bestHit: 40, daily: false } as const;
     expect(strengthOf(0, { history: [run] })).toBe(FULL);

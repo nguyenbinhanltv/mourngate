@@ -346,6 +346,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
   const uHurt = uniform(0);
   const uHurtTint = uniform(new Vector3(...HURT_TINT.ember));
   const uDeath = uniform(0);
+  const uVeil = uniform(0);
   const uExposure = uniform(1);
   const uSaturation = uniform(1);
   const uContrast = uniform(1);
@@ -412,7 +413,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
 
     const grain = texture(NOISE, floor(screenCoordinate.xy).add(0.5).div(256).add(uGrainShift)).a.sub(0.5);
     e.addAssign(grain.mul(uGrain).mul(e.dot(LUMA).mul(-0.6).add(1.2)));
-    return vec4(e.max(0), 1);
+    return vec4(e.max(0).mul(uVeil.oneMinus()), 1);
   })();
 
   const pipeline = new RenderPipeline(renderer);
@@ -615,6 +616,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions 
     },
     setHurt(v) { uHurt.value = v; },
     setDeath(v) { uDeath.value = v; },
+    setVeil(v) { uVeil.value = v; },
     setWarnings(set) { uHurtTint.value.set(...HURT_TINT[set]); },
     resize(width, height) {
       stage.width = Math.max(1, width);

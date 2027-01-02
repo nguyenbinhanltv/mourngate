@@ -10,6 +10,7 @@ import type { Count } from './count';
 import { createDirector } from './sim/director';
 import { changeClass, resetHero, respawnHero } from './sim/hero';
 import { layDown } from './sim/loot';
+import { arm, createNight, isDecided, isOver, leaveNight, mayLeave, wakeFrom } from './sim/night';
 import { idleWorld, stepWorld } from './sim/step';
 import { HERO } from './sim/tuning';
 import { giveAll } from './sim/waking';
@@ -29,7 +30,7 @@ import { clearSave, loadProfile, saveProfile } from './systems/save';
 import * as tree from './systems/skill-tree';
 import { createStats, type HeroStats } from './systems/stats';
 import { computeStats } from './systems/stats-compute';
-import { FULL } from './systems/strength';
+import { FULL, UNSEEN, WAKING } from './systems/strength';
 import { applyDifficulty } from './systems/tiers';
 import { Changed, localDay, RunRules } from './run-rules';
 import { CAST, Views } from './views';
@@ -62,6 +63,8 @@ export class Game implements GameApi {
   profile: Profile = loadProfile();
   readonly stats: HeroStats = createStats();
   world: World | null = null;
+  /** The campaign that a new hero will wake in. While it waits here, `world` is the night before. */
+  private after: World | null = null;
   panel: PanelId | null = null;
   run: RunOptions | null = null;
   summary: RunSummary | null = null;
@@ -208,6 +211,8 @@ export class Game implements GameApi {
     w.debug.freezeAi = this.frozen;
     w.view.narrow = this.views.stage.cam.narrow;
     w.view.near = this.views.stage.cam.near;
+    // Their models come while he reads the title. Nobody without one may climb out.
+    if (w.director.night) w.director.night.bodies = this.views.bodies;
     this.input.poll(this.intent);
     giveHelp(w, this.profile.settings, this.onDaily, this.input.mode === 'pad');
     const now = performance.now();
@@ -235,16 +240,37 @@ export class Game implements GameApi {
   private frame(alpha: number, dt: number): void {
     const w = this.world!;
     const rules = this.rules!;
-    const changed = rules.settle();
-    if (changed) this.changed((changed & Changed.Stats) !== 0);
-    this.useStation(w, rules);
-    this.watchRun(w, rules, dt);
+    if (this.after) this.watchNight(w);
+    else {
+      const changed = rules.settle();
+      if (changed) this.changed((changed & Changed.Stats) !== 0);
+      this.useStation(w, rules);
+      this.watchRun(w, rules, dt);
+    }
     this.views.frame(w, alpha, dt, w.timeScale, this.atTitle);
     rules.sweep();
     if (!this.atTitle) this.count?.frame(w, this.blocked ? 0 : dt);
     w.events.clear();
     if (this.dirty && (this.saveT -= dt) <= 0) this.save();
+    if (this.after && isOver(w.director.night!)) this.wakeUp(w, this.after);
     this.onFrame?.(dt);
+  }
+
+  /** None of it counts for the run, and no smith works before the door. Only that it has been is written down, as soon as nothing can change it any more. */
+  private watchNight(w: World): void {
+    const p = this.profile;
+    w.hero.atStation = -1;
+    if (p.strength !== UNSEEN || !isDecided(w.director.night!)) return;
+    p.strength = WAKING;
+    this.save();
+  }
+  /** The picture is black. Nothing has to be built: both worlds stand in the same place. */
+  private wakeUp(night: World, w: World): void {
+    this.after = null;
+    this.world = w;
+    wakeFrom(night, w);
+    this.views.change(w);
+    this.notify();
   }
 
   private useStation(w: World, rules: RunRules): void {
@@ -319,15 +345,19 @@ export class Game implements GameApi {
     applyDifficulty(w.tier, opts.tier, p.level, affixes);
     resetHero(w);
     if (opts.kind === 'yard') openYard(w);
-    this.world = w;
     this.run = opts;
     this.rules = new RunRules(w, p, opts);
     this.leaving = this.exitLit = false;
-    this.views.enter(level, w);
+    const first = opts.kind === 'campaign' && p.strength === UNSEEN;
+    this.after = first ? w : null;
+    const begins = first ? createNight(level, this.stats, p.classId, newSeed()) : w;
+    if (first) applyDifficulty(begins.tier, opts.tier, p.level, 0);
+    this.world = begins;
+    this.views.enter(level, begins);
     this.views.wear(p.equipped[p.classId]!);
     this.progress(from + (1 - from) * 0.45);
     await nextFrame();
-    await this.warm(w, CAST[opts.kind]);
+    await this.warm(begins, CAST[opts.kind]);
   }
 
   /** The place of a run. Where nobody has named a seed the ringers rather ask for something else than the last time. */
@@ -369,8 +399,15 @@ export class Game implements GameApi {
 
   respawn(): void {
     const w = this.world;
-    if (!w || !respawnHero(w)) return;
+    if (!w || this.after || !respawnHero(w)) return;
     this.openPanel(null);
+  }
+
+  skipNight(): void {
+    const w = this.world;
+    if (!w?.director.night || this.atTitle || !mayLeave(w.director.night)) return;
+    leaveNight(w);
+    this.count?.note('waking', 'skipped');
   }
 
   leaveRun(): void {
@@ -397,6 +434,8 @@ export class Game implements GameApi {
       if (k === 'escape' || (k === 'help' && this.panel === 'help')) return this.openPanel(this.back);
       if (k !== 'help' && this.atTitle) return;
     }
+    // Half a minute without a page to read. Who wants to leave leaves for good.
+    if (this.after && !this.atTitle) return void (k === 'escape' && this.skipNight());
     if (k === 'map') return void (this.panel === null && hud.toggleMap());
     const id = HOT_PANEL[k];
     if (!id) return;
@@ -411,6 +450,7 @@ export class Game implements GameApi {
     this.notify();
   }
   togglePanel(id: PanelId): void {
+    if (this.after && !this.atTitle) return;
     this.openPanel(this.panel === id ? null : id);
   }
 
@@ -434,13 +474,14 @@ export class Game implements GameApi {
   /** After any change of the profile. `stats` = gear, skills, level, class or tier changed. */
   changed(stats = true): void {
     const p = this.profile;
-    const w = this.world;
+    const w = this.after ?? this.world;
     if (stats) {
       computeStats(p, this.stats);
       if (w && this.run) {
         applyDifficulty(w.tier, this.run.tier, p.level, w.tier.affixes);
         w.hero.hp = Math.min(w.hero.hp, this.stats.maxHp);
       }
+      if (this.after) arm(this.world!, this.stats, p.classId);
       this.views?.wear(p.equipped[p.classId]!);
     }
     this.rules?.refreshBag();
@@ -520,7 +561,7 @@ export class Game implements GameApi {
   }
 
   selectClass(classId: number): void {
-    const w = this.world;
+    const w = this.after ?? this.world;
     const life = w ? w.hero.hp / Math.max(1, w.stats.maxHp) : 1;
     const resource = w ? w.hero.resource / Math.max(1, w.stats.maxResource) : 1;
     if (!prof.selectClass(this.profile, classId)) return;

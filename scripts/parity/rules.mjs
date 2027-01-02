@@ -123,7 +123,7 @@ function fakeStage() {
   const nothing = () => undefined;
   return {
     cam, layers: { ground: new Group(), props: new Group(), actors: new Group(), fx: new Group() },
-    lights: { setStatic: nothing, flash: nothing, update: nothing }, setMood: nothing, setHurt: nothing, setDeath: nothing, render: nothing,
+    lights: { setStatic: nothing, flash: nothing, update: nothing }, setMood: nothing, setHurt: nothing, setDeath: nothing, setVeil: nothing, render: nothing,
   };
 }
 

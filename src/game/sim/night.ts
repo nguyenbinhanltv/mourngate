@@ -8,6 +8,7 @@ import { die, kill } from './combat';
 import { createWorld } from './create';
 import { createDirector, findSpot, place } from './director';
 import { spawnEnemy } from './enemies';
+import { layFallen } from './fallen';
 import { placeHero, resetHero } from './hero';
 import { Source } from './ledger';
 import type { Vec2 } from './nav';
@@ -99,6 +100,14 @@ export const mayLeave = (n: NightState): boolean => n.left < 0 && n.bell < NIGHT
 export function leaveNight(w: World): void {
   const n = w.director.night;
   if (n && mayLeave(n)) n.left = 0;
+}
+
+/** It is black, and the campaign takes its place. Where he fell lies his own dead, if that is still before the door. */
+export function wakeFrom(night: World, w: World): void {
+  const n = night.director.night!;
+  const { dead, x, z, yaw } = night.hero;
+  if (dead && dist2(x, z, n.x, n.z) < NIGHT.hold ** 2) layFallen(w, { ...w.fallen, x, z, yaw });
+  w.events.push(Ev.HeroRespawn, 0, 0, w.hero.x, w.hero.z);
 }
 
 /** In the place of everything else that the director does. */

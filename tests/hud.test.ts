@@ -7,6 +7,7 @@ import { freeEnemy } from '@/game/sim/enemies';
 import { BELL, CONTRACT, ENEMIES, SKILLS } from '@/game/sim/tuning';
 import { SCRIPTS } from '@/game/sim/boss';
 import { createWorld } from '@/game/sim/create';
+import { createNight } from '@/game/sim/night';
 import { ChestState, Encounter, GroupState, Notice, Objective } from '@/game/sim/director';
 import { Source } from '@/game/sim/ledger';
 import { BELL_CUT, BELL_WORDS, bellLine, STANDING_BELL } from '@/game/ui/bell-words';
@@ -15,7 +16,7 @@ import { CombatText, formatNumber, popScale, textLife } from '@/game/ui/combat-t
 import { beatLine, CONTRACT_MARK, CONTRACT_PAID, CONTRACT_ROWS, CONTRACT_WORDS, contractRows, HAULER_WAITS, lostLine, NAIL_WORDS, PURSE_FOUND, RINGERS_ASK, ROPE_SINKS } from '@/game/ui/contract-words';
 import type { IsoCam } from '@/game/render/types';
 import type { Cursor } from '@/game/ui/cursor';
-import { calledFaintly, calledSlot, isSafeCamp, Meter } from '@/game/ui/hud';
+import { calledFaintly, calledSlot, isSafeCamp, Meter, oneLess } from '@/game/ui/hud';
 import { legendOf } from '@/game/ui/minimap';
 import { runDetail } from '@/game/run-detail';
 import { frameTint, ICON_IDS, iconName } from '@/game/ui/icons';
@@ -883,6 +884,80 @@ describe('the line of a hero who has just woken', () => {
     seen.play(0.1);
     seen.api.panel = null;
     expect(seen.play(5, [Ev.LevelUp, 2])).toBe('');
+  });
+});
+
+describe('the line in the night', () => {
+  function night() {
+    const level = buildMourngate();
+    const w = createNight(level, createStats(), ClassId.Penitent, 1);
+    const profile = createProfile();
+    const look = new Look();
+    look.read(profile.settings, false);
+    const said = new Lead(document.createElement('div'), { panel: null, profile }, look);
+    said.enter(w);
+    const play = (seconds: number, ...events: [type: EvType, a?: number][]): string => {
+      for (const [type, a = 0] of events) w.events.push(type, a);
+      said.onEvents(w);
+      w.events.clear();
+      for (let t = 0; t < seconds - 1e-6; t += 0.05) said.update(w, 0.05);
+      return said.line;
+    };
+    const wake = (): void => {
+      const day = createWorld(level, createStats(), 1);
+      day.hero.skills = WAKING;
+      said.enter(day);
+      day.hero.hp = day.stats.maxHp;
+      for (let t = 0; t < 4; t += 0.05) said.update(day, 0.05);
+    };
+    return { w, said, play, wake };
+  }
+
+  it('tells whoever does nothing of five keys, each long enough to be read', () => {
+    const { play } = night();
+    expect(play(1.9)).toBe('');
+    expect(play(0.2)).toBe('W A S D: Walk');
+    expect(play(2.5)).toBe('W A S D: Walk');
+    expect(play(1)).toBe('Left mouse button: Strike');
+    expect(play(3)).toBe(`R: ${SKILLS[0]![Slot.Ultimate]!.name}`);
+    expect(play(4)).toBe('Space: Evade');
+    expect(play(4)).toBe(`Right mouse button: ${SKILLS[0]![Slot.Core]!.name}`);
+  });
+
+  it('says nothing to whoever does it all, and is silent as soon as the bell rings', () => {
+    const { w, play } = night();
+    w.hero.x += 3;
+    expect(play(4.5, [Ev.SkillCast, Slot.Basic], [Ev.SkillCast, Slot.Ultimate], [Ev.Evade])).toBe('');
+    expect(play(12)).toBe(`Right mouse button: ${SKILLS[0]![Slot.Core]!.name}`);
+    w.director.night!.bell = 0;
+    expect(play(0.1)).toBe('');
+    expect(play(4)).toBe('');
+  });
+
+  it('does not teach him in the morning what he has done in the night', () => {
+    const walked = night();
+    walked.w.hero.x += 3;
+    walked.play(1);
+    walked.wake();
+    expect(walked.said.line).toBe('');
+    const stood = night();
+    stood.play(1);
+    stood.wake();
+    expect(stood.said.line).toBe('W A S D: Walk');
+  });
+});
+
+describe('the squares of the bar', () => {
+  it('go out from the right when the bell takes the skills, and the basic one stays', () => {
+    const order: number[] = [];
+    for (let shown = FULL; shown !== WAKING;) {
+      const next = oneLess(shown, WAKING);
+      order.push(31 - Math.clz32(shown & ~next & 0xff));
+      shown = next;
+      if (order.length > 8) break;
+    }
+    expect(order.slice(0, 5)).toEqual([Slot.Core, Slot.Swap, Slot.Ultimate, Slot.Guard, Slot.Tactical]);
+    expect(oneLess(WAKING, WAKING)).toBe(WAKING);
   });
 });
 
