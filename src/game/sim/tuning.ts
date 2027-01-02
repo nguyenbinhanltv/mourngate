@@ -63,6 +63,8 @@ export const HERO = {
   engage: { arc: 0.72, shot: 0.85 },
   /** A held attack looks this much farther than the skill range for the next victim, metres. */
   chainReach: 1.6,
+  /** A basic skill that one press keeps on shoots at whoever stands at most this far beside the line of the aim, metres. */
+  besideAim: 1.2,
   /** Items are picked up without a click this close. */
   walkPickup: 0.75,
   /** Flinch after a heavy blow, and the time before the next one can interrupt again. */

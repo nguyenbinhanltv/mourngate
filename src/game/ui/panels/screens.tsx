@@ -29,12 +29,13 @@ export function LoadingScreen({ progress }: { progress: number }): ReactNode {
     return () => clearInterval(id);
   }, []);
   const labels = useKeyName()('labels');
+  const { namesStay } = useGame().profile.settings;
   return (
     <div className="screen loading">
       <Backdrop />
       <Logo />
       <div className="load" role="progressbar" aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}><i style={{ transform: `scaleX(${progress})` }} /></div>
-      <p className="hint" aria-live="off">{HINTS[hint]!.replace('Alt', labels || 'Alt')}</p>
+      <p className="hint" aria-live="off">{HINTS[hint]!.replace('Hold Alt', `${namesStay ? 'Press' : 'Hold'} ${labels || 'Alt'}`)}</p>
     </div>
   );
 }

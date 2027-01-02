@@ -281,6 +281,8 @@ export interface HeroInput {
   aimX: number; aimZ: number;
   /** Bit per SkillSlot. */
   held: number; pressed: number;
+  /** One press keeps the basic skill on: it counts as held, but it waits until somebody is in reach. */
+  stays: boolean;
   /** LMB on ground means walk there (click-to-move) unless `stand` (Shift). */
   clickMove: boolean; stand: boolean;
   hoverEnemy: number; hoverLoot: number; hoverStation: number;
@@ -439,7 +441,7 @@ export function createHeroSim(): HeroSim {
 
 export function createInput(): HeroInput {
   return {
-    moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, held: 0, pressed: 0, clickMove: false, stand: false,
+    moveX: 0, moveZ: 0, aimX: 0, aimZ: 1, held: 0, pressed: 0, stays: false, clickMove: false, stand: false,
     hoverEnemy: -1, hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false, interact: false,
   };
 }

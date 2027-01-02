@@ -154,6 +154,108 @@ describe('left button', () => {
   });
 });
 
+describe('a basic skill that one press keeps on', () => {
+  const classes = [['Penitent', ClassId.Penitent], ['Rimebinder', ClassId.Rimebinder]] as const;
+  /** Started by a press long ago; with W A S D unless `clickMove` is set. */
+  const on = (patch: Partial<HeroInput> = {}): HeroInput => input({ held: bit(Slot.Basic), stays: true, clickMove: false, ...patch });
+  const blows = (w: World, inp: HeroInput, steps = seconds(1.5)): number => only(run(w, inp, steps), Ev.SkillCast, Slot.Basic).length;
+
+  it.each(classes)('%s: strikes again and again while somebody stands in front of him', (_, classId) => {
+    const w = arena({ classId });
+    dummy(w, 0, 2);
+    const held = arena({ classId });
+    dummy(held, 0, 2);
+    expect(blows(w, on())).toBe(blows(held, hold({ clickMove: false })));
+  });
+
+  it.each(classes)('%s: waits with nobody there, so that he can walk, and begins when somebody comes', (_, classId) => {
+    const w = arena({ classId });
+    const inp = on({ moveX: 1 });
+    expect(blows(w, inp, seconds(1))).toBe(0);
+    expect(w.hero.x).toBeGreaterThan(4);
+    inp.moveX = 0;
+    dummy(w, w.hero.x, 2);
+    inp.aimX = w.hero.x;
+    expect(blows(w, inp)).toBeGreaterThan(2);
+  });
+
+  it('answers the press itself at once, with nobody there', () => {
+    const w = arena();
+    expect(blows(w, on({ pressed: bit(Slot.Basic) }))).toBe(1);
+    expect(w.hero.state).toBe(HeroState.Idle);
+  });
+
+  it('lets him walk as soon as the last one has fallen', () => {
+    const walked = (patch: Partial<HeroInput>): number => {
+      const w = arena();
+      const i = dummy(w, 0, 2, { hp: 1 });
+      const inp = on({ pressed: bit(Slot.Basic), ...patch });
+      run(w, inp, seconds(0.25));
+      expect(w.enemies.life[i]).not.toBe(1);
+      inp.moveX = 1;
+      run(w, inp, seconds(0.6));
+      return w.hero.x;
+    };
+    // As soon as after a single click. Whoever holds the button has to let go of it first.
+    expect(walked({})).toBeGreaterThan(1.2);
+    expect(walked({})).toBeCloseTo(walked({ stays: false, held: 0 }), 5);
+    expect(walked({ stays: false })).toBeLessThan(0.3);
+  });
+
+  it.each([
+    ['behind him', ClassId.Penitent, 0, -2], ['out of reach', ClassId.Penitent, 0, 3.6], ['far beside the aim', ClassId.Rimebinder, 5, 5],
+    ['behind him', ClassId.Rimebinder, 0, -5], ['where the picture has ended', ClassId.Rimebinder, 0, 8],
+  ])('does not strike at somebody %s', (_, classId, x, z) => {
+    const w = arena({ classId });
+    dummy(w, x, z);
+    expect(blows(w, on())).toBe(0);
+  });
+
+  it.each(classes)('%s: does not strike at somebody behind a wall', (_, classId) => {
+    const w = arena({ classId, walls: [[-3, 1, 3, 1.5]] });
+    dummy(w, 0, 2.3);
+    expect(blows(w, on())).toBe(0);
+  });
+
+  it('strikes at the one under the cursor wherever the ground behind him is', () => {
+    const w = arena();
+    const i = dummy(w, 0, -2);
+    expect(blows(w, on({ hoverEnemy: i }))).toBeGreaterThan(2);
+  });
+
+  it('goes on after he has fallen and stands again', () => {
+    const w = arena();
+    const inp = on({ pressed: bit(Slot.Basic) });
+    run(w, inp, 5);
+    w.hero.iframes = 0;
+    damageHero(w, 1e6, -1, 0);
+    expect(w.hero.dead).toBeTruthy();
+    run(w, inp, seconds(HERO.respawnTime) + 2);
+    expect(respawnHero(w)).toBe(true);
+    dummy(w, w.hero.x, w.hero.z + 2);
+    inp.aimX = w.hero.x;
+    inp.aimZ = w.hero.z + 5;
+    expect(blows(w, inp)).toBeGreaterThan(1);
+  });
+
+  describe('where the left button also walks', () => {
+    it('kills the one that was clicked, then the one beside him, and then stays where he is', () => {
+      const w = arena();
+      const first = dummy(w, 0, 4, { hp: 50 });
+      const second = dummy(w, 1.5, 4.5, { hp: 50 });
+      const inp = on({ clickMove: true, pressed: bit(Slot.Basic), hoverEnemy: first });
+      run(w, inp, 1);
+      inp.hoverEnemy = -1;
+      inp.aimX = -8;
+      inp.aimZ = -8;
+      run(w, inp, seconds(5));
+      expect([w.enemies.life[first], w.enemies.life[second]]).not.toContain(1);
+      expect(w.hero.lmb).toBe(LmbMode.None);
+      expect(w.hero.z).toBeGreaterThan(1.5);
+    });
+  });
+});
+
 describe('basic attack timing', () => {
   it('hits 117-150 ms after the press', () => {
     const w = arena();

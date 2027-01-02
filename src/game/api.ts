@@ -98,6 +98,8 @@ export interface GameSettings {
   flashes: number;
   /** Actions on other keys than the game's own. */
   keys: KeyMap;
+  /** One press starts the basic skill or shows the names of loot and the next one ends it, for whoever cannot hold a key down. */
+  attackStays: boolean; namesStay: boolean;
 }
 
 /**

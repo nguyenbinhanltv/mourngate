@@ -384,6 +384,7 @@ function lived(): Profile {
   allocateParagon(p, PARAGON_START - PARAGON_SIZE);
   p.settings.shake = 0.3;
   p.settings.quality = 'low';
+  p.settings.attackStays = p.settings.namesStay = true;
   return p;
 }
 
@@ -475,7 +476,7 @@ describe('save', () => {
     bad.paragon[0] = [3, 4];
     const fixed = parseSave(JSON.stringify(bad))!;
     expect(fixed).toMatchObject({ gold: 0, level: LEVEL_CAP, xp: 0, classId: 1, lootFilter: 0, tierUnlocked: 2, tier: 2, sigils: 2 });
-    expect(fixed.settings).toMatchObject({ master: 1, quality: 'auto', muted: false, shake: 1 });
+    expect(fixed.settings).toMatchObject({ master: 1, quality: 'auto', muted: false, shake: 1, attackStays: false, namesStay: false });
     expect(fixed.inventory[1]).toBeNull();
     expect(fixed.inventory[2]).toBeNull();
     expect(fixed.inventory[4]!.affixes).toEqual([{ stat: 'armor', value: 5, roll: 1 }]);

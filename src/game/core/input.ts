@@ -1,6 +1,8 @@
 import { BELL_HANG, KIT } from '@/contracts/kit';
+import type { GameSettings } from '../api';
 import type { IsoCam } from '../render/types';
 import { canOpenLid } from '../sim/contracts';
+import { LmbMode } from '../sim/hero';
 import type { HeroInput, World } from '../sim/world';
 import { BellState, Life, Slot } from './ids';
 import { actionOf, keyOfEvent, type Action, type KeyMap } from './keys';
@@ -18,11 +20,13 @@ export interface InputHost {
   wasd(): boolean;
   /** What the player put on other keys. */
   keys(): KeyMap;
+  /** What one press keeps on for this player. */
+  keeps(): Readonly<Pick<GameSettings, 'attackStays' | 'namesStay'>>;
   /** What the names on the screen say is under the cursor (set by the HUD). */
   named(): Named;
   hotkey(key: Hotkey): void;
 }
-export type Hotkey = 'character' | 'skills' | 'paragon' | 'map' | 'escape' | 'interact' | 'debug' | 'labels-on' | 'labels-off' | 'help';
+export type Hotkey = 'character' | 'skills' | 'paragon' | 'map' | 'escape' | 'interact' | 'debug' | 'labels-on' | 'labels-off' | 'attack-on' | 'attack-off' | 'help';
 
 const bit = (slot: number): number => 1 << slot;
 const SLOT_OF: Readonly<Partial<Record<Action, number>>> = {
@@ -46,6 +50,9 @@ const PICK_PX = 30;
 
 /** Half the width of a standing bell on the screen, as a share of the height up to its axle. */
 const BELL_WIDTH = 0.45;
+
+/** What one press of the basic skill has started: blows from where the hero stands, or the pursuit of whoever was clicked. */
+const Kept = { Nothing: 0, InPlace: 1, Pursuit: 2 } as const;
 
 const _ground = { x: 0, z: 0 };
 const _scr = { x: 0, y: 0, visible: false };
@@ -116,6 +123,13 @@ export class InputLayer {
   /** Presses since the last sim step; kept until a step consumed them so that quick taps between steps are not lost. */
   private pressed = 0;
   private interact = false;
+  /** Where the presses of the basic skill since the last frame came from: the left button, or a key or the gamepad. */
+  private clicked = false;
+  private struck = false;
+  private kept: number = Kept.Nothing;
+  /** The names are on, and the key that shows them is down. */
+  private names = false;
+  private namesDown = false;
   private px = 0;
   private py = 0;
   private padButtons = 0;
@@ -144,8 +158,14 @@ export class InputLayer {
   private release(): void {
     this.keys.clear();
     this.mouse = this.pressed = 0;
-    this.interact = false;
-    this.host.hotkey('labels-off');
+    this.interact = this.clicked = this.struck = false;
+    // Alt that led to another window was not meant for the names.
+    if (this.namesDown || !this.host.keeps().namesStay) this.showNames(this.host.keeps().namesStay && !this.names);
+    this.namesDown = false;
+  }
+  private showNames(on: boolean): void {
+    this.names = on;
+    this.host.hotkey(on ? 'labels-on' : 'labels-off');
   }
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
@@ -159,21 +179,27 @@ export class InputLayer {
     const hot = FIXED[e.code] ?? (action && HOT_OF[action]);
     if (hot) {
       e.preventDefault();
-      if (!e.repeat) {
-        if (hot === 'interact') this.interact = true;
-        this.host.hotkey(hot);
-      }
-      return;
+      if (e.repeat) return;
+      if (hot === 'interact') this.interact = true;
+      if (hot !== 'labels-on') return this.host.hotkey(hot);
+      // Behind a panel nobody would see what it did.
+      if (blocked && this.host.keeps().namesStay) return;
+      this.namesDown = true;
+      return this.showNames(!this.host.keeps().namesStay || !this.names);
     }
     if (blocked || !action) return;
     e.preventDefault();
     const slot = SLOT_OF[action];
     if (slot !== undefined && !e.repeat) this.pressed |= bit(slot);
+    if (slot === Slot.Basic && !e.repeat) this.struck = true;
     this.keys.add(e.code);
   };
 
   private readonly onKeyUp = (e: KeyboardEvent): void => {
-    if (this.actionOf(e.code) === 'labels') this.host.hotkey('labels-off');
+    if (this.actionOf(e.code) === 'labels') {
+      this.namesDown = false;
+      if (!this.host.keeps().namesStay) this.showNames(false);
+    }
     this.keys.delete(e.code);
   };
   private actionOf(code: string): Action | undefined { return actionOf(this.host.keys(), keyOfEvent(code)); }
@@ -198,7 +224,10 @@ export class InputLayer {
   /** Takes the buttons that are down, as in PointerEvent.buttons: 1 left, 2 right. */
   private press(buttons: number): void {
     const fresh = buttons & ~this.mouse;
-    if (fresh & 1) this.pressed |= bit(Slot.Basic);
+    if (fresh & 1) {
+      this.pressed |= bit(Slot.Basic);
+      this.clicked = true;
+    }
     if (fresh & 2) this.pressed |= bit(Slot.Core);
     this.mouse = buttons & 3;
   }
@@ -207,9 +236,13 @@ export class InputLayer {
   poll(out: HeroInput): void {
     out.moveX = out.moveZ = 0;
     out.held = 0;
+    out.stays = false;
+    const keeps = this.host.keeps();
+    if (this.names && !keeps.namesStay && !this.namesDown) this.showNames(false);
     if (this.host.blocked()) {
       this.pressed = 0;
-      this.interact = false;
+      this.interact = this.clicked = this.struck = false;
+      if (this.kept === Kept.Pursuit) this.keep(Kept.Nothing);
       out.pressed = 0;
       out.interact = false;
       out.clickMove = false;
@@ -236,7 +269,7 @@ export class InputLayer {
       const slot = SLOT_OF[action];
       if (slot !== undefined) keys |= bit(slot);
       // Without W A S D the left button also walks; a key for the same skill only strikes.
-      if (action === 'stand' || (action === 'basic' && !wasd)) out.stand = true;
+      if (action === 'stand' || (action === 'basic' && !wasd && !keeps.attackStays)) out.stand = true;
       if (!wasd) continue;
       if (action === 'up') out.moveZ -= 1;
       else if (action === 'down') out.moveZ += 1;
@@ -246,9 +279,7 @@ export class InputLayer {
     const l = Math.hypot(out.moveX, out.moveZ);
     if (l > 1) { out.moveX /= l; out.moveZ /= l; }
     out.held = keys | (this.mouse & 1 ? bit(Slot.Basic) : 0) | (this.mouse & 2 ? bit(Slot.Core) : 0);
-    out.pressed |= this.pressed;
     out.interact ||= this.interact;
-    this.pressed = 0;
     this.interact = false;
     this.pollPad(out, w);
     // With WASD the left button never walks, as in twin-stick controls.
@@ -259,6 +290,34 @@ export class InputLayer {
     out.hoverBell = -1;
     out.hoverLid = false;
     if (w && this.mode === 'mouse') this.pickPlace(out, w, mx, my);
+    if (keeps.attackStays) this.stay(out, w);
+    else if (this.kept) this.keep(Kept.Nothing);
+    out.pressed |= this.pressed;
+    this.pressed = 0;
+    this.clicked = this.struck = false;
+  }
+
+  /** One press starts the basic skill and the next one ends it. Where the left button also walks, every click is an order of its own. */
+  private stay(out: HeroInput, w: World | null): void {
+    const basic = bit(Slot.Basic);
+    if (this.struck || (this.clicked && (out.stand || !out.clickMove))) {
+      this.keep(this.kept ? Kept.Nothing : Kept.InPlace);
+      // The press that ends it is no blow.
+      if (!this.kept) this.pressed &= ~basic;
+    } else if (this.clicked) this.keep(out.hoverEnemy >= 0 ? Kept.Pursuit : Kept.Nothing);
+    else if (this.kept === Kept.Pursuit && !(out.pressed & basic) && w?.hero.lmb !== LmbMode.Attack) this.keep(Kept.Nothing);
+    // Only the walk still follows a button that is down.
+    if (this.kept || !out.clickMove || !(this.mouse & 1)) out.held &= ~basic;
+    if (!this.kept) return;
+    out.held |= basic;
+    out.stays = true;
+    if (this.kept === Kept.InPlace) out.stand ||= out.clickMove;
+  }
+  private keep(what: number): void {
+    const was = this.kept;
+    this.kept = what;
+    // A pursuit begins and ends with a click on somebody: that needs no words.
+    if (was === Kept.InPlace || what === Kept.InPlace) this.host.hotkey(what ? 'attack-on' : 'attack-off');
   }
 
   /** A name hangs above its thing, so the ground behind the name is another place: the name counts first. */
@@ -318,7 +377,9 @@ export class InputLayer {
     this.padButtons = buttons;
     for (const [b, slot] of PAD_SLOT) {
       if (buttons & (1 << b)) out.held |= bit(slot);
-      if (edge & (1 << b)) out.pressed |= bit(slot);
+      if (!(edge & (1 << b))) continue;
+      this.pressed |= bit(slot);
+      if (slot === Slot.Basic) this.struck = true;
     }
     for (const [b, key] of PAD_HOT) if (edge & (1 << b)) { if (key === 'interact') out.interact = true; this.host.hotkey(key); }
     if (!w) return;

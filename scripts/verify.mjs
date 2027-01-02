@@ -352,6 +352,78 @@ const CHECKS = {
     note('said', first);
     note('walked', +walked.toFixed(2));
   },
+  async stays(page, note) {
+    await enter(page);
+    const said = () => page.textContent('.hud-proc');
+    const hits = () => page.evaluate('__game.world.run.damage');
+    const names = () => page.evaluate('__game.views.hud.labels.showAll');
+    const click = async () => { await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); };
+    await page.evaluate(() => { __game.openPanel('settings'); __game.world.debug.god = true; });
+    await page.waitForTimeout(400);
+    for (const name of [/^Attack with one press/, /^Loot names with one press/]) await page.getByRole('switch', { name }).click();
+    await shot(page, '20a-stays-settings');
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(400);
+    await shot(page, '20b-stays-controls');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+
+    // One click, and the hands are off the button from here on. With nobody there he walks as ever.
+    await page.mouse.move(640, 250);
+    await click();
+    await page.waitForTimeout(700);
+    ensure(/stays on/.test(await said()), `the click says "${await said()}"`);
+    const from = await hero(page);
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('KeyW');
+    const walked = from.z - (await hero(page)).z;
+    ensure(walked > 2, `he walks ${walked.toFixed(2)} m with the basic skill on and nobody there`);
+    await page.evaluate(() => { __cmd.spawnPack(); __cmd.spawnPack(); });
+    await page.waitForTimeout(900);
+    const before = await hits();
+    for (let i = 0; i < 4; i++) { await aim(page); await page.waitForTimeout(500); }
+    const dealt = (await hits()) - before;
+    ensure(dealt > 0, 'one click does not keep the basic skill on');
+    await shot(page, '20c-stays-fight');
+
+    await page.evaluate(() => __cmd.spawnPack());
+    await page.waitForTimeout(600);
+    await aim(page);
+    await click();
+    ensure(/off/.test(await said()), `the second click says "${await said()}"`);
+    await page.waitForTimeout(700);
+    const ended = await hits();
+    await page.waitForTimeout(1200);
+    ensure((await hits()) === ended, 'the second click does not end the basic skill');
+
+    // Where the button also walks, one click on an enemy is the whole fight against him.
+    await page.evaluate(() => { __game.setSettings({ wasd: false }); __cmd.spawnPack(); const w = __game.world; w.enemies.hp.fill(400); w.enemies.maxHp.fill(400); });
+    await page.waitForTimeout(600);
+    await aim(page);
+    await click();
+    await page.mouse.move(640, 60);
+    await page.waitForTimeout(600);
+    const first = await hits();
+    await page.waitForTimeout(1500);
+    const chased = (await hits()) - first;
+    ensure(chased > 0, 'one click on an enemy is one blow');
+    await page.evaluate(() => __game.setSettings({ wasd: true }));
+
+    await page.keyboard.press('AltLeft');
+    await page.waitForTimeout(200);
+    const shown = await names();
+    await shot(page, '20d-stays-names');
+    await page.keyboard.press('AltLeft');
+    ensure(shown && !(await names()), 'Alt does not show the names and hide them again');
+    await page.evaluate(() => __game.save());
+    await page.reload();
+    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    ensure(await page.evaluate('__game.profile.settings.attackStays && __game.profile.settings.namesStay'), 'the settings are lost after a reload');
+    note('walked', +walked.toFixed(2));
+    note('damage', Math.round(dealt));
+    note('chased', Math.round(chased));
+  },
   async death(page, note) {
     await enter(page);
     await page.evaluate(() => { const w = __game.world; for (let i = 0; i < 3; i++) __cmd.spawnPack(); w.hero.hp = 1; });

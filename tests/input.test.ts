@@ -6,6 +6,7 @@ import { InputLayer, type InputHost, type Named } from '@/game/core/input';
 import { actionOf, ACTIONS, bind, isFree, keyFor, keyName, keyOfEvent, keysFor, learn, readKeys, type KeyMap } from '@/game/core/keys';
 import { IsoCamera } from '@/game/render/camera';
 import { createWorld } from '@/game/sim/create';
+import { LmbMode } from '@/game/sim/hero';
 import { createInput, type World } from '@/game/sim/world';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { createStats } from '@/game/systems/stats';
@@ -25,6 +26,7 @@ let cam: InputHost['cam'];
 let named: Named;
 let keys: KeyMap;
 let wasd: boolean;
+let keeps: { attackStays: boolean; namesStay: boolean };
 const intent = createInput();
 
 const poll = (): void => {
@@ -49,6 +51,7 @@ beforeEach(() => {
   blocked = false;
   wasd = true;
   keys = {};
+  keeps = { attackStays: false, namesStay: false };
   named = { hoverLoot: -1, hoverStation: -1, hoverBell: -1, hoverLid: false };
   vi.stubGlobal('addEventListener', win.addEventListener.bind(win));
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, activeElement: null, body: null }));
@@ -61,7 +64,7 @@ beforeEach(() => {
     worldToScreen: (x: number, _y: number, z: number, out: { x: number; y: number; visible: boolean }) => Object.assign(out, { x: x * 100, y: z * 100, visible: true }),
     zoomBy: () => {},
   } as unknown as InputHost['cam'];
-  input = new InputLayer({ cam, world: () => world, blocked: () => blocked, wasd: () => wasd, keys: () => keys, named: () => named, hotkey: (k) => hotkeys.push(k) }, canvas as unknown as HTMLElement);
+  input = new InputLayer({ cam, world: () => world, blocked: () => blocked, wasd: () => wasd, keys: () => keys, keeps: () => keeps, named: () => named, hotkey: (k) => hotkeys.push(k) }, canvas as unknown as HTMLElement);
 });
 afterEach(() => {
   input.dispose();
@@ -250,14 +253,187 @@ it('does not take a gamepad button that was pressed in a panel', () => {
   expect(intent.pressed).toBe(bit(Slot.Potion));
 });
 
-describe('keys of one\'s own', () => {
-  const key = (type: string, code: string, extra: object = {}): Event => {
-    const { defaultPrevented, ...rest } = { defaultPrevented: false, ...extra };
-    const e = Object.assign(new Event(type, { cancelable: true }), { code, repeat: false, metaKey: false, ctrlKey: false, ...rest });
-    if (defaultPrevented) e.preventDefault();
-    win.dispatchEvent(e);
-    return e;
+const key = (type: string, code: string, extra: object = {}): Event => {
+  const { defaultPrevented, ...rest } = { defaultPrevented: false, ...extra };
+  const e = Object.assign(new Event(type, { cancelable: true }), { code, repeat: false, metaKey: false, ctrlKey: false, ...rest });
+  if (defaultPrevented) e.preventDefault();
+  win.dispatchEvent(e);
+  return e;
+};
+
+describe('one press instead of a key held down', () => {
+  const basic = bit(Slot.Basic);
+  const click = (): void => {
+    canvas.dispatchEvent(pointer('pointerdown', 0, 1));
+    poll();
+    canvas.dispatchEvent(pointer('pointerup', 0, 0));
   };
+  const tap = (code: string): void => {
+    key('keydown', code);
+    poll();
+    key('keyup', code);
+  };
+  /** What the hero is told, after one more frame without a press. */
+  const told = (): [held: number, pressed: number, stays: boolean] => {
+    poll();
+    return [intent.held, intent.pressed, intent.stays];
+  };
+  const attackKeys = (): string[] => hotkeys.filter((k) => k.startsWith('attack'));
+  const nameKeys = (): string[] => hotkeys.filter((k) => k.startsWith('labels'));
+
+  it('lasts as long as the button for everybody who did not ask for it', () => {
+    click();
+    expect(told()).toEqual([0, 0, false]);
+    key('keydown', 'AltLeft');
+    key('keyup', 'AltLeft');
+    expect(nameKeys()).toEqual(['labels-on', 'labels-off']);
+    expect(attackKeys()).toEqual([]);
+  });
+
+  it('starts the basic skill with one click and ends it with the next, which is no blow', () => {
+    keeps.attackStays = true;
+    click();
+    expect([intent.held, intent.pressed, intent.stays]).toEqual([basic, basic, true]);
+    expect(told()).toEqual([basic, 0, true]);
+    click();
+    expect([intent.held, intent.pressed, intent.stays]).toEqual([0, 0, false]);
+    expect(told()).toEqual([0, 0, false]);
+    expect(attackKeys()).toEqual(['attack-on', 'attack-off']);
+  });
+
+  it('ends it although the button is still down', () => {
+    keeps.attackStays = true;
+    click();
+    canvas.dispatchEvent(pointer('pointerdown', 0, 1));
+    expect(told()).toEqual([0, 0, false]);
+    expect(told()).toEqual([0, 0, false]);
+  });
+
+  it('does the same with a key and with the gamepad, and one ends what the other has begun', () => {
+    keeps.attackStays = true;
+    keys = bind(keys, 'basic', 'KeyV');
+    tap('KeyV');
+    expect(told()).toEqual([basic, 0, true]);
+    click();
+    expect(told()).toEqual([0, 0, false]);
+    pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+    button(0, true);
+    poll();
+    expect([intent.held, intent.pressed, intent.stays]).toEqual([basic, basic, true]);
+    button(0, false);
+    expect(told()).toEqual([basic, 0, true]);
+    button(0, true);
+    expect(told()).toEqual([0, 0, false]);
+  });
+
+  it('leaves the other skills to their buttons', () => {
+    keeps.attackStays = true;
+    click();
+    canvas.dispatchEvent(pointer('pointerdown', 2, 2));
+    expect(told()).toEqual([basic | bit(Slot.Core), bit(Slot.Core), true]);
+    canvas.dispatchEvent(pointer('pointerup', 2, 0));
+    expect(told()).toEqual([basic, 0, true]);
+  });
+
+  it('rests behind a panel and goes on after it, and ends with the setting', () => {
+    keeps.attackStays = true;
+    click();
+    blocked = true;
+    expect(told()).toEqual([0, 0, false]);
+    blocked = false;
+    win.dispatchEvent(new Event('blur'));
+    expect(told()).toEqual([basic, 0, true]);
+    keeps.attackStays = false;
+    expect(told()).toEqual([0, 0, false]);
+    expect(attackKeys()).toEqual(['attack-on', 'attack-off']);
+  });
+
+  describe('where the left button also walks', () => {
+    beforeEach(() => {
+      wasd = false;
+      keeps.attackStays = true;
+      world.enemies.life.fill(0);
+      Object.assign(world.hero, { x: 0, z: 0 });
+      world.enemies.life[0] = Life.Alive;
+      world.enemies.x[0] = 3;
+      world.enemies.z[0] = world.enemies.scale[0] = 0;
+      world.enemies.radius[0] = 0.36;
+    });
+    const at = (x: number): void => void win.dispatchEvent(pointer('pointermove', -1, 0, x, 0));
+    const clickAt = (x: number): void => {
+      canvas.dispatchEvent(pointer('pointerdown', 0, 1, x, 0));
+      poll();
+      world.hero.lmb = intent.hoverEnemy >= 0 ? LmbMode.Attack : LmbMode.Walk;
+      canvas.dispatchEvent(pointer('pointerup', 0, 0, x, 0));
+    };
+
+    it('goes after whoever was clicked until the hero has nobody left, and says nothing about it', () => {
+      clickAt(300);
+      expect([intent.held, intent.stays, intent.stand]).toEqual([basic, true, false]);
+      at(900);
+      expect(told()).toEqual([basic, 0, true]);
+      world.hero.lmb = LmbMode.None;
+      expect(told()).toEqual([0, 0, false]);
+      expect(attackKeys()).toEqual([]);
+    });
+
+    it('follows a click on the ground instead, and the button while it is down', () => {
+      clickAt(300);
+      clickAt(900);
+      expect([intent.held, intent.pressed, intent.stays]).toEqual([basic, basic, false]);
+      expect(told()).toEqual([0, 0, false]);
+      canvas.dispatchEvent(pointer('pointerdown', 0, 1, 900, 0));
+      poll();
+      expect(told()).toEqual([basic, 0, false]);
+    });
+
+    it('strikes in place with the key, until the key or a click', () => {
+      keys = bind(keys, 'basic', 'KeyV');
+      tap('KeyV');
+      expect(told()).toEqual([basic, 0, true]);
+      expect(intent.stand).toBe(true);
+      key('keydown', 'KeyV');
+      expect(told()).toEqual([0, 0, false]);
+      expect(intent.stand).toBe(false);
+      key('keyup', 'KeyV');
+      tap('KeyV');
+      clickAt(900);
+      expect([intent.pressed, intent.stays, intent.stand]).toEqual([basic, false, false]);
+      expect(attackKeys()).toEqual(['attack-on', 'attack-off', 'attack-on', 'attack-off']);
+    });
+  });
+
+  it('shows the names of loot until the next press, whatever happens to the window', () => {
+    keeps.namesStay = true;
+    tap('AltLeft');
+    win.dispatchEvent(new Event('blur'));
+    poll();
+    expect(nameKeys()).toEqual(['labels-on']);
+    tap('AltRight');
+    expect(nameKeys()).toEqual(['labels-on', 'labels-off']);
+  });
+
+  it('takes back an Alt that led to another window, and ignores one behind a panel', () => {
+    keeps.namesStay = true;
+    key('keydown', 'AltLeft');
+    win.dispatchEvent(new Event('blur'));
+    expect(nameKeys()).toEqual(['labels-on', 'labels-off']);
+    blocked = true;
+    tap('AltLeft');
+    expect(nameKeys()).toHaveLength(2);
+  });
+
+  it('puts the names out with the setting', () => {
+    keeps.namesStay = true;
+    tap('AltLeft');
+    keeps.namesStay = false;
+    poll();
+    poll();
+    expect(nameKeys()).toEqual(['labels-on', 'labels-off']);
+  });
+});
+
+describe('keys of one\'s own', () => {
 
   it('walks, strikes and opens panels with the keys of the game', () => {
     key('keydown', 'KeyW');

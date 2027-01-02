@@ -44,7 +44,7 @@ let saves: number;
 beforeEach(() => {
   game = new Game();
   inside = game as unknown as Inside;
-  const hud = { setVisible: (v: boolean) => { hudVisible = v; }, setLabels: () => {}, toggleMap: () => false };
+  const hud = { setVisible: (v: boolean) => { hudVisible = v; }, setLabels: () => {}, setAttack: () => {}, toggleMap: () => false };
   game.views = { hud, frame: () => {}, wear: () => {}, lacksFoe: () => false, settings: () => {}, audio: { play: () => {} }, level: { setStation: () => {} }, stage: { cam: { narrow: 1, near: 1 } } } as unknown as Game['views'];
   inside.input = { poll: () => {}, consume: () => {} };
   game.profile = createProfile();

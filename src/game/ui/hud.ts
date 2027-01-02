@@ -34,6 +34,8 @@ export interface Hud {
   setVisible(v: boolean): void;
   /** Names of everything on the ground, also of what the loot filter hides (Alt). */
   setLabels(all: boolean): void;
+  /** One press has started the basic skill, or ended it. */
+  setAttack(on: boolean): void;
   /** Opens or closes the large map; returns the new state. */
   toggleMap(open?: boolean): boolean;
   dispose(): void;
@@ -93,6 +95,8 @@ const WORTH_A_GLOW = 3;
 
 /** Seconds a pressed icon stays dark, and the length of the ready ripple. ref: hud-slot-press, hud-ready-flash. */
 const PRESS = 5 / 60;
+/** Light round the basic skill while one press keeps it on. */
+const KEPT: Rgb = [240, 208, 128];
 const FLASH = 0.62;
 /** Below this strength of flashes nothing blinks on and off. */
 const CALM = 0.6;
@@ -177,6 +181,11 @@ class HudView implements Hud {
   }
   setLabels(all: boolean): void {
     this.labels.showAll = all;
+    if (this.api.profile.settings.namesStay) this.bar.say(all ? 'Loot names stay on' : 'Loot names off');
+  }
+  setAttack(on: boolean): void {
+    this.bar.kept = on;
+    this.bar.say(on ? 'Basic skill stays on' : 'Basic skill off');
   }
   toggleMap(open?: boolean): boolean {
     this.side.map.toggle(open);
@@ -404,6 +413,8 @@ class ActionBar {
   private xp = -1;
   private buffCount = 0;
   private procT = 0;
+  /** The basic skill goes on by itself: one press has started it. */
+  kept = false;
 
   constructor(parent: HTMLElement, private readonly api: GameApi, private readonly look: Look, toggleMap: () => void) {
     this.life = new Globe(true, look);
@@ -451,10 +462,10 @@ class ActionBar {
     this.disc = paintDisc(f.d);
     const step = BELL_RGB[BellRule.Step]!;
     const swap = capWidth(this.look.cap('swap'));
-    const around = (rule: number, w: number = KEY.w): { square: HTMLCanvasElement; key: HTMLCanvasElement } =>
-      ({ square: paintHalo(SLOT.w, SLOT.h, 0.1, HALO.square, BELL_RGB[rule]!, f.d), key: paintHalo(w, KEY.h, 0.3, HALO.free, BELL_RGB[rule]!, f.d) });
+    const around = (light: Rgb, w: number = KEY.w): { square: HTMLCanvasElement; key: HTMLCanvasElement } =>
+      ({ square: paintHalo(SLOT.w, SLOT.h, 0.1, HALO.square, light, f.d), key: paintHalo(w, KEY.h, 0.3, HALO.free, light, f.d) });
     this.halos = {
-      slots: { [Slot.Core]: around(BellRule.Dead), [Slot.Swap]: around(BellRule.Vow, swap) },
+      slots: { [Slot.Core]: around(BELL_RGB[BellRule.Dead]!), [Slot.Swap]: around(BELL_RGB[BellRule.Vow]!, swap), [Slot.Basic]: around(KEPT) },
       round: paintHalo(ROUND, ROUND, ROUND / 2, HALO.free, step, f.d), space: paintHalo(EVADE.keyW, KEY.h, 0.3, HALO.free, step, f.d),
     };
     this.paintBase();
@@ -477,7 +488,7 @@ class ActionBar {
   deny(slot: number, reason: number, classId: number): void {
     this.say(reason === 1 ? `Not enough ${RESOURCE_NAMES[classId as keyof typeof RESOURCE_NAMES]}` : slot === Slot.Potion ? 'No draught to drink' : 'Not ready yet');
   }
-  private say(text: string): void {
+  say(text: string): void {
     if (this.proc.textContent !== text) this.proc.textContent = text;
     this.proc.classList.add('is-on');
     this.procT = 1.1;
@@ -554,7 +565,8 @@ class ActionBar {
     const slot = ORDER[i]!;
     const h = w.hero;
     const usable = !camp && !h.dead && canPay(w, slot);
-    const call = usable ? this.call(w, slot) : 0;
+    const kept = slot === Slot.Basic && this.kept;
+    const call = kept ? BREATH.steps : usable ? this.call(w, slot) : 0;
     const key = this.stateKey(w, slot, dt, usable) * 16 + call;
     if (key === this.keys[i]) return;
     this.keys[i] = key;
@@ -605,6 +617,7 @@ class ActionBar {
       this.halo(around.square, mx, my, call);
     }
     if (h.chargesMax[slot]! > 1) count(c, SMALL[h.charges[slot]!]!, x + W - 0.55 * d, y + H - 0.6 * d, d);
+    if (kept) paintRound(c, x + W - 1.15 * d, y + 1.15 * d, 0.62 * d);
   }
 
   private drawRound(w: World, i: number, dt: number): void {
@@ -845,6 +858,29 @@ function count(c: Ctx, text: string, right: number, base: number, d: number): vo
   c.strokeText(text, right, base);
   c.fillStyle = '#e8ebe8';
   c.fillText(text, right, base);
+}
+
+/** Two arrows that chase each other: this goes on by itself. */
+function paintRound(c: Ctx, x: number, y: number, r: number): void {
+  c.lineCap = 'butt';
+  for (const [colour, line, tip] of [['rgba(8,10,11,0.92)', 0.72, 0.86], [css(KEPT), 0.34, 0.6]] as const) {
+    c.strokeStyle = c.fillStyle = colour;
+    c.lineWidth = line * r;
+    for (const from of [0, Math.PI]) {
+      const to = from + 2.2;
+      c.beginPath();
+      c.arc(x, y, r, from + 0.2, to);
+      c.stroke();
+      // The head lies along the circle where the line ends.
+      const [ex, ey] = [x + Math.cos(to) * r, y + Math.sin(to) * r];
+      const [tx, ty] = [-Math.sin(to) * tip * r, Math.cos(to) * tip * r];
+      c.beginPath();
+      c.moveTo(ex + tx * 1.3, ey + ty * 1.3);
+      c.lineTo(ex - ty, ey + tx);
+      c.lineTo(ex + ty, ey - tx);
+      c.fill();
+    }
+  }
 }
 
 /** Mean luma, inside the frame, of a skill picture whose cooldown plate has the measured #3f2d23. */

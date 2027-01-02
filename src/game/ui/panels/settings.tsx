@@ -30,6 +30,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Toggle label="Mute" value={s.muted} onChange={(muted) => set({ muted })} />
         <h3>Play</h3>
         <Toggle label={`Move with ${WALK.map((a) => keyOf(a) || '–').join(' ')}`} hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
+        <Toggle label="Attack with one press" hint={s.wasd ? 'The basic skill goes on by itself. The next press ends it.' : 'One click on an enemy is enough. The next click ends it.'} value={s.attackStays} onChange={(attackStays) => set({ attackStays })} />
+        <Toggle label="Loot names with one press" hint="They stay until the next press." value={s.namesStay} onChange={(namesStay) => set({ namesStay })} />
         <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
         <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]} · <a href="/licenses.md" target="_blank" rel="noopener" title="Opens in a new tab">Licences</a></small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
       </div>
@@ -75,7 +77,7 @@ type Cell = ReactNode;
 type Row = readonly [action: string, keys: Cell, pad: Cell];
 type Controls = readonly (readonly [group: string, rows: readonly Row[]])[];
 /** The same table as core/input.ts. With W A S D the left button only strikes; without, it also walks and takes. `pick` draws the keys the player may change. */
-const controls = (wasd: boolean, pick: (action: Action) => Cell): Controls => {
+const controls = ({ wasd, attackStays, namesStay }: GameSettings, pick: (action: Action) => Cell): Controls => {
   const row = (action: Action, pad: Cell, before?: Cell, after?: Cell): Row => [ACTION_NAMES[action], <>{before}{pick(action)}{after}</>, pad];
   return [
     ['Move', [
@@ -85,7 +87,7 @@ const controls = (wasd: boolean, pick: (action: Action) => Cell): Controls => {
       ['Zoom', <MouseGlyph button="wheel" />, null],
     ]],
     ['Fight', [
-      row('basic', <PadKey tone="a">A</PadKey>, <MouseGlyph button="left" />),
+      row('basic', <PadKey tone="a">A</PadKey>, <MouseGlyph button="left" />, attackStays && <span>on, off</span>),
       row('stand', null, <span>hold</span>),
       row('core', <PadKey tone="x">X</PadKey>, <MouseGlyph button="right" />),
       row('tactical', <PadKey>LB</PadKey>),
@@ -96,7 +98,7 @@ const controls = (wasd: boolean, pick: (action: Action) => Cell): Controls => {
     ]],
     ['World', [
       row('interact', <PadKey>Down</PadKey>, null, wasd ? null : <><span>or</span><MouseGlyph button="left" /></>),
-      row('labels', null, <span>hold</span>),
+      row('labels', null, !namesStay && <span>hold</span>, namesStay && <span>on, off</span>),
       row('map', <PadKey>Back</PadKey>),
     ]],
     ['Panels', [
@@ -125,7 +127,7 @@ const HOW = 'Choose a key to change it.';
 
 export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
   const game = useGame();
-  const { wasd, keys } = game.profile.settings;
+  const { keys } = game.profile.settings;
   const [waiting, setWaiting] = useState<Action | null>(null);
   const [note, setNote] = useState(HOW);
   useEscape(waiting ? () => setWaiting(null) : null);
@@ -174,7 +176,7 @@ export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
   return (
     <Sheet title="Controls" active="help" onClose={onClose}>
       <div className="controls" tabIndex={0} role="region" aria-label="All controls">
-        {controls(wasd, pick).map(([group, rows]) => (
+        {controls(game.profile.settings, pick).map(([group, rows]) => (
           <table key={group}>
             <thead><tr><th scope="col">{group}</th><th scope="col"><span className="sr">Keyboard and mouse</span></th><th scope="col"><Glyph name="pad" /><span className="sr">Gamepad</span></th></tr></thead>
             <tbody>{rows.map(([action, cell, pad]) => <tr key={action}><th scope="row">{action}</th><td>{cell}</td><td>{pad}</td></tr>)}</tbody>

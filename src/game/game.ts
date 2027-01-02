@@ -100,6 +100,7 @@ export class Game implements GameApi {
       blocked: () => this.blocked,
       wasd: () => this.profile.settings.wasd,
       keys: () => this.profile.settings.keys,
+      keeps: () => this.profile.settings,
       named: () => hud.cursor,
       hotkey: (k) => this.hotkey(k),
     }, canvas);
@@ -343,6 +344,7 @@ export class Game implements GameApi {
     if (k === 'debug') return this.debugKeys.forEach((f) => f());
     const { hud } = this.views;
     if (k === 'labels-on' || k === 'labels-off') return hud.setLabels(k === 'labels-on');
+    if (k === 'attack-on' || k === 'attack-off') return hud.setAttack(k === 'attack-on');
     if (this.loading < 1) return;
     if (this.summary || this.panel === 'title' || this.panel === 'death') return;
     if (isSheet(this.panel)) {
