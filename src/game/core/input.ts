@@ -360,6 +360,7 @@ export class InputLayer {
   }
 
   private pickStation(w: World, x: number, z: number): number {
+    if (w.director.night) return -1;
     const s = w.level.stations;
     for (let i = 0; i < s.length; i++) if ((s[i]!.x - x) ** 2 + (s[i]!.z - z) ** 2 < 1.7) return i;
     return -1;

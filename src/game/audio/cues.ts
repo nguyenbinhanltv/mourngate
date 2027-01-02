@@ -284,8 +284,8 @@ export const ALL_THERE = { rate: 1.75, gain: 1.2 } as const;
 export const LAST_RATE = [0.88, 0.94, 1] as const;
 export const LAST_GAIN = [2, 1.7, 1.4] as const;
 
-/** Loudness and speed of the strokes in the night (Ev.Toll): one far away, as low as the last of them, and the three that come down to it. */
-export const STROKES = [[0.4, 0.6], [0.75, 0.8], [0.9, 0.7], [1.1, 0.6]] as const;
+/** Loudness and speed of the strokes in the night (Ev.Toll): one far away, as low as the last of them, and the three that come down to it. They ring over a fight of 30 bodies, so they are far louder than a standing bell. */
+export const STROKES = [[0.9, 0.6], [2.2, 0.8], [2.5, 0.7], [3, 0.6]] as const;
 /** Seconds from the last of them to his own fall: first the bell is heard. */
 export const FALL_AFTER = 0.3;
 

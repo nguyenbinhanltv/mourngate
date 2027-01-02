@@ -70,7 +70,7 @@ In the fight the mask is `HeroSim.skills`. One line in `denial` (`sim/hero.ts`) 
 | change, so everything | 72 (55-83) | 80 (62-88) | 113 (80-137) | 119 (80-169) |
 | campaign won | 326 (305-354) | 331 (311-357) | 539 (489-704) | 548 (452-732) |
 
-48 runs each, every one of them won. In 24 runs of the bot with each hero every skill was back before the altar woke.
+48 runs each, every one of them won. In 24 runs of the bot with each hero every skill was back before the altar woke. The night changes none of it: twelve runs each with it in the game gave the same times within their spread: everything back after 64, 82, 105 and 136 s, the campaign won after 336, 339, 557 and 568 s, and 0.2, 0, 1.7 and 1.2 falls on the way. It only puts 28.6 s in front of them, so a clumsy one holds everything again two and a half minutes after the button.
 
 Is the new beginning harder than the old one? Falls of the clumsy one per run, in the yard, the undercroft and the hall of Osmund:
 
@@ -103,7 +103,7 @@ A difference of 10 in 100 needs about 400 visits on each side, and there is noth
 
 ## 7. The night before it
 
-He presses the button, and for 24 s he is what he will be again: every skill, three times the damage, twice the life, in front of the sealed door, and the dead climb out at him without end. Nothing there can beat him. Then a bell rings behind the door. The first stroke fells all of them, the second takes his skills, the third fells him. Black, and he wakes on the causeway with three things, and his own body lies where he fell. Now he knows what he had, and that it was no mistake of his.
+He presses the button, and for 24 s he is what he will be again: every skill, three times the damage, twice the life, in front of the sealed door, and the dead climb out at him without end. Nothing there can beat him. Then a bell rings behind the door. The first stroke fells all of them, the second takes his skills, the third fells him. Black, and he wakes on the causeway with three things, and his own body of ash lies before the door: on the very spot where he fell, if that was within 8 m of it. Now he knows what he had, and that it was no mistake of his.
 
 ### 7.1 A world of its own
 
@@ -113,7 +113,7 @@ He presses the button, and for 24 s he is what he will be again: every skill, th
 
 `Profile.strength` is 0 until the first stroke: "the night has not been yet". Then the game saves 193. Who closes the page before the bell gets his night again; who has heard it does not. `createProfile()`, old saves and all other roads know nothing of it.
 
-**No loading screen on any line.** Votary, oathbound and hauler are not there before the title, only the husk is. So the game tells the night before every step whose models have come (`Views.bodies`, one bit per kind), and the night asks it once for each pack: two husks climb out for each body that is missing. The sim stays one that runs in Node, and a test can hold any of them back. The models are fetched from the first picture of the title on, one after the other, 3.4 MB. With four seconds on the title all of them were there on a usual line, and by the numbers 2 Mbit/s are enough, because the first of them is asked for 7.5 s after the button. `verify --only waking` holds them back for the whole night.
+**No loading screen on any line.** Votary, oathbound and hauler are not there before the title, only the husk is. So the game tells the night before every step whose models have come (`Views.bodies`, one bit per kind), and the night asks it once for each pack: two husks climb out for each body that is missing. The sim stays one that runs in Node, and a test can hold any of them back. The models are fetched from the first picture of the title on, one after the other, 3.4 MB. With four seconds on the title all of them were there on a usual line, and by the numbers 2 Mbit/s are enough for somebody who reads for two seconds, because the first of them is asked for 7.5 s after the button. `verify --only waking` holds them back for the whole night.
 
 ### 7.2 The fall
 
@@ -121,7 +121,7 @@ He presses the button, and for 24 s he is what he will be again: every skill, th
 
 | Second | What happens | What he sees | What he hears |
 |---|---|---|---|
-| 12 | one stroke, far away | nothing | the lowest of the three, quiet |
+| 12 | one stroke, far away | nothing | the lowest of the three, and quieter than the fight |
 | `b` | a ring runs out from the door at 30 m/s and fells whom it reaches | ash-white ring, the camera steps back | the first stroke, and the music is gone |
 | `b` + 1.3 | his skills are gone | five pale flames tear away from him to the bell, and with each a square of the bar goes out, from the right | lower and louder |
 | `b` + 2.6 | he falls | the third ring, the grey of every death, the camera comes close | the lowest, and then his fall |
@@ -136,7 +136,7 @@ He can walk and strike until the third stroke. There is no slow motion, no speec
 
 The same line over the bar: Walk at 2 s, Strike at 4, the name of the ultimate at 5, Evade at 12, the name of the core skill at 16. Only what he has not done by himself, each for three seconds at least, and nothing as soon as the bell rings. What he has walked, struck, evaded and drunk in the night he is not asked for in the morning.
 
-**The way out**: from the first second on a small `Esc` `Skip` stands at the lower right (`ui/skip.ts`), on a gamepad with its own button. It can be clicked. 0.6 s to black, then the same waking, and the squares of the bar go out in the first light instead: so he knows that there was something in them. No other key opens anything, because nothing behind them belongs to him yet. It is counted as `skipped`.
+**The way out**: from the first second on a small `Esc` `Skip` stands at the lower right (`ui/skip.ts`), on a gamepad with its own button. It can be clicked. 0.6 s to black, then the same waking, and the squares of the bar go out in the first light instead: so he knows that there was something in them. No other key opens anything, because nothing behind them belongs to him yet, and the chest in the east has no name and no hand over it. It is counted as `skipped`.
 
 ### 7.4 Measured
 
@@ -156,6 +156,7 @@ What the running game showed to be wrong in the plan:
 | who strays far gets his packs at the door | near him, from the side of the door | the bot with the staff was 46 m away and met nobody for ten seconds |
 | blows 35 %, early at 30 % of his life | 30 % and 40 % | the edges of the picture turn red below that, and he would have thought that he was dying |
 | over at `b` + 4.2 | 4.6 | the black has to stay for half a second, or it looks like a fault of the page |
+| strokes at 0.7 to 1 times a standing bell | 2.2 to 3 times | rendered offline and measured over 0.4 s, the first one lay 10 dB below the fight before it. Now they have -21, -20 and -18 LUFS: 3 dB over the bodies that fall with the first, 12 dB over what is left at the others |
 | bright white ring, motes out of him | ash-white ring, flames to the bell | the bright one was a flood of light without an edge that made everybody in it a silhouette, and the motes were lost in the snow |
 
 ### 7.5 What holds it, and where to change it
@@ -164,4 +165,4 @@ What the running game showed to be wrong in the plan:
 
 * `?test=1&strength=0` begins with it, also when there is a save. `?test=1&strength=own` leaves the save alone.
 * Another level with a night: `LevelDef.waking` says where he stands and where it rings.
-* Too long for most, which is `skipped` above 25 of 100: shorten `NIGHT.packs` and `NIGHT.bell` together. Nothing else counts seconds.
+* Too long for most, which is `skipped` above 25 of 100: shorten `NIGHT.packs`, `NIGHT.hint` and `NIGHT.bell` together, and `NIGHT_LINES` in `ui/lead.ts`.

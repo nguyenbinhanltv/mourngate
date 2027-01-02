@@ -4,11 +4,11 @@ import { Ev, HitFlag, type EvType } from '@/game/core/events';
 import { Affix, BellEnd, BellRule, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, EnemyType, LootKind, Purse, Rarity, Slot } from '@/game/core/ids';
 import { buttonFor } from '@/game/core/keys';
 import { freeEnemy } from '@/game/sim/enemies';
-import { BELL, CONTRACT, ENEMIES, SKILLS } from '@/game/sim/tuning';
+import { BELL, CONTRACT, ENEMIES, NIGHT, SKILLS } from '@/game/sim/tuning';
 import { SCRIPTS } from '@/game/sim/boss';
 import { createWorld } from '@/game/sim/create';
 import { createNight } from '@/game/sim/night';
-import { ChestState, Encounter, GroupState, Notice, Objective } from '@/game/sim/director';
+import { ChestState, createDirector, Encounter, GroupState, Notice, Objective } from '@/game/sim/director';
 import { Source } from '@/game/sim/ledger';
 import { BELL_CUT, BELL_WORDS, bellLine, STANDING_BELL } from '@/game/ui/bell-words';
 import { BOSS_WORDS } from '@/game/ui/boss-words';
@@ -32,6 +32,7 @@ import type { Profile } from '@/game/systems/items';
 import { createProfile } from '@/game/systems/profile';
 import { createStats } from '@/game/systems/stats';
 import { FULL, WAKING } from '@/game/systems/strength';
+import { SkipSign } from '@/game/ui/skip';
 import { Toast, Toasts } from '@/game/ui/toasts';
 import type { World } from '@/game/sim/world';
 import { arena, dummy } from './sim-arena';
@@ -128,6 +129,14 @@ describe('names on the ground', () => {
     const { frame } = stage([[16, 11], [0, 3]]);
     const height = Math.ceil(2.4 * U);
     expect(frame().map(([, y]) => y).sort((a, b) => a - b)).toEqual([3, 11].map((z) => Math.round(540 + z * METRE - 1.2 * U - height / 2)));
+  });
+  it('name no chest and no anvil in the night, where neither opens', () => {
+    const { w, frame } = stage([]);
+    w.level = { ...w.level, stations: [{ kind: 'chest', x: w.hero.x + 1, z: w.hero.z }] };
+    expect(frame()).toHaveLength(1);
+    w.director = createDirector(w.level, 'night');
+    frame();
+    expect(frame()).toHaveLength(0);
   });
   it('are picked where they are drawn', () => {
     const { frame, cursor } = stage([[0, 12]]);
@@ -948,6 +957,33 @@ describe('the line in the night', () => {
     stood.play(1);
     stood.wake();
     expect(stood.said.line).toBe('W A S D: Walk');
+  });
+});
+
+describe('the way out of the night', () => {
+  it('stands there after a moment, until the bell rings, and never in the campaign', () => {
+    let click = (): void => {};
+    const button = { hidden: false, append() {}, blur() {}, addEventListener: (_: string, f: () => void) => { click = f; } };
+    const create = vi.spyOn(document, 'createElement').mockReturnValueOnce(button as unknown as HTMLButtonElement);
+    const skipNight = vi.fn();
+    const look = new Look();
+    look.read(createProfile().settings, false);
+    const sign = new SkipSign({ append() {} } as unknown as HTMLElement, { skipNight }, look);
+    create.mockRestore();
+    const level = buildMourngate();
+    const w = createNight(level, createStats(), ClassId.Penitent, 1);
+    const night = w.director.night!;
+    const shown = (t: number, bell = -1): boolean => {
+      Object.assign(night, { t, bell });
+      sign.update(w);
+      return !button.hidden;
+    };
+    expect([shown(0), shown(NIGHT.asks), shown(20), shown(24, 0)]).toEqual([false, true, true, false]);
+    expect(shown(20)).toBe(true);
+    click();
+    expect(skipNight).toHaveBeenCalledOnce();
+    sign.update(createWorld(level, createStats(), 1));
+    expect(button.hidden).toBe(true);
   });
 });
 
