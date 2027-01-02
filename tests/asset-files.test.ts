@@ -186,10 +186,15 @@ describe('the build', () => {
 
   it('writes the release into the page and into nothing else', async () => {
     const before = await make();
-    expect(before.read('index.html')).not.toContain('data-build');
+    const own = before.read('index.html');
+    expect(own).not.toContain('data-build');
     vi.stubEnv('COMMIT', '1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d');
     await build({ root, configFile: false, logLevel: 'silent', plugins: [assetNames()] }).finally(vi.unstubAllEnvs);
-    expect(readFileSync(join(root, 'dist/index.html'), 'utf8')).toContain('data-mb="5" data-build="1a2b3c4">');
+    const page = readFileSync(join(root, 'dist/index.html'), 'utf8');
+    expect(page).toContain('data-mb="5" data-build="1a2b3c4">');
+    // scripts/check-http.sh knows the page of an image again by the same build without a release.
+    const [, pattern = ''] = /replace\(\/(.+?)\/, ''\)/.exec(readFileSync(join(import.meta.dirname, '../scripts/check-http.sh'), 'utf8')) ?? [];
+    expect(page.replace(new RegExp(pattern), '')).toBe(own);
     expect(readdirSync(join(root, 'dist'), { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(root, 'dist', f)).isFile()).sort()).toEqual(before.files);
   });
 

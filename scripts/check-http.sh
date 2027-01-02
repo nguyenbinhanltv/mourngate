@@ -60,8 +60,9 @@ const table = JSON.parse(/id="asset-table"[^>]*>([^<]*)</.exec(page)[1]);
 const listed = new Map(JSON.parse(readFileSync(`${tmp}/manifest`, 'utf8')).assets.map((a) => [a.path, a.bytes]));
 const files = [...page.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g)].map((m) => ({ name: m[1] }));
 for (const [plain, name] of Object.entries(table)) files.push({ name: `assets/${name}`, bytes: listed.get(plain) ?? -1 });
-// Another build's dist/ knows nothing about this server.
-const own = existsSync(`${dist}/index.html`) && readFileSync(`${dist}/index.html`, 'utf8') === page;
+// Another build's dist/ knows nothing about this server. An image names its release in the page, dist/ does not.
+const plain = (html) => html.replace(/ data-build="[^"]*"/, '');
+const own = existsSync(`${dist}/index.html`) && plain(readFileSync(`${dist}/index.html`, 'utf8')) === plain(page);
 if (own) for (const f of files) f.bytes = statSync(`${dist}/${f.name}`, { throwIfNoEntry: false })?.size ?? -1;
 
 writeFileSync(`${tmp}/list`, files.map((f, i) => `url = "${base}/${f.name}"\noutput = "${tmp}/${i}"\n`).join(''));
