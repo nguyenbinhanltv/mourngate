@@ -1,9 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { Color, Group, Mesh, Vector3 } from 'three/webgpu';
+import { Color, GreaterDepth, Group, Mesh, Vector3, type Material } from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUES } from '@/game/audio/cues';
 import { Ev } from '@/game/core/events';
 import { BellEnd, BellRule, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, ProjectileKind, Slot, Tier } from '@/game/core/ids';
+import { GREAT_ORDER } from '@/game/render/ahead';
 import { BELL_LIGHT } from '@/game/render/bell-look';
 import { CONTRACT_LIGHT } from '@/game/render/contract-glyph';
 import { GroundBaker, setGround } from '@/game/render/ground-field';
@@ -584,6 +585,44 @@ const marks = (): { update(w: World): void; rows(name: string): { count: number;
     },
   };
 };
+
+describe('a warning behind a great enemy', () => {
+  const warned = (w: World): void => { spawnHazard(w, hazardSpec(HazardKind.ConeRed, HazardShape.Cone, 1, 3, 2, 6)); };
+  const BEHIND = `warning ${HazardShape.Cone} behind somebody`;
+
+  it('is drawn a second time while one is there, and for nobody else', () => {
+    const w = arena();
+    const m = marks();
+    warned(w);
+    m.update(w);
+    expect(m.rows(`warning ${HazardShape.Cone}`).count).toBe(1);
+    expect(m.rows(BEHIND).count).toBe(0);
+    w.boss = 0;
+    m.update(w);
+    expect(m.rows(BEHIND).count).toBe(1);
+    expect(m.rows(BEHIND).at('aSpot', 0)).toEqual(m.rows(`warning ${HazardShape.Cone}`).at('aSpot', 0));
+    w.hazards.active.fill(0);
+    w.hazards.used = 0;
+    m.update(w);
+    expect(m.rows(BEHIND).count).toBe(0);
+  });
+
+  it('comes right after him and before the ground, and only where something is nearer', () => {
+    const fx = new Group();
+    const t = createTelegraphs({ layers: { fx } } as unknown as Stage);
+    open.push(t as unknown as VfxSystem);
+    const all: Mesh[] = [];
+    fx.traverse((o) => { if (o.name.endsWith('behind somebody')) all.push(o as Mesh); });
+    expect(all).toHaveLength(4);
+    for (const mesh of all) {
+      expect(mesh.renderOrder).toBeGreaterThan(GREAT_ORDER);
+      expect(mesh.renderOrder).toBeLessThan(0);
+      const { transparent, depthFunc, depthWrite, depthTest } = mesh.material as Material;
+      // Among the solid things: after the transparent ones everybody would be in the depth buffer.
+      expect({ transparent, depthFunc, depthWrite, depthTest }).toEqual({ transparent: false, depthFunc: GreaterDepth, depthWrite: false, depthTest: true });
+    }
+  });
+});
 
 describe('contracts', () => {
   const asked = (kind: number): World => arena({ contract: { kind, x: 3, z: 2, rotY: 0.5, seed: 0.4, gifts: [0, 0, 0], every: 1, bell: -1 } });

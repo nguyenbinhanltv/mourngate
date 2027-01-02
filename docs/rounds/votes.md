@@ -434,6 +434,24 @@ more than 100° (`spawn` 111° all the same, `attack3` and `ultimate` worse).
 A measure that was wrong at first: counted from the rest pose, the ultimate seemed to twist the hand by 140° at the landing. Counted from a handshake, as an arm does, it is 114°
 at most, for one frame, on the way to the hanging arm. Nothing was changed there.
 
+## Round 28: a warning behind a great enemy
+
+Twenty-six moments of Osmund and Wystan were photographed, and every one with more than 300 changed pixels went into the vote: twelve, six of each. In the others the change
+touched nothing. Three judges, one pair twice the same, which nobody took for different.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `through` | 34 to 0, 2 the same | once before, once after, the same pale patches on his body | **kept** |
+
+All three said unasked that the thin even line looks a bit like an overlay, or a wire, on his body, and that this is worth it. So a second version took the line of the
+floor, which is ragged and burns in parts:
+
+| Second version | Votes | Result |
+|---|---|---|
+| the line of the floor against the even one, six moments, three judges | 0 to 0, 18 the same | dropped: nobody sees it, and the even line is simpler |
+
+Looked at besides: the blue and yellow set of colours, and WebGL 2. Both show the same.
+
 ## Dark halls, the beam of the ultimate, litter (beside the rounds)
 
 Sixteen stills, three judges, one pair twice the same (nobody was fooled); the older side is `ae2832e`. Each change has a switch of its own.

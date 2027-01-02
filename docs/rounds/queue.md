@@ -2,13 +2,14 @@
 
 One round is one commit. After every tenth round the branch goes to `main` through a pull request, and live. Features and looks take turns: a feature is kept when its rules are tested and it has been played, a look when it wins its vote (`votes.md`). Where things stand is here and nowhere else.
 
-**Branch:** `feat/rounds-21-30`. **Rounds on it:** 7 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7) and 11 to 20 (pull request 9).
+**Branch:** `feat/rounds-21-30`. **Rounds on it:** 8 of 10. Live since 2027-01-02: rounds 1 to 10 (pull request 7) and 11 to 20 (pull request 9).
 
 ## Next
 
 | | Round | Kind | Why now |
 |---|---|---|---|
-| 28 | The hero can be found behind Osmund, and the danger on the ground in front of him too | look | round 11 and the pictures of round 25: his body covers a third of his own cone |
+| 29 | The buttons of the gamepad, each on the action the player wants, and one of them for the names of loot | feature | left over from round 22, which did it for the keyboard |
+| 30 | Whole build against the one before round 21 | look | the last round of every ten: it finds what the single votes did not look at |
 
 ## Done
 
@@ -41,6 +42,7 @@ One round is one commit. After every tenth round the branch goes to `main` throu
 | 25 | A heavy blow cracks the stone: crooked lines that thin out, chipped edges, dust in the middle | Began as another round. The red edge of a cone was said to be faint, and it is not: measured along the edge over 35 places and four moments, cones have 164 to 185 of red over the floor, circles 173 to 181. What the judges of round 11 had before them was a picture from the first 0.08 s, in which every warning comes up; 50 ms later it is as bright as any. So nothing was changed there. The same pictures showed a web of flat black strokes under every heavy blow. 30 to 0 of three judges, the defect seen 30 times before and never after, the identical pair called the same by all. The cracks are a distance and not ink in the atlas, so they stay sharp on a mark 10 m wide; four pictures instead of two; they fade at the end and no longer close. 60 pictures a second, WebGPU and WebGL 2. Scenes `warned` and `cracks` are new |
 | 26 | One press instead of a key held down: the basic skill and the names of loot stay on until the next press, for players who cannot hold a key | A feature of rules, so tests and a played check, no vote. Two switches in the settings, off for everybody who does not ask. Kept on, the basic skill strikes only while its blow would meet somebody the player sees: a blow nails the hero to the spot, so without that rule he could not walk until the next press. Where the left button also walks, a click on an enemy is the whole fight against him, and every other click an order of its own. Key, mouse and gamepad end what another of them began; the press that ends it is no blow; a panel, another window and his own death only interrupt it. The square of the skill is lit meanwhile and has two arrows that chase each other, and a line says it for a screen reader. 28 tests; taken apart in eight places, each found by at least one of them. Check `stays` of `verify.mjs` on WebGPU and WebGL 2; HUD 49 of 49; the walks through every panel with keyboard and gamepad: 0 problems. Left open: striking in place with the left button still wants Shift held, but the key for the basic skill does the same without it |
 | 27 | The left forearm of the Penitent no longer turns over while he gets up, and his third blow begins with the hand near the hilt | One reviewer, as for an obvious fault: 5 to 0, 4 the same, defect seen 3 times before, 0 after (`votes.md`). Most of the forearm in one frame: 110° to 44° in `spawn`, 105° to 65° in `attack3`. Two numbers in two poses: he lets go of the hilt before the sword swings down and not after it, and the first pose of the blow has the hand half way to the hilt. The repair of round 23 (`calm`) was tried first and made `spawn` worse, 124°: there the hand is held by the hilt, and the forearm has to follow. Only clips are new; body, pictures and events are as before |
+| 28 | A warning shows through the great enemy who stands before it | 34 to 0, 2 the same (`votes.md`). The hero was found already: since rounds 6 and 11 he is drawn in front of Osmund and Wystan, also before the hanging bells. What was missing lay on the floor: half of a cone, or the far side of the ring the hero stood in. Great enemies are drawn first now; while they alone are in the depth buffer every warning is drawn once more, only where something is nearer, so the line lies on them to the pixel and never on the hero, a small enemy or a wall. Where nothing is hidden not one pixel changes. Ground that stays on fire does not show through him: its cracks would be lost among the glowing cracks of his own body |
 
 ## Open for the owner
 
@@ -48,7 +50,7 @@ Round 14 lowers what hides the hero. "Decided" in `taste.md` has a pale net of h
 
 ## Ideas, not ordered
 
-The mouse buttons and the gamepad cannot be changed yet, and the gamepad has no button for the names of loot. Osmund hides most of the hero when he stands right behind him (a judge of round 20, on both sides). The glowing cracks are faint beside the filled red circles (two judges of round 11). The fists of the enemies are still modelled without a handle in them (`grip.py` can close them). In a pack a life bar still runs through the number of the body beside it (one judge of round 17, `pack.1` to `pack.3`). The end of the Rimebinder's staff passes through his back in the first basic attack and in the ultimate, in any chest (seen by the other session). What a player asks for comes before all of this.
+The mouse buttons and the gamepad cannot be changed yet, and the gamepad has no button for the names of loot. The line of a warning on the body of a great enemy looks a bit like a wire laid on him (all three judges of round 28, none as a defect; the flickering line of the floor made no difference). Rubble on the floor can cut the line of a warning (`cantor.14`). The glowing cracks are faint beside the filled red circles (two judges of round 11). The fists of the enemies are still modelled without a handle in them (`grip.py` can close them). In a pack a life bar still runs through the number of the body beside it (one judge of round 17, `pack.1` to `pack.3`). The end of the Rimebinder's staff passes through his back in the first basic attack and in the ultimate, in any chest (seen by the other session). What a player asks for comes before all of this.
 
 ## Done beside the rounds
 

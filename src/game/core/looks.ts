@@ -54,5 +54,7 @@ export const LOOKS = {
   beam: 1,
   /** A heavy blow cracks the stone in crooked lines that thin out, with chipped edges and dust where it struck. It was a web of flat black strokes. */
   cracked: 1,
+  /** Where a great enemy stands before a warning, its line shows through him. He covered a third of his own cone. */
+  through: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

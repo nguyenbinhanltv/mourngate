@@ -19,6 +19,12 @@ const REACH = 1;
  * All of it hides the hero as well as the trunk does, also when the trunk stands beside or behind him.
  */
 export const LIMBS: Readonly<Record<number, number>> = { [EnemyType.Boss]: 4.2, [EnemyType.Wright]: 3 };
+/**
+ * Draw order of the great enemies, before everything else that is solid: while they alone are in the depth buffer, what lies behind them
+ * can be drawn on them (telegraphs.ts), and on nobody else.
+ */
+export const GREAT_ORDER = -2;
+
 /** Shares of the hero that are covered: below the first he stays where he is, from the second on he is in front. */
 const FROM = 0.5;
 const TO = 0.75;

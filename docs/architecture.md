@@ -78,7 +78,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/gear.ts` | the dyes of helms and chests |
 | `render/crowd.ts` | baked-animation instancing (see engine-notes) |
 | `render/decals.ts` | fixed ring buffer `DecalRing.add(kind, x, z, yaw, size, life)`; cracks are kept as a distance in the last row of its atlas |
-| `render/telegraphs.ts` | draws `HazardPool` wind-ups and active areas, the web of Wystan, and what hurts nobody: the nails before a nailed coffin and the rope of a contract |
+| `render/telegraphs.ts` | draws `HazardPool` wind-ups and active areas, wind-ups once more on a great enemy who hides them (he is drawn first, `GREAT_ORDER` in `ahead.ts`), the web of Wystan, and what hurts nobody: the nails before a nailed coffin and the rope of a contract |
 | `render/loot-view.ts` | drops, beams, globes |
 | `render/weather.ts` | snow, ash, embers, rain around the camera |
 | `render/bells-view.ts` | swings the standing bells and leads the sign of the rule that holds under the hero; the signs are drawn by `bell-glyph.ts`, their four lights are `BELL_LIGHT` in `bell-look.ts` for every view |
