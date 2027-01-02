@@ -219,6 +219,29 @@ it('keeps the settings when the save is erased', () => {
   expect(saves).toBe(1);
 });
 
+describe('a save out of a file', () => {
+  it('takes the place of the heroes, ends the run and leads to the title, with the settings of the person', async () => {
+    const seen = allowBuilding();
+    const wear = vi.spyOn(game.views, 'wear');
+    game.setSettings({ muted: true, shake: 0.2 });
+    const other = Object.assign(createProfile('Ansel'), { classId: ClassId.Rimebinder, level: 30, gold: 77, tier: 2, tierUnlocked: 3 });
+    other.settings.shake = 1;
+    saves = 0;
+    game.openPanel('settings');
+    game.loadSave(other);
+    expect(saves).toBe(1);
+    await vi.waitFor(() => expect(game.panel).toBe('title'));
+    expect(game.profile).toBe(other);
+    expect(game.profile).toMatchObject({ level: 30, gold: 77, settings: { muted: true, shake: 0.2 } });
+    expect(game.run).toEqual({ kind: 'campaign', tier: 2 });
+    expect(seen.entered).toBe(game.world!.level);
+    expect(game.world).not.toBe(w);
+    expect(game.world!.hero.classId).toBe(ClassId.Rimebinder);
+    expect(game.world!.stats).toBe(game.stats);
+    expect(wear).toHaveBeenLastCalledWith(other.equipped[ClassId.Rimebinder]);
+  });
+});
+
 describe('the descent of the day', () => {
   it('is told without changing anything, and says what is left to earn', () => {
     const day = localDay();

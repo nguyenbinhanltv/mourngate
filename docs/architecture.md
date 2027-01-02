@@ -55,6 +55,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/tiers.ts` | `TIERS`, `applyDifficulty(out, tier, heroLevel, affixes)`, `unlockNextTier(p, tier)`. Life and damage are set so that a hero of the level and gear a tier is meant for needs 90 to 160 s for the boss |
 | `systems/profile.ts` | `createProfile()`, inventory operations (pure functions on Profile returning success) |
 | `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws |
+| `systems/save-file.ts` | `saveFileText(p)`, `saveFileName(p, day)`, `readSaveFile(file)`: the saved game as a file and back through `parseSave`. A mark stands around the profile, and a file without it is refused, unless it is the bare text of a save: bag, reliquary, gear and the count of items found. Gives the profile, or why not. `Game.loadSave(profile)` puts it in the place of the present one and leads to the title, as `resetSave` does; the settings stay |
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
 | `systems/mark.ts` | `readMark`, `markHash`: the time of a friend in the part of the address behind the `#`. Anybody can write one, so it is only shown and never reaches the save |
 | `run-detail.ts` | `runDetail(w): RunDetail` turns the ledger into names for the end screen |

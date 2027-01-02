@@ -121,7 +121,7 @@ const api = {
   selectClass: (c) => void did('class', prof.selectClass(profile, c)),
   async startRun(o) { log.push(`start:${JSON.stringify(o)}`); this.panel = null; bump(); },
   respawn() { log.push('respawn'); this.panel = null; bump(); }, leaveRun() { log.push('leave'); this.panel = 'title'; this.summary = null; bump(); },
-  setSettings(patch) { Object.assign(profile.settings, patch); did('settings', true); }, resetSave() { did('resetSave', true); },
+  setSettings(patch) { Object.assign(profile.settings, patch); did('settings', true); }, resetSave() { did('resetSave', true); }, loadSave(p) { did(`loadSave ${p.level}`, true); },
   playUi: (cue) => void log.push(cue),
   daily(tier) { const seed = dailySeed(today, tier); return { day: today, seed, afflictions: afflictionsOf(seed, tier), best: tier < 2 ? 611 : 0, reward: tier < 2 ? null : dailyReward(tier) }; },
 } as { -readonly [K in keyof GameApi]: GameApi[K] };

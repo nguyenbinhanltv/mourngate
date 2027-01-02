@@ -506,14 +506,16 @@ export class Game implements GameApi {
 
   resetSave(): void {
     clearSave();
-    const { settings } = this.profile;
-    this.profile = prof.createProfile();
+    this.loadSave(prof.createProfile());
+  }
+  loadSave(profile: Profile): void {
     // How the game looks, sounds and is played belongs to the person, not to the heroes.
-    this.profile.settings = settings;
+    profile.settings = this.profile.settings;
+    this.profile = profile;
     this.save();
     this.run = null;
     this.views.settings(this.profile.settings);
-    void this.build({ kind: 'campaign', tier: 0 }, 0).then(() => this.openPanel('title'));
+    void this.build({ kind: 'campaign', tier: profile.tier }, 0).then(() => this.openPanel('title'), (e: unknown) => this.fail(e));
   }
 
   playUi(cue: string): void {

@@ -5,19 +5,18 @@ import { ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, key
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rail } from './art';
 import { Preview } from './preview';
-import { Btn, Choice, CloseBtn, Confirm, CUE, cx, Key, PadKey, Slider, Strip, Tabs, Toggle, useEscape, usePadAnswer } from './ui';
+import { SavedGame } from './saved-game';
+import { Btn, Choice, CloseBtn, CUE, cx, Key, PadKey, Slider, Strip, Tabs, Toggle, useEscape, usePadAnswer } from './ui';
 
 const QUALITY = [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const;
 const FILTER = [[Rarity.Common, 'Everything'], [Rarity.Magic, RARITY_NAMES[Rarity.Magic]], [Rarity.Rare, RARITY_NAMES[Rarity.Rare]], [Rarity.Legendary, RARITY_NAMES[Rarity.Legendary]]] as const;
 const WARNINGS = [['ember', 'Ember'], ['clear', 'Yellow and blue']] as const;
 const WALK = ['up', 'left', 'down', 'right'] as const;
-const BACKEND = { webgpu: 'WebGPU', webgl2: 'WebGL 2', pending: 'starting' } as const;
 
 export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
   const game = useGame();
   const s = game.profile.settings;
   const set = (patch: Partial<GameSettings>): void => game.setSettings(patch);
-  const [asking, setAsking] = useState(false);
   return (
     <Sheet title="Settings" active="settings" onClose={onClose} wide>
       <div className="form-col">
@@ -32,7 +31,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Toggle label="Attack with one press" hint={s.wasd ? 'The basic skill goes on by itself. The next press ends it.' : 'One click on an enemy is enough. The next click ends it.'} value={s.attackStays} onChange={(attackStays) => set({ attackStays })} />
         <Toggle label="Loot names with one press" hint="They stay until the next press." value={s.namesStay} onChange={(namesStay) => set({ namesStay })} />
         <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
-        <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]} · <a href="/licenses.md" target="_blank" rel="noopener" title="Opens in a new tab">Licences</a></small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
+        <SavedGame />
       </div>
       <div className="form-col">
         <h3>Picture</h3>
@@ -44,7 +43,6 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Slider label="Size of the numbers" value={s.numberScale} min={0.7} max={1.6} disabled={!s.damageNumbers} onChange={(numberScale) => set({ numberScale })} />
         <Preview settings={s} />
       </div>
-      {asking && <Confirm title="Erase the saved game" text="Both heroes, every item in bags and reliquary, and all progress will be gone. This cannot be undone." yes="Erase everything" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.resetSave(); }} />}
     </Sheet>
   );
 }

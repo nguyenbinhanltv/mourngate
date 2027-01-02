@@ -588,6 +588,53 @@ const CHECKS = {
     note('level', after.level);
     ensure(before.level > 1 && JSON.stringify(before) === JSON.stringify(after), `save does not survive a reload: ${JSON.stringify([before, after])}`);
   },
+  /** A hero goes into a file and comes back out of it, with the keyboard alone; other files and a second thought change nothing. */
+  async file(page, note) {
+    await enter(page);
+    await page.evaluate(() => { __game.profile.level = 12; __game.setSettings({ shake: 0.4 }); __game.openPanel('settings'); });
+    await page.waitForTimeout(400);
+    const press = async (name) => { await page.getByRole('button', { name }).focus(); await page.keyboard.press('Enter'); };
+    const stored = async (name) => { const [file] = await Promise.all([page.waitForEvent('download'), press(name)]); return [file.suggestedFilename(), readFileSync(await file.path(), 'utf8')]; };
+    const load = async (name, buffer) => {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press('Load a file')]);
+      await chooser.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(buffer) });
+      await page.waitForTimeout(300);
+    };
+    const said = () => page.locator('.saved [role="status"]').textContent();
+    const [name, text] = await stored('Save to a file');
+    note('file', `${name}, ${text.length} bytes`);
+    ensure(/^mourngate-penitent-level-12-\d{4}-\d\d-\d\d\.json$/.test(name), `the file is called ${name}`);
+    await shot(page, '06-file-saved');
+
+    await page.evaluate(() => { Object.assign(__game.profile, { level: 20, gold: 777 }); __game.changed(); });
+    const own = () => page.evaluate(() => [__game.profile.level, __game.profile.gold, __game.profile.settings.shake, __game.panel]);
+    const before = JSON.stringify(await own());
+    for (const [what, content, answer] of [['notes.json', '{"version":3}', /not a saved game/], ['torn.json', text.slice(0, 300), /cannot be read/], ['huge.json', ' '.repeat(2 ** 21 + 1), /too large/]]) {
+      await load(what, content);
+      ensure(answer.test(await said()) && !(await page.getByRole('alertdialog').count()), `${what}: "${await said()}"`);
+    }
+    await shot(page, '06-file-refused');
+    await load(name, text);
+    const asked = await page.getByRole('alertdialog').textContent();
+    ensure(/level 12 .*level 20/.test(asked), `the question does not name both levels: ${asked}`);
+    const [mine, kept] = await stored('Save mine first');
+    ensure(/level-20/.test(mine) && JSON.parse(kept).save.gold === 777, `the present hero went into ${mine}`);
+    await shot(page, '06-file-question');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    ensure(JSON.stringify(await own()) === before, `a second thought leaves ${JSON.stringify(await own())} of ${before}`);
+
+    await load(name, text);
+    await page.evaluate(() => __game.setSettings({ shake: 0.7 }));
+    await press('Load the file');
+    await until(page, 'window.__game.loading >= 1 && window.__game.panel === "title"', LOAD * 1000);
+    await shot(page, '06-file-title');
+    await page.reload({ waitUntil: 'load' });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
+    const after = await own();
+    note('after', after);
+    ensure(after[0] === 12 && after[1] !== 777 && after[2] === 0.7, `after loading: ${JSON.stringify(after)}`);
+  },
   async runs(page, note) {
     await enter(page);
     for (const kind of ['dungeon', 'bossrush', 'waves']) {

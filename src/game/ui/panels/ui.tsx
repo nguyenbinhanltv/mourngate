@@ -298,7 +298,8 @@ export function HeadBar({ title, action, active, badges, children }: { title: st
 /** Pale lead strip, the only light surface of a dialog. */
 export const Strip = ({ children, id }: { children: ReactNode; id?: string }): ReactNode => <h2 className="strip" id={id}><i aria-hidden="true" />{children}<i aria-hidden="true" /></h2>;
 
-export function Confirm({ title, text, yes, onYes, onNo }: { title: string; text: string; yes: string; onYes: () => void; onNo: () => void }): ReactNode {
+/** `children` are further ways out, between the no and the yes. */
+export function Confirm({ title, text, yes, onYes, onNo, children }: { title: string; text: ReactNode; yes: string; onYes: () => void; onNo: () => void; children?: ReactNode }): ReactNode {
   const ref = useFocusScope<HTMLDivElement>();
   useEscape(onNo);
   return (
@@ -306,7 +307,7 @@ export function Confirm({ title, text, yes, onYes, onNo }: { title: string; text
       <div ref={ref} className="dialog confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" tabIndex={-1} data-scope>
         <Strip id="confirm-title">{title}</Strip>
         <p id="confirm-text">{text}</p>
-        <div className="actions"><Btn data-autofocus onClick={onNo}>Keep it</Btn><Btn kind="blood" onClick={onYes}>{yes}</Btn></div>
+        <div className="actions"><Btn data-autofocus onClick={onNo}>Keep it</Btn>{children}<Btn kind="blood" onClick={onYes}>{yes}</Btn></div>
       </div>
     </div>
   );

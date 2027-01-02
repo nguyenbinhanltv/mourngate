@@ -162,6 +162,8 @@ export interface GameApi {
   leaveRun(): void;
   setSettings(patch: Partial<GameSettings>): void;
   resetSave(): void;
+  /** Ends the run and goes on from the title with these heroes instead of the present ones. The settings stay. */
+  loadSave(profile: Profile): void;
 
   playUi(cue: string): void;
 }

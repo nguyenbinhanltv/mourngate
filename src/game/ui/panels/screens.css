@@ -126,6 +126,8 @@
 .btn-big { min-height: calc(5.2 * var(--u)); min-width: calc(24 * var(--u)); font-size: calc(2.4 * var(--u)) !important; letter-spacing: 0.03em !important; }
 
 /* ---- settings, controls, pause */
+.confirm p small { display: block; margin-top: calc(0.8 * var(--u)); color: var(--c-dim); font-size: calc(1.8 * var(--u)); line-height: calc(2.2 * var(--u)); overflow-wrap: anywhere; }
+.dialog.confirm { width: calc(56 * var(--u)); }
 .dialog.form { width: calc(82 * var(--u)); padding: calc(0.6 * var(--u)); }
 .dialog.form > .tabs { justify-content: center; margin: calc(1.6 * var(--u)) 0 calc(0.8 * var(--u)); }
 .dialog.form .tab { min-width: calc(16 * var(--u)); }
@@ -135,6 +137,8 @@
 .form-in { height: calc(66 * var(--u)); padding: 0 calc(2 * var(--u)) calc(1 * var(--u)); }
 .form-in h3 { margin: calc(1.1 * var(--u)) 0 calc(0.2 * var(--u)); color: var(--c-title); font: 600 calc(2.2 * var(--u)) / calc(2.9 * var(--u)) var(--f-title); letter-spacing: 0.06em; text-transform: uppercase; }
 .row.last { grid-template-columns: 1fr auto; margin-top: calc(1.2 * var(--u)); border: 0 !important; box-shadow: none; }
+.row.saved { grid-template-columns: 1fr auto auto auto; gap: calc(0.5 * var(--u)) calc(1 * var(--u)); }
+.saved small { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .row.last a { color: inherit; text-underline-offset: 0.2em; }
 .row.last a:hover { color: var(--c-cream); }
 .controls { columns: 2; column-gap: calc(3 * var(--u)); height: calc(100% - 4.6 * var(--u)); padding-top: calc(0.8 * var(--u)); }
