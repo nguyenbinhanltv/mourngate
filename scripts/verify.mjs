@@ -215,8 +215,9 @@ const CHECKS = {
     ensure(`${words}` === 'The bell has taken it,true', `a skill that the bell took says "${words}"`);
     await shot(page, '01-night-taken');
     await toll(3.2);
+    // Asked before the picture is taken: on a slow machine that takes longer than what is left of the night.
+    const fallen = await page.evaluate(() => { const { hero: h, director: d } = __game.world; return [h.dead, h.skills, d.night?.stroke, __game.panel]; });
     await shot(page, '01-night-falls');
-    const fallen = await page.evaluate(() => { const { hero: h, director: d } = __game.world; return [h.dead, h.skills, d.night.stroke, __game.panel]; });
     ensure(`${fallen}` === '1,193,3,', `the bell does not fell him: ${fallen}`);
     await until(page, '!__game.world.director.night', 8000);
     await page.waitForTimeout(1000);
