@@ -1,5 +1,8 @@
 node_modules/
 dist/
+# scripts/portal.mjs
+dist-*/
+dist-*.zip
 .DS_Store
 *.log
 .env

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SHAPE, GEAR_HEROES } from '@/contracts/gear';
 import { ClassId, Rarity, type RarityT } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
@@ -13,7 +13,7 @@ import {
   PROFILE_VERSION, addItem, createProfile, equipItem, gainXp, itemAt, moveFromStash, moveToStash, passesFilter, recordBossKill, selectClass, setLootFilter, sortItems,
   takeItem, toggleLock, unequipItem,
 } from '@/game/systems/profile';
-import { BACKUP_KEY, BROKEN_KEY, SAVE_KEY, createSaveStore, loadProfile, parseSave, saveProfile, type StorageLike } from '@/game/systems/save';
+import { BACKUP_KEY, BROKEN_KEY, SAVE_KEY, createSaveStore, keepsSaves, loadProfile, parseSave, saveProfile, type StorageLike } from '@/game/systems/save';
 import { allocateSkill } from '@/game/systems/skill-tree';
 import { LEVEL_CAP, computeStats, xpForLevel } from '@/game/systems/stats-compute';
 import { createStats } from '@/game/systems/stats';
@@ -442,6 +442,17 @@ describe('save', () => {
       memory.clear();
       expect(memory.load()).toEqual(createProfile());
     }
+  });
+
+  it('knows whether the browser keeps anything, and leaves no trace of the question', () => {
+    const storage = new FakeStorage();
+    vi.stubGlobal('localStorage', storage);
+    expect([keepsSaves(), storage.data.size]).toEqual([true, 0]);
+    storage.full = true;
+    expect(keepsSaves()).toBe(false);
+    vi.stubGlobal('localStorage', null);
+    expect(keepsSaves()).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('clears every key', () => {

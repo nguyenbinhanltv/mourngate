@@ -1,9 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Btn } from './ui';
 
-/** Address of the game without what stands behind it. */
-export const page = (): string => location.origin + location.pathname;
-
 /**
  * Copies a line of text, or several. Where the browser does not allow that, as in a frame on another site, the text itself takes
  * the place of the button, already selected. An `input` would glue its lines together.

@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { DailyDescent, RunKind, RunOptions } from '../../api';
+import { page } from '../../core/portal';
 import { Rng } from '../../core/rng';
 import { TIERS, dungeonAffixesOf, isTierUnlocked, monsterLevel, rollDungeonAffixes, type DungeonAffixDef, type DungeonAffixId } from '../../systems/tiers';
 import { STATION_NAMES } from '../loot-labels';
 import { useGame } from '../use-game';
 import { Glyph, Payment, Rail, Rule, type GlyphName } from './art';
-import { CopyLine, page } from './copy-line';
+import { CopyLine } from './copy-line';
 import { DAILY_NAME, dayName, markVerdict, nameOfRun, outcome, ROAD_NAMES, shareLine } from './run-text';
 import { Btn, CLASSES, clock, CloseBtn, CUE, int, Strip, Tabs } from './ui';
 

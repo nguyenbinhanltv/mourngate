@@ -1,6 +1,7 @@
 import { FACTS, HEROES, WORD_PATH, WORDS, type Facts, type Word } from '@/contracts/server';
 import type { GameApi } from './api';
 import { BUILD } from './core/asset-url';
+import { OWN_SERVER } from './core/portal';
 import { runDetail } from './run-detail';
 import { nodeRank, SKILL_TREES } from './systems/skill-tree';
 
@@ -41,6 +42,7 @@ const PATIENCE = 12_000;
 /** `late`: too many voices in this hour. `lost`: it did not get through, whatever the reason. */
 export type Fate = 'sent' | 'late' | 'lost';
 export async function sendWord(word: Word): Promise<Fate> {
+  if (!OWN_SERVER) return 'lost';
   try {
     const { status } = await fetch(WORD_PATH, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(word), credentials: 'omit', signal: AbortSignal.timeout(PATIENCE),

@@ -51,6 +51,10 @@ pnpm build && pnpm verify    # plays the game in headless Chromium, writes scree
 pnpm verify --url http://localhost:8080    # the same against a container or the live site
 ```
 
+## Portals
+
+`node scripts/portal.mjs itch` or `crazygames` makes a copy for the page of a portal and its zip, and `node scripts/portal-frame.mjs <portal>` plays it in a frame as it stands there. [`docs/portals.md`](docs/portals.md) has their rules and the steps of the owner.
+
 ## Release
 
 A push to `main` runs [`release.yml`](.github/workflows/release.yml): types, tests, assets and build; then the image, tried the way the cluster runs it, published as `ghcr.io/nguyenbinhanltv/mourngate:<commit>`, and beside it the small server for messages and counts as `<commit>-server`; then the branch `deploy` gets the manifest rendered from `k8s/`, and Argo CD puts it into the cluster. The image also carries the assets of the release before, for tabs that are still open.

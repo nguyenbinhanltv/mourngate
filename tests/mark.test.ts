@@ -48,6 +48,10 @@ describe('the line for a friend', () => {
     expect(readMark(new URL(url).hash)).toEqual({ day: WIN.day, tier: 3, time: 754 });
   });
 
+  it('ends without a link where the game has no address of its own', () => {
+    expect(shareLine(WIN, null)).toBe(shareLine(WIN, PAGE).split(' Beat it: ')[0]);
+  });
+
   it('counts his falls in words, and keeps silent where nobody has counted', () => {
     const falls = (n?: number): string => shareLine({ ...WIN, ...(n === undefined ? { falls: undefined } : { falls: n }) } as DailyWin, PAGE);
     expect([falls(0), falls(2), falls(5)].map((t) => /(never fallen|fallen [^.]*)\./.exec(t)?.[1])).toEqual(['never fallen', 'fallen twice', 'fallen 5 times']);

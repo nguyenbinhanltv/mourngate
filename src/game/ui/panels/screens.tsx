@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { OWN_SERVER } from '../../core/portal';
 import { localDay } from '../../run-rules';
+import { keepsSaves } from '../../systems/save';
 import { TIERS } from '../../systems/tiers';
 import { getIcon } from '../icons';
 import { useGame } from '../use-game';
@@ -82,6 +84,7 @@ export function TitleScreen(): ReactNode {
   const game = useGame();
   const p = game.profile;
   const veteran = p.level > 1 || p.xp > 0;
+  const [forgets] = useState(() => !keepsSaves());
   return (
     <div className={cx('screen title', game.world && 'over-world')} role="dialog" aria-label="Mourngate">
       {!game.world && <Backdrop />}
@@ -100,6 +103,7 @@ export function TitleScreen(): ReactNode {
       <nav className="title-nav" aria-label="Main menu">
         <Btn kind="blood" className="btn-big" data-autofocus onClick={() => void game.startRun({ kind: 'campaign', tier: Math.min(p.tier, p.tierUnlocked) })}>{veteran ? 'Return to Mourngate' : 'Enter Mourngate'}</Btn>
         <p>{veteran ? <>Level {p.level}, {TIERS[Math.min(p.tier, p.tierUnlocked)]!.name}</> : 'Both heroes share one reliquary and one road.'}</p>
+        {forgets && <p>This browser saves nothing for this page. Your hero lives until you close it.</p>}
         {game.mark && <p className="mark"><Glyph name="aim" />{markNews(game.mark, localDay())}</p>}
         <div><Btn glyph="gear" onClick={() => game.openPanel('settings')}>Settings</Btn><Btn glyph="book" onClick={() => game.openPanel('help')}>Controls</Btn></div>
       </nav>
@@ -120,7 +124,7 @@ export function PauseMenu({ onClose }: { onClose: () => void }): ReactNode {
           <Btn kind="blood" data-autofocus onClick={onClose}>Continue</Btn>
           <Btn onClick={() => game.openPanel('settings')}>Settings</Btn>
           <Btn onClick={() => game.openPanel('help')}>Controls</Btn>
-          <Btn onClick={() => setTelling(true)}>Tell the ringer</Btn>
+          {OWN_SERVER && <Btn onClick={() => setTelling(true)}>Tell the ringer</Btn>}
           {away && <Btn onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}
           <Btn onClick={() => game.openPanel('title')}>Leave to title</Btn>
         </nav>

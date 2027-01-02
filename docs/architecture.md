@@ -29,6 +29,9 @@ Signatures are fixed; add helpers freely inside your own files.
 | `core/input.ts` | `InputLayer`: keys, mouse and gamepad as one `HeroInput` per frame. What one press keeps on lives here (`stay`), and the simulation is only told `stays`: it decides when such a skill strikes and when it rests (`waits` in `sim/hero.ts`) |
 | `core/next-frame.ts` | `nextFrame()`, `patiently(p, ms)` |
 | `core/notice.ts` | `showNotice(text, press)`: one message with one button in front of everything, without React, so it works before the game is there and after it has stopped |
+| `core/portal.ts` | what differs in a copy of the game for a portal (`vite build --mode itch` or `crazygames`, see `portals.md`): `page()`, `LICENCES`, `OWN_FULL_SCREEN`. Nobody else asks for the mode |
+| `core/frame.ts` | `holdPage()`: in a frame, keys and wheel do not scroll the page around the game. It hears the keys after `core/input.ts`, which leaves alone what was used before it. `holdKey(e)` is for a message that lets no key through to the window |
+| `core/pads.ts` | `gamepads()`: the only place that asks the browser for gamepads, because in some frames the question is an error |
 | `sim/world.ts` | pools, `HeroSim`, `HeroInput`, `World` (given) |
 | `sim/create.ts` | `createWorld(level: LevelDef, stats: HeroStats, seed: number): World` |
 | `sim/step.ts` | `stepWorld(w: World, input: HeroInput, dt: number): void` calls hero, enemies, director, projectiles, hazards, loot, breakables |
@@ -55,7 +58,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/items-powers.ts` | `LegendaryPower`, `powersFor(slot, classId)`: the powers an item may roll; `PowerDef.notFor` names a class that cannot use one |
 | `systems/tiers.ts` | `TIERS`, `applyDifficulty(out, tier, heroLevel, affixes)`, `unlockNextTier(p, tier)`. Life and damage are set so that a hero of the level and gear a tier is meant for needs 90 to 160 s for the boss |
 | `systems/profile.ts` | `createProfile()`, inventory operations (pure functions on Profile returning success) |
-| `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws |
+| `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws. `keepsSaves()`: false where the browser stores nothing, and then the title says so |
 | `systems/save-file.ts` | `saveFileText(p)`, `saveFileName(p, day)`, `readSaveFile(file)`: the saved game as a file and back through `parseSave`. A mark stands around the profile, and a file without it is refused, unless it is the bare text of a save: bag, reliquary, gear and the count of items found. Gives the profile, or why not. `Game.loadSave(profile)` puts it in the place of the present one and leads to the title, as `resetSave` does; the settings stay |
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
 | `systems/mark.ts` | `readMark`, `markHash`: the time of a friend in the part of the address behind the `#`. Anybody can write one, so it is only shown and never reaches the save |
@@ -73,7 +76,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/terrain.ts` | `createTerrain(level, fields, layers, rock): Terrain` snow ground of the yards with its lips, drifts and footprints; `heightAt`, `seat` (see engine-notes) |
 | `render/brink.ts` | outline of snow that ends over a drop, cut from what carries it |
 | `render/actors.ts` | `createActors(stage, assets): Actors` with `sync(w, alpha, dt)`; crowd (one draw per type), hero, sockets, weapon trails, afterimages |
-| `render/late.ts` | the great enemies and the weapons nobody wears come after the title. Until then a shell with the same shaders stands in their place; `LateModels` fetches them one by one (`Actors.prefetch`), or at once when somebody needs one (`Actors.ready(true)`). `Actors.lacks(type)` makes the game wait behind the loading screen (see engine-notes) |
+| `render/late.ts` | every enemy but the husk, and the weapons nobody wears, come after the title, in the order in which a hero meets them (`LATE_FOES`). Until then a shell with the same shaders stands in their place; `LateModels` fetches them one by one (`Actors.prefetch`), or at once when somebody needs one (`Actors.ready(types)`). `Views.lacksFoe` sees one without a model coming into the picture and makes the game wait behind the loading screen; a run that begins among enemies waits for them before it starts (`CAST` in `views.ts`, see engine-notes) |
 | `render/hero-view.ts` | the heroes: poses, class change, weapon, afterimages. `setEquipment` only notes the three bases; the next `sync` dresses him, so it may come before the class is known. `ready()` waits for the pieces he wears |
 | `render/ahead.ts` | `covered`, `coveredByLimbs`, `forward`, `pullOf`: who hides the hero from the camera, and how far his depth moves to bring him in front |
 | `contracts/server.ts` | what a page may send to the small server, and the limits of it: `Word` with its `Facts`, `Count` with its `STEPS`. It imports nothing, because the server reads the same file |
@@ -92,6 +95,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `vfx/presets/<id>.ts` | default `VfxPreset` (contracts/vfx-preset.ts) |
 | `audio/engine.ts` | `createAudio(): AudioEngine` `onEvents(w, listener)`, `play(cue, x?, z?)`, `setMix(settings)`, `unlock()`, `dispose()`. A cue with `warns` (dB) plays on a bus of its own, and hero, crowd and loot step back for it |
 | `ui/look.ts` | `Look`: colours of danger, strength of flashes and size of numbers for the interface, from the settings; `startCalm` for a new profile |
+| `ui/full-screen.ts` | `canFillScreen()`, `fillScreen(on)`, `useFilledScreen()` for the switch in the settings. Esc goes on closing panels where the browser allows it, and holding it ends the full screen |
 | `ui/hud.ts` | imperative HUD: `createHud(root, api): Hud` `sync(w, cam, dt)` |
 | `ui/panels/*.tsx` | React drawers, `useGame()` |
 | `help.ts` | `giveHelp(w, settings, daily, onPad)` fills `World.help` before the steps of each frame, `paceOf` is the speed of the game (`Game.timeScale`). Both are neutral in a daily descent, and the gamepad keeps its own aim |

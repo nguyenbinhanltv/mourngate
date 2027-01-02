@@ -304,6 +304,18 @@ function browserStorage(): StorageLike | null {
     return null;
   }
 }
+/** False where the browser lets this page keep nothing, as it may in a frame: then a hero lives as long as the page does. */
+export function keepsSaves(): boolean {
+  const probe = `${SAVE_KEY}.probe`;
+  try {
+    const storage = browserStorage()!;
+    storage.setItem(probe, '1');
+    storage.removeItem(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
 let browserStore: SaveStore | null = null;
 const store = (): SaveStore => (browserStore ??= createSaveStore(browserStorage()));
 

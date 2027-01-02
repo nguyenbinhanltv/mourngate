@@ -30,7 +30,7 @@ if (site && has('dev')) { console.error('--url and --dev exclude each other'); p
 /** Seconds: the queue ends a job after MAX, a job begins no further check after BUDGET, and the title has to stand after LOAD. */
 const [MAX, BUDGET, LOAD] = site ? [290, 60, 180] : [170, 95, 60];
 /** Megabytes that a first visit may load before the title stands. */
-const FIRST_VISIT = 22;
+const FIRST_VISIT = 18.5;
 
 let base = '';
 const ensure = (ok, text) => { if (!ok) throw new Error(text); };
@@ -123,6 +123,29 @@ const CHECKS = {
     await shot(page, '01-idle-arena');
     const info = await page.evaluate('__game.views.stage.info()');
     note('info', info);
+  },
+  /** A line so slow that he comes to an enemy before its model does: the game waits for it behind the loading screen, and then goes on. */
+  async slow(page, note) {
+    let send;
+    const sent = new Promise((done) => { send = done; });
+    await page.route(/\/votary\.[^/]*glb$/, async (route) => { await sent; await route.continue(); });
+    await enter(page);
+    const far = await page.evaluate(() => { const w = __game.world; w.debug.god = true; return [__game.loading, __game.views.actors.lacks(1)]; }); // EnemyType.Votary
+    ensure(far[0] === 1 && far[1], `he cannot go in before the model is there: ${far}`);
+    await page.evaluate(() => { const w = __game.world; const g = w.level.spawns.find((s) => s.members.some((m) => m.type === 1)); __sim.placeHero(w, g.x - 4, g.z, 0); });
+    await until(page, '__game.loading < 1', 5000);
+    await page.waitForTimeout(500);
+    const ticks = await page.evaluate('__game.world.tick');
+    await page.waitForTimeout(500);
+    await shot(page, '01-slow-waits');
+    ensure((await page.evaluate('__game.world.tick')) === ticks, 'the fight goes on behind the loading screen');
+    send();
+    await until(page, '__game.loading >= 1 && !__game.views.actors.lacks(1)', 15000);
+    await page.waitForTimeout(400);
+    await shot(page, '01-slow-met');
+    const seen = await page.evaluate(() => { const w = __game.world; const votaries = [...w.enemies.life].filter((v, i) => v && w.enemies.type[i] === 1).length; return { votaries, moved: w.tick }; });
+    note('met', seen.votaries);
+    ensure(seen.votaries > 0 && seen.moved > ticks, 'the game does not go on');
   },
   async walk(page, note) {
     await enter(page);

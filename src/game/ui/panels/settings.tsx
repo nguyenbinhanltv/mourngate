@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { GameSettings } from '../../api';
 import { Rarity, RARITY_NAMES } from '../../core/ids';
 import { ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, PAD_ACTIONS, type Action, type KeyMap } from '../../core/keys';
+import { canFillScreen, fillScreen, useFilledScreen } from '../full-screen';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rail } from './art';
 import { Counted } from './counted';
@@ -37,6 +38,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Toggle label={`Move with ${WALK.map((a) => keyName(keyFor(s.keys, a)) || '–').join(' ')}`} hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
         <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
         <h3>Picture</h3>
+        {canFillScreen() && <FullScreen />}
         <Choice label="Quality" value={s.quality} options={QUALITY} onChange={(quality) => set({ quality })} />
         <Slider label="Screen shake" value={s.shake} onChange={(shake) => set({ shake })} />
         <Slider label="Flashes" hint="Lightning, bursts of light and everything that pulses." value={s.flashes} min={0.15} onChange={(flashes) => set({ flashes })} />
@@ -48,6 +50,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
       </div>
     </Sheet>
   );
+}
+
+function FullScreen(): ReactNode {
+  const game = useGame();
+  return <Toggle label="Full screen" value={useFilledScreen()} onChange={(on) => void fillScreen(on).catch(() => game.playUi(CUE.denied))} />;
 }
 
 function Sheet({ title, active, onClose, wide, children }: { title: string; active: 'settings' | 'help'; onClose: () => void; wide?: boolean; children: ReactNode }): ReactNode {

@@ -1,3 +1,5 @@
+import { holdKey } from './frame';
+import { gamepads } from './pads';
 import './notice.css';
 
 export interface NoticeText {
@@ -34,6 +36,7 @@ export function showNotice({ title, text, button }: NoticeText, press: (box: HTM
   addEventListener('keydown', (e) => {
     if (!box.isConnected) return keys.abort();
     e.stopPropagation();
+    holdKey(e);
     if (e.key === 'Escape' || e.key === 'Tab') e.preventDefault();
     b.focus();
   }, { capture: true, signal: keys.signal });
@@ -56,7 +59,7 @@ function pressWithPad(box: HTMLElement, button: HTMLButtonElement): void {
   const look = (): void => {
     if (!box.isConnected) return;
     requestAnimationFrame(look);
-    const down = navigator.getGamepads?.().some((p) => p?.connected && p.buttons[PAD_A]?.pressed) ?? false;
+    const down = gamepads().some((p) => p?.connected && p.buttons[PAD_A]?.pressed);
     if (down && !held) button.click();
     held = down;
   };

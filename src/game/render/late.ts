@@ -7,14 +7,21 @@ import type { CharacterAsset, WeaponAsset } from './character-loader';
 import { pictureSlot } from './wardrobe';
 
 /*
- * Models that the first visit does not wait for: the great enemies, whom nobody meets in the first minutes, and weapons that
- * nobody carries yet. They begin as a shell: one triangle without an area, pictures of one pixel, and the constants that the
- * shaders are built with. So every pipeline is compiled behind the loading screen, as if the model were there. When its file
- * has come, only the contents of buffers and pictures change, one picture per frame, and no frame is late.
+ * Models that the first visit does not wait for: every enemy but the husks, who stand where the hero sets out, and weapons
+ * that nobody carries yet. They begin as a shell: one triangle without an area, pictures of one pixel, and the constants that
+ * the shaders are built with. So every pipeline is compiled behind the loading screen, as if the model were there. When its
+ * file has come, only the contents of buffers and pictures change, one picture per frame, and no frame is late.
  */
 
-/** Height in metres and strength of the glow. tests/late.test.ts holds them against the files. */
-export const LATE_FOES = { cantor: { height: 7.094, glow: 0.32 }, wright: { height: 4.59, glow: 2.6 } } as const;
+/**
+ * In the order in which a hero meets them, and so they are fetched: whoever walks on without a stop comes near a votary after
+ * 4 seconds, an oathbound after 11 and a hauler after a minute. Height in metres and strength of the glow; tests/late.test.ts
+ * holds them against the files.
+ */
+export const LATE_FOES = {
+  votary: { height: 2.297, glow: 1.15 }, oathbound: { height: 1.926, glow: 0 }, hauler: { height: 2.726, glow: 0 }, cantor: { height: 7.094, glow: 0.32 }, wright: { height: 4.59, glow: 2.6 },
+} as const;
+export const isLateFoe = (id: string): id is keyof typeof LATE_FOES => id in LATE_FOES;
 /** Weapons with something on them that glows. */
 const LIT_WEAPONS: ReadonlySet<string> = new Set(['flail_censer', 'staff_rime', 'orb_umbral', 'scythe_choir']);
 

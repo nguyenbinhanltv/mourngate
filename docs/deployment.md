@@ -63,7 +63,7 @@ Done before the first release:
 3. **The assets of the release before stay in the image**, in a layer of their own. A tab that was open during a release still finds its files.
 4. **A cache rule at Cloudflare** for this host and `/assets/`: eligible for cache, edge time "use the origin's header, otherwise bypass", browser time "respect origin"; and Smart Tiered Cache, which applies to the whole zone.
 
-Since release 4 the numbers above are history. A first visit loads 70 files and **20.1 MB as sent** before the title: meshes and clips are packed by the build, the pictures inside the models are smaller, and the great enemies and six weapons (7 MB) follow after the title, before the helms and chests. The largest parts left are the props (6.9 MB), the walls (3.1), the two heroes (3.7) and the ground (1.7). `verify.mjs title` fails above 22 MB, also with `--url`.
+Since release 4 the numbers above are history. A first visit loads 64 files and **17.7 MB as sent** before the title: meshes and clips are packed by the build, the pictures inside the models are smaller, and every enemy but the husk (2.5 MB of common ones, then the great ones) and six weapons follow after the title, before the helms and chests. The largest parts left are the props (6.9 MB), the walls (3.1), the two heroes (3.7) and the ground (1.7). `verify.mjs title` fails above 18.5 MB, also with `--url`, and `verify.mjs slow` holds back a model and looks that the game waits for it.
 
 ## 3. Files added or changed
 

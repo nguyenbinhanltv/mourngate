@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { RunKind, RunOptions, RunSummary } from '../../api';
+import { OWN_SERVER, page } from '../../core/portal';
 import { dailyReward } from '../../systems/daily';
 import { TIERS } from '../../systems/tiers';
 import { formatNumber } from '../combat-text';
@@ -7,7 +8,7 @@ import { getIcon } from '../icons';
 import { useGame } from '../use-game';
 import { Coin, Glyph, Payment, Rule } from './art';
 import { markVerdict, nameOfRun, share, shareLine, verdict } from './run-text';
-import { CopyLine, page } from './copy-line';
+import { CopyLine } from './copy-line';
 import { Btn, clock, cx, int } from './ui';
 import { WordPage } from './word';
 
@@ -84,7 +85,7 @@ function Summary({ run, onTell }: { run: RunSummary; onTell: () => void }): Reac
         {run.daily && run.victory && (
           <CopyLine className="btn-big" line={shareLine({ day: run.daily, tier: run.tier, classId: run.classId, time: run.time, kills: run.kills, falls: detail.deaths }, page())}>Copy for a friend</CopyLine>
         )}
-        <Btn className="btn-big" onClick={onTell}>Tell the ringer</Btn>
+        {OWN_SERVER && <Btn className="btn-big" onClick={onTell}>Tell the ringer</Btn>}
       </div>
     </div>
   );

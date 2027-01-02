@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { build } from 'vite';
 import type * as Files from '@/game/core/asset-file';
@@ -100,6 +101,15 @@ describe('a file of a build', () => {
     expect(await outcome(readAsset('audio/audio-manifest.json', json, 2))).toBeInstanceOf(LostFile);
   });
 
+  it('is opened when it lies there compressed, as for a portal that counts bytes, and a torn one is asked for again', async () => {
+    const { readAsset, glbBytes } = await load(TABLE);
+    const zipped = Uint8Array.from(gzipSync(glb(4000)));
+    vi.useRealTimers();
+    const { asked } = serve(new Response(zipped.slice(0, 30)), new Response(zipped));
+    const file = await readAsset('characters/husk/husk.glb', glbBytes);
+    expect([file?.byteLength, asked.length]).toEqual([4000, 2]);
+  });
+
   it('that does not exist is not asked for, and the stand-in is there at once', async () => {
     await load(TABLE);
     const { asked } = serve(new Response(glb()));
@@ -144,8 +154,8 @@ describe('the build', () => {
     mkdirSync(join(root, file, '..'), { recursive: true });
     writeFileSync(join(root, file), text);
   };
-  const make = async (): Promise<{ files: string[]; table: Record<string, string>; read: (f: string) => string }> => {
-    await build({ root, configFile: false, logLevel: 'silent', plugins: [assetNames()] });
+  const make = async (zipped = false): Promise<{ files: string[]; table: Record<string, string>; read: (f: string) => string }> => {
+    await build({ root, configFile: false, logLevel: 'silent', plugins: [assetNames(zipped)] });
     const dist = join(root, 'dist');
     const read = (f: string): string => readFileSync(join(dist, f), 'utf8');
     const files = readdirSync(dist, { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(dist, f)).isFile()).sort();
@@ -196,6 +206,15 @@ describe('the build', () => {
     const [, pattern = ''] = /replace\(\/(.+?)\/, ''\)/.exec(readFileSync(join(import.meta.dirname, '../scripts/check-http.sh'), 'utf8')) ?? [];
     expect(page.replace(new RegExp(pattern), '')).toBe(own);
     expect(readdirSync(join(root, 'dist'), { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(root, 'dist', f)).isFile()).sort()).toEqual(before.files);
+  });
+
+  it('compresses the packed models once more where a portal counts the bytes of every file', async () => {
+    const plain = (await make()).table['env/arch.glb']!;
+    const bytes = readFileSync(join(root, 'dist/assets', plain));
+    const name = (await make(true)).table['env/arch.glb']!;
+    const sent = readFileSync(join(root, 'dist/assets', name));
+    expect(gunzipSync(sent).equals(bytes)).toBe(true);
+    expect([sent.length < bytes.length * 0.9, name]).toEqual([true, hashedName('env/arch.glb', sent)]);
   });
 
   it('gives one new name when one sound changes, and leaves the scripts alone', async () => {
