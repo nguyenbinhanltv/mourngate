@@ -34,7 +34,8 @@ In the fight the mask is `HeroSim.skills`. One line in `denial` (`sim/hero.ts`) 
 
 * **Nothing lies on the ground.** A thing can be missed, and nobody reads in a fight. He only has to meet the pack.
 * **The order holds on any way.** Whatever pack he meets first brings the core skill. The altar stands at the end of every list, because nobody gets past it.
-* It is ready and paid for when it arrives, 0.6 s after the pack has woken, and the next one waits 6 s. It waits for a hero who fell.
+* **He sees it before it flies.** Most packs wake while their flame is still outside the picture, so the skill sets out only after he has been within 8 m of it for half a second, and at the latest 1.5 s after the pack has woken (`WAKE` in `sim/tuning.ts`). It burns over the pack that brings it, which need not be the one over which it burned until then. In a played run each of the five was in the picture for 0.3 to 4.7 s before it flew; before this rule it was 0 to 0.15 s.
+* It is ready and paid for when it arrives, 0.6 s after it has set out, and the next one waits 6 s. It waits for a hero who fell.
 * The first three lie before the first gate. With the basic skill alone the yard is not to be won: when this was planned the Rimebinder fell in all of eight runs, even in the hands of the bot.
 
 **Softer, and he is not told** (`wake`, `LevelDef.waking`): the causeway has 6 husks instead of 8, and every blow takes a quarter less until he has everything. His own body of ash lies before the great door, so the map leads him there without a word, and its blessing reaches him with the pack that waits there.
@@ -61,16 +62,16 @@ In the fight the mask is `HeroSim.skills`. One line in `denial` (`sim/hero.ts`) 
 
 | | Bot, Penitent | Bot, Rimebinder | Clumsy, Penitent | Clumsy, Rimebinder |
 |---|---|---|---|---|
-| core | 7 (6-8) | 10 (9-11) | 10 (8-16) | 13 (11-27) |
-| level 2 | 13 (9-16) | 20 (18-25) | 20 (12-28) | 28 (21-46) |
-| ultimate | 19 (14-30) | 21 (16-38) | 22 (15-47) | 30 (18-56) |
-| tactical | 16 (13-28) | 27 (16-42) | 28 (15-42) | 47 (19-73) |
-| undercroft | 61 (45-72) | 69 (48-78) | 95 (56-116) | 96 (62-143) |
-| guard | 64 (47-74) | 74 (52-80) | 104 (71-127) | 103 (65-161) |
-| change, so everything | 72 (55-83) | 80 (62-88) | 113 (80-137) | 119 (80-169) |
-| campaign won | 326 (305-354) | 331 (311-357) | 539 (489-704) | 548 (452-732) |
+| core | 8 (7-9) | 10 (10-12) | 10 (8-17) | 13 (11-27) |
+| level 2 | 13 (9-16) | 21 (18-25) | 20 (12-28) | 29 (21-43) |
+| ultimate | 20 (14-31) | 22 (17-38) | 23 (16-48) | 31 (19-57) |
+| tactical | 16 (13-29) | 29 (16-45) | 29 (16-43) | 48 (19-70) |
+| undercroft | 61 (45-74) | 73 (57-82) | 96 (56-119) | 109 (56-140) |
+| guard | 65 (48-77) | 76 (60-86) | 105 (73-132) | 119 (65-147) |
+| change, so everything | 72 (55-86) | 84 (69-93) | 116 (81-148) | 135 (80-164) |
+| campaign won | 323 (306-350) | 346 (309-368) | 557 (501-813) | 524 (439-735) |
 
-48 runs each, every one of them won. In 24 runs of the bot with each hero every skill was back before the altar woke. The night changes none of it: twelve runs each with it in the game gave the same times within their spread: everything back after 64, 82, 105 and 136 s, the campaign won after 336, 339, 557 and 568 s, and 0.2, 0, 1.7 and 1.2 falls on the way. It only puts 28.6 s in front of them, so a clumsy one holds everything again two and a half minutes after the button.
+48 runs each. All were won but one: a clumsy Penitent fell eight times before Osmund, who stood at 5 % once, and the clock of the report ended at 1,500 s. In 24 runs of the bot with each hero every skill was back before the altar woke. The night changes none of it: twelve runs each with it in the game gave the same times within their spread: everything back after 64, 82, 105 and 136 s, the campaign won after 336, 339, 557 and 568 s, and 0.2, 0, 1.7 and 1.2 falls on the way. It only puts 28.6 s in front of them, so a clumsy one holds everything again two and a half minutes after the button.
 
 Is the new beginning harder than the old one? Falls of the clumsy one per run, in the yard, the undercroft and the hall of Osmund:
 
@@ -158,6 +159,7 @@ What the running game showed to be wrong in the plan:
 | over at `b` + 4.2 | 4.6 | the black has to stay for half a second, or it looks like a fault of the page |
 | strokes at 0.7 to 1 times a standing bell | 2.2 to 3 times | rendered offline and measured over 0.4 s, the first one lay 10 dB below the fight before it. Now they have -21, -20 and -18 LUFS: 3 dB over the bodies that fall with the first, 12 dB over what is left at the others |
 | bright white ring, motes out of him | ash-white ring, flames to the bell | the bright one was a flood of light without an edge that made everybody in it a silhouette, and the motes were lost in the snow |
+| the ring at a quarter of its light | at a fifteenth (`STROKE` in `vfx/system.ts`) | at a quarter it was still a white slab; now one sees through it whom it has felled |
 
 ### 7.5 What holds it, and where to change it
 

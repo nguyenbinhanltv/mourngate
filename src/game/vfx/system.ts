@@ -45,7 +45,7 @@ const CALL_REACH = { struck: 5.5, over: 2.4 } as const;
 /** The ring that closes on the hero when he has gathered all of the dead he has room for: from how far, metres, and how long it takes. */
 const ALL_THERE = { radius: 3.2, seconds: 0.45 } as const;
 /** The ring of a stroke in the night: in so many seconds it is where the rules say (NIGHT.front), and how bright the first is, which fells them all, and the other two. It is the white of ash: brighter it would be a flood of light without an edge. */
-const STROKE = { seconds: 1.5, first: 0.17, gain: 0.12 } as const;
+const STROKE = { seconds: 1.5, first: 0.06, gain: 0.045 } as const;
 /** The five skills that the bell takes out of him, one with each square that goes out on the bar (ui/hud.ts): seconds from one to the next and to the bell, tongues a second, and metres that they rise and spread on the way. */
 const THEFT = { skills: 5, apart: 0.12, flight: 0.75, rate: 110, arc: 1.3, spread: 1.1 } as const;
 /** Where the dead of a bell climb out: the ring closes to a bit less than half of this, metres. */

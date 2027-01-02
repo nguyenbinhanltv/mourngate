@@ -367,11 +367,12 @@ export class Toasts {
     return this.big.busy;
   }
 
-  private readonly room = { top: 0, side: false };
-  /** What the messages cover now: how far down the one at the top reaches, in units, and whether the card at the side is up. What hangs in the world keeps off both. */
-  get taken(): Readonly<{ top: number; side: boolean }> {
+  private readonly room = { top: 0, side: false, speech: false };
+  /** What the messages cover now: how far down the one at the top reaches, in units, whether the card at the side is up and whether somebody speaks. What hangs in the world keeps off all three. */
+  get taken(): Readonly<{ top: number; side: boolean; speech: boolean }> {
     this.room.top = this.big.busy ? REACH.big : this.level.busy ? REACH.level : this.line.busy ? REACH.line : 0;
     this.room.side = this.side.busy;
+    this.room.speech = this.speech.busy;
     return this.room;
   }
 

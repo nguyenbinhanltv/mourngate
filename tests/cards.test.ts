@@ -13,7 +13,7 @@ import type { Overlay } from '@/game/ui/nameplates';
 const U = 7.2;
 const [W, H] = [1280, 720];
 const WIDE = 190;
-const FREE = { top: 0, side: false };
+const FREE = { top: 0, side: false, speech: false };
 const foot = (x: number, y: number, taken = FREE): { x: number; y: number } => ({ ...seat(x, y, WIDE, W, U, taken) });
 
 beforeAll(() => {
@@ -36,11 +36,18 @@ describe('a card that hangs in the world', () => {
   });
 
   it('keeps above the card at the side while that is up, and below the message at the top', () => {
-    const side = { top: 0, side: true };
+    const side = { ...FREE, side: true };
     for (let y = 340; y < 560; y += 10) expect(foot(300, y, side).y + CARD.h * U, `${y}`).toBeLessThanOrEqual(48 * U);
     expect(foot(300, 300, side)).toEqual(foot(300, 300));
     expect(foot(700, 450, side)).toEqual(foot(700, 450));
-    expect(foot(640, 100, { top: 20, side: false }).y).toBe(Math.round(21 * U));
+    expect(foot(640, 100, { ...FREE, top: 20 }).y).toBe(Math.round(21 * U));
+  });
+
+  it('keeps above the words over the bar while somebody speaks', () => {
+    const speech = { ...FREE, speech: true };
+    for (let y = 520; y < 630; y += 10) expect(foot(700, y, speech).y + CARD.h * U, `${y}`).toBeLessThanOrEqual(71.6 * U);
+    expect(foot(700, 500, speech)).toEqual(foot(700, 500));
+    expect(foot(1000, 560, speech)).toEqual(foot(1000, 560));
   });
 
   it('goes under the other one when the edge has pushed two together', () => {

@@ -63,8 +63,10 @@ export class CandleCards {
   }
 }
 
-/** What the HUD shows right now where cards hang: units at the top that a message takes, and whether its card at the side is up. */
-export interface Taken { top: number; side: boolean }
+/** The words over the bar (.hud-card-speech): half their width and from where to where they reach down, in units of the screen. */
+const SPEECH = { half: 17, top: 71.5, bottom: 80 } as const;
+/** What the HUD shows right now where cards hang: units at the top that a message takes, whether its card at the side is up, and whether somebody speaks over the bar. */
+export interface Taken { top: number; side: boolean; speech: boolean }
 const _at = { x: 0, y: 0 };
 /** Where a card hangs whose foot belongs over (px, py), in pixels of the canvas: as near as the edges of the screen and the HUD let it. Beside map and tracker it slides, so that it does not jump while he walks. */
 export function seat(px: number, py: number, wide: number, width: number, u: number, taken: Taken): { x: number; y: number } {
@@ -72,7 +74,9 @@ export function seat(px: number, py: number, wide: number, width: number, u: num
   const column = lerp(COLUMN.wide, EDGE, smoothstep(COLUMN.end, COLUMN.past, y / u));
   const x = clamp(px - wide / 2, EDGE * u, Math.max(EDGE * u, width - wide - column * u));
   if (taken.side && x < SIDE.left * width + SIDE.wide * u && y < SIDE.bottom * u) y = Math.min(y, (SIDE.top - CARD.h) * u);
-  const under = Math.abs(x + wide / 2 - width / 2) < MESSAGE * u + wide / 2 ? taken.top : 0;
+  const off = Math.abs(x + wide / 2 - width / 2) - wide / 2;
+  if (taken.speech && off < SPEECH.half * u && y < SPEECH.bottom * u) y = Math.min(y, (SPEECH.top - CARD.h) * u);
+  const under = off < MESSAGE * u ? taken.top : 0;
   _at.x = Math.round(x);
   _at.y = Math.round(Math.max((EDGE + under) * u, y));
   return _at;
