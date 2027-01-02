@@ -67,7 +67,7 @@ The forms of both portals open only for an account, so nobody has seen them for 
 11. Description, controls and tags: section 4. Genre **Role Playing**.
 12. The question about generative AI: answer it truthfully. Code, texts and the scripts that build models, pictures and sounds were written together with an AI, and the history of the repository says so in every commit. No picture, model or sound comes out of a generator for pictures, models or sounds.
 13. Cover and pictures: section 5.
-14. Save. The page is private at first. Open it, start the game, walk, open the settings, try the full screen, reload, and see that the hero is still there. Once in Chrome, once in Firefox, once in Safari: only Chromium is checked by the scripts.
+14. Save. The page is private at first. Open it, start the game, walk, open the settings, try the full screen, reload, and see that the hero is still there. Once in Chrome, once in Firefox, once in Safari: the scripts check only Chromium. The engine of Safari has played the itch.io copy once in such a frame, on WebGL 2, with its keys and its save; some of its versions cannot read our sounds (Ogg), and then the game makes simpler ones itself. Nobody has tried Firefox.
 15. Visibility **Public**. The first project of an account waits for a review before it is found in the search, a few working days.
 
 A new version: build and check again, upload the new zip, tick the browser switch on it, delete the old one. Saves stay as long as the project stays the same.
