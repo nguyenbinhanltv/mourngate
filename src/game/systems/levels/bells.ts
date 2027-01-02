@@ -186,7 +186,7 @@ function discsToAvoid(level: LevelDef, room: Room, group: number, station: numbe
 /** What lies about in a room. */
 export const looseIn = (level: LevelDef, room: Room): LevelDef['props'] => level.props.filter((p) => within(room, p.x, p.z, 0) && PIECES[p.piece]!.solid === 0 && !FIXTURE.test(p.piece));
 /** Half of a loose piece without its ragged ends, as a share of its size. */
-const LITTER_CORE = 0.4;
+export const LITTER_CORE = 0.4;
 
 function placesAround(level: LevelDef, solids: readonly Solid[], room: Room, x: number, z: number): number[] {
   const out: number[] = [];
@@ -240,7 +240,7 @@ export function toSolid(s: Solid, x: number, z: number): number {
 }
 
 /** Distance to the lanes of a room: from each door square to the wall, then to the middle. */
-function toLanes(room: Room, x: number, z: number): number {
+export function toLanes(room: Room, x: number, z: number): number {
   let best = Infinity;
   for (const { dir, offset } of room.doors) {
     const out = dir === 1 || dir === 2 ? 1 : -1;

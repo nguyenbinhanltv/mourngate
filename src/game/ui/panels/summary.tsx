@@ -75,6 +75,8 @@ function Summary({ run, onTell }: { run: RunSummary; onTell: () => void }): Reac
           <Fact name="Potions drunk">{int(detail.potions)}</Fact>
           {detail.deaths > 0 && !waves && <Fact name="Times fallen">{int(detail.deaths)}</Fact>}
           {detail.contract && <Fact name={detail.contract.name}>{detail.contract.kept ? 'Kept' : 'Not kept'}</Fact>}
+          {detail.candles > 0 && <Fact name="Candles kept">{int(detail.candles)}</Fact>}
+          {detail.lights && <Fact name="Grave lights">{detail.lights.set > 0 ? `${detail.lights.set} on the water` : `${detail.lights.home} led home`}</Fact>}
           <Fact name="Items found">{int(run.items)}</Fact>
           <Fact name="Gold"><Coin />{int(run.gold)}</Fact>
         </dl>

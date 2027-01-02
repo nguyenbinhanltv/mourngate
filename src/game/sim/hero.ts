@@ -1,6 +1,6 @@
 import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
-import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, Life, LootKind, ProjectileKind, Slot, SLOT_COUNT, Status } from '../core/ids';
+import { Anim, BuffId, ClassId, DamageType, HazardKind, HazardShape, HeroState, Life, Light, LootKind, ProjectileKind, Slot, SLOT_COUNT, Status } from '../core/ids';
 import { clamp01, damp, dist2, lerp, turnTowards, yawOf } from '../core/math';
 import { SetId } from '../systems/item-sets';
 import { LegendaryPower } from '../systems/items-powers';
@@ -12,6 +12,7 @@ import {
   lifePrice, nailReady, pushTaken, refill, setBlow, shardsOf, skillCost, starFlight, strikeCircle, strikeEnemy, strikeWedge, swingConnects, typedRoll, typedWeapon, wears,
 } from './combat';
 import { canOpenLid, openLid } from './contracts';
+import { candleCooldown, keeps } from './candles';
 import { riseFrom } from './fallen';
 import { freeHazard, hazardSpec, spawnHazard } from './hazards';
 import { aimsAtBreakable, leanTo } from './help';
@@ -20,7 +21,8 @@ import { pickup, wanted } from './loot';
 import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, syncBreakables, walkLine, type Vec2 } from './nav';
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
 import { sightTo } from './sight';
-import { AI, BELL, COMBAT, ENEMIES, FROST, HELP, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SETS, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { AI, BELL, CANDLES, COMBAT, ENEMIES, FROST, HELP, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SETS, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { basinWaits } from './wisps';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /**
@@ -67,7 +69,7 @@ function maxCharges(w: World, slot: number): number {
 
 function startCooldown(w: World, slot: number): void {
   const usual = slot === Slot.Evade ? w.stats.evadeCooldown : skillOf(w.hero, slot).cooldown * (1 - w.stats.cooldownReduction);
-  const seconds = Math.min(usual, bellCooldown(w, slot));
+  const seconds = Math.min(usual * candleCooldown(w, slot === Slot.Evade), bellCooldown(w, slot));
   w.hero.cooldown[slot] = seconds;
   w.hero.cooldownMax[slot] = seconds;
 }
@@ -231,6 +233,8 @@ function interact(w: World): void {
   let best = HERO.stationReach * HERO.stationReach;
   const { stations } = w.level;
   for (let i = 0; i < stations.length; i++) {
+    // Without lights to set down it is a basin like any other, and what lies beside it can be picked up.
+    if (stations[i]!.kind === 'basin' && !basinWaits(w)) continue;
     const d = dist2(h.x, h.z, stations[i]!.x, stations[i]!.z);
     if (d > best) continue;
     best = d;
@@ -1360,7 +1364,7 @@ function walk(w: World, input: HeroInput, dt: number): void {
   want.x = 0;
   want.z = 0;
   want.left = Infinity;
-  let pace = HERO.moveSpeed * w.stats.moveSpeed;
+  let pace = HERO.moveSpeed * w.stats.moveSpeed * (keeps(w, Light.Ferrywoman) ? CANDLES.ferrywoman.pace : 1);
   if (h.state === HeroState.Stagger) pace = 0;
   else {
     chooseWay(w, input);

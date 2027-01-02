@@ -5,9 +5,9 @@ import { canOpenLid } from '../sim/contracts';
 import { LmbMode } from '../sim/hero';
 import type { HeroInput, World } from '../sim/world';
 import { BellState, Life, Slot } from './ids';
-import { actionOf, actionOfButton, buttonFor, keyOfEvent, PAD_BUTTONS, type Action, type KeyMap } from './keys';
+import { actionOf, actionOfButton, actionOfMouse, buttonFor, keyOfEvent, MOUSE_BUTTONS, mouseButton, mouseFor, PAD_BUTTONS, type Action, type KeyMap } from './keys';
+import { printOf, readPad, type Print } from './pad-print';
 import { clamp01 } from './math';
-import { gamepads } from './pads';
 
 /** The thing whose name is under the cursor: an index, or -1; the lid is there or not. */
 export type Named = Readonly<Pick<HeroInput, 'hoverLoot' | 'hoverStation' | 'hoverBell' | 'hoverLid'>>;
@@ -21,8 +21,12 @@ export interface InputHost {
   wasd(): boolean;
   /** What the player put on other keys. */
   keys(): KeyMap;
+  /** On other buttons of the mouse. */
+  mouse(): KeyMap;
   /** And on other buttons of the gamepad. */
   buttons(): KeyMap;
+  /** A hero is in the world, with a panel over it or not. */
+  playing(): boolean;
   /** What one press keeps on for this player. */
   keeps(): Readonly<Pick<GameSettings, 'attackStays' | 'namesStay'>>;
   /** What the names on the screen say is under the cursor (set by the HUD). */
@@ -54,12 +58,6 @@ const Kept = { Nothing: 0, InPlace: 1, Pursuit: 2 } as const;
 
 const _ground = { x: 0, z: 0 };
 const _scr = { x: 0, y: 0, visible: false };
-
-function readPad(): Gamepad | null {
-  const pads = gamepads();
-  const pad = pads[0] ?? pads[1] ?? null;
-  return pad?.connected ? pad : null;
-}
 
 /** How far a stick is pushed: 0 the left one, 2 the right one. */
 const stick = (pad: Gamepad, axis: number): number => Math.hypot(pad.axes[axis] ?? 0, pad.axes[axis + 1] ?? 0);
@@ -119,18 +117,22 @@ export function lidAt(w: World, cam: IsoCam, px: number, py: number): boolean {
 
 export class InputLayer {
   private readonly keys = new Set<string>();
+  /** The buttons of the mouse that went down in the game and are down, one bit each as in PointerEvent.buttons. */
   private mouse = 0;
+  /** The last press was meant for the game and not for a panel. */
+  private mine = false;
   /** Presses since the last sim step; kept until a step consumed them so that quick taps between steps are not lost. */
   private pressed = 0;
   private interact = false;
-  /** Where the presses of the basic skill since the last frame came from: the left button, or a key or the gamepad. */
+  /** Where the presses of the basic skill since the last frame came from: the mouse, or a key or the gamepad. */
   private clicked = false;
   private struck = false;
   private kept: number = Kept.Nothing;
   /** The names are on, and the key that shows them is down. */
   private names = false;
   private namesDown = false;
-  /** The same for the button of the gamepad. */
+  /** The same for the button of the mouse and for that of the gamepad. */
+  private namesMouse = false;
   private namesPad = false;
   private px = 0;
   private py = 0;
@@ -138,6 +140,9 @@ export class InputLayer {
   private readonly stop = new AbortController();
   /** What he has in his hands. 'pad' hides the cursor, aims with the stick, and everything that shows a key shows a button. */
   mode: 'mouse' | 'pad' = 'mouse';
+  /** Whose letters stand on the gamepad that is plugged in. */
+  print: Print = 'xbox';
+  private padId: string | undefined;
 
   constructor(private readonly host: InputHost, private readonly canvas: HTMLElement) {
     const o = { signal: this.stop.signal };
@@ -150,6 +155,9 @@ export class InputLayer {
     addEventListener('pointerup', this.onUp, o);
     addEventListener('pointercancel', this.onUp, o);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), o);
+    addEventListener('pointerdown', () => { this.mine = false; }, { ...o, capture: true });
+    addEventListener('contextmenu', this.onMenu, { ...o, capture: true });
+    for (const type of ['mousedown', 'mouseup', 'auxclick'] as const) addEventListener(type, this.onSide, o);
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.host.cam.zoomBy(Math.sign(e.deltaY)); }, { ...o, passive: false });
   }
 
@@ -163,7 +171,7 @@ export class InputLayer {
     this.interact = this.clicked = this.struck = false;
     // Alt that led to another window was not meant for the names.
     if (this.namesDown || !this.host.keeps().namesStay) this.showNames(this.host.keeps().namesStay && !this.names);
-    this.namesDown = this.namesPad = false;
+    this.namesDown = this.namesMouse = this.namesPad = false;
   }
   private showNames(on: boolean): void {
     this.names = on;
@@ -201,7 +209,7 @@ export class InputLayer {
   private readonly onKeyUp = (e: KeyboardEvent): void => {
     if (this.actionOf(e.code) === 'labels') {
       this.namesDown = false;
-      if (!this.host.keeps().namesStay && !this.namesPad) this.showNames(false);
+      if (!this.host.keeps().namesStay && !this.namesMouse && !this.namesPad) this.showNames(false);
     }
     this.keys.delete(e.code);
   };
@@ -224,16 +232,53 @@ export class InputLayer {
   };
   private readonly onUp = (e: PointerEvent): void => { this.mouse &= e.buttons; };
 
-  /** Takes the buttons that are down, as in PointerEvent.buttons: 1 left, 2 right. */
+  /** Takes the buttons that are down, as in PointerEvent.buttons. */
   private press(buttons: number): void {
     const fresh = buttons & ~this.mouse;
-    if (fresh & 1) {
-      this.pressed |= bit(Slot.Basic);
-      this.clicked = true;
+    this.mouse = buttons;
+    this.mine = true;
+    for (let b = 0; b < MOUSE_BUTTONS.length; b++) {
+      const action = fresh & (1 << b) && actionOfMouse(this.host.mouse(), MOUSE_BUTTONS[b]!);
+      if (!action) continue;
+      const slot = SLOT_OF[action];
+      if (slot !== undefined) this.pressed |= bit(slot);
+      if (slot === Slot.Basic) this.clicked = true;
+      const hot = HOT_OF[action];
+      if (hot === 'labels-on') {
+        this.namesMouse = true;
+        this.showNames(!this.host.keeps().namesStay || !this.names);
+      } else if (hot) {
+        if (hot === 'interact') this.interact = true;
+        this.host.hotkey(hot);
+      }
     }
-    if (fresh & 2) this.pressed |= bit(Slot.Core);
-    this.mouse = buttons & 3;
   }
+  /** The button of an action as a bit, 0 without one. */
+  private mouseMask(action: Action): number {
+    const i = (MOUSE_BUTTONS as readonly string[]).indexOf(mouseFor(this.host.mouse(), action));
+    return i < 0 ? 0 : 1 << i;
+  }
+
+  /**
+   * What the browser does with the other buttons: the thumb would leave the page in the middle of a fight, the middle one would scroll.
+   * With a panel open those under the thumb still do what a key does there; the other three belong to the panel.
+   */
+  private readonly onSide = (e: MouseEvent): void => {
+    const button = mouseButton(e.button);
+    const thumb = button === 'back' || button === 'forward';
+    if (!this.host.playing() || !(thumb || (button === 'middle' && e.target === this.canvas))) return;
+    e.preventDefault();
+    if (e.type !== 'mousedown' || !thumb || !this.host.blocked()) return;
+    const action = actionOfMouse(this.host.mouse(), button);
+    const hot = action && HOT_OF[action];
+    if (hot && hot !== 'labels-on' && hot !== 'interact') this.host.hotkey(hot);
+  };
+  /** Some systems open the menu when the button comes up. If the press has opened a panel, the release must not act on what lies there now. */
+  private readonly onMenu = (e: MouseEvent): void => {
+    if (!this.mine || e.button !== 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   /** Once per frame, before the fixed steps. */
   poll(out: HeroInput): void {
@@ -243,9 +288,14 @@ export class InputLayer {
     const keeps = this.host.keeps();
     const pad = readPad();
     const buttons = padDown(pad);
+    if (pad && pad.id !== this.padId) {
+      this.padId = pad.id;
+      this.print = printOf(pad);
+    }
     // Let go of, with a panel in between or not, and also by a gamepad that is gone.
     this.namesPad &&= (buttons & this.maskOf('labels')) !== 0;
-    if (this.names && !keeps.namesStay && !this.namesDown && !this.namesPad) this.showNames(false);
+    this.namesMouse &&= (this.mouse & this.mouseMask('labels')) !== 0;
+    if (this.names && !keeps.namesStay && !this.namesDown && !this.namesMouse && !this.namesPad) this.showNames(false);
     if (pad && (buttons || stick(pad, 0) > DEAD_ZONE || stick(pad, 2) > DEAD_ZONE)) this.mode = 'pad';
     if (this.host.blocked()) {
       this.pressed = 0;
@@ -276,7 +326,7 @@ export class InputLayer {
       if (!action) continue;
       const slot = SLOT_OF[action];
       if (slot !== undefined) keys |= bit(slot);
-      // Without W A S D the left button also walks; a key for the same skill only strikes.
+      // Without W A S D the button of the mouse also walks; a key for the same skill only strikes.
       if (action === 'stand' || (action === 'basic' && !wasd && !keeps.attackStays)) out.stand = true;
       if (!wasd) continue;
       if (action === 'up') out.moveZ -= 1;
@@ -284,13 +334,20 @@ export class InputLayer {
       else if (action === 'left') out.moveX -= 1;
       else if (action === 'right') out.moveX += 1;
     }
+    for (let b = 0; b < MOUSE_BUTTONS.length; b++) {
+      const action = this.mouse & (1 << b) && actionOfMouse(this.host.mouse(), MOUSE_BUTTONS[b]!);
+      if (!action) continue;
+      const slot = SLOT_OF[action];
+      if (slot !== undefined) keys |= bit(slot);
+      if (action === 'stand') out.stand = true;
+    }
     const l = Math.hypot(out.moveX, out.moveZ);
     if (l > 1) { out.moveX /= l; out.moveZ /= l; }
-    out.held = keys | (this.mouse & 1 ? bit(Slot.Basic) : 0) | (this.mouse & 2 ? bit(Slot.Core) : 0);
+    out.held = keys;
     out.interact ||= this.interact;
     this.interact = false;
     if (pad) this.pollPad(out, w, pad, buttons);
-    // With WASD the left button never walks, as in twin-stick controls.
+    // With WASD the mouse never walks, as in twin-stick controls.
     out.clickMove = this.mode === 'mouse' && !wasd;
     out.hoverEnemy = w && this.mode === 'mouse' ? this.pickEnemy(w, mx, my) : out.hoverEnemy;
     out.hoverLoot = this.host.named().hoverLoot;
@@ -305,7 +362,7 @@ export class InputLayer {
     this.clicked = this.struck = false;
   }
 
-  /** One press starts the basic skill and the next one ends it. Where the left button also walks, every click is an order of its own. */
+  /** One press starts the basic skill and the next one ends it. Where the mouse also walks, every click is an order of its own. */
   private stay(out: HeroInput, w: World | null): void {
     const basic = bit(Slot.Basic);
     if (this.struck || (this.clicked && (out.stand || !out.clickMove))) {
@@ -315,7 +372,7 @@ export class InputLayer {
     } else if (this.clicked) this.keep(out.hoverEnemy >= 0 ? Kept.Pursuit : Kept.Nothing);
     else if (this.kept === Kept.Pursuit && !(out.pressed & basic) && w?.hero.lmb !== LmbMode.Attack) this.keep(Kept.Nothing);
     // Only the walk still follows a button that is down.
-    if (this.kept || !out.clickMove || !(this.mouse & 1)) out.held &= ~basic;
+    if (this.kept || !out.clickMove || !(this.mouse & this.mouseMask('basic'))) out.held &= ~basic;
     if (!this.kept) return;
     out.held |= basic;
     out.stays = true;

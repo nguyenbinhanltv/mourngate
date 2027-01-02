@@ -3,14 +3,16 @@ import {
   InterleavedBufferAttribute, LatheGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3,
   type BufferGeometry, type Node, type NodeMaterial, type Object3D,
 } from 'three/webgpu';
-import { Fn, attribute, cross, float, mix, mrt, normalLocal, normalize, positionLocal, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cross, float, mix, mrt, normalLocal, normalView, normalize, positionLocal, positionViewDirection, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAP, FIXED_DT, TAU } from '../core/constants';
 import { Ev } from '../core/events';
 import { LootKind, Rarity } from '../core/ids';
+import { LOOKS } from '../core/looks';
 import { clamp01, lerp, smoothstep as smooth } from '../core/math';
-import { LOOT } from '../sim/tuning';
-import type { World } from '../sim/world';
+import { CANDLES, LOOT, WISPS } from '../sim/tuning';
+import { basinWaits } from '../sim/wisps';
+import { CANDLE_PLACES, type World } from '../sim/world';
 import { EquipSlot, type Item } from '../systems/items';
 import { fresnel, turnY } from './crowd';
 import type { Stage } from './types';
@@ -65,6 +67,12 @@ const RARITY: readonly RarityLook[] = [
 ];
 const GOLD = new Color(0xffd27a);
 const LIFE = new Color(0xff2a24);
+/** Red on the ground warns. What gives life shines like a candle. */
+const BALM = new Color(0xffa27a);
+/** The candles of a vigil: wax gold, like the contract's mark on the map. */
+const CANDLE = new Color(0xffc46a);
+/** Grave lights: violet, because everything else that burns in the halls is warm, the candles on the dead too. */
+const WISP = new Color(0xd6c6ff);
 const FLASH = new Color(0xfffaea);
 const WHITE = new Color(1, 1, 1);
 
@@ -81,6 +89,10 @@ const gold: Look = { c: 0xe0a844, r: 0.28, m: 1, e: 0.05 };
 const gem: Look = { c: 0xcfe0f0, r: 0.12, m: 0, e: 0.5 };
 const blood: Look = { c: 0xc0100c, r: 0.16, m: 0, e: 1.5 };
 const wax: Look = { c: 0xd9cba6, r: 0.6, m: 0 };
+const tallow: Look = { c: 0xe6cf9c, r: 0.5, m: 0, e: 0.34 };
+const gilt: Look = { c: 0xc99a4e, r: 0.36, m: 0.7, e: 0.5 };
+/** Below 0 the metalness says glass with blood in it: `solidMaterial` paints its depth, its rim and the lights on it. */
+const glass: Look = { c: 0x1c0304, r: 0.12, m: -1 };
 
 /** A coloured part, placed in the pose the finished thing has when it lies on the ground. */
 function part(g: BufferGeometry, l: Look, at: Triple, rot: Triple = [0, 0, 0], scale: Triple = [1, 1, 1]): BufferGeometry {
@@ -113,7 +125,25 @@ function coins(): BufferGeometry[] {
   return out;
 }
 
-const Model = { Gold: 0, Globe: 1, Blade: 2, Mace: 3, Staff: 4, Orb: 5, Helm: 6, Chest: 7, Ring: 8, Amulet: 9, Ash: 10, Sigil: 11, Flask: 12 } as const;
+/** A church candle as thick as an arm on its iron foot, burnt down on one side, with what ran from it. */
+function candle(): BufferGeometry[] {
+  const lathe = (points: readonly (readonly [number, number])[], seg = 16): BufferGeometry => new LatheGeometry(points.map(([x, y]) => new Vector2(x, y)), seg);
+  const out = [
+    part(lathe([[0.001, 0], [0.2, 0.004], [0.19, 0.03], [0.07, 0.06], [0.035, 0.12], [0.035, 0.26], [0.06, 0.3], [0.17, 0.33], [0.19, 0.37], [0.175, 0.375], [0.15, 0.35], [0.001, 0.345]]), brass, [0, 0, 0]),
+    part(torus(0.045, 0.014), brass, [0, 0.19, 0], [90, 0, 0]),
+    part(lathe([[0.085, 0], [0.096, 0.02], [0.088, 0.1], [0.09, 0.3], [0.084, 0.43], [0.076, 0.45], [0.05, 0.43], [0.001, 0.42]]), tallow, [0, 0.35, 0]),
+    part(rod(0.006, 0.008, 0.05, 5), iron, [0, 0.79, 0], [0, 0, 8]),
+  ];
+  // What ran down and set: long and short, in no order.
+  for (let k = 0; k < 7; k++) {
+    const a = k * 2.4;
+    const long = 0.09 + 0.16 * Math.abs(Math.sin(k * 5.3));
+    out.push(part(ball(0.02), tallow, [Math.sin(a) * 0.088, 0.78 - long * 0.5, Math.cos(a) * 0.088], [0, 0, 0], [1, long * 26, 1]));
+  }
+  return out;
+}
+
+const Model = { Gold: 0, Globe: 1, Blade: 2, Mace: 3, Staff: 4, Orb: 5, Helm: 6, Chest: 7, Ring: 8, Amulet: 9, Ash: 10, Sigil: 11, Flask: 12, Vessel: 13, Vial: 14, Candle: 15 } as const;
 const MODELS: readonly (() => BufferGeometry[])[] = [
   coins,
   () => [part(new SphereGeometry(0.17, 20, 14), blood, [0, 0, 0])],
@@ -147,6 +177,16 @@ const MODELS: readonly (() => BufferGeometry[])[] = [
     part(new LatheGeometry([[0.001, 0], [0.085, 0.01], [0.1, 0.08], [0.075, 0.15], [0.03, 0.19], [0.03, 0.24]].map(([x, y]) => new Vector2(x, y)), 14), blood, [0, 0, 0]),
     part(rod(0.032, 0.026, 0.05), wood, [0, 0.25, 0]), part(torus(0.034, 0.009), brass, [0, 0.21, 0], [90, 0, 0]),
   ],
+  () => [
+    part(new SphereGeometry(0.175, 24, 16), glass, [0, 0, 0]), part(torus(0.183, 0.021), gilt, [0, 0, 0], [90, 0, 0]),
+    ...[0, 1, 2, 3].map((k) => part(new ConeGeometry(0.03, 0.07, 5), gilt, [Math.sin(k * TAU / 4) * 0.22, 0, Math.cos(k * TAU / 4) * 0.22], [90, k * 90, 0])),
+    part(rod(0.03, 0.06, 0.04, 10), gilt, [0, 0.183, 0]), part(torus(0.036, 0.011), gilt, [0, 0.232, 0]),
+  ],
+  () => [
+    part(new LatheGeometry([[0.001, 0], [0.085, 0.01], [0.105, 0.08], [0.078, 0.15], [0.032, 0.19], [0.032, 0.24]].map(([x, y]) => new Vector2(x, y)), 18), glass, [0, 0, 0]),
+    part(rod(0.036, 0.028, 0.06), wood, [0, 0.265, 0]), part(torus(0.038, 0.013), gilt, [0, 0.215, 0], [90, 0, 0]), part(torus(0.086, 0.013), gilt, [0, 0.012, 0], [90, 0, 0]),
+  ],
+  candle,
 ];
 
 const WEAPON_MODEL: Readonly<Record<string, number>> = {
@@ -155,8 +195,8 @@ const WEAPON_MODEL: Readonly<Record<string, number>> = {
 const SLOT_MODEL: Readonly<Record<number, number>> = { [EquipSlot.Helm]: Model.Helm, [EquipSlot.Armor]: Model.Chest, [EquipSlot.Ring]: Model.Ring, [EquipSlot.Amulet]: Model.Amulet };
 function modelOf(kind: number, rarityId: number, item: Item | undefined): number {
   if (kind === LootKind.Gold) return Model.Gold;
-  if (kind === LootKind.HealthGlobe) return Model.Globe;
-  if (kind === LootKind.Potion) return Model.Flask;
+  if (kind === LootKind.HealthGlobe) return LOOKS.vessel ? Model.Vessel : Model.Globe;
+  if (kind === LootKind.Potion) return LOOKS.vessel ? Model.Vial : Model.Flask;
   if (kind === LootKind.Material) return rarityId >= Rarity.Legendary ? Model.Sigil : Model.Ash;
   return (item && (SLOT_MODEL[item.slot] ?? WEAPON_MODEL[item.base])) ?? Model.Blade;
 }
@@ -227,10 +267,17 @@ function solidMaterial(): MeshStandardNodeMaterial {
   })();
   m.colorNode = vec4(col.rgb, 1);
   m.roughnessNode = surf.x;
-  m.metalnessNode = surf.y.mul(0.6);
+  m.metalnessNode = surf.y.max(0).mul(0.6);
   const edge = fresnel(2);
   // Small dark things on a dark floor: rarity rims them so they are found without the label.
-  m.emissiveNode = col.rgb.mul(col.w.mul(edge.mul(0.9).add(0.35)).add(0.05)).add(c.rgb.mul(edge.mul(0.8).add(0.08)).mul(b.z));
+  const lit = col.rgb.mul(col.w.mul(edge.mul(0.9).add(0.35)).add(0.05)).add(c.rgb.mul(edge.mul(0.8).add(0.08)).mul(b.z));
+  // Glass: dark where one looks into it, red where the light gathers on the far side, a pale rim, and a window's light on its shoulder.
+  const n = normalView;
+  const gathered = smoothstep(float(0.38), float(1), n.dot(normalize(vec3(0.32, -0.5, 0.8))));
+  const rim = float(1).sub(n.dot(positionViewDirection).clamp(0, 1)).pow(2.4);
+  const shine = smoothstep(float(0.955), float(0.985), n.dot(normalize(vec3(-0.42, 0.52, 0.74))));
+  const filled = mix(vec3(0.06, 0.001, 0.003), vec3(0.72, 0.016, 0.012), gathered).add(vec3(0.9, 0.2, 0.14).mul(rim).mul(0.5)).add(vec3(1.1, 0.95, 0.85).mul(shine));
+  m.emissiveNode = surf.y.lessThan(0).select(filled, lit);
   return m;
 }
 
@@ -250,14 +297,14 @@ const gauss = (d: F, w: F | number): F => {
 };
 const band = (at: number, w: number, r: F): F => smoothstep(float(w), float(0), r.sub(at).abs()) as F;
 
-const FlareMode = { Ground: 0, Flash: 1, Globe: 2, Glint: 3 } as const;
+const FlareMode = { Ground: 0, Flash: 1, Globe: 2, Glint: 3, Rise: 4, Flame: 5, Ring: 6 } as const;
 /** Quads that lie on the ground or face the camera. iA position + size, iB colour + FlareMode, iC strength, seed, age 0..1, turn. */
 function flareMaterial(right: V3, up: V3, back: V3): MeshBasicNodeMaterial {
   const [a, b, c] = slots();
   const m = glowOnly('loot flares');
-  const flat = b.w.lessThan(0.5);
+  const flat = b.w.lessThan(0.5).or(b.w.greaterThan(5.5));
   const p = positionLocal.xy;
-  m.positionNode = a.xyz.add(flat.select(vec3(p.x, 0, p.y.negate()), right.mul(p.x).add(up.mul(p.y))).mul(a.w)).add(flat.select(vec3(0, 0.03, 0), back.mul(0.35)));
+  m.positionNode = a.xyz.add(flat.select(vec3(p.x, 0, p.y.negate()), right.mul(p.x).add(up.mul(p.y))).mul(a.w)).add(flat.select(vec3(0, 0.03, 0), back.mul(b.w.greaterThan(4.5).select(0.06, 0.35))));
   const q = uv().sub(0.5).mul(2).toVar() as V2;
   const r = q.length().toVar() as F;
   const fade = smoothstep(float(1), float(0.75), r);
@@ -269,7 +316,26 @@ function flareMaterial(right: V3, up: V3, back: V3): MeshBasicNodeMaterial {
   const globe = band(0.58, 0.035, r as F).mul(broken.mul(0.7).add(0.3)).mul(0.9).add(gauss(r as F, 0.36).mul(0.34));
   const arm = (x: F, y: F): F => gauss(x, 0.03).mul(gauss(y, 0.36)) as F;
   const glint = arm(q.x as F, q.y as F).add(arm(q.y as F, q.x as F).mul(0.7)).add(gauss(r as F, 0.1));
-  const shape = b.w.lessThan(0.5).select(ground, b.w.lessThan(1.5).select(flash, b.w.lessThan(2.5).select(globe, glint)));
+  // Four sparks that climb, one after the other, and go out. The glow lies round the glass and leaves it its colour.
+  const around = q.sub(vec2(0, -0.36)).length().toVar() as F;
+  const rise = [0, 1, 2, 3].map((k) => {
+    const up = U.time.mul(0.42).add(c.y).add(k / 4).fract();
+    const sway = up.mul(5).add(k * 2.1).add(c.y.mul(40)).sin();
+    const dot = q.sub(vec2(sway.mul(0.1).add(Math.sin(k * 2.4) * 0.26), up.mul(1.15).sub(0.2))).length();
+    return gauss(dot as F, 0.036).mul(smoothstep(float(0), float(0.15), up)).mul(float(1).sub(up));
+  }).reduce((sum, one) => sum.add(one) as F).add(gauss(around, 0.34).mul(smoothstep(float(0.1), float(0.3), around)).mul(0.2));
+  // A flame: a drop with a pale heart that leans and trembles, and its light in the air.
+  const lean = U.time.mul(2.3).add(c.y.mul(40)).sin().mul(0.5).add(U.time.mul(5.1).add(c.y.mul(70)).sin().mul(0.3)).mul(0.07);
+  const high = q.y.add(0.1).toVar() as F;
+  const off = q.x.sub(lean.mul(high.add(0.2).max(0))).abs() as F;
+  const wide = smoothstep(float(-0.22), float(-0.06), high).mul(smoothstep(float(0.42), float(-0.05), high)).mul(0.1).add(0.002);
+  const tongue = smoothstep(wide, wide.mul(0.35), off).mul(smoothstep(float(-0.22), float(-0.16), high)).mul(smoothstep(float(0.42), float(0.3), high));
+  const flame = tongue.mul(2.6).add(gauss(q.add(vec2(0, 0.02)).length() as F, 0.3).mul(0.34));
+  // The ring he stands in: a thin line, and over it how much of the time is over, from the far side round.
+  const round = q.x.negate().atan(q.y).div(TAU).add(0.5);
+  const done = round.lessThan(c.z).select(float(1), float(0));
+  const ring = band(0.86, 0.03, r as F).mul(0.5).add(band(0.86, 0.075, r as F).mul(done).mul(1.7)).add(gauss(r as F, 0.5).mul(0.1).mul(done.mul(0.6).add(0.7)));
+  const shape = b.w.greaterThan(5.5).select(ring, b.w.greaterThan(4.5).select(flame, b.w.lessThan(0.5).select(ground, b.w.lessThan(1.5).select(flash, b.w.lessThan(2.5).select(globe, b.w.lessThan(3.5).select(glint, rise))))));
   setGlow(m, b.rgb.mul(shape).mul(fade).mul(c.x).toVar() as V3, 0.45);
   return m;
 }
@@ -331,6 +397,18 @@ function streakMaterial(back: V3): MeshBasicNodeMaterial {
 
 const DRAW_RADIUS = 27;
 const CHEST = 1.15;
+/** Seconds in which a candle sinks back into the ground, and how much larger than life it stands. */
+const SINK = 0.5;
+const CANDLE_SIZE = 1.25;
+/**
+ * How the grave lights go with him, metres: the first behind him, each of the others behind the one before, this high over the
+ * ground. `pull`: how fast they close up. Farther away than `leap` they do not fly, they are there.
+ */
+const TRAIL = { first: 1.2, next: 0.62, high: 1.55, pull: 11, leap: 30, size: 1.15 } as const;
+/** Where they lie in the basin: metres from its middle, and above the floor. */
+const WATER = { r: 0.4, y: 1.02, size: 0.7 } as const;
+/** Seconds in which one goes out, or flies into the last chest. */
+const LEAVE = 0.8;
 
 export class LootView {
   private readonly solid = solidMaterial();
@@ -346,6 +424,12 @@ export class LootView {
   /** Pickup streaks: start xyz, age (>= 1 = free), colour. */
   private readonly pulls = new Float32Array(STREAKS * 7);
   private nextPull = 0;
+  /** Seconds since the candle at this place was kept or went out. */
+  private readonly gone = new Float32Array(CANDLE_PLACES).fill(9);
+  /** Grave lights: where each is, x y z. Those that leave him: from, to, and how much of the time is over (>= 1 = free), and 1 for one that goes out. */
+  private readonly wisp = new Float32Array(WISPS.most * 3);
+  private readonly leaving = new Float32Array(WISPS.most * 8);
+  private basin: { x: number; z: number } | null = null;
   private world: World | null = null;
 
   constructor(private readonly stage: Pick<Stage, 'layers' | 'cam'>) {
@@ -377,10 +461,16 @@ export class LootView {
     if (w !== this.world) {
       this.world = w;
       this.pulls.fill(1);
+      this.gone.fill(9);
+      this.leaving.fill(1);
+      this.basin = w.level.stations.find((s) => s.kind === 'basin') ?? null;
+      for (let k = 0; k < WISPS.most; k++) this.wisp.set([hx, TRAIL.high, hz], k * 3);
     }
     for (const b of this.all) b.begin();
     const l = w.loot;
     if (l.used > 0) for (let i = 0; i < l.cap; i++) if (l.active[i] && !l.hidden[i]) this.drop(w, i, alpha, hx, hz);
+    this.candles(w, dt);
+    this.wisps(w, dt, hx, hz);
     this.pull(w, dt, hx, hz);
     for (const b of this.all) b.end();
   }
@@ -417,7 +507,7 @@ export class LootView {
     const model = modelOf(kind, l.rarity[i]!, item);
     const air = 1 - p;
     const yaw = seed * TAU + air * 3;
-    if (model === Model.Globe) this.globe(x, y, z, t, seed, w.time, l.magnet[i] === 1);
+    if (kind === LootKind.HealthGlobe) this.globe(x, y, z, t, seed, w.time, l.magnet[i] === 1);
     else {
       const size = model === Model.Gold ? 0.85 + 0.12 * Math.log10(1 + l.amount[i]!) : 1.2;
       this.models[model]!.push(x, y, z, yaw, air * air * -9.4, size, kind === LootKind.Item ? look.ground * 0.9 : 0, seed, look.glow.r, look.glow.g, look.glow.b, 0);
@@ -433,11 +523,104 @@ export class LootView {
     this.rarityGlow(look, kind === LootKind.Item, x, z, since, seed);
   }
 
+  /** They grow out of the ground, burn, and sink back when one is kept or nobody wants any. */
+  private candles(w: World, dt: number): void {
+    const c = w.candles;
+    for (let k = 0; k < CANDLE_PLACES; k++) {
+      const stands = c.offer[k]! >= 0;
+      const since = (this.gone[k] = stands ? 0 : this.gone[k]! + dt);
+      if (since > SINK) continue;
+      const on = stands ? smooth(0, CANDLES.rise, c.t) : 1 - smooth(0, SINK, since);
+      const x = c.x[k]!;
+      const z = c.z[k]!;
+      const seed = 0.13 + k * 0.31;
+      this.models[Model.Candle]!.push(x, (on - 1) * 1.1, z, seed * TAU, 0, CANDLE_SIZE, 0, seed, 0, 0, 0, 0);
+      if (!stands) continue;
+      const { r, g, b } = CANDLE;
+      const lit = smooth(0.7, 1, on);
+      const held = c.by === k ? c.held : 0;
+      this.flares.push(x, 0.93 * CANDLE_SIZE, z, 1.25, r, g, b, FlareMode.Flame, lit * (1 + 0.5 * held), seed, 0, 0);
+      this.flares.push(x, 0, z, 4.2, r, g, b, FlareMode.Ground, lit * (0.3 + 0.25 * held), seed, 0, 0);
+      this.flares.push(x, 0.02, z, (2 * CANDLES.reach) / 0.86, r, g, b, FlareMode.Ring, lit, seed, held, 0);
+    }
+  }
+
+  /** The grave lights: in a row behind him, on the water, on their way into the chest, or going out. */
+  private wisps(w: World, dt: number, hx: number, hz: number): void {
+    const s = w.wisps;
+    const { events } = w;
+    for (let i = 0; i < events.count; i++) {
+      const e = events.items[i]!;
+      if (e.type === Ev.WispRises) this.wisp.set([e.x, 0.4, e.z], (e.a - 1) * 3);
+      else if (e.type === Ev.WispOut || e.type === Ev.WispHome) {
+        const o = e.a * 3;
+        const [x, y, z] = [this.wisp[o]!, this.wisp[o + 1]!, this.wisp[o + 2]!];
+        const out = e.type === Ev.WispOut;
+        this.leaving.set(out ? [x, y, z, x, y + 0.7, z, 0, 1] : [x, y, z, e.x, 0.5, e.z, 0, 0], e.a * 8);
+      }
+    }
+    const { r, g, b } = WISP;
+    const flame = (x: number, y: number, z: number, size: number, gain: number, k: number): void =>
+      this.flares.push(x, y, z, size, r, g, b, FlareMode.Flame, gain, 0.17 + k * 0.19, 0, 0);
+    const { basin } = this;
+    const near = 1 - Math.exp(-TRAIL.pull * dt);
+    let leadX = hx, leadZ = hz;
+    for (let k = 0; k < (s.set || s.count); k++) {
+      const o = k * 3;
+      let x = this.wisp[o]!, y = this.wisp[o + 1]!, z = this.wisp[o + 2]!;
+      let toX = x, toZ = z, toY: number = WATER.y;
+      if (s.set > 0 && basin) {
+        const a = (k / s.set) * TAU + 0.6;
+        const wide = s.set > 1 ? WATER.r : 0;
+        toX = basin.x + Math.sin(a) * wide;
+        toZ = basin.z + Math.cos(a) * wide;
+      } else {
+        toY = TRAIL.high + 0.13 * Math.sin(w.time * 1.9 + k * 2.1);
+        const gap = k === 0 ? TRAIL.first : TRAIL.next;
+        const d = Math.hypot(x - leadX, z - leadZ);
+        if (d > gap) {
+          toX = leadX + ((x - leadX) * gap) / d;
+          toZ = leadZ + ((z - leadZ) * gap) / d;
+          if (d > TRAIL.leap) [x, z] = [toX, toZ];
+        }
+      }
+      this.wisp[o] = x = lerp(x, toX, near);
+      this.wisp[o + 1] = y = lerp(y, toY, near);
+      this.wisp[o + 2] = z = lerp(z, toZ, near);
+      flame(x, y, z, s.set > 0 ? WATER.size : TRAIL.size, 1, k);
+      leadX = x;
+      leadZ = z;
+    }
+    for (let k = 0; k < WISPS.most; k++) {
+      const a = this.leaving;
+      const o = k * 8;
+      if (a[o + 6]! >= 1) continue;
+      const t = (a[o + 6] = a[o + 6]! + dt / LEAVE);
+      if (t >= 1) continue;
+      const out = a[o + 7] === 1;
+      const p = out ? t : t * t * (3 - 2 * t);
+      const bow = out ? 0 : 1.1 * p * (1 - p) * 4;
+      flame(lerp(a[o]!, a[o + 3]!, p), lerp(a[o + 1]!, a[o + 4]!, p) + bow, lerp(a[o + 2]!, a[o + 5]!, p), TRAIL.size * (out ? 1 - 0.6 * t : 1), out ? (1 - t) * (1 - t) : 1, k);
+    }
+    if (!basin) return;
+    // The water shines while it would take them, and for good once they lie on it.
+    const shine = s.set > 0 ? 0.3 + 0.1 * s.set : basinWaits(w) ? 0.3 + 0.08 * Math.sin(w.time * 2.1) : 0;
+    if (shine === 0) return;
+    this.flares.push(basin.x, 0.9, basin.z, 1.5, r, g, b, FlareMode.Ground, shine * 1.6, 0.5, 0, 0);
+    this.flares.push(basin.x, 0, basin.z, 4.6, r, g, b, FlareMode.Ground, shine, 0.5, 0, 0);
+  }
+
   private globe(x: number, y: number, z: number, t: number, seed: number, time: number, pulled: boolean): void {
     const float = pulled ? 0 : 0.34 + 0.035 * Math.sin(time * 2.4 + seed * TAU);
     const at = y + float;
     const beat = 1 + 0.06 * Math.sin(time * 5 + seed * TAU);
     const on = smooth(0, 0.25, t);
+    if (LOOKS.vessel) {
+      this.models[Model.Vessel]!.push(x, at, z, time * 0.9 + seed * TAU, 0.16, beat * 1.25, 0, seed, 0, 0, 0, 0);
+      this.flares.push(x, at + 0.44, z, 2, BALM.r, BALM.g, BALM.b, FlareMode.Rise, on * 1.3, seed, 0, 0);
+      if (!pulled) this.flares.push(x, 0, z, 1.5, BALM.r, BALM.g, BALM.b, FlareMode.Ground, on * 0.14, seed, 0, 0);
+      return;
+    }
     this.models[Model.Globe]!.push(x, at, z, 0, 0, beat, 0, seed, 0, 0, 0, 0);
     this.flares.push(x, at, z, 1.15, LIFE.r, LIFE.g, LIFE.b, FlareMode.Globe, on * 0.9, seed, 0, 0);
     if (!pulled) this.flares.push(x, 0, z, 1.5, LIFE.r, LIFE.g, LIFE.b, FlareMode.Ground, on * 0.28, seed, 0, 0);
@@ -466,10 +649,11 @@ export class LootView {
     const { events } = w;
     for (let i = 0; i < events.count; i++) {
       const e = events.items[i]!;
-      if (e.type !== Ev.LootPickup) continue;
+      const kept = e.type === Ev.CandleKept;
+      if (e.type !== Ev.LootPickup && !kept) continue;
       const o = this.nextPull * 7;
       this.nextPull = (this.nextPull + 1) % STREAKS;
-      const c = e.w === LootKind.Gold ? GOLD : e.w === LootKind.HealthGlobe || e.w === LootKind.Potion ? LIFE : e.b > 0 ? RARITY[e.b]!.core : WHITE;
+      const c = kept ? CANDLE : e.w === LootKind.Gold ? GOLD : e.w === LootKind.HealthGlobe || e.w === LootKind.Potion ? LIFE : e.b > 0 ? RARITY[e.b]!.core : WHITE;
       a[o] = e.x; a[o + 1] = 0.15; a[o + 2] = e.z; a[o + 3] = 0;
       a[o + 4] = c.r; a[o + 5] = c.g; a[o + 6] = c.b;
     }

@@ -2,15 +2,17 @@ import type { LevelDef, SpawnGroup, SpawnMember } from '@/contracts/level';
 import type { Place } from '../api';
 import { CELL, TAU } from '../core/constants';
 import { Ev } from '../core/events';
-import { EnemyType, Life, Tier } from '../core/ids';
+import { EnemyType, Life, Light, Tier } from '../core/ids';
 import { dist2, yawOf } from '../core/math';
 import { createWalls, rollAffixes, stepDungeonAffixes, stepWalls } from './affixes';
+import { candlesStand, keeps, offerCandles, snuffCandles, stepCandles } from './candles';
 import { clearWeb, createBossFight, startBoss, type BossFight } from './boss';
 import { createPack, freeEnemy, spawnEnemy, type Pack } from './enemies';
 import { freeHazard } from './hazards';
 import { dropGlobe, dropLoot, dropMaterial, dropPotion } from './loot';
 import { isOpen, lineOfSight, nearestOpen, sampleFlow, setGate, walkLine, type Vec2 } from './nav';
-import { AI, BOSS_RUSH, DIRECTOR, ENEMIES, WAVES } from './tuning';
+import { AI, BOSS_RUSH, CANDLES, DIRECTOR, ENEMIES, WAVES } from './tuning';
+import { basinShare, leadHome, raiseWisp, stepWisps, wispHome, wispsHearDeath } from './wisps';
 import { CONTRACT_GROUP, type World } from './world';
 
 /**
@@ -174,6 +176,7 @@ export function stepDirector(w: World, dt: number): void {
     else stepEncounter(w, dt);
   } else {
     stepGroups(w, dt);
+    if (d.mode === 'dungeon') stepWisps(w);
     stepGates(w);
     stepBeacons(w);
     if (w.level.boss) stepEncounter(w, dt);
@@ -248,7 +251,10 @@ function stepGroups(w: World, dt: number): void {
           d.groupT[g] = d.groupT[g]! - dt;
           if (d.groupT[g]! > 0 || e.alive >= DIRECTOR.maxAlive || !spawnMember(w, g, true)) break;
           d.groupT[g] = DIRECTOR.ambushGap;
-        } else if (d.groupAlive[g] === 0) d.groupState[g] = GroupState.Dead;
+        } else if (d.groupAlive[g] === 0) {
+          d.groupState[g] = GroupState.Dead;
+          if (d.mode === 'dungeon') raiseWisp(w);
+        }
         break;
     }
   }
@@ -317,6 +323,7 @@ const reach: Vec2 = { x: 0, z: 0 };
 export function noteDeath(w: World, i: number): void {
   const group = w.enemies.group[i]!;
   wakeGroup(w, group);
+  wispsHearDeath(w, i);
   if (w.enemies.tier[i] === Tier.Elite && group >= 0) toast(w, Notice.EliteSlain);
 }
 
@@ -427,7 +434,10 @@ function stepEncounter(w: World, dt: number): void {
       const round = d.mode === 'bossrush' ? BOSS_RUSH.order[d.wave - 1] : undefined;
       const type = boss.type ?? round?.type ?? EnemyType.Boss;
       place(w, boss.x, boss.z, boss.x, boss.z, ENEMIES[type]!.radius);
-      if (startBoss(w, at.x, at.z, boss.arenaRadius, round?.affix ?? 0, type) >= 0) turnTo(d, Encounter.Fight);
+      const i = startBoss(w, at.x, at.z, boss.arenaRadius, round?.affix ?? 0, type);
+      if (i < 0) break;
+      w.enemies.maxHp[i] = w.enemies.hp[i] = w.enemies.maxHp[i]! * basinShare(w.wisps.set);
+      turnTo(d, Encounter.Fight);
       break;
     }
     case Encounter.Fight:
@@ -543,7 +553,7 @@ function stepChest(w: World, dt: number): void {
   const h = w.hero;
   if (chest.state === ChestState.Closed && !h.dead && dist2(h.x, h.z, chest.x, chest.z) < DIRECTOR.chestReach * DIRECTOR.chestReach) {
     chest.state = ChestState.Open;
-    chest.left = DIRECTOR.chestBursts + w.contract.owedBursts;
+    chest.left = DIRECTOR.chestBursts + w.contract.owedBursts + leadHome(w);
     chest.t = 0;
     toast(w, Notice.ChestOpened);
   }
@@ -553,6 +563,7 @@ function stepChest(w: World, dt: number): void {
   chest.t += DIRECTOR.chestGap;
   chest.left--;
   dropLoot(w, chest.x, chest.z, Tier.Elite, w.stats.magicFind);
+  wispHome(w, chest.x, chest.z);
   // The ringers pay with the first one.
   const { owedSigils, owedAsh } = w.contract;
   if (owedSigils > 0) dropMaterial(w, chest.x, chest.z, true, owedSigils);
@@ -566,6 +577,7 @@ function stepWaves(w: World, dt: number): void {
   const d = w.director;
   if (d.breather > 0) {
     d.breather -= dt;
+    if (stepCandles(w, dt)) d.breather = CANDLES.rest;
     if (d.breather <= 0) beginWave(w);
     return;
   }
@@ -581,8 +593,8 @@ function stepWaves(w: World, dt: number): void {
   const xp = WAVES.xp * d.wave * ENEMIES[EnemyType.Husk]!.xp * w.tier.xp;
   w.run.xp += xp;
   toast(w, Notice.WaveCleared, d.wave, xp);
-  comfort(w, WAVES.globes, WAVES.potions);
-  d.breather = WAVES.breather;
+  comfort(w, WAVES.globes, keeps(w, Light.Midwife) ? 0 : WAVES.potions);
+  d.breather = d.wave % CANDLES.every === 0 && offerCandles(w) ? CANDLES.seconds : WAVES.breather;
 }
 
 const aliveLimit = (wave: number): number => Math.min(DIRECTOR.maxAlive, WAVES.alive + WAVES.aliveStep * (wave - 1));
@@ -597,12 +609,13 @@ function stillToCome(d: DirectorState): number {
 function beginWave(w: World): void {
   const d = w.director;
   const wave = ++d.wave;
+  if (candlesStand(w)) snuffCandles(w);
   d.breather = 0;
   d.burstT = 0;
   d.stragglerT = 0;
-  d.enemyHp = WAVES.firstHp * WAVES.hp ** (wave - 1);
-  d.enemyDamage = WAVES.firstDamage * WAVES.damage ** (wave - 1);
-  let purse = (WAVES.purse + WAVES.purseStep * (wave - 1)) * WAVES.purseGrowth ** (wave - 1);
+  d.enemyHp = WAVES.firstHp * WAVES.hp ** (wave - 1) * (keeps(w, Light.Almoner) ? CANDLES.almoner.theirs : 1);
+  d.enemyDamage = WAVES.firstDamage * WAVES.damage ** (wave - 1) * (keeps(w, Light.Smith) ? CANDLES.smith.theirs : 1);
+  let purse = (WAVES.purse + WAVES.purseStep * (wave - 1)) * WAVES.purseGrowth ** (wave - 1) * (keeps(w, Light.Gravedigger) ? CANDLES.gravedigger.more : 1);
   d.waveLeft.fill(0);
   while (purse >= WAVES.price[EnemyType.Husk]) {
     const type = pickType(w, wave, purse);
@@ -610,6 +623,7 @@ function beginWave(w: World): void {
     purse -= WAVES.price[type]!;
   }
   d.eliteLeft = wave % WAVES.eliteEvery === 0 ? Math.min(WAVES.elitesMax, 1 + Math.floor(wave / WAVES.elitesPer)) : 0;
+  if (keeps(w, Light.Hangman)) d.eliteLeft += CANDLES.hangman.elites;
   d.waveTotal = stillToCome(d);
   toast(w, Notice.WaveStart, wave);
 }
@@ -643,7 +657,7 @@ function burst(w: World, room: number): void {
     if (d.eliteLeft > 0 && type !== EnemyType.Husk) {
       tier = Tier.Elite;
       d.eliteLeft--;
-    } else if (d.wave >= WAVES.championFrom && w.rng.chance(WAVES.championChance)) tier = Tier.Champion;
+    } else if (d.wave >= WAVES.championFrom && w.rng.chance(WAVES.championChance * (keeps(w, Light.Lamplighter) ? CANDLES.lamplighter.champions : 1))) tier = Tier.Champion;
     const a = k * GOLDEN_ANGLE + d.wave;
     const r = WAVES.spread * Math.sqrt((k + 0.5) / size);
     place(w, anchor.x, anchor.z, anchor.x + Math.sin(a) * r, anchor.z + Math.cos(a) * r, ENEMIES[type]!.radius);

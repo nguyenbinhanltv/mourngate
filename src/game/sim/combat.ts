@@ -1,19 +1,20 @@
 import { CAP } from '../core/constants';
 import { Ev, HitFlag } from '../core/events';
-import { Affix, Anim, BuffId, ClassId, DamageType, EnemyState, EnemyType, HeroState, Life, Reaction, Slot, Status, Tier } from '../core/ids';
+import { Affix, Anim, BuffId, ClassId, DamageType, EnemyState, EnemyType, HeroState, Life, Light, Reaction, Slot, Status, Tier } from '../core/ids';
 import { clamp, clamp01 } from '../core/math';
 import { SetId } from '../systems/item-sets';
 import { LegendaryPower } from '../systems/items-powers';
 import { SkillMod } from '../systems/skill-tree';
 import { DungeonAffix } from '../systems/tiers';
 import { bellHearsBlow, bellHearsDeath } from './bells';
+import { candlesHearDeath, keeps } from './candles';
 import { contractHearsDeath, firstFall, xpShare } from './contracts';
 import { fallHere } from './fallen';
 import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropHeirloom, dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
-import { AFFIX, ANSWER, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE, type SkillDef } from './tuning';
+import { AFFIX, ANSWER, BOSS, BUFF, CANDLES, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE, type SkillDef } from './tuning';
 import { REACTION_COUNT, type HeroSim, type World } from './world';
 
 /**
@@ -49,7 +50,7 @@ function damageBonus(w: World): number {
   if (h.buffs[BuffId.Requiem]! > 0) bonus += BUFF.requiemDamage;
   if (h.buffs[BuffId.Fervour]! > 0) bonus += BUFF.fervourDamage;
   if (h.buffs[BuffId.Shrine]! > 0) bonus += BUFF.shrineDamage;
-  return bonus + h.stride * LEGENDARY.pilgrimStride.max;
+  return (bonus + h.stride * LEGENDARY.pilgrimStride.max) * (keeps(w, Light.Smith) ? CANDLES.smith.strike : 1);
 }
 
 /** Average weapon hit: the yardstick for damage over time and for caps. */
@@ -67,7 +68,7 @@ export function rollHit(w: World, coef: number, slot: number, dtype?: number, ov
   amount *= (1 + RANK.damage * (s.skillRank[slot]! - 1)) * (1 + s.typeDamage[type]!) * damageBonus(w);
   let flags = 0;
   // Both dice are always thrown, so a changed chance never shifts the rest of the random sequence.
-  const crit = w.rng.next() < s.critChance + h.crowd * LEGENDARY.hollowCrown.crit;
+  const crit = w.rng.next() < s.critChance + h.crowd * LEGENDARY.hollowCrown.crit + (keeps(w, Light.Glassblower) ? CANDLES.glassblower.crit : 0);
   const overpower = w.rng.next() < s.overpowerChance || overpowers;
   if (crit) {
     amount *= 1 + s.critDamage;
@@ -338,12 +339,13 @@ function kill(w: World, i: number, dx: number, dz: number, overkill: number, fla
   if (tier >= Tier.Elite) run.eliteKills++;
   if (firstFall(w, i)) {
     run.xp += ENEMIES[type]!.xp * TIER_SCALE[tier]!.xp * w.tier.xp * xpShare(w, i);
-    dropLoot(w, x, z, tier, w.stats.magicFind);
+    dropLoot(w, x, z, tier, w.stats.magicFind + (keeps(w, Light.Almoner) ? CANDLES.almoner.find : 0));
     if (tier === Tier.Boss) dropHeirloom(w, x, z, type);
   }
   rewardKill(w, i, x, z, wasFrozen);
   bellHearsDeath(w, i, source);
   contractHearsDeath(w, i);
+  candlesHearDeath(w, i);
 }
 
 function rewardKill(w: World, i: number, x: number, z: number, wasFrozen: boolean): void {
@@ -448,7 +450,7 @@ export function nailReady(w: World, i: number): boolean {
   const e = w.enemies;
   if (e.life[i] !== Life.Alive || e.tier[i] !== Tier.Elite || e.state[i] === EnemyState.Spawn) return false;
   const below = e.status[i]! & Status.Staggered ? NAIL.belowOpen : NAIL.below;
-  return e.hp[i]! < e.maxHp[i]! * below * (wears(w, SetId.nails) ? SETS.nails.below : 1);
+  return e.hp[i]! < e.maxHp[i]! * below * (wears(w, SetId.nails) ? SETS.nails.below : 1) * (keeps(w, Light.Hangman) ? CANDLES.hangman.below : 1);
 }
 
 /** Fills the stagger bar of elites and bosses. True when this filled it: the enemy is open now. */
@@ -632,12 +634,13 @@ export function pushHero(w: World, dx: number, dz: number, speed: number): void 
 export function giveLife(w: World, amount: number): void {
   const h = w.hero;
   if (h.dead) return;
-  h.hp = Math.min(w.stats.maxHp, h.hp + amount * (hasDungeonAffix(w, DungeonAffix.famine) ? DUNGEON.famine.healing : 1));
+  const share = (hasDungeonAffix(w, DungeonAffix.famine) ? DUNGEON.famine.healing : 1) * (keeps(w, Light.Sexton) ? CANDLES.sexton.healing : 1);
+  h.hp = Math.min(w.stats.maxHp, h.hp + amount * share);
 }
 
 export function giveBarrier(w: World, amount: number, seconds: number): void {
   const h = w.hero;
-  h.barrier = Math.min(w.stats.maxHp, Math.max(h.barrier, amount));
+  h.barrier = Math.min(w.stats.maxHp, Math.max(h.barrier, amount * (keeps(w, Light.Glassblower) ? CANDLES.glassblower.barrier : 1)));
   h.barrierT = Math.max(h.barrierT, seconds);
 }
 

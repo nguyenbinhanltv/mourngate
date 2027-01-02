@@ -1,14 +1,15 @@
 import { Ev } from '../core/events';
-import { LootKind, Rarity, Slot, Tier, type RarityT } from '../core/ids';
+import { Light, LootKind, Rarity, Slot, Tier, type RarityT } from '../core/ids';
 import { TAU } from '../core/constants';
 import { dist2 } from '../core/math';
 import { bearing, generateItem, POWERS, rollRarity } from '../systems/item-gen';
 import type { Item } from '../systems/items';
 import { monsterLevel } from '../systems/tiers';
 import { deafen } from './bells';
+import { keeps } from './candles';
 import { giveLife } from './combat';
 import { isOpen, nearestOpen, walkLine, type Vec2 } from './nav';
-import { HERO, LEVEL_SCALE, LOOT } from './tuning';
+import { CANDLES, HERO, LEVEL_SCALE, LOOT } from './tuning';
 import type { World } from './world';
 
 /**
@@ -62,7 +63,7 @@ export function dropHeirloom(w: World, x: number, z: number, type: number): void
 /** `base` is the amount at level 1 without gold find. `order` delays the launch within one source. */
 export function dropGold(w: World, x: number, z: number, base: number, order = 0): void {
   const level = monsterLevel(w.stats.level, w.tier.index);
-  const amount = base * LEVEL_SCALE.goldGrowth ** (level - 1) * (1 + w.stats.goldFind) * w.tier.loot;
+  const amount = base * LEVEL_SCALE.goldGrowth ** (level - 1) * (1 + w.stats.goldFind) * w.tier.loot * (keeps(w, Light.Almoner) ? CANDLES.almoner.gold : 1);
   addDrop(w, LootKind.Gold, Rarity.Common, x, z, Math.max(1, Math.round(amount)), 0, order);
 }
 

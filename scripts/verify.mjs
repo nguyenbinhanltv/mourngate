@@ -364,7 +364,7 @@ const CHECKS = {
     await shot(page, '19d-keys-hud');
     await page.evaluate(() => __game.save());
     await page.reload();
-    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
     const flat = (o) => JSON.stringify(Object.entries(o).sort());
     const kept = await own();
     ensure(flat(kept) === flat(map), `after a reload: ${JSON.stringify(kept)}`);
@@ -373,6 +373,117 @@ const CHECKS = {
     await page.click('.controls-foot .btn');
     ensure(Object.keys(await own()).length === 0, 'the keys do not go back');
     note('said', first);
+    note('walked', +walked.toFixed(2));
+  },
+  async mouse(page, note) {
+    // Playwright knows three buttons; the two under the thumb go to the browser as the system would send them.
+    const wire = await page.context().newCDPSession(page);
+    const BITS = { left: 1, right: 2, middle: 4, back: 8, forward: 16 };
+    let at = [0, 0];
+    const move = (x, y) => { at = [x, y]; return page.mouse.move(x, y); };
+    const send = (type, button, buttons) => wire.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button, buttons, clickCount: 1 });
+    const down = (button) => send('mousePressed', button, BITS[button]);
+    const up = (button) => send('mouseReleased', button, 0);
+    const push = async (button, ms = 90) => { await down(button); await page.waitForTimeout(ms); await up(button); await page.waitForTimeout(ms); };
+    const own = () => page.evaluate(() => ({ ...__game.profile.settings.mouse }));
+    const said = () => page.textContent('.controls-foot p');
+    const flat = (o) => JSON.stringify(Object.entries(o).sort());
+    const open = () => page.evaluate(() => __game.panel);
+    /** Opens the choice with the mouse, as a player does, and answers with the button. */
+    const pick = async (name) => {
+      const box = await page.locator(`.pick button[aria-label^="${name}:"]`).boundingBox();
+      await move(box.x + box.width / 2, box.y + box.height / 2);
+      await push('left', 40);
+      ensure(await page.locator('.pick button.open').count() === 1, `${name} does not wait for an answer`);
+    };
+    await enter(page);
+    // Gone if the page is left and comes back.
+    await page.evaluate(() => { window.__here = true; });
+    const here = async (when) => ensure(await page.evaluate(() => window.__here === true && !!window.__game), `the page was left: ${when}`);
+    await page.keyboard.press('KeyH');
+    await page.waitForTimeout(450);
+    await pick('Evade');
+    await shot(page, '19e-mouse-waiting');
+    await page.keyboard.press('Escape');
+    ensure((await open()) === 'help' && Object.keys(await own()).length === 0, 'Esc does not only leave the choice');
+    await pick('Evade');
+    await push('back');
+    await here('by the answer of the thumb');
+    const first = await said();
+    await pick('Basic skill with the mouse');
+    await push('right');
+    const second = await said();
+    await pick('Ultimate');
+    await push('middle');
+    await pick('Map');
+    await push('forward');
+    // A click beside it leaves the choice of a key. It is no answer.
+    await pick('Drink a potion');
+    await move(at[0] - 150, at[1]);
+    await push('left');
+    ensure(await page.locator('.pick button.open').count() === 0, 'a click beside it does not leave the choice');
+    const map = await own();
+    ensure(flat(map) === flat({ evade: 'back', basic: 'right', core: 'left', ultimate: 'middle', map: 'forward' }), `chosen: ${JSON.stringify(map)}`);
+    ensure((await open()) === 'help' && (await page.evaluate(() => Object.keys(__game.profile.settings.keys).length)) === 0, 'an answer closes the page or changes a key');
+    await shot(page, '19f-mouse-chosen');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+
+    // Each button does what it was given and nothing else. Slots: 0 basic, 1 core, 4 ultimate, 6 evade, which is a state (3) and no slot.
+    await page.evaluate(() => { const h = __game.world.hero; __game.world.debug.god = true; h.resource = 100; });
+    await move(width * 0.62, height * 0.42);
+    const does = {};
+    for (const [button, slot] of [['right', 0], ['left', 1], ['middle', 4], ['back', 6]]) {
+      await until(page, '__game.world.hero.slot < 0', 4000);
+      await page.evaluate(() => { const h = __game.world.hero; h.resource = 100; h.cooldown.fill(0); window.__seen = new Set(); window.__look = setInterval(() => { const slot = h.state === 3 ? 6 : h.slot; if (slot >= 0) __seen.add(slot); }, 8); });
+      await push(button, 200);
+      does[button] = await page.evaluate(() => { clearInterval(__look); return [...__seen]; });
+      ensure(does[button].length === 1 && does[button][0] === slot, `the ${button} button does ${JSON.stringify(does[button])} and not ${slot}`);
+    }
+    await here('by the thumb in the fight');
+    await shot(page, '19g-mouse-hud');
+    await push('forward', 200);
+    ensure(await page.evaluate(() => !document.querySelector('.hud-bigmap').hidden), 'the other thumb button opens no map');
+    await here('by the other thumb button');
+    await push('forward', 200);
+    ensure(!(await page.evaluate(() => !document.querySelector('.hud-bigmap').hidden)), 'the second press does not close the map');
+
+    // Without W A S D he walks with the button of the basic skill, and it cannot be taken away.
+    await until(page, '__game.world.hero.slot < 0', 4000);
+    await page.evaluate(() => __game.setSettings({ wasd: false }));
+    const spot = () => page.evaluate(() => [__game.world.hero.x, __game.world.hero.z]);
+    const from = await spot();
+    await down('right');
+    await page.waitForTimeout(700);
+    await up('right');
+    const to = await spot();
+    const walked = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    ensure(walked > 1, `the button of the basic skill walks ${walked} m`);
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(450);
+    await pick('Change stance');
+    await push('right');
+    ensure(/walks with/.test(await said()) && flat(await own()) === flat(map), `the walk was given away: ${await said()}`);
+    await shot(page, '19h-mouse-refused');
+    await page.keyboard.press('Escape');
+
+    await page.evaluate(() => __game.save());
+    await page.reload();
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
+    ensure(flat(await own()) === flat(map), `after a reload: ${JSON.stringify(await own())}`);
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(400);
+    await pick('Ultimate with the mouse');
+    await page.keyboard.press('Backspace');
+    await pick('Evade with the mouse');
+    await page.keyboard.press('KeyV');
+    const { ultimate, ...rest } = map;
+    ensure(flat(await own()) === flat(rest) && (await page.evaluate(() => __game.profile.settings.keys.evade)) === 'KeyV', `Backspace or a key where the mouse was asked: ${JSON.stringify(await own())}`);
+    await page.getByRole('button', { name: 'Reset keys' }).click();
+    ensure((await page.evaluate(() => Object.keys(__game.profile.settings.keys).length)) === 0, 'the keys do not go back');
+    ensure(Object.keys(await own()).length === 0, 'the buttons do not go back');
+    note('said', [first, second]);
+    note('does', does);
     note('walked', +walked.toFixed(2));
   },
   async pad(page, note) {
@@ -460,13 +571,64 @@ const CHECKS = {
 
     await page.evaluate(() => __game.save());
     await page.reload();
-    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
     ensure(flat(await own()) === flat(map), `after a reload: ${JSON.stringify(await own())}`);
     await page.evaluate(() => __game.openPanel('help'));
     await page.waitForTimeout(400);
     await page.getByRole('button', { name: 'Reset gamepad' }).click();
     ensure(Object.keys(await own()).length === 0, 'the buttons do not go back');
     note('said', [first, second]);
+  },
+  async print(page, note) {
+    const IDS = { playstation: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', nintendo: '057e-2009-Pro Controller' };
+    /** Another gamepad, whose lowest button is pressed once behind a panel, or in the game the left stick. */
+    const plug = (id) => page.evaluate((id) => {
+      window.__pad = { id, mapping: 'standard', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+      navigator.getGamepads = () => [window.__pad];
+    }, id);
+    const push = async (i, ms = 120) => { for (const pressed of [true, false]) { await page.evaluate(([i, pressed]) => { __pad.buttons[i].pressed = pressed; }, [i, pressed]); await page.waitForTimeout(ms); } };
+    const cap = () => page.textContent('.hud-cap');
+    const caps = () => page.evaluate(() => [...document.querySelectorAll('.controls tr')].filter((r) => /^(Choose|Close|Pause|Evade|Basic skill|Equip or move)$/.test(r.cells[0].textContent)).map((r) => r.cells[2].textContent).join(' '));
+    const show = async (print) => { await page.evaluate((padPrint) => __game.setSettings({ padPrint }), print); await page.waitForTimeout(120); };
+    await enter(page);
+    const read = {};
+    for (const [print, id] of Object.entries(IDS)) {
+      await plug(id);
+      await push(10);
+      await page.waitForTimeout(450);
+      read[print] = [await cap()];
+      // A bell-ringer's word is enough to see the button that takes and talks.
+      await shot(page, `24a-${print}-hud`);
+      await page.evaluate(() => __game.openPanel('help'));
+      await page.waitForTimeout(450);
+      read[print].push(await caps());
+      await shot(page, `24b-${print}-controls`);
+      // The place counts and not the letter: button 1 closes on every gamepad.
+      await push(1);
+      ensure((await page.evaluate('__game.panel')) === null, `${print}: the right one of the four does not close the page`);
+    }
+    ensure(read.playstation.join() === 'Share,R1 Cross Options Cross Circle Square', `PlayStation: ${read.playstation}`);
+    ensure(read.nintendo.join() === 'Minus,R B Plus B A Y', `Nintendo: ${read.nintendo}`);
+    await page.evaluate(() => __game.openPanel('settings'));
+    await page.waitForTimeout(400);
+    await shot(page, '24c-print-settings');
+    await page.getByRole('radio', { name: 'A B X Y' }).click();
+    await page.waitForTimeout(150);
+    // The click was the mouse: the gamepad has to be in the hands again.
+    await push(10);
+    await page.waitForTimeout(450);
+    ensure((await cap()) === 'Back', `told that it is an Xbox gamepad, the map has ${await cap()}`);
+    await show('playstation');
+    await page.evaluate(() => __game.setSettings({ pad: { map: 'Y', interact: 'B', help: 'A', basic: 'X', core: '' } }));
+    await page.evaluate(() => __game.openPanel(null));
+    await page.waitForTimeout(300);
+    ensure((await page.evaluate(() => !!document.querySelector('.hud-cap svg path'))), 'the sign of the map is not drawn');
+    await shot(page, '24d-print-signs');
+    await page.evaluate(() => { __game.setSettings({ pad: {} }); __game.save(); });
+    await page.reload();
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
+    ensure((await page.evaluate('__game.print')) === 'playstation', 'the choice is lost after a reload');
+    note('read', read);
   },
   async stays(page, note) {
     await enter(page);
@@ -534,7 +696,7 @@ const CHECKS = {
     ensure(shown && !(await names()), 'Alt does not show the names and hide them again');
     await page.evaluate(() => __game.save());
     await page.reload();
-    await page.waitForFunction('globalThis.__game?.loading >= 1', undefined, { timeout: 60000 });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
     ensure(await page.evaluate('__game.profile.settings.attackStays && __game.profile.settings.namesStay'), 'the settings are lost after a reload');
     note('walked', +walked.toFixed(2));
     note('damage', Math.round(dealt));
@@ -651,6 +813,137 @@ const CHECKS = {
     await page.waitForTimeout(400);
     await shot(page, '06-fallen-roads');
   },
+  /** Three candles of a vigil: they rise after the second wave, he walks to one with the keys and keeps it, and goes past the next three. */
+  async vigil(page, note) {
+    await enter(page);
+    await page.evaluate(async () => { await __game.startRun({ kind: 'waves', tier: 0, seed: 4 }); __game.world.debug.god = true; });
+    const state = () => page.evaluate(() => { const { hero: h, candles: c, director: d } = __game.world; return { x: h.x, z: h.z, offer: [...c.offer], cx: [...c.x], cz: [...c.z], by: c.by, kept: c.kept, taken: c.taken, wave: d.wave, breather: d.breather }; });
+    /** Everybody of this wave and of those before `wave` lies down at once. */
+    const clear = async (wave) => {
+      for (let k = 0; k < 120; k++) {
+        const s = await state();
+        if (s.wave === wave && s.breather > 0) return;
+        await page.evaluate((wave) => { const { director: d } = __game.world; if (d.wave > 0 && d.wave <= wave && d.breather <= 0) { d.waveLeft.fill(0); __cmd.killAll(); } else if (d.wave < wave) d.breather = Math.min(d.breather, 0.1); }, wave);
+        await page.waitForTimeout(100);
+      }
+      throw new Error(`wave ${wave} does not end`);
+    };
+    await clear(2);
+    await page.waitForTimeout(1500);
+    await shot(page, '06-vigil-candles');
+    const said = await page.evaluate(() => [...document.querySelectorAll('.hud-card-speech')].map((e) => e.textContent).join());
+    ensure(/Three candles rise/.test(said), `he is told "${said}"`);
+    const before = await state();
+    ensure(new Set(before.offer).size === 3 && Math.min(...before.offer) >= 0, `the candles are ${before.offer}`);
+    ensure(before.breather > 8, `only ${before.breather} s to choose`);
+    // To the one on the right, as a player goes.
+    const held = new Set();
+    const hold = async (key, on) => { if (held.has(key) === on) return; if (on) held.add(key); else held.delete(key); await page.keyboard[on ? 'down' : 'up'](key); };
+    for (let k = 0; k < 80; k++) {
+      const s = await state();
+      const [dx, dz] = [s.cx[2] - s.x, s.cz[2] - s.z];
+      const go = s.by !== 2;
+      await hold('KeyD', go && dx > 0.3); await hold('KeyA', go && dx < -0.3); await hold('KeyS', go && dz > 0.3); await hold('KeyW', go && dz < -0.3);
+      if (!go) break;
+      await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(300);
+    await shot(page, '06-vigil-stands');
+    await until(page, '__game.world.candles.taken === 1', 3000);
+    const after = await state();
+    ensure(after.kept === 1 << before.offer[2], `he keeps ${after.kept} and not light ${before.offer[2]}`);
+    ensure(after.breather <= 2.6, `the next wave is ${after.breather} s away`);
+    await page.waitForTimeout(700);
+    await shot(page, '06-vigil-kept');
+    const names = () => page.evaluate(() => [...document.querySelectorAll('.hud-kept:not([hidden]) > span')].map((e) => e.textContent));
+    const first = await names();
+    ensure(first.length === 1 && first[0].startsWith('The '), `the tracker names ${first}`);
+    await until(page, '__game.world.director.wave === 3', 4000);
+    await clear(4);
+    await page.waitForTimeout(900);
+    const second = await state();
+    ensure(Math.min(...second.offer) >= 0 && !second.offer.includes(before.offer[2]), `the second time the candles are ${second.offer}`);
+    await page.evaluate(() => { __game.world.director.breather = 0.4; });
+    await until(page, '__game.world.director.wave === 5 && __game.world.candles.offer[0] < 0', 4000);
+    ensure((await state()).taken === 1, 'he keeps what he has not chosen');
+    note('candles', { offered: before.offer, kept: first });
+  },
+  /**
+   * Grave lights of an undervault: packs fall and a light follows each time, one goes out with a deep wound, he sets the others
+   * on the water with the key of stations; in a second run he leads them past the great enemy into the last chest.
+   */
+  async lights(page, note) {
+    await enter(page);
+    const begin = () => page.evaluate(async () => { await __game.startRun({ kind: 'dungeon', tier: 0, seed: 4 }); __game.world.debug.god = true; });
+    const state = () => page.evaluate(() => ({ ...__game.world.wisps, packs: __game.world.level.spawns.length }));
+    const told = (kind) => page.evaluate((kind) => [...document.querySelectorAll(kind)].filter((e) => !e.hidden).map((e) => e.textContent).join(), kind);
+    const rest = async (g) => {
+      await page.evaluate((g) => { const w = __game.world; const s = w.level.spawns[g]; __sim.placeHero(w, s.x, s.z + 1, 0); }, g);
+      for (let k = 0; k < 100; k++) {
+        if (await page.evaluate((g) => __game.world.director.groupState[g] === 3, g)) return;
+        await page.waitForTimeout(100);
+        await page.evaluate(() => { __cmd.killAll(); });
+      }
+      throw new Error(`pack ${g} does not fall`);
+    };
+    await begin();
+    await rest(0);
+    await until(page, '__game.world.wisps.count === 1', 3000);
+    await page.waitForTimeout(900);
+    await shot(page, '06-lights-first');
+    const first = await told('.hud-card-side');
+    ensure(/A grave light goes with you/.test(first), `he is told "${first}"`);
+    for (const g of [1, 2, 3]) await rest(g);
+    await until(page, '__game.world.wisps.count === 4', 3000);
+    await page.waitForTimeout(300);
+    ensure((await told('.hud-kept')) === 'Grave lights 4 of 5', `the tracker says "${await told('.hud-kept')}"`);
+    await page.evaluate(() => { const { hero, stats } = __game.world; hero.hp = stats.maxHp * 0.3; });
+    await until(page, '__game.world.wisps.count === 3', 2000);
+    await page.waitForTimeout(250);
+    await shot(page, '06-lights-out');
+    await page.evaluate(() => { const { hero, stats } = __game.world; hero.hp = stats.maxHp; });
+    // To the basin with the keys and down with the key of stations, as a player does it.
+    const basin = await page.evaluate(() => {
+      const w = __game.world;
+      const b = w.level.stations.find((s) => s.kind === 'basin');
+      __sim.placeHero(w, b.x + Math.sin(b.rotY) * 3.4, b.z + Math.cos(b.rotY) * 3.4, b.rotY + Math.PI);
+      return { x: b.x, z: b.z };
+    });
+    await until(page, `!document.querySelector('.hud-card-big')`, 12000);
+    await page.waitForTimeout(300);
+    await shot(page, '06-lights-choice');
+    const held = new Set();
+    const hold = async (key, on) => { if (held.has(key) === on) return; if (on) held.add(key); else held.delete(key); await page.keyboard[on ? 'down' : 'up'](key); };
+    for (let k = 0; k < 80; k++) {
+      const [dx, dz] = await page.evaluate(({ x, z }) => [x - __game.world.hero.x, z - __game.world.hero.z], basin);
+      const go = Math.hypot(dx, dz) > 1.9;
+      await hold('KeyD', go && dx > 0.3); await hold('KeyA', go && dx < -0.3); await hold('KeyS', go && dz > 0.3); await hold('KeyW', go && dz < -0.3);
+      if (!go) break;
+      await page.waitForTimeout(40);
+    }
+    await page.keyboard.press('KeyG');
+    await until(page, '__game.world.wisps.set === 3', 3000);
+    await page.waitForTimeout(1300);
+    await shot(page, '06-lights-water');
+    ensure((await told('.hud-kept')) === 'Three lights on the water', `the tracker says "${await told('.hud-kept')}"`);
+    ensure(/Wystan has 18% less life/.test(await told('.hud-card-speech')), `he is told "${await told('.hud-card-speech')}"`);
+
+    await begin();
+    for (const g of [0, 1]) await rest(g);
+    await until(page, '__game.world.wisps.count >= 2', 3000);
+    const { count } = await state();
+    await page.evaluate(() => { const w = __game.world; w.director.groupState.fill(3); const b = w.level.boss; __sim.placeHero(w, b.x, b.z + 4, Math.PI); });
+    await until(page, '__game.world.boss >= 0', 15000);
+    await page.waitForTimeout(4500);
+    for (let k = 0; k < 40 && !(await page.evaluate(() => __game.world.director.chest.state)); k++) { await page.evaluate(() => { __cmd.killAll(); }); await page.waitForTimeout(300); }
+    await page.evaluate(() => { const w = __game.world; const { chest } = w.director; __sim.placeHero(w, chest.x, chest.z + 1.3, Math.PI); });
+    await page.waitForTimeout(550);
+    await shot(page, '06-lights-home');
+    await until(page, `__game.world.wisps.home === ${count} && __game.world.wisps.count === 0`, 8000);
+    await page.waitForTimeout(700);
+    ensure((await told('.hud-kept')) === `${['', '', 'Two', 'Three', 'Four', 'Five'][count]} lights led home`, `the tracker says "${await told('.hud-kept')}"`);
+    note('lights', await state());
+  },
   async save(page, note) {
     await enter(page);
     await page.evaluate(() => { __cmd.levelUp(); __cmd.dropLegendary(); });
@@ -712,6 +1005,10 @@ const CHECKS = {
   },
   async runs(page, note) {
     await enter(page);
+    // First of all an undervault with no other piece of the late file than its basin: nothing has asked for that file yet.
+    await page.evaluate(() => __game.startRun({ kind: 'dungeon', tier: 4, seed: 1369987 }));
+    await page.waitForTimeout(1500);
+    await shot(page, '07-basin-only');
     for (const kind of ['dungeon', 'bossrush', 'waves']) {
       const ms = await page.evaluate(async (kind) => { const t = performance.now(); await __game.startRun({ kind, tier: 0, seed: 4 }); return performance.now() - t; }, kind);
       note(`${kind} load ms`, Math.round(ms));

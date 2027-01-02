@@ -56,5 +56,15 @@ export const LOOKS = {
   cracked: 1,
   /** Where a great enemy stands before a warning, its line shows through him. He covered a third of his own cone. */
   through: 1,
+  /** The feet have worn the snow on a long carpet as on the ground beside it, and its red cloth shows. It lay there as a white band with torn edges. */
+  carpet: 1,
+  /** Blood soaks into the stone: thin at its ragged rim, where the joints show through, dark where it stands. Wax has set in folds. Both were flat patches of one colour. */
+  soaked: 1,
+  /** A globe of life is a ball of dark glass in a brass band, and sparks rise from it; the vial is glass too. Both were flat red, and the globe wore a red ring like a warning. */
+  vessel: 1,
+  /** Where the ultimate lands, a ring with a sharp edge runs out from the hero. A white band a metre wide lay over the enemies and their warnings. */
+  landing: 1,
+  /** A tomb slab in a yard lies under the snow of the ground beside it, thin enough to show that it is carved, and small stones are grey. It was a clean white rectangle, and they were crumpled paper. */
+  slab: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

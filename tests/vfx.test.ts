@@ -231,6 +231,17 @@ describe('marks and rings on the ground', () => {
     expect(life).toBeLessThan(seconds.max);
   });
 
+  it('opens the blow of the ultimate as a ring too, with nothing white inside', () => {
+    const { vfx } = bench();
+    const ring = vi.spyOn(vfx.particles, 'ring');
+    vfx.play('requiem', { radius: 8.5 });
+    const w = arena();
+    for (let k = 0; k < 3 / DT; k++) vfx.update(w, DT);
+    const filled = [...ring.mock.calls].filter(([spec]) => spec.style === RingStyle.Flash || (spec.style === RingStyle.Impact && spec.from < 0.5));
+    expect(ring.mock.calls.filter(([spec]) => spec.style === RingStyle.Impact)).toHaveLength(1);
+    expect(filled).toEqual([]);
+  });
+
   it('throws nothing up where there is no ground', () => {
     const field = new GroundBaker(-8, -8, 16, 16);
     field.slab(-8, -8, 0, 8);

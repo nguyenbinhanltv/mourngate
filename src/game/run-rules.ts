@@ -6,6 +6,7 @@ import { ChestState } from './sim/director';
 import { layFallen } from './sim/fallen';
 import { dropGold, dropLoot, layDown } from './sim/loot';
 import { FALLEN } from './sim/tuning';
+import { setWisps } from './sim/wisps';
 import type { World } from './sim/world';
 import { clearDaily, dailyBest, dailyReward } from './systems/daily';
 import type { Profile, RunBest } from './systems/items';
@@ -168,6 +169,7 @@ export class RunRules {
   useStation(i: number): boolean {
     const { w } = this;
     const s = w.level.stations[i]!;
+    if (s.kind === 'basin') return setWisps(w, s.x, s.z);
     if (this.spent[i]) return false;
     this.spent[i] = 1;
     if (s.kind === 'chest') {

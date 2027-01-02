@@ -1,13 +1,13 @@
 import { Group, type InstancedBufferGeometry, Layers, type Mesh, type Object3D } from 'three/webgpu';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { KitPieceId } from '@/contracts/kit';
+import { KIT, LATE_KIT, type KitPieceId } from '@/contracts/kit';
 import { CellType } from '@/contracts/level';
 import { CELL } from '@/game/core/constants';
 import { CAMERA, IsoCamera } from '@/game/render/camera';
 import { GlyphKind } from '@/game/render/fixtures';
 import { groundAt } from '@/game/render/ground-field';
 import { createKit } from '@/game/render/kit-loader';
-import { createLevelView } from '@/game/render/level-view';
+import { createLevelView, piecesOf } from '@/game/render/level-view';
 import { cellAt, createLevelFields, distanceField, OCCLUDER_KEEP } from '@/game/render/materials-env';
 import { createTerrain } from '@/game/render/terrain';
 import type { Stage } from '@/game/render/types';
@@ -445,5 +445,39 @@ describe('snow ground', () => {
     expect(deep).toBeGreaterThan(10);
     terrain.dispose();
     fields.dispose();
+  });
+});
+
+describe('a slab in a yard', () => {
+  it('lies under the snow of the ground, and one in a hall does not', () => {
+    const vault = generateDungeon(404, 0);
+    const { stage, layers } = fakeStage();
+    const own = createKit(new Map());
+    const view = createLevelView(stage, vault, own);
+    const snowy = (x: number, z: number): boolean => vault.zones[vault.zone[cellAt(vault, x, z)]!]!.mood === 'snow';
+    const made = (piece: string, role: string): boolean => meshes(layers.ground).some((m) => m.name === `${piece}:${role}`);
+    const inlays = vault.props.filter((p) => p.piece.startsWith('floor_'));
+    expect(inlays.some((p) => snowy(p.x, p.z))).toBe(true);
+    for (const piece of new Set(inlays.map((p) => p.piece))) {
+      const all = inlays.filter((p) => p.piece === piece);
+      expect(made(piece, 'yard'), piece).toBe(all.some((p) => snowy(p.x, p.z)));
+      expect(made(piece, 'floor'), piece).toBe(all.some((p) => !snowy(p.x, p.z)));
+    }
+    view.dispose();
+    own.dispose();
+  });
+});
+
+describe('a level whose models come late', () => {
+  it('stands once it has what it asks for, also when only a station needs a late file', async () => {
+    const vault = generateDungeon(1369987, 4);
+    const late = (piece: KitPieceId): boolean => LATE_KIT.includes(KIT[piece].file);
+    expect(vault.props.some((p) => late(p.piece as KitPieceId))).toBe(false);
+    const bare = createKit(new Map(), {}, async () => null);
+    await bare.need(piecesOf(vault));
+    const { stage } = fakeStage();
+    const view = createLevelView(stage, vault, bare);
+    view.dispose();
+    bare.dispose();
   });
 });

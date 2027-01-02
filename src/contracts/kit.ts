@@ -4,7 +4,7 @@
  * pieces by id; the level view instances them; the sim takes colliders from `solid`.
  */
 export type KitFile = 'arch' | 'props' | 'vault';
-/** These come after the title: only the undervaults have pieces of them. */
+/** These come after the title: only the undervaults have pieces of them, and every one of those has (the basin). */
 export const LATE_KIT: readonly KitFile[] = ['vault'];
 export type Solid = 0 | { r: number } | { hx: number; hz: number };
 export interface KitPiece {

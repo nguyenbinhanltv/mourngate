@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Slot } from '../../core/ids';
+import { mouseFor } from '../../core/keys';
 import type { StatId } from '../../systems/items';
 import { freeParagonPoints } from '../../systems/paragon';
 import {
@@ -304,8 +305,9 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
           <h3>Skill Keys</h3>
           <ul>{[Slot.Basic, Slot.Core, Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Swap, Slot.Evade].map((slot) => {
             const name = skillOf(classId, slot)?.name ?? skillNode(classId, 'evade')!.name;
+            const button = !game.onPad && mouseFor(game.profile.settings.mouse, SLOT_KEYS[slot]!);
             return (
-              <li key={slot} title={name}><img src={slotIcon(classId, slot)} alt={name} />{!game.onPad && (slot === Slot.Basic || slot === Slot.Core) ? <MouseGlyph button={slot === Slot.Basic ? 'left' : 'right'} /> : <Cap name={keyOf(SLOT_KEYS[slot]!) || '–'} />}</li>
+              <li key={slot} title={name}><img src={slotIcon(classId, slot)} alt={name} />{button ? <MouseGlyph button={button} /> : <Cap name={keyOf(SLOT_KEYS[slot]!) || '–'} />}</li>
             );
           })}</ul>
         </div>

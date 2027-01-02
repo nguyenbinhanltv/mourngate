@@ -3,6 +3,7 @@ import { CellType, type LevelDef, type SpawnMember, type ZoneMood } from '@/cont
 import { BreakableKind, EnemyType, Tier } from '../core/ids';
 import { clamp, yawOf } from '../core/math';
 import { Rng } from '../core/rng';
+import { placeBasin } from './levels/basin';
 import { placeBells } from './levels/bells';
 import {
   DOOR_SPAN, DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pickWeighted, pillarBay, regularOutline, rubbleHeap, type Door, type DoorKind, type Side, type Weighted,
@@ -149,6 +150,7 @@ export function generateDungeon(seed: number, tier: number, contract?: number): 
   const level = b.build();
   level.bells = placeBells(level, plan, seed);
   level.contract = placeContract(level, plan, seed, tier, contract);
+  placeBasin(level, plan);
   return level;
 }
 

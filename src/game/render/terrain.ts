@@ -2,7 +2,7 @@ import {
   Box3, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MultiplyBlending,
   PlaneGeometry, Vector3, type Frustum, type Node,
 } from 'three/webgpu';
-import { attribute, cameraViewMatrix, float, mix, mrt, normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraViewMatrix, float, mix, mrt, normalWorldGeometry, positionLocal, positionWorld, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { KitPieceId } from '@/contracts/kit';
 import { CellType, type LevelDef } from '@/contracts/level';
 import { CELL } from '../core/constants';
@@ -10,8 +10,9 @@ import { clamp, clamp01, smoothstep as ramp } from '../core/math';
 import { Rng } from '../core/rng';
 import { carry, disc, lattice, latticeX, latticeZ, ledges, outline, reader, soften, widen, type Lattice, type Outline } from './brink';
 import { groundUnder } from './ground-field';
-import type { GroundLayer, GroundSet } from './kit-loader';
-import { beside, cellAt, distanceField, fbm, flicker, inFront, INSTANCE, instancePosition, isDrift, skyBounce, snowTone, walkWays, type LevelFields } from './materials-env';
+import type { GroundSet } from './kit-loader';
+import { beside, cellAt, distanceField, fbm, flicker, inFront, INSTANCE, instancePosition, isDrift, skyBounce, walkWays, type LevelFields } from './materials-env';
+import { bumps, painted, snowCover, snowLeft, snowSkin, spreadOut } from './snow-cover';
 import { U } from './uniforms';
 
 type F = Node<'float'>;
@@ -364,32 +365,6 @@ const rgb = (hex: number): V3 => {
   return vec3(c.r, c.g, c.b) as V3;
 };
 
-/** Seen from above, but skewed towards the camera: what falls away there would be smeared otherwise. */
-const spreadOut = (p: V3): V2 => vec2(p.x, p.z.sub(p.y.mul(0.8))) as V2;
-
-interface Cover { broad: V4; mid: V4; fine: V4; mask: V4; steep: F; depth: F; tread: F; slush: F }
-/**
- * How deep the snow lies: worn ways and thin patches go from deep snow over grey slush to what is below it. `rise`: metres of
- * snow heaped on the ground.
- */
-function snowCover(fields: LevelFields, p: V3, up: F, rise: F): Cover {
-  const g = spreadOut(p);
-  const broad = fields.noiseAt(g.mul(0.043) as V2), mid = fields.noiseAt(g.mul(0.19) as V2);
-  // Turned, or its grains would stand in rows along the screen.
-  const fine = fields.noiseAt(vec2(g.x.mul(0.66).add(g.y.mul(0.5)), g.y.mul(0.66).sub(g.x.mul(0.5))) as V2);
-  // Nobody walks along a ruler: the edges of the ways wander.
-  const mask = fields.maskAt(p.xz.add(mid.rb.sub(0.5).mul(1.1)) as V2);
-  const steep = smoothstep(float(0.86), float(0.55), up) as F;
-  const crumbs = fine.r.sub(0.5).mul(0.34).add(fine.b.sub(0.5).mul(0.26));
-  const lies = broad.r.mul(0.6).add(mid.r.mul(0.55)).add(0.33).sub(mask.b.mul(0.42)).add(crumbs);
-  // Off the ways nothing has worn the snow down to the earth, however thin it lies: dark crumbs there look like soot.
-  const untrodden = mask.b.mul(-2).add(0.62).add(crumbs.mul(0.5));
-  const depth = lies.max(untrodden).add(mask.g.mul(0.75)).add(rise.max(0).mul(5)).sub(steep.mul(1.3)) as F;
-  return { broad, mid, fine, mask, steep, depth, tread: smoothstep(float(0.95), float(0.42), depth) as F, slush: smoothstep(float(0.62), float(0.22), depth) as F };
-}
-/** 0 bare .. 1 snow. `high`: 0 in the joints of the paving, 1 on its stones; what lies in the joints stays longest. */
-const snowLeft = (depth: F, high: F): F => smoothstep(float(0.03), float(0.3), depth.sub(high.sub(0.5).mul(0.4))) as F;
-
 /** Metres of snow at the edge of a patch: its rim catches the light and throws some shade. */
 const THICK = 0.02;
 /** How a value changes on the ground per metre, taken from the pixels beside it. */
@@ -419,19 +394,18 @@ function snowSurface(m: MeshStandardNodeMaterial, fields: LevelFields, layers: G
   const lean = smoothstep(float(0), float(0.34), rise).mul(0.62).add(smoothstep(float(0.2), float(0.5), rise).mul(0.2)) as F;
   // It keeps its snow however steep it is, and so does a lip.
   const up = (heap ? float(1) : mix(normalWorldGeometry.y.mul(smoothstep(float(0.45), float(0.2), fallen)), float(1), smoothstep(float(0), float(0.1), lip))) as F;
-  const { broad, mid, fine, mask, steep, depth, tread, slush } = snowCover(fields, p, up, rise);
+  const cover = snowCover(fields, p, up, rise);
+  const { mid, fine, mask, steep, depth, slush } = cover;
+  const skin = snowSkin(fields, layers.snow, g, cover);
   const cobbleUv = g.mul(0.36) as V2;
   const stones = fields.noiseAt(cobbleUv);
 
-  // Painted textures bring the detail; the noise keeps the large-scale tone, so repeats do not show.
-  const painted = (l: GroundLayer | undefined, tint: V3, mean: number): V3 => (l ? (texture(l.color, g.div(l.metres)).rgb.mul(tint.dot(vec3(0.33)).div(mean)) as V3) : tint);
-  const bumps = (l: GroundLayer | undefined, own: V2): V2 => (l?.normal ? (texture(l.normal, g.div(l.metres)).xy.sub(0.5).mul(vec2(-2, 2)) as V2) : own);
   const cobble = layers.cobble
-    ? painted(layers.cobble, mix(rgb(0x5a5f5b), rgb(0x71746c), mid.r) as V3, 0.13)
+    ? painted(layers.cobble, g, mix(rgb(0x5a5f5b), rgb(0x71746c), mid.r) as V3, 0.13)
     : mix(rgb(0x585d5a), rgb(0x878a80), stones.a).mul(smoothstep(float(0.02), float(0.3), stones.g).mul(0.75).add(0.25)).mul(fine.b.mul(0.4).add(0.8)) as V3;
   // Paving under every way of the yard; elsewhere the thin patches are frozen earth, which is grey with frost and hardly brown.
   const paved = smoothstep(float(0), float(0.2), mask.b.add(mid.r.sub(0.35).mul(0.6))).mul(steep.oneMinus()) as F;
-  const mud = painted(layers.earth, mix(rgb(0x443a30), rgb(0x67594a), mid.b.mul(0.6).add(fine.r.mul(0.4))) as V3, 0.055);
+  const mud = painted(layers.earth, g, mix(rgb(0x443a30), rgb(0x67594a), mid.b.mul(0.6).add(fine.r.mul(0.4))) as V3, 0.055);
   // The joints keep their snow longest, but not every joint does.
   const joint = (layers.cobble ? smoothstep(float(0.11), float(0.035), cobble.g) : smoothstep(float(0.2), float(0.04), stones.g)).mul(smoothstep(float(0.4), float(0.62), fine.r));
   const snow = snowLeft(depth, joint.mul(paved).oneMinus() as F);
@@ -440,14 +414,10 @@ function snowSurface(m: MeshStandardNodeMaterial, fields: LevelFields, layers: G
   const split = smoothstep(float(0.02), float(0.16), fields.noiseAt(g.mul(0.13) as V2).g).mul(smoothstep(float(0), float(0.2), stones.g).mul(0.4).add(0.6));
   const rock = mix(rgb(0x2a3132), rgb(0x565e5c), mid.r.mul(0.6).add(fine.r.mul(0.5))).mul(split.mul(0.7).add(0.3));
   const bare = mix(mix(earth, cobble, paved), rock, steep) as V3;
-  // A tenth darker than the picture's own mean: more of a yard lies under snow than bare, and the whole must stay mid-grey.
-  const clean = painted(layers.snow, snowTone(broad.r as F, mid.r as F), 0.53);
-  // Trodden snow is grey, slush lets the wet ground through.
-  const trodden = mix(clean, rgb(0x969a92), tread.mul(0.5)).mul(mix(vec3(1), vec3(0.74, 0.78, 0.8), slush)) as V3;
   const wall = mask.g.mul(0.3).oneMinus();
   const under = mix(vec3(1), vec3(0.34, 0.44, 0.53), lip.mul(lip)) as V3;
   const heaped = tone && heap ? mix(vec3(1), tone, lean) : vec3(1);
-  m.colorNode = vec4(mix(bare, trodden, snow).mul(wall).mul(under).mul(heaped), 1);
+  m.colorNode = vec4(mix(bare.mul(wall), skin.color, snow).mul(under).mul(heaped), 1);
 
   const wet = smoothstep(float(0.5), float(0.8), mid.r.add(U.wetness.mul(0.5))).mul(steep.oneMinus());
   m.roughnessNode = mix(mix(float(0.84), float(0.46), wet), mix(float(0.8), float(0.6), slush), snow);
@@ -458,13 +428,12 @@ function snowSurface(m: MeshStandardNodeMaterial, fields: LevelFields, layers: G
   m.lightMapNode = fields.glowAt(p.xz as V2).rgb.mul(flicker).mul(0.34).add(skyBounce(mask.r as F)).mul(open);
 
   // World-space slopes: large crust, small crust, cobbles; then turned into a view normal.
-  const s1 = fields.reliefAt(g.mul(0.11) as V2).xy, s2 = fields.reliefAt(g.mul(0.47).add(0.37) as V2).xy, s3 = fields.reliefAt(cobbleUv).zw;
-  const crust = s1.mul(0.75).add(bumps(layers.snow, s2.mul(tread.mul(0.7).add(0.45)) as V2));
-  const rough = mix(bumps(layers.earth, s2.mul(0.6) as V2), bumps(layers.cobble, s3.mul(1.3).add(s2.mul(0.6)) as V2), paved);
+  const s2 = fields.reliefAt(g.mul(0.47).add(0.37) as V2).xy, s3 = fields.reliefAt(cobbleUv).zw;
+  const rough = mix(bumps(layers.earth, g, s2.mul(0.6) as V2), bumps(layers.cobble, g, s3.mul(1.3).add(s2.mul(0.6)) as V2), paved);
   // The way lies lower than the snow beside it. Only its light says so: the ground under the feet stays flat.
   const reach = 0.3, way = (x: number, z: number): F => fields.maskAt(p.xz.add(mid.rb.sub(0.5).mul(1.1)).add(vec2(x, z)) as V2).b as F;
   const trench = vec2(way(reach, 0), way(0, reach)).sub(mask.b).mul(-0.4 / reach) as V2;
-  const slope = mix(rough, crust, snow).add(trench).add(slopeOf(snow, p).mul(snow).mul(THICK).clamp(-0.35, 0.35)) as V2;
+  const slope = mix(rough, skin.slope, snow).add(trench).add(slopeOf(snow, p).mul(snow).mul(THICK).clamp(-0.35, 0.35)) as V2;
   const body = heap ? mix(vec3(0, 1, 0), normalWorldGeometry, lean) : normalWorldGeometry;
   const n = body.add(vec3(slope.x.negate(), 0, slope.y.negate())).normalize();
   m.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();

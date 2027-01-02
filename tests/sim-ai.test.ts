@@ -15,7 +15,7 @@ import { ChestState, createDirector, Encounter, GroupState, Notice, Objective } 
 import { LOCO, bodyScale, spawnEnemy } from '@/game/sim/enemies';
 import { placeHero, respawnHero } from '@/game/sim/hero';
 import { findPath, gateOpen, isOpen, lineOfSight, walkLine } from '@/game/sim/nav';
-import { AFFIX, AI, BOSS, BOSS_AI, BOSS_RUSH, COMBAT, DIRECTOR, DUNGEON, ENEMIES, HAZARD, HERO, TIER_SCALE, WAVES } from '@/game/sim/tuning';
+import { AFFIX, AI, BOSS, BOSS_AI, BOSS_RUSH, CANDLES, COMBAT, DIRECTOR, DUNGEON, ENEMIES, HAZARD, HERO, TIER_SCALE, WAVES } from '@/game/sim/tuning';
 import { createInput, type World } from '@/game/sim/world';
 import { buildArena } from '@/game/systems/levels/arena';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
@@ -1119,7 +1119,8 @@ describe('wave survival', () => {
     expect(totals).toHaveLength(7);
     expect(totals[6]!).toBeGreaterThan(totals[0]! * 2);
     expect(elites.slice(0, 6)).toEqual([0, 0, 1, 0, 0, 2]);
-    for (const p of pauses.slice(1)) expect(p).toBeCloseTo(WAVES.breather, 0);
+    // After every second wave three candles burn, and nobody takes one here.
+    pauses.slice(1).forEach((p, k) => expect(p).toBeCloseTo((k + 1) % CANDLES.every === 0 ? CANDLES.seconds : WAVES.breather, 0));
     expect(d.enemyHp).toBeCloseTo(WAVES.firstHp * WAVES.hp ** 6);
   });
 

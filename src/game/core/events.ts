@@ -90,6 +90,18 @@ export const Ev = {
   Fallen: 41,
   /** A blow went through his evade, or he answers it. a = SkillSlot of the answer or -1, b = 0 it may be given now / 1 it is given, x/z = hero, dx/dz = where he goes or strikes, v = seconds to give it. */
   Answer: 42,
+  /** Three candles rise in a vigil. x/z = the middle between them. */
+  CandlesLit: 43,
+  /** He keeps one, or it goes out because nobody chose it. a = Light, b = its place, x/z = where. */
+  CandleKept: 44,
+  CandleOut: 45,
+  /** A pack is laid to rest and its grave light goes with him, or one of them goes out. a = how many he leads now, x/z = where. */
+  WispRises: 46,
+  WispOut: 47,
+  /** He sets them on the water. a = how many, x/z = the basin. */
+  WispsSet: 48,
+  /** One goes into the last chest. a = how many are left, x/z = the chest. */
+  WispHome: 49,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

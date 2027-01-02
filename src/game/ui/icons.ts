@@ -681,6 +681,11 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     fill(c, 'M26 62H74L68 72H32Z M40 72H60V86H40Z M28 86H72V94H28Z');
     line(c, 'M20 40 8 34M80 40 92 34M28 20 20 8M72 20 80 8', 3.4);
   },
+  basin: (c) => {
+    for (const [x, y, s] of [[30, 30, 0.34], [50, 20, 0.44], [70, 30, 0.34]] as const) flame(c, x, y, s);
+    fill(c, 'M8 46H92C92 64 76 74 60 76L64 90H36L40 76C24 74 8 64 8 46Z');
+    cut(c, () => line(c, 'M20 55H80', 3.4));
+  },
   chest: (c) => {
     fill(c, 'M10 46C10 28 20 22 30 22H70C80 22 90 28 90 46Z M10 51H90V84H10Z');
     cut(c, () => { fill(c, 'M43 42H57V62H43Z'); line(c, 'M24 24V84M76 24V84', 2.4); });
@@ -745,6 +750,13 @@ const GLYPHS: Readonly<Record<string, Glyph>> = {
     line(c, 'M14 95 24 12M86 95 76 12', 8, 'butt');
     fill(c, 'M8 8H92V19H8Z M6 90H28V97H6Z M72 90H94V97H72Z');
     bell(c, 50, 55, 0.78);
+  },
+  candle: (c) => {
+    flame(c, 50, 26, 0.72);
+    fill(c, 'M36 46C42 42 58 42 64 46L66 82H34Z');
+    cut(c, () => brush(c, 42, 50, 46, 60, 42, 70, 5));
+    fill(c, 'M18 80H82C80 90 68 96 50 96S20 90 18 80Z');
+    hoop(c, 84, 82, 8, 4);
   },
   belldead: (c) => {
     // The six he can gather, as flames over it.

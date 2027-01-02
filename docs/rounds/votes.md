@@ -490,3 +490,130 @@ one pair twice the same; the older side is `7d285e7`. No switch hangs on this vo
 The judges have 4, 8 and 4 to 0. The votes come from Wystan in his yard (5 to 0), the fights in the snow, in the crypt and in the undervaults (3 to 0 each), the empty arena and Osmund (1 to 0
 each). What they name on the old side is the black web of a heavy blow (round 25), by all three and mostly sure, and single pale slabs in the floor (round 21). On foot, in the halls and with the
 second hero they see no difference, and nobody names a fault on the new side or on both.
+
+## Round 31: a carpet in the snow
+
+Somebody who had built nothing of it looked through twenty-four pictures and eight pages of the game and ranked what is weakest (the list stands in `queue.md`). First came a
+pale band of torn paper across the halls. It was the long carpet: the ground beside it is worn by the feet, and the carpet on the same way lay under fresh snow. All of 60
+descents that were tried have one. Twelve moments with such a carpet in the picture, seven walks and five fights; three judges, one pair twice the same, which nobody took for different.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `carpet` | 36 to 0 | 12 times before ("a missing texture"), none after | **kept** |
+
+One judge added that dark bodies and blood are a little harder to see on dark red cloth than on white. That is so on every carpet of the crypt too.
+
+## Round 33: what is spilled sits in the floor
+
+Fourth of the critique: blood like a cut-out hand in one flat red, and wax like spilled paint. Eighteen moments were taken; six in which fewer than 800 pixels changed went out
+before the vote. Twelve were left: five fights in the crypt, three each in the halls and in the snow, one of the second hero. Three judges, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `soaked` | 30 to 0, 6 the same | 22 times before ("stickers", "spilled paint"), none after | **kept** |
+
+Not voted on: two earlier versions, seen by nobody but the builder. In the first the blood was so dark that it read as dirt; in the second the wax had lost its thick rim and looked like sand.
+The shapes were drawn as a picture of their own before any browser ran, and that is where the drops with frayed ends were found.
+
+## Round 35: the globe of life is something to take
+
+Fifth of the critique: the globe was a flat red dot in a red ring, "like a marker of a debugger", and a red ring on the floor is what this game warns with. The new scene `life`
+lays three globes and a vial among a pack. Twelve moments: seven of that scene (six of them nobody had looked at before the vote) and five fights in which a globe lay about by itself.
+Three judges, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `vessel` | 34 to 0, 2 the same | none before, none after | **kept** |
+
+All three said unasked that the old discs read as danger and the new flasks as loot. Both votes for "the same" fell on one fight in the crypt, where the globe lies at the edge.
+Not voted on: a first version with a pale glow before the glass. Near the camera it was pretty; from where one plays it was one candle among many. The glow now lies round the glass and
+leaves it its red, and the ball is a quarter larger.
+
+## Round 37: a great enemy who steps back, and the light of the ultimate
+
+Second of the critique: Osmund and Wystan swallow the hero. `calm` made their bodies dark and grey within two metres round him, kept their folds, and left the red edge of a coming blow as it was. Fifteen
+moments, seven with Osmund, six with Wystan and two in which the hero is hidden; nine of them nobody had looked at before. Three judges, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `calm` | 10 to 2, 33 the same | none before, none after | dropped |
+
+What they saw, they mostly liked ("lifts the hero out of the boss"), but one judge alone gave eight of the ten votes, and both votes against came from the pale skull of Wystan, which faded to a smudge.
+Above all nobody missed the hero in the old pictures. Rounds 6 and 11 had settled that; what the critique meant shows only when one looks for it. Several pairs hardly differ, because the hero stands
+clear of the body there; they should have been sorted out before the vote, as in round 33. That would not have turned it.
+
+Third of the critique: great blows bleach the middle of the picture. In the ultimate it was one ring, filled and a metre wide, where he lands. The core skill had the same until round 2. `landing` is the
+ring that round 2 gave the core skill. Ten stills at the blow, eight of them nobody had looked at before, and two films of six pictures over 0.2 s. The same judges' brief, one pair twice the same.
+
+| Switch | Votes | Defect seen | Result |
+|---|---|---|---|
+| `landing`, stills | 30 to 0 | 3 times before ("a blown-out white patch"), none after | |
+| `landing`, films | 0 to 0, 6 the same | none | |
+| together | 30 to 0, 6 the same | | **kept** |
+
+In motion nobody can tell them apart: the difference lasts for about six frames. It is kept because in those frames the red of a warning could not be read, and a warning goes before everything else.
+
+Found on the way, by the comparison with the reference: the pillars of the last toll were bright for 0.1 s, which is the least that `light-pillar` allows, and for 0.083 s in two of twelve measurements, once with
+the old landing and once with the new one. They had come there when the tolls became quieter (`016ac1c`). They stay bright 0.03 s longer now: 0.117 s in four measurements of four, where the reference
+has 0.13. Not voted on, since it is one frame.
+
+## Round 39: what lies in the snow is stone
+
+The last of the critique of round 31. A tomb slab, a medallion or a grate that is let into a yard was a clean white shape with a ruler's edge: 74 of 80 undervaults have one. They had the snow of a prop, one colour
+wherever it lies, while the ground beside them has worn snow with a crust. `slab` gives them the snow of that ground, from the same lines of code (`snowSkin`), thinner, because the stone is smooth, and longest
+in what is cut into it. Small broken stones keep less than half of theirs; under a full cap they looked like crumpled paper. Fourteen places that nobody had looked at before.
+
+| Scene | Votes | Defect seen |
+|---|---|---|
+| `inlay`, walking by such a slab | 22 to 0, 2 the same | |
+| `hall-walk` | 6 to 0 | |
+| `snow-walk`, `hall-fight`, where only the small stones differ | 0 to 0, 12 the same | |
+| together | 28 to 0, 14 the same | 21 times before ("blank pale slabs look pasted on"), none after: **kept** |
+
+Two versions went before, seen by nobody else. The first took over where the snow lies, but not its texture and light: the medallion came out whiter than before. The second took over everything, and slab and medallion were gone.
+
+## Round 40: the whole build against the one before round 31
+
+Eighteen stills of nine kinds of scene and four films of eight pictures, 50 ms apart, at places and in fights that no round had looked at (seeds 81 to 85), three judges, one pair twice the same; the older side is `145bd62`.
+Left out before the vote: three pairs that differ in fewer than 800 pixels (both walks in the crypt, one core skill) and one fight that had taken another course. No switch hangs on this vote.
+
+| | Votes | Defect seen |
+|---|---|---|
+| ten rounds against none | 36 to 0, 30 the same | 30 times before, 0 after |
+
+The judges have 11, 11 and 14 to 0. Everybody prefers the new side with Osmund, with the Cantor, with Wystan and in the fights in the snow (6 to 0 each); the halls have 9 to 0 and 9 the same, the fights in the crypt 3 to 0 and 6
+the same. What they name on the old side are pale flat discs in the floor (round 39) and red rings around the globes of life, which read like a warning (round 35). On foot in the snow, with a pack and in the film of the
+ultimate they see no difference.
+
+Sorting the pictures showed a fault of round 39 first: in the yard of the campaign the large medallion under the snow was olive green between grey stone. What is carved there is grey like the stone around it now.
+
+`drift.mjs` was over its limit in one value: `hall-walk` had 15.9 % more fine detail than the first build, limit 15. It looked at two halls, and what lies about in an undervault is dealt out anew whenever its rules change.
+Over eight halls it is 12.7 %: 10.5 % came before round 31, about 2 % since, from the carpet, the floor of the chasm and loose things. It measures eight halls of that scene now, and the first build (`659c0d6`) was photographed
+again for its new start values. **The limits are the same.**
+
+### Beside it: how the heroes carry their weapons when they run
+
+The owner asked for it: round 16 had mended fingers and wrist, not the arm. The sword trails low behind the hip and the staff stands upright in front of the chest, both in an arm that does not move. Two other ways for each,
+filmed from standing into the run (`stride`) at places that nobody had looked at, three judges each time, one pair twice the same. The second and third vote show all eight directions, the first showed five and the stop.
+
+| | Votes | Defect seen |
+|---|---|---|
+| sword up over the shoulder (five directions and the stop) | 12 to 3, 3 the same | 2 times before, 0 after |
+| the same, its flat turned to the camera, all eight directions | 11 to 9, 4 the same | 3 times before, 2 after (both heroes) |
+| sword over the shoulder, nearly level | 9 to 8, 7 the same | none |
+| staff level at his side | 0 to 8, 10 the same | |
+| staff slanted beside him | 1 to 3, 20 the same | |
+
+All of them **dropped**. What the judges say is the same in every vote: running to the left and towards the viewer the trailing sword is gone behind body and cloak, in the other directions it is
+calm and easy to read, while over the shoulder it is always there but looks stiff, and it flies up when he sets off. A blade that climbs at 34 degrees points at the camera when he runs away; that is why the first vote, which
+left those directions out, was wrong. Then the owner chose: the old way with an arm that swings, and no joint that turns further than a real one.
+
+| | Votes | Defect seen |
+|---|---|---|
+| sword low behind him, the arm swings, all eight directions | 3 to 1, 20 the same | none |
+
+By the rule for a matter of taste that is no win: at the size of the game it is hardly seen. It **stays because the owner asked for it**; agreed before the vote was that it needs more votes than the old way and no defect.
+
+The first version carried the hand from point to point, and its forearm was turned by 93 degrees, which no arm can do. In the version that stays the arm hangs from the shoulder, and the hand goes along an arc around it. What a
+joint does is measured now, in every frame (`tools/blender/characters/joints.py`): forearm 50 to 62 degrees, wrist 31 to 38 down and 15 to 27 sideways, elbow 16 to 44. The same tool says that the blows, the parry and the rising of
+both heroes go further than a real arm; that is round 41.
