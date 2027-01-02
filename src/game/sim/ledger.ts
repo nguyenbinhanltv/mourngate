@@ -13,20 +13,28 @@ export const skillSource = (classId: number, slot: number): number => classId * 
 /** `bit` = one LegendaryPower. */
 export const powerSource = (bit: number): number => Source.Power + 31 - Math.clz32(bit);
 
-/** What struck the hero: an attack of a type (type * ATTACK_SLOTS + attack), an elite affix, a dungeon affix (both + bit index) or burning ground. */
-export const Cause = { Attack: 0, Affix: 48, Dungeon: 64, Crack: 96 } as const;
+/**
+ * What struck the hero: an attack of a type (type * ATTACK_SLOTS + attack), an elite affix, a dungeon affix (both + bit index)
+ * or burning ground. The attacks have room for 16 types; a code never leaves the run, so all of this may move.
+ */
+export const Cause = { Attack: 0, Affix: 128, Dungeon: 144, Crack: 176 } as const;
 export const attackCause = (type: number, attack: number): number => Cause.Attack + type * ATTACK_SLOTS + attack;
 
-const CAUSE_BITS = 7;
-const NOBODY = 7;
+/** A code from the lowest bit up: cause, type, tier, seed, mark. It stays below bit 31, so it is positive in an Int32Array. */
+const CAUSE_BITS = 8;
+const TYPE_MASK = 15;
+const TIER_AT = CAUSE_BITS + 4;
+const SEED_AT = TIER_AT + 2;
+/** The type that means the place itself. */
+const NOBODY = TYPE_MASK;
 /** Tells a code from 0, which blames nobody and nothing. */
-const MARK = 1 << 28;
+const MARK = 1 << 30;
 
 /** Packs a cause and the enemy behind it (-1 = the place itself). The enemy may be gone when the code is read. */
 export function blame(w: World, enemy: number, cause: number): number {
   const e = w.enemies;
   if (enemy < 0) return MARK | cause | (NOBODY << CAUSE_BITS);
-  return MARK | cause | (e.type[enemy]! << CAUSE_BITS) | (e.tier[enemy]! << 10) | (Math.floor(e.seed[enemy]! * 0xffff) << 12);
+  return MARK | cause | (e.type[enemy]! << CAUSE_BITS) | (e.tier[enemy]! << TIER_AT) | (Math.floor(e.seed[enemy]! * 0xffff) << SEED_AT);
 }
 /** The same enemy, something else he did. */
 export const blameAlso = (code: number, cause: number): number => (code === 0 ? 0 : (code & ~((1 << CAUSE_BITS) - 1)) | cause);
@@ -41,7 +49,7 @@ export interface Culprit {
 }
 export function culpritOf(code: number): Culprit | null {
   if (code === 0) return null;
-  const type = (code >> CAUSE_BITS) & 7;
+  const type = (code >> CAUSE_BITS) & TYPE_MASK;
   // Half a step up, so that rounding cannot fall into the seed below.
-  return { cause: code & ((1 << CAUSE_BITS) - 1), type: type === NOBODY ? -1 : type, tier: (code >> 10) & 3, seed: (((code >> 12) & 0xffff) + 0.5) / 0xffff };
+  return { cause: code & ((1 << CAUSE_BITS) - 1), type: type === NOBODY ? -1 : type, tier: (code >> TIER_AT) & 3, seed: (((code >> SEED_AT) & 0xffff) + 0.5) / 0xffff };
 }
