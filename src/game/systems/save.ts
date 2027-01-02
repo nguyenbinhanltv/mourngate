@@ -54,6 +54,7 @@ const int = (v: unknown, fallback: number, min: number, max: number): number => 
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
+/** The most of gold, and of each number of an item. No item comes near it, but a file changed by hand could make life and damage infinite, and then the hero neither lives nor dies. */
 const MAX_AMOUNT = 1e12;
 const MAX_ILVL = 200;
 
@@ -63,7 +64,7 @@ function readAffixes(v: unknown): ItemAffix[] {
     if (!isRaw(a) || typeof a.stat !== 'string' || typeof a.value !== 'number' || !Number.isFinite(a.value)) continue;
     const stat = a.stat as StatId;
     if (!affixOf(stat) || out.some((o) => o.stat === stat)) continue;
-    const affix: ItemAffix = { stat, value: a.value, roll: clamp01(num(a.roll, 0, 0, 1)) };
+    const affix: ItemAffix = { stat, value: clamp(a.value, -MAX_AMOUNT, MAX_AMOUNT), roll: clamp01(num(a.roll, 0, 0, 1)) };
     if (a.rerolled === true) affix.rerolled = true;
     out.push(affix);
   }
@@ -82,7 +83,7 @@ function readItem(v: unknown): Item | null {
     base: b.id,
     name: typeof v.name === 'string' && v.name !== '' ? v.name : b.name,
     ilvl: int(v.ilvl, 1, 1, MAX_ILVL),
-    implicit: Math.max(0, v.implicit),
+    implicit: clamp(v.implicit, 0, MAX_AMOUNT),
     affixes: readAffixes(v.affixes),
     power: int(v.power, -1, -1, POWERS.length - 1),
     upgraded: int(v.upgraded, 0, 0, CRAFT.maxUpgrade),

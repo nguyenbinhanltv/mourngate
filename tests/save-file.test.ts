@@ -7,6 +7,8 @@ import { PARAGON_SIZE, PARAGON_START, allocateParagon } from '@/game/systems/par
 import { PROFILE_VERSION, createProfile } from '@/game/systems/profile';
 import { FILE_LIMIT, readSaveFile, saveFileName, saveFileText, type Refusal } from '@/game/systems/save-file';
 import { allocateSkill } from '@/game/systems/skill-tree';
+import { createStats } from '@/game/systems/stats';
+import { computeStats } from '@/game/systems/stats-compute';
 import { TIER_COUNT } from '@/game/systems/tiers';
 
 const file = (text: string, size = text.length): Parameters<typeof readSaveFile>[0] => ({ size, text: () => Promise.resolve(text) });
@@ -69,6 +71,19 @@ describe('a saved game in a file', () => {
       rest, { ...rest, stash, equipped, nextUid }, { ...rest, inventory, equipped, nextUid }, { ...rest, inventory, stash, nextUid }, { ...rest, inventory, stash, equipped },
       { ...rest, inventory: {}, stash: {}, equipped: {}, nextUid },
     ]) expect(await read(other), JSON.stringify(other).slice(0, 80)).toBe('foreign');
+  });
+
+  it('makes no hero of infinite life or damage out of numbers that somebody has written in', async () => {
+    const p = full();
+    for (const it of p.equipped[p.classId]!) {
+      it!.implicit = 1e308;
+      for (const a of it!.affixes) a.value = 1e308;
+    }
+    const back = await read({ game: 'mourngate', save: p });
+    if (typeof back === 'string') throw new Error(back);
+    const stats = createStats();
+    computeStats(back, stats);
+    for (const [name, v] of Object.entries(stats)) if (typeof v === 'number') expect(Number.isFinite(v), `${name}: ${v}`).toBe(true);
   });
 
   it('refuses what is torn or empty', async () => {
