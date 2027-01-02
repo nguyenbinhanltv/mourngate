@@ -1,5 +1,5 @@
-# Pull requests are checked. A push to main also publishes the image and points the branch `deploy`, which Argo CD
-# follows, at it. `pnpm verify` needs a graphics card and stays on a developer's machine.
+# Pull requests are checked. A push to main also publishes two images, the site and its small server, and points the branch
+# `deploy`, which Argo CD follows, at them. `pnpm verify` needs a graphics card and stays on a developer's machine.
 name: release
 on:
   push: { branches: [main] }
@@ -53,7 +53,8 @@ jobs:
           git fetch -q origin deploy
           # A commit released twice must not count as the release before itself.
           for commit in $(git rev-list FETCH_HEAD); do
-            image=$(git show "$commit:mourngate.yaml" | sed -n 's/^ *-* *image: //p')
+            # The site's. The small server has the same name and a tag that ends in -server; older releases have none.
+            image=$(git show "$commit:mourngate.yaml" | sed -n '/-server$/d; s/^ *-* *image: //p')
             [ "$image" != "$IMAGE:$GITHUB_SHA" ] || continue
             if answer=$(docker buildx imagetools inspect "$image" 2>&1); then
               echo "image=$image" | tee -a "$GITHUB_OUTPUT"
@@ -76,19 +77,35 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Run it the way the cluster does
+      # In the same package, because a new one would be private at first.
+      - name: Build the small server
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: server/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: "${{ env.IMAGE }}:${{ github.sha }}-server"
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Run both the way the cluster does
         run: |
           docker run -d --name candidate --read-only --tmpfs /tmp --user 101:101 --cap-drop ALL --security-opt no-new-privileges --memory 128m -p 8080:8080 "$IMAGE:$GITHUB_SHA"
           bash scripts/check-http.sh http://localhost:8080 || { docker logs candidate; exit 1; }
-      # The very image that was tried, not a second build of it.
+          bash scripts/check-server.sh "$IMAGE:$GITHUB_SHA-server"
+      # The very images that were tried, not a second build of them.
       - name: Publish
-        run: docker push -q "$IMAGE:$GITHUB_SHA"
-      - name: Point the branch deploy at the new image
+        run: |
+          docker push -q "$IMAGE:$GITHUB_SHA"
+          docker push -q "$IMAGE:$GITHUB_SHA-server"
+      - name: Point the branch deploy at the new images
         env: { GIT_AUTHOR_NAME: "github-actions[bot]", GIT_AUTHOR_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com", GIT_COMMITTER_NAME: "github-actions[bot]", GIT_COMMITTER_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com" }
         run: |
           set -euo pipefail
-          kubectl kustomize k8s | sed "s/:RELEASE$/:$GITHUB_SHA/" > "$RUNNER_TEMP/app.yaml"
-          grep -q "mourngate:$GITHUB_SHA" "$RUNNER_TEMP/app.yaml"
+          kubectl kustomize k8s | sed -E "s/:RELEASE(-server)?$/:$GITHUB_SHA\1/" > "$RUNNER_TEMP/app.yaml"
+          grep -q "mourngate:$GITHUB_SHA$" "$RUNNER_TEMP/app.yaml"
+          grep -q "mourngate:$GITHUB_SHA-server$" "$RUNNER_TEMP/app.yaml"
           tree=$(printf '100644 blob %s\tmourngate.yaml\n' "$(git hash-object -w "$RUNNER_TEMP/app.yaml")" | git mktree)
           parent=$(git ls-remote origin refs/heads/deploy | cut -f1)
           if [ -n "$parent" ]; then

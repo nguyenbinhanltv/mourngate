@@ -38,6 +38,13 @@ for path in / /licenses.md /assets/manifest.json; do want "$path" 200 x-content-
 # One name as the build makes them, one without a hash.
 for path in /assets/no-such-file.00000000.glb /assets/no-such-file.glb; do want "$path" 404 cache-control no-store; done
 
+# The small server for messages and counts stands behind the same name. The image of the site alone has none and says 404.
+if [ "$(ask -o /dev/null -w '%{http_code}' "$base/api/healthz")" = 404 ]; then echo "     no server for messages and counts here"
+else
+  want /api/healthz 200 cache-control no-store
+  want /api/word 405 cache-control no-store
+fi
+
 # One curl for all files, four at a time: through https a new connection for each would take longer than the files.
 node - "$base" "$tmp" "$here/dist" ${options[@]+"${options[@]}"} <<'EOJ' || failed=$((failed + 1))
 const { spawnSync } = require('node:child_process');

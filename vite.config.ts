@@ -68,7 +68,9 @@ export function assetNames(): Plugin {
 export default defineConfig({
   plugins: [react(), assetNames()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  server: { port: 5188 },
+  // `node server/main.ts` beside it takes messages and counts (docs/deployment.md, section 8). As an object, because the short form
+  // would tell the server another host than the browser did, and it compares the two. Without the server they fail as they do on a bad line.
+  server: { port: 5188, proxy: { '/api': { target: 'http://localhost:8081' } } },
   // Without this Vite also reads the pages of working copies under artifacts, and packs their React beside ours: two of them, and no hook works.
   optimizeDeps: { entries: ['index.html', 'dev/*.html'] },
   // Several checks may run at the same time on one desktop. The limit is there to end a test that hangs, not to judge a busy machine.
