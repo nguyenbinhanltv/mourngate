@@ -22,7 +22,8 @@ sock (True / False), tail (part, [chests it is drawn with]), glow (bake an emiss
 even (0.025: lay the atlas out again when more of the cloth than that is a smear, see lay_out(); for patterns, on plain cloth nobody sees it),
 lift ({part: 0.8}: least light on cloth under a panel that swings away; its shadow would stay there as a black hole),
 spread (4 for a chest with sleeves: steepest change of borrowed weights per metre, see blur()),
-hang (parts, chains, top: weights of a heavy sheet with two faces from the chains of a cape instead of borrowed ones, see hang()).
+hang (parts, chains, top: weights of a heavy sheet with two faces from the chains of a cape instead of borrowed ones, see hang()),
+sheet (parts, wide: borrowed weights of a sheet with two faces, smoothed through space over this many metres, see even_faces()).
 """
 import collections
 import json
@@ -271,7 +272,18 @@ def hang(body, p, chains, top, root='chest'):
     return W
 
 
-def borrow(lo, body, parts, smooth=4, most=0, hung=None):
+def even_faces(p, W, wide):
+    """Weights of a sheet with a thickness, smoothed through space and not along the cloth: what lies a finger apart moves alike, whichever face it is on.
+
+    blur() goes around by the hem, so the outer face and the lining keep what each of them borrowed, and where those differ the lining comes out in front:
+    a jagged patch above the hem of the Rimebinder's mantle while he runs with his hips turned. It keeps the sway of the coat below, which hang() does not.
+    Pixels of that fault, mean of all views of the run and the worst one: 43 and 216 without, 6 and 23 at 0.05 m. More than 0.07 is worse again: then more
+    than 4 bones want a say, and the cut to the best 4 tears the faces apart. On the two halves of the Penitent's mantle it did so at every width."""
+    d = np.exp(-((p[:, None] - p[None]) ** 2).sum(-1) / (2 * wide * wide))
+    return d @ W / d.sum(1, keepdims=True)
+
+
+def borrow(lo, body, parts, smooth=4, most=0, hung=None, sheet=None):
     """Weights of new cloth (2.3): every vertex takes them from the 6 nearest vertices of named parts of the base, 1 / (d + 0.02); then they are
     smoothed over the cloth, or it jumps where one source ends and the next begins; the best 4 are kept.
 
@@ -313,6 +325,9 @@ def borrow(lo, body, parts, smooth=4, most=0, hung=None):
     if hung:
         idx = np.nonzero(np.isin(of, [mine.index(n) for n in hung['parts']]))[0]
         W[idx] = hang(body, p[idx], hung['chains'], hung['top'])
+    if sheet:
+        idx = np.nonzero(np.isin(of, [mine.index(n) for n in sheet['parts']]))[0]
+        W[idx] = even_faces(p[idx], W[idx], sheet['wide'])
     put_weights(lo, W, np.nonzero(new)[0], bones)
     return W
 
@@ -329,7 +344,7 @@ def put_weights(lo, W, idx, bones, most=4):
             g.add([int(idx[k])], float(W[k, j]), 'REPLACE')
 
 
-def bind_piece(lo, body, parts, most=0, hung=None):
+def bind_piece(lo, body, parts, most=0, hung=None, sheet=None):
     """Skin a baked piece: parts with a bone in Parts.add as mg.rig.bind does it, all others with borrowed weights."""
     meta = {m['name']: m['bone'] for m in json.loads(lo['mg_parts'])}
     free = [n for n, b in meta.items() if b is None]
@@ -337,7 +352,7 @@ def bind_piece(lo, body, parts, most=0, hung=None):
         raise ValueError(f'borrow must name the parts without a bone: {sorted(free)}, not {sorted(parts)}')
     R.bind(lo, body.arm, rules={n: 'root' for n in free})
     if free:
-        borrow(lo, body, parts, most=most, hung=hung)
+        borrow(lo, body, parts, most=most, hung=hung, sheet=sheet)
     return lo
 
 
@@ -723,7 +738,7 @@ def build(who, base, kit, stages=(), draft=False):
             for w in ('color', 'orm', 'normal') + (('emissive',) if k.get('glow') else ()):
                 shrink(d / f'{name}_{w}.png', d / 'out' / f'{name}_{w}.png', GLOW if w == 'emissive' else SLOTS[k['slot']]['size'])
             lo = baked_mesh(name, d / 'out')
-            bind_piece(lo, b, k.get('borrow', {}), k.get('spread', 0), k.get('hang'))
+            bind_piece(lo, b, k.get('borrow', {}), k.get('spread', 0), k.get('hang'), k.get('sheet'))
             _, entry = export_piece(who, base, k, lo, b, draft)
             (d / 'entry.json').write_text(json.dumps(entry) + '\n')
             now = None

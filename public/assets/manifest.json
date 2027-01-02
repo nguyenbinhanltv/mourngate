@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T00:13:45.869Z",
+  "generatedAt": "2027-01-02T01:42:50.233Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3445,7 +3445,7 @@
       "kind": "gear",
       "path": "gear/rimebinder/mantle_frost.glb",
       "bytes": 799956,
-      "sha256": "9e477e7517599637693c9fa562d445f0e6df00be314159f73f1def6990334233",
+      "sha256": "6c5b7d531e5481d370b7e6366b09a340b5438ef6441856e1d6c436cf8149ff66",
       "source": "blender",
       "licence": "project-made"
     },
