@@ -152,7 +152,7 @@ const CHECKS = {
     await enter(page, '&strength=own');
     // The longest frame of every second of the night, and what has been on the screen that does not belong there.
     await page.evaluate(() => {
-      const seen = (window.__seen = { longest: 0, change: 0, at: 0, panels: [], waits: 0, bodies: new Set() });
+      const seen = (window.__seen = { longest: 0, change: 0, at: 0, panels: [], waits: 0, bodies: new Set(), dark: '', dawn: [] });
       let last = performance.now();
       let world = __game.world;
       let since = 9;
@@ -161,6 +161,10 @@ const CHECKS = {
         last = now;
         since = world === __game.world ? since + ms / 1000 : 0;
         if (since < 1) seen.change = Math.max(seen.change, ms);
+        const { views } = __game;
+        // The last picture of the night with its HUD, and how the first second of the morning comes out of it.
+        if (world.director.night) seen.dark = `${views.veil} ${+views.hud.el.style.opacity}`;
+        else if (since < 1) seen.dawn.push(views.veil);
         if (ms > seen.longest) [seen.longest, seen.at] = [ms, __game.world.time];
         world = __game.world;
         if (__game.panel !== null) seen.panels.push(__game.panel);
@@ -202,6 +206,10 @@ const CHECKS = {
     await toll(0.3);
     await shot(page, '01-night-toll');
     await toll(1.9);
+    await page.keyboard.press('KeyR');
+    await page.waitForTimeout(100);
+    const words = await page.evaluate(() => [document.querySelector('.hud-proc').textContent, document.querySelector('.hud-skip').hidden]);
+    ensure(`${words}` === 'The bell has taken it,true', `a skill that the bell took says "${words}"`);
     await shot(page, '01-night-taken');
     await toll(3.2);
     await shot(page, '01-night-falls');
@@ -217,6 +225,9 @@ const CHECKS = {
     note('bodies', seen.bodies);
     ensure(JSON.stringify(wakes) === JSON.stringify({ strength: 193, skills: 193, mode: 'campaign', gold: 0, xp: 0, kills: 0, dead: 0, saved: true }), `he does not wake as somebody new: ${JSON.stringify(wakes)}`);
     ensure(seen.panels.length === 0 && seen.waits === 0, `a page or a loading screen in the night: ${seen.panels[0]} ${seen.waits}`);
+    ensure(seen.dark === '1 0', `the worlds change in the light, veil and HUD ${seen.dark}`);
+    ensure(seen.dawn.every((v, i) => i === 0 || v <= seen.dawn[i - 1]) && seen.dawn.at(-1) === 0, `the morning flickers: ${seen.dawn.map((v) => v.toFixed(2))}`);
+    ensure(!(await page.evaluate(() => document.querySelector('.hud-log').textContent)).includes('fallen'), 'the log of the morning speaks of a fall');
     ensure(seen.change < 100, `the change from the night to the day takes a frame of ${seen.change} ms`);
     ensure(felled[1] > 20 && felled[0] > 0, `he felled ${felled[1]} and the bell ${felled[0]}`);
     await enter(page, '&strength=own');

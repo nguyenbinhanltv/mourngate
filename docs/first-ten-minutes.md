@@ -107,13 +107,13 @@ He presses the button, and for 24 s he is what he will be again: every skill, th
 
 ### 7.1 A world of its own
 
-`sim/night.ts`, numbers in `NIGHT` of `sim/tuning.ts`. It is a second `World` on the same level, with the director in the mode `night`. So nothing of it is left in the campaign: no experience, no gold, no pack that is dead already, no number that has been drawn.
+`sim/night.ts`, numbers in `NIGHT` of `sim/tuning.ts`. It is a second `World` on the same level, with the director in the mode `night`. So nothing of it is left in the campaign: no experience, no gold, no pack that is dead already, no number that has been drawn. Only the small map still knows the ground that he saw, because it is drawn once for each level: he wakes and knows where the door is.
 
 `Game.build` makes both while the loading screen is up. `Game.world` is the night, `Game.after` the campaign. When `isOver` says so, `wakeUp` puts the second in the place of the first and `Views.change` forgets what hung on the old one. Nothing is built, loaded or thrown away in that moment, and the picture is black.
 
 `Profile.strength` is 0 until the first stroke: "the night has not been yet". Then the game saves 193. Who closes the page before the bell gets his night again; who has heard it does not. `createProfile()`, old saves and all other roads know nothing of it.
 
-**No loading screen on any line.** Votary, oathbound and hauler are not there before the title, only the husk is. So the game tells the night before every step whose models have come (`Views.bodies`, one bit per kind), and the night asks it once for each pack: two husks climb out for each body that is missing. The sim stays one that runs in Node, and a test can hold any of them back. The models are fetched from the first picture of the title on, one after the other, 3.4 MB. With four seconds on the title all of them were there on a usual line, and by the numbers 2 Mbit/s are enough for somebody who reads for two seconds, because the first of them is asked for 7.5 s after the button. `verify --only waking` holds them back for the whole night.
+**No loading screen on any line.** Votary, oathbound and hauler are not there before the title, only the husk is. So the game tells the night before every step whose models have come (`Views.bodies`, one bit per kind), and the night asks it once for each pack: two husks climb out for each body that is missing. The sim stays one that runs in Node, and a test can hold any of them back. The models are fetched from the first picture of the title on, one after the other, 3.4 MB. With four seconds on the title all of them were there on a usual line. Measured with a line that is slow from the first byte on, and somebody who reads the title for two seconds: at 5 Mbit/s each of them is there before the night asks for it, at 3 Mbit/s husks come for the oathbound and for the first haulers, and at no speed was there a loading screen or somebody without a model. The sounds are on the same line, so it takes longer than the size of the models says. `verify --only waking` holds them back for the whole night.
 
 ### 7.2 The fall
 
@@ -161,7 +161,7 @@ What the running game showed to be wrong in the plan:
 
 ### 7.5 What holds it, and where to change it
 
-`tests/night.test.ts` has the rules, `tests/game.test.ts` the two worlds, the skip and the save, `tests/hud.test.ts` the line and the squares, `tests/audio.test.ts` the strokes, `tests/stage.test.ts` the dark, `tests/vfx.test.ts` the flames. `pnpm exec tsx tests/first-report.ts --night` plays it. `node scripts/verify.mjs --only night` is a first visit from the button to the waking, and fails when the change of worlds takes a frame of 100 ms.
+`tests/night.test.ts` has the rules, `tests/game.test.ts` the two worlds, the skip and the save, `tests/hud.test.ts` the line and the squares, `tests/audio.test.ts` the strokes, `tests/stage.test.ts` the dark, `tests/vfx.test.ts` the flames. `pnpm exec tsx tests/first-report.ts --night` plays it. `node scripts/verify.mjs --only night` is a first visit from the button to the waking, and fails when the change of worlds takes a frame of 100 ms, is not in the dark, or flickers afterwards.
 
 * `?test=1&strength=0` begins with it, also when there is a save. `?test=1&strength=own` leaves the save alone.
 * Another level with a night: `LevelDef.waking` says where he stands and where it rings.
