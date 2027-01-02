@@ -24,6 +24,8 @@ What differs from the site (`src/game/core/portal.ts`):
 | Addresses | from the root | relative | relative |
 | The line for a friend | ends with a link | no link: the address of a frame leads nowhere | no link |
 | Licences | `licenses.md` | `licenses.txt`, which every server shows | the same |
+| Tell the ringer, counting of visits, the link to the privacy page | yes | none: our small server answers our own page only | none |
+| Blood at the first start | on | on | off |
 | Switch for the full screen in the settings | yes | yes | no: they have a button of their own and forbid a second one |
 | Models | plain | plain, their servers compress them | compressed in the file, because every byte counts |
 
