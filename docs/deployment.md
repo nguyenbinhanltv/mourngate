@@ -27,6 +27,8 @@ Later releases. The owner decided that every finished piece of work goes to `mai
 | 6: rounds 1 to 10, five things to play and five looks (2027-01-02, 01:13) | 5 minutes | 453 of 453 files, 37.6 MB as sent | title, walk, combat, boss, sets, fallen, runs, daily: 8 of 8 |
 | 7: three rooms, An Open Grave, The Last Measure, a shape for every helm and chest (2027-01-02, 04:50) | 6 minutes | 516 of 516 files, 43.0 MB as sent | title, combat, boss, loot, panels, runs, daily, perf: 8 of 8; WebGL 2 title, combat: 2 of 2 |
 | 8: rounds 11 to 20, blows from inside the picture and heroes who hold their weapons (2027-01-02, 05:27) | 7 minutes | 516 of 516 files, 43.0 MB as sent | title, walk, combat, boss, loot, panels, runs, daily: 8 of 8; WebGL 2 title, combat: 2 of 2 |
+| 9: rounds 21 to 30, keys and buttons of one's own and what the player sees is what counts (2027-01-02, 08:23) | the branch `deploy` after 5 minutes, the page not noted | 516 of 516 files | title, walk, combat, keys, pad, stays: 6 of 6 |
+| 10: the lining of the Rimebinder's mantle (2027-01-02, 09:04) | 7 minutes | 516 of 516 files, 43.0 MB as sent | title, walk, combat, loot, panels, runs, perf: 7 of 7 |
 
 The first try of release 3 stopped before the image: a test that needs 29 s on GitHub's machine had a limit of 30 s, passed on the pull request and failed on `main`. The page kept the old version meanwhile. A test that takes long there gets at least three times its measured time.
 
