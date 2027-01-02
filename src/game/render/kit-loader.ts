@@ -227,7 +227,7 @@ export function createKit(files: ReadonlyMap<KitFile, Object3D | null>, ground: 
       const key = `${source}/${role}`;
       let m = materials.get(key);
       if (!m) {
-        m = role === 'drift' ? createDriftMaterial(fields, ground) : createEnvMaterial(sources[source]!, role, fields);
+        m = role === 'drift' ? createDriftMaterial(fields, ground) : createEnvMaterial(sources[source]!, role, fields, ground);
         materials.set(key, m);
       }
       return m;

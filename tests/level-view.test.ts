@@ -448,6 +448,26 @@ describe('snow ground', () => {
   });
 });
 
+describe('a slab in a yard', () => {
+  it('lies under the snow of the ground, and one in a hall does not', () => {
+    const vault = generateDungeon(404, 0);
+    const { stage, layers } = fakeStage();
+    const own = createKit(new Map());
+    const view = createLevelView(stage, vault, own);
+    const snowy = (x: number, z: number): boolean => vault.zones[vault.zone[cellAt(vault, x, z)]!]!.mood === 'snow';
+    const made = (piece: string, role: string): boolean => meshes(layers.ground).some((m) => m.name === `${piece}:${role}`);
+    const inlays = vault.props.filter((p) => p.piece.startsWith('floor_'));
+    expect(inlays.some((p) => snowy(p.x, p.z))).toBe(true);
+    for (const piece of new Set(inlays.map((p) => p.piece))) {
+      const all = inlays.filter((p) => p.piece === piece);
+      expect(made(piece, 'yard'), piece).toBe(all.some((p) => snowy(p.x, p.z)));
+      expect(made(piece, 'floor'), piece).toBe(all.some((p) => !snowy(p.x, p.z)));
+    }
+    view.dispose();
+    own.dispose();
+  });
+});
+
 describe('a level whose models come late', () => {
   it('stands once it has what it asks for, also when only a station needs a late file', async () => {
     const vault = generateDungeon(1369987, 4);

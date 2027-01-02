@@ -64,5 +64,7 @@ export const LOOKS = {
   vessel: 1,
   /** Where the ultimate lands, a ring with a sharp edge runs out from the hero. A white band a metre wide lay over the enemies and their warnings. */
   landing: 1,
+  /** A tomb slab in a yard lies under the snow of the ground beside it, thin enough to show that it is carved, and small stones are grey. It was a clean white rectangle, and they were crumpled paper. */
+  slab: 1,
 } satisfies Record<string, number>;
 export type LookName = keyof typeof LOOKS;

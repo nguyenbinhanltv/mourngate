@@ -6,6 +6,7 @@ export const SCENES = {
   'crypt-walk': 'the nave and its side rooms, nobody near',
   'crypt-fight': 'a fight of the bot in the crypt',
   'hall-walk': 'an undervault from a seed, nobody near',
+  'inlay': 'an undervault from a seed, he walks by a slab, a medallion or a grate that lies in the snow',
   'hall-fight': 'a fight of the bot in an undervault',
   'frost-fight': 'the same in the crypt with the second hero',
   arena: 'the sunken choir, empty',
@@ -196,6 +197,12 @@ export async function stageScenes() {
     'crypt-fight': [() => CAMPAIGN, (s) => brawl(pickOf(fights('crypt'), s), s)],
     'hall-walk': [hall, (s) => { const at = inHall(s); visit(at.x, at.z); walk(s); }],
     'hall-fight': [hall, (s) => brawl(inHall(s), s)],
+    inlay: [hall, (s) => {
+      const at = pickOf(level.props.filter((p) => p.piece.startsWith('floor_') && moodAt(p.x, p.z) === 'snow'), s);
+      if (!at) throw new Error(`no slab lies in the snow of undervault ${400 + s}`);
+      visit(at.x - 1.5, at.z + 1.5);
+      walk(s);
+    }],
     'frost-fight': [() => CAMPAIGN, (s) => { be(ClassId.Rimebinder); brawl(pickOf(fights('crypt'), s + 3), s); }],
     arena: [() => CAMPAIGN, (s) => { const { boss } = level; visit(boss.x + Math.sin(s * 2) * 4, boss.z + Math.cos(s * 2) * 4); walk(s); }],
     cantor: [() => ({ kind: 'bossrush', tier: 0, seed: 11 }), (s) => great(EnemyType.Boss, s)],

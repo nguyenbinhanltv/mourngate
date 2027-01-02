@@ -556,3 +556,18 @@ In motion nobody can tell them apart: the difference lasts for about six frames.
 Found on the way, by the comparison with the reference: the pillars of the last toll were bright for 0.1 s, which is the least that `light-pillar` allows, and for 0.083 s in two of twelve measurements, once with
 the old landing and once with the new one. They had come there when the tolls became quieter (`016ac1c`). They stay bright 0.03 s longer now: 0.117 s in four measurements of four, where the reference
 has 0.13. Not voted on, since it is one frame.
+
+## Round 39: what lies in the snow is stone
+
+The last of the critique of round 31. A tomb slab, a medallion or a grate that is let into a yard was a clean white shape with a ruler's edge: 74 of 80 undervaults have one. They had the snow of a prop, one colour
+wherever it lies, while the ground beside them has worn snow with a crust. `slab` gives them the snow of that ground, from the same lines of code (`snowSkin`), thinner, because the stone is smooth, and longest
+in what is cut into it. Small broken stones keep less than half of theirs; under a full cap they looked like crumpled paper. Fourteen places that nobody had looked at before.
+
+| Scene | Votes | Defect seen |
+|---|---|---|
+| `inlay`, walking by such a slab | 22 to 0, 2 the same | |
+| `hall-walk` | 6 to 0 | |
+| `snow-walk`, `hall-fight`, where only the small stones differ | 0 to 0, 12 the same | |
+| together | 28 to 0, 14 the same | 21 times before ("blank pale slabs look pasted on"), none after: **kept** |
+
+Two versions went before, seen by nobody else. The first took over where the snow lies, but not its texture and light: the medallion came out whiter than before. The second took over everything, and slab and medallion were gone.

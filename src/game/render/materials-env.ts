@@ -14,7 +14,8 @@ import { clamp01, smoothstep as ramp } from '../core/math';
 import { createNav, findPath } from '../sim/nav';
 import { LIGHT_DEFAULTS } from './lights';
 import { limited } from './crowd';
-import { snowCover, trodden } from './snow-cover';
+import type { GroundSet } from './kit-loader';
+import { OLD_SNOW, snowCover, snowLeft, snowSkin, snowTone, spreadOut, trodden } from './snow-cover';
 import { look, U } from './uniforms';
 
 type F = Node<'float'>;
@@ -436,8 +437,8 @@ export const INSTANCE = { a: iA, b: iB, c: iC, rotate };
 
 // --------------------------------------------------------------------------------------------------------- materials
 
-/** floor: puddles, no fade. cloth: rugs. drift: snow heaps, which have the surface of the ground (terrain.ts). prop: plain. occluder: upper part dissolves with iC.z. clip: hidden above iC.w (gate grilles). */
-export type EnvRole = 'floor' | 'cloth' | 'drift' | 'prop' | 'occluder' | 'clip';
+/** floor: puddles, no fade. yard: the same under the snow of the ground it is let into. cloth: rugs. drift: snow heaps, which have the surface of the ground (terrain.ts). prop: plain. occluder: upper part dissolves with iC.z. clip: hidden above iC.w (gate grilles). */
+export type EnvRole = 'floor' | 'yard' | 'cloth' | 'drift' | 'prop' | 'occluder' | 'clip';
 
 export interface EnvSource {
   name: string;
@@ -463,20 +464,14 @@ export const topAndSnow = (top: number, snow: number): number => Math.ceil(top *
 /** Mean linear luminance of the painted paving. */
 const FLOOR_TONE = 0.12;
 
-/** Linear 0.55: the lights are fitted to that (docs/reference/raw/light.md). */
-const SNOW_COLOR = new Color(0xc4c6c1);
-const OLD_SNOW = new Color(0xafb7b7);
-
-/** Clean snow, greyer where it is thin; the ground and the caps on props share it. */
-export const snowTone = (broad: F, mid: F): V3 => mix(vec3(OLD_SNOW.r, OLD_SNOW.g, OLD_SNOW.b), vec3(SNOW_COLOR.r, SNOW_COLOR.g, SNOW_COLOR.b), broad.mul(0.5).add(mid.mul(0.6)).clamp(0, 1)) as V3;
-
 /** Snow throws the light of the open sky back at itself and at everything that stands in it. */
 export const skyBounce = (snow: F): V3 => U.ambient.rgb.mul(snow.mul(0.95)) as V3;
 
 /** Slow brightness wander of all baked fixture light. */
 export const flicker = U.time.mul(9.1).sin().mul(0.05).add(U.time.mul(5.3).sin().mul(0.05)).add(1) as F;
 
-export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'>, fields: LevelFields): MeshStandardNodeMaterial {
+export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'>, fields: LevelFields, ground: GroundSet = {}): MeshStandardNodeMaterial {
+  const paving = role === 'floor' || role === 'yard';
   const m = new MeshStandardNodeMaterial();
   m.name = `env-${src.name}-${role}`;
   m.positionNode = instancePosition;
@@ -506,7 +501,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   if (src.map) {
     const paint = texture(src.map, st).bias(softer).rgb as V3;
     // Paving is what everybody stands on: its stones differ by half of what is painted, or bodies drown in the pattern.
-    albedo = albedo.mul(role === 'floor' ? paint.mul(paint.dot(vec3(0.2126, 0.7152, 0.0722)).max(0.004).div(FLOOR_TONE).pow(-0.4)) : paint) as V3;
+    albedo = albedo.mul(paving ? paint.mul(paint.dot(vec3(0.2126, 0.7152, 0.0722)).max(0.004).div(FLOOR_TONE).pow(-0.4)) : paint) as V3;
   }
   // Occlusion, roughness and metalness usually share one image: read it once.
   const reads = new Map<Texture, V4>();
@@ -520,7 +515,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   if (src.aoMap) ao = read(src.aoMap).r as F;
   // A stone worn smooth shines a little; only standing water is a mirror. Before the damp, or every wet stone would count as one.
   // It spreads the light that it mirrored before, so its own colour gives some back: the floor as a whole stays as bright as it was.
-  if (role === 'floor') {
+  if (paving) {
     const dull = look('worn').mul(metal.oneMinus()).mul(rough.negate().add(0.55).max(0)).toVar();
     rough = rough.add(dull) as F;
     albedo = albedo.mul(dull.mul(0.8).oneMinus()) as V3;
@@ -558,7 +553,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   const lie = up.add(mid.r.sub(0.5).mul(0.62)).add(mid.b.sub(0.5).mul(0.2));
   // What moves has shaken most of it off.
   const rest = role === 'clip' ? float(0.25) : role === 'occluder' ? varying(iC.w.fract().mul(2)) : varying(iC.w);
-  let snow = smoothstep(float(0.42), float(0.86), lie).mul(mask.r).mul(role === 'floor' ? mask.b.mul(0.85).oneMinus() : rest) as F;
+  let snow = smoothstep(float(0.42), float(0.86), lie).mul(mask.r).mul(paving ? mask.b.mul(0.85).oneMinus() : rest) as F;
   let white = snowTone(broad.r as F, mid.r as F).mul(mid.b.mul(0.16).add(0.86)) as V3;
   if (role === 'cloth') {
     // A carpet lies on the way, and the feet have worn its snow as they wore that of the ground beside it. Cloth gives under
@@ -570,10 +565,23 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
     snow = mix(snow, left.mul(0.94).mul(mask.r), on) as F;
     white = mix(white, trodden(snowTone(wide.r as F, near.r as F), tread, slush).mul(fine.b.mul(0.3).add(0.68)), on) as V3;
   }
+  // A slab let into a yard lies under the snow of that ground: thin where it is thin there, grey where the feet go. It is smooth, so
+  // the wind takes more of it, and least of all from what is cut into the stone.
+  let skin: { slope: V2; slush: F; on: F } | null = null;
+  if (role === 'yard') {
+    const cover = snowCover(fields, p, float(1) as F, float(0) as F);
+    const { color, slope } = snowSkin(fields, ground.snow, spreadOut(p), cover);
+    const on = look('slab');
+    const cut = smoothstep(float(0.9), float(0.45), up).max(ao.oneMinus().mul(1.4)).clamp(0, 1) as F;
+    snow = mix(snow, snowLeft(cover.depth.sub(0.34).add(cut.mul(0.3)) as F, cut.oneMinus() as F).mul(mask.r), on) as F;
+    white = mix(white, color, on) as V3;
+    // What is cut deep shows in the crust above it.
+    skin = { slope, slush: cover.slush, on: on.mul(snow).mul(0.8) as F };
+  }
   albedo = mix(albedo, white, snow) as V3;
   if (role !== 'cloth' && role !== 'clip') {
     // Wind-blown frost on the sides, so that stone in the open is grey and not a black cut-out.
-    const frost = smoothstep(float(0.3), float(0.68), mid.r.mul(0.6).add(broad.r.mul(0.45))).mul(0.56).mul(mask.r).mul(rest).mul(metal.oneMinus());
+    const frost = smoothstep(float(0.3), float(0.68), mid.r.mul(0.6).add(broad.r.mul(0.45))).mul(0.56).mul(mask.r).mul(rest).mul(metal.oneMinus()).mul(skin ? look('slab').mul(0.7).oneMinus() : 1);
     albedo = mix(albedo, vec3(OLD_SNOW.r, OLD_SNOW.g, OLD_SNOW.b), frost) as V3;
   }
   rough = mix(rough, float(0.82), snow) as F;
@@ -591,7 +599,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
     // Dust and tread wear take the colour out of old carpets, most of all in the middle of the way.
     const worn = mid.r.mul(0.55).add(broad.r.mul(0.5)).clamp(0, 0.85);
     albedo = mix(albedo, albedo.dot(vec3(0.5, 0.35, 0.15)).add(0.006).mul(vec3(1, 0.82, 0.66)), worn.mul(0.8)).mul(mid.b.mul(0.5).add(0.72)) as V3;
-  } else if (role === 'floor') {
+  } else if (paving) {
     const vein = broad.g;
     const broken = smoothstep(float(0.5), float(0.68), broad.a.mul(0.1).add(broad.r.mul(0.5)).add(mid.r.mul(0.38)).add(mask.a.mul(0.1)));
     const crack = smoothstep(float(0.075), float(0.02), vein).mul(broken).mul(up.max(0)).mul(snow.oneMinus()) as F;
@@ -624,7 +632,7 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   m.shadowSide = BackSide;
 
   let normal: V3;
-  if (src.normalMap) normal = normalMap(texture(src.normalMap, st).bias(softer), vec2(1, 1).mul(far.mul(-0.6).add(1)).mul(role === 'floor' ? 0.85 : 1.15)) as unknown as V3;
+  if (src.normalMap) normal = normalMap(texture(src.normalMap, st).bias(softer), vec2(1, 1).mul(far.mul(-0.6).add(1)).mul(paving ? 0.85 : 1.15)) as unknown as V3;
   else if (src.procedural) {
     const r = fields.reliefAt(flat.mul(0.43) as V2);
     normal = cameraViewMatrix.mul(vec4(normalWorldGeometry.sub(vec3(r.x, r.x.add(r.y).mul(0.5), r.y).mul(0.5)), 0)).xyz.normalize() as V3;
@@ -632,16 +640,19 @@ export function createEnvMaterial(src: EnvSource, role: Exclude<EnvRole, 'drift'
   else normal = normalViewGeometry as V3;
   if (role === 'occluder') normal = frontFacing.select(normal, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz) as V3;
   const smooth = puddle ? snow.mul(0.6).max(puddle.mul(0.94)) : snow.mul(0.6);
-  m.normalNode = mix(normal, normalViewGeometry, role === 'occluder' ? frontFacing.select(smooth, float(0)) : smooth).normalize();
+  const plain = mix(normal, normalViewGeometry, role === 'occluder' ? frontFacing.select(smooth, float(0)) : smooth) as V3;
+  m.normalNode = (skin ? mix(plain, cameraViewMatrix.mul(vec4(vec3(skin.slope.x.negate(), 1, skin.slope.y.negate()).normalize(), 0)).xyz, skin.on) : plain).normalize();
 
   m.colorNode = vec4(albedo, 1);
-  m.roughnessNode = rough.clamp(0.06, 1);
+  m.roughnessNode = (skin ? mix(rough, mix(float(0.8), float(0.6), skin.slush), skin.on) : rough).clamp(0.06, 1);
   m.metalnessNode = metal;
-  m.aoNode = ao;
+  m.aoNode = skin ? mix(ao, mask.g.mul(0.35).oneMinus(), skin.on) : ao;
   // Water gives back the lamps above it: soft streaks, and never brighter than what they light.
-  if (role === 'floor') m.outputNode = mix(output, limited(0.16, 0.2), look('puddles'));
+  if (paving) m.outputNode = mix(output, limited(0.16, 0.2), look('puddles'));
   // The bake is made for the ground; it thins out with height and on faces that look away from the floor.
-  m.lightMapNode = baked.mul(p.y.max(0).mul(-0.38).exp()).mul(up.mul(0.3).add(0.7)).mul(mask.r.mul(-0.5).add(1)).mul(flicker).add(skyBounce(mask.r as F)).add(U.ambient.rgb.mul(vec3(1.15, 1, 0.8)).mul(coping.mul(1.5)));
+  const lamp = baked.mul(p.y.max(0).mul(-0.38).exp()).mul(up.mul(0.3).add(0.7)).mul(mask.r.mul(-0.5).add(1)).mul(flicker).add(skyBounce(mask.r as F)).add(U.ambient.rgb.mul(vec3(1.15, 1, 0.8)).mul(coping.mul(1.5)));
+  // Bright snow needs less of the baked pools than dark stone.
+  m.lightMapNode = skin ? mix(lamp, lit.rgb.mul(flicker).mul(0.34).add(skyBounce(mask.r as F)), skin.on) : lamp;
   let light: V3 | null = glow;
   const own = vec3(src.emissive.r, src.emissive.g, src.emissive.b) as V3;
   if (src.emissiveMap) light = (light ?? vec3(0)).add(texture(src.emissiveMap, st).rgb.mul(own)) as V3;
