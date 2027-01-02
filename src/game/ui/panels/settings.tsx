@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { GameSettings } from '../../api';
 import { Rarity, RARITY_NAMES } from '../../core/ids';
-import { ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, PAD_ACTIONS, type Action, type KeyMap } from '../../core/keys';
+import {
+  ACTIONS, bind, bindButton, bindMouse, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, mouseButton, mouseFor, mouseName, PAD_ACTIONS, type Action, type KeyMap, type MouseButton,
+} from '../../core/keys';
 import { printOn, toneOf, type Print } from '../../core/pad-print';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rail } from './art';
@@ -33,7 +35,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Slider label="Surroundings" value={s.ambience} disabled={s.muted} onChange={(ambience) => set({ ambience })} />
         <Toggle label="Mute" value={s.muted} onChange={(muted) => set({ muted })} />
         <h3>Play</h3>
-        <Toggle label={`Move with ${WALK.map((a) => keyName(keyFor(s.keys, a)) || '–').join(' ')}`} hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
+        <Toggle label={`Move with ${WALK.map((a) => keyName(keyFor(s.keys, a)) || '–').join(' ')}`} hint={`Off: the ${mouseName(mouseFor(s.mouse, 'basic') || 'left')} moves and attacks.`} value={s.wasd} onChange={(wasd) => set({ wasd })} />
         <Toggle label="Attack with one press" hint={s.wasd ? 'The basic skill goes on by itself. The next press ends it.' : 'One click on an enemy is enough. The next click ends it.'} value={s.attackStays} onChange={(attackStays) => set({ attackStays })} />
         <Toggle label="Loot names with one press" hint="They stay until the next press." value={s.namesStay} onChange={(namesStay) => set({ namesStay })} />
         <Choice label="Gamepad" value={s.padPrint} options={PRINT} onChange={(padPrint) => set({ padPrint })} />
@@ -80,20 +82,21 @@ const ACTION_NAMES: Readonly<Record<Action, string>> = {
 type Cell = ReactNode;
 type Row = readonly [action: string, keys: Cell, pad: Cell];
 type Controls = readonly (readonly [group: string, rows: readonly Row[]])[];
-/** The same table as core/input.ts. With W A S D the left button only strikes; without, it also walks and takes. `pick` and `pickPad` draw what the player may change. */
-const controls = ({ wasd, attackStays, namesStay }: GameSettings, pick: (action: Action) => Cell, pickPad: (action: Action) => Cell): Controls => {
+/** The same table as core/input.ts. With W A S D the button of the basic skill only strikes; without, it also walks and takes. `pick` and `pickPad` draw what the player may change. */
+const controls = ({ wasd, attackStays, namesStay, mouse }: GameSettings, pick: (action: Action) => Cell, pickPad: (action: Action) => Cell): Controls => {
+  const walks = <MouseGlyph button={mouseFor(mouse, 'basic') || 'left'} />;
   const row = (action: Action, before?: Cell, after?: Cell): Row => [ACTION_NAMES[action], <>{before}{pick(action)}{after}</>, PAD_ACTIONS.includes(action) && pickPad(action)];
   return [
     ['Move', [
-      ['Walk', wasd ? WALK.map(pick) : <><span>hold</span><MouseGlyph button="left" /></>, <PadKey name="L stick" />],
+      ['Walk', wasd ? WALK.map(pick) : <><span>hold</span>{walks}</>, <PadKey name="L stick" />],
       ['Aim', 'Mouse', <PadKey name="R stick" />],
       row('evade'),
-      ['Zoom', <MouseGlyph button="wheel" />, null],
+      ['Zoom', <MouseGlyph button="middle" />, null],
     ]],
     ['Fight', [
-      row('basic', <MouseGlyph button="left" />, attackStays && <span>on, off</span>),
+      row('basic', null, attackStays && <span>on, off</span>),
       row('stand', <span>hold</span>),
-      row('core', <MouseGlyph button="right" />),
+      row('core'),
       row('tactical'),
       row('guard'),
       row('ultimate'),
@@ -101,7 +104,7 @@ const controls = ({ wasd, attackStays, namesStay }: GameSettings, pick: (action:
       row('potion'),
     ]],
     ['World', [
-      row('interact', null, wasd ? null : <><span>or</span><MouseGlyph button="left" /></>),
+      row('interact', null, wasd ? null : <><span>or</span>{walks}</>),
       row('labels', !namesStay && <span>hold</span>, namesStay && <span>on, off</span>),
       row('map'),
     ]],
@@ -128,16 +131,19 @@ const controls = ({ wasd, attackStays, namesStay }: GameSettings, pick: (action:
 };
 
 const HOW = 'Choose a key or a button to change it.';
-type Device = 'keys' | 'pad';
-/** How each of the two is changed and what it is called. */
+/** What the name of a picker adds for a screen reader. */
+const ON: Readonly<Record<Device, string>> = { keys: '', mouse: ' with the mouse', pad: ' on the gamepad' };
+type Device = 'keys' | 'mouse' | 'pad';
+/** How each of them is changed and what it is called. */
 const DEVICES: Readonly<Record<Device, { bind: typeof bind; place: (map: KeyMap, action: Action) => string; name: (place: string, print: Print) => string; none: string }>> = {
   keys: { bind, place: keyFor, name: keyName, none: 'no key' },
+  mouse: { bind: bindMouse, place: mouseFor, name: mouseName, none: 'no button of the mouse' },
   pad: { bind: bindButton, place: buttonFor, name: printOn, none: 'no button' },
 };
 
 export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
   const game = useGame();
-  const { keys, pad } = game.profile.settings;
+  const { keys, mouse, pad, wasd } = game.profile.settings;
   const [waiting, setWaiting] = useState<{ action: Action; device: Device } | null>(null);
   const [note, setNote] = useState(HOW);
   useEscape(waiting ? () => setWaiting(null) : null);
@@ -146,19 +152,20 @@ export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
     setNote(why);
   }, [game]);
   /** Puts the action that waits on a key or a button, and says who had it before. */
-  const answer = useCallback((place: string): void => {
+  const answer = useCallback((place: string, device: Device): void => {
     if (!waiting) return;
-    const { action, device } = waiting;
+    const { action } = waiting;
     const how = DEVICES[device];
     const old = game.profile.settings[device];
     const next = how.bind(old, action, place);
+    if (device === 'mouse' && !wasd && !mouseFor(next, 'basic')) return refuse('The hero walks with the button of the basic skill. Put that on another button first.');
     const other = ACTIONS.find((a) => a !== action && how.place(next, a) !== how.place(old, a));
     const tell = (a: Action): string => { const at = how.place(next, a); return `${ACTION_NAMES[a]}: ${at ? how.name(at, game.print) : how.none}.`; };
     game.playUi(CUE.click);
     game.setSettings({ [device]: next });
     setNote(other ? `${tell(action)} ${tell(other)}` : tell(action));
     setWaiting(null);
-  }, [waiting, game]);
+  }, [waiting, game, wasd, refuse]);
   useEffect(() => {
     if (!waiting) return;
     const stop = (e: Event): void => {
@@ -176,15 +183,37 @@ export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
       }
       const key = e.code === 'Backspace' ? '' : keyOfEvent(e.code);
       if (key && !isFree(key)) return refuse('That key is taken by the browser or by the panels. Try another one.');
-      answer(key);
+      // Backspace takes away what was chosen; a key is a key, also where a button of the mouse was.
+      answer(key, key ? 'keys' : waiting.device);
       // Firefox clicks the button in focus when Space comes up again.
       addEventListener('keyup', stop, { capture: true, once: true });
     };
-    addEventListener('keydown', onKey, true);
-    return () => removeEventListener('keydown', onKey, true);
+    // The mouse answers where a key does. Its left button is also how he leaves the choice, so it counts only for an action that lies on the mouse.
+    const given = (e: MouseEvent): MouseButton | undefined => {
+      const button = waiting.device === 'pad' ? undefined : mouseButton(e.button);
+      return button === 'left' && waiting.device === 'keys' ? undefined : button;
+    };
+    const onPointer = (e: PointerEvent): void => { if (given(e)) e.stopImmediatePropagation(); };
+    const onMouse = (e: MouseEvent): void => {
+      const button = given(e);
+      if (!button) return;
+      stop(e);
+      // What else comes of this press belongs to nobody: the click, the menu, and the way back to the last page.
+      const over = new AbortController();
+      // This one first: `stop` lets nobody hear after it.
+      addEventListener('mouseup', () => setTimeout(() => over.abort()), { capture: true, once: true });
+      for (const type of ['mouseup', 'click', 'auxclick', 'contextmenu'] as const) addEventListener(type, stop, { capture: true, signal: over.signal });
+      answer(button, 'mouse');
+    };
+    const done = new AbortController();
+    const o = { capture: true, signal: done.signal };
+    addEventListener('keydown', onKey, o);
+    addEventListener('pointerdown', onPointer, o);
+    addEventListener('mousedown', onMouse, o);
+    return () => done.abort();
   }, [waiting, answer, refuse]);
   const onButton = useCallback((button: string): void => {
-    if (isFreeButton(button)) answer(button);
+    if (isFreeButton(button)) answer(button, 'pad');
     else setWaiting(null);
   }, [answer]);
   usePadAnswer(waiting?.device === 'pad' ? onButton : null);
@@ -195,20 +224,21 @@ export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
     const label = place && how.name(place, game.print);
     return (
       <button
-        type="button" className={cx(device === 'keys' ? 'key' : 'pad', !place && 'none', open && 'open')} style={{ color: device === 'pad' && !open ? toneOf(label, game.print) : undefined }}
-        aria-label={`${ACTION_NAMES[action]}${device === 'pad' ? ' on the gamepad' : ''}: ${open ? `press a ${device === 'pad' ? 'button' : 'key'}` : label || how.none}`}
+        type="button" className={cx(device === 'keys' ? 'key' : device, !place && 'none', open && 'open')} style={{ color: device === 'pad' && !open ? toneOf(label, game.print) : undefined }}
+        aria-label={`${ACTION_NAMES[action]}${ON[device]}: ${open ? `press a ${device === 'pad' ? 'button' : 'key or a button of the mouse'}` : label || how.none}`}
         onClick={(e) => { e.currentTarget.focus(); game.playUi(CUE.click); setNote(HOW); setWaiting(open ? null : { action, device }); }}
         onBlur={() => setWaiting((w) => (w?.action === action && w.device === device ? null : w))}
-      >{open ? '…' : label ? device === 'pad' ? <PadSign label={label} /> : label : '+'}</button>
+      >{open ? '…' : !label ? '+' : device === 'pad' ? <PadSign label={label} /> : device === 'mouse' ? <MouseGlyph button={place as MouseButton} /> : label}</button>
     );
   };
   const pick = (action: Action): ReactNode => {
     const [first = '', ...more] = keyFor(keys, action) ? keysFor(keys, action) : ['', ...keysFor(keys, action)];
-    return <span key={action} className="pick">{picker(action, 'keys', first)}{more.map((k) => <Key key={k}>{keyName(k)}</Key>)}</span>;
+    const button = mouseFor(mouse, action);
+    return <span key={action} className="pick">{button && picker(action, 'mouse', button)}{picker(action, 'keys', first)}{more.map((k) => <Key key={k}>{keyName(k)}</Key>)}</span>;
   };
   const pickPad = (action: Action): ReactNode => <span className="pick">{picker(action, 'pad', buttonFor(pad, action))}</span>;
-  const reset = (device: Device, text: string, said: string): ReactNode => (
-    <Btn disabled={Object.keys(game.profile.settings[device]).length === 0} onClick={() => { game.setSettings({ [device]: {} }); setNote(said); }}>{text}</Btn>
+  const reset = (devices: readonly Device[], text: string, said: string): ReactNode => (
+    <Btn disabled={devices.every((d) => Object.keys(game.profile.settings[d]).length === 0)} onClick={() => { game.setSettings(Object.fromEntries(devices.map((d) => [d, {}]))); setNote(said); }}>{text}</Btn>
   );
   return (
     <Sheet title="Controls" active="help" onClose={onClose}>
@@ -221,9 +251,9 @@ export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
         ))}
       </div>
       <div className="controls-foot">
-        <p role="status">{waiting && note === HOW ? <>Press the new {waiting.device === 'pad' ? 'button' : 'key'} for <b>{ACTION_NAMES[waiting.action]}</b>. {waiting.device === 'pad' && <><PadKey name="Start" /> or </>}<Key>Esc</Key> leaves it, <Key>Backspace</Key> takes it away.</> : note}</p>
-        {reset('keys', 'Reset keys', 'Every key is back in its place.')}
-        {reset('pad', 'Reset gamepad', 'Every button is back in its place.')}
+        <p role="status">{waiting && note === HOW ? <>Press the new {waiting.device === 'pad' ? 'button' : 'key or mouse button'} for <b>{ACTION_NAMES[waiting.action]}</b>. {waiting.device === 'pad' && <><PadKey name="Start" /> or </>}<Key>Esc</Key> leaves it, <Key>Backspace</Key> takes it away.</> : note}</p>
+        {reset(['keys', 'mouse'], 'Reset keys', 'Every key and every button of the mouse is back in its place.')}
+        {reset(['pad'], 'Reset gamepad', 'Every button is back in its place.')}
       </div>
     </Sheet>
   );

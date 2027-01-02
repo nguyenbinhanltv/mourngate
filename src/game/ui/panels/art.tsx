@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { MouseButton } from '../../core/keys';
 
 /** Flat one-colour glyphs on a 24 x 24 grid, painted in currentColor. Holes rely on evenodd. */
 const GLYPHS = {
@@ -51,15 +52,16 @@ export function Glyph({ name, className }: { name: GlyphName; className?: string
   );
 }
 
-/** Mouse with the pressed side lit, for control hints. */
-export function MouseGlyph({ button }: { button: 'left' | 'right' | 'wheel' | 'drag' }): ReactNode {
+/** Mouse with the pressed button lit, for control hints. Those under the thumb cannot be seen from above: they have a number. */
+export function MouseGlyph({ button }: { button: MouseButton | 'drag' }): ReactNode {
+  const thumb = button === 'back' ? '4' : button === 'forward' ? '5' : '';
   return (
     <svg className="mouse" viewBox="0 0 20 24" aria-hidden="true" focusable="false">
-      <path d="M10 1c5 0 8 3 8 8v6c0 5-3 8-8 8s-8-3-8-8V9c0-5 3-8 8-8z" fill="#8d8b84" stroke="#14181a" strokeWidth="1.2" />
+      <path d="M10 1c5 0 8 3 8 8v6c0 5-3 8-8 8s-8-3-8-8V9c0-5 3-8 8-8z" fill={thumb ? '#e6b93c' : '#8d8b84'} stroke="#14181a" strokeWidth="1.2" />
       {button === 'left' && <path d="M9.4 2C5 2.2 3 4.8 3 9v2h6.4z" fill="#e6b93c" />}
       {button === 'right' && <path d="M10.6 2C15 2.2 17 4.8 17 9v2h-6.4z" fill="#e6b93c" />}
-      <path d="M10 1v10M2 11.5h16" stroke="#14181a" strokeWidth="1.2" />
-      {button === 'wheel' && <rect x="8" y="4" width="4" height="7" rx="2" fill="#e6b93c" stroke="#14181a" />}
+      {thumb ? <text x="10" y="17.6" textAnchor="middle" fontSize="16" fontWeight="700" fill="#1b1814">{thumb}</text> : <path d="M10 1v10M2 11.5h16" stroke="#14181a" strokeWidth="1.2" />}
+      {button === 'middle' && <rect x="8" y="4" width="4" height="7" rx="2" fill="#e6b93c" stroke="#14181a" />}
       {button === 'drag' && <path d="M4 17h12M6.5 14.5L4 17l2.5 2.5m7-5L16 17l-2.5 2.5" stroke="#e6b93c" strokeWidth="1.6" fill="none" />}
     </svg>
   );

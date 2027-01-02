@@ -1,6 +1,7 @@
 import type { LevelDef } from '@/contracts/level';
 import type { DailyDescent, GameApi, GameSettings, ItemRef, PanelId, RunOptions, RunSummary } from './api';
 import { InputLayer, type Hotkey } from './core/input';
+import { walkable } from './core/keys';
 import { Loop } from './core/loop';
 import { nextFrame } from './core/next-frame';
 import type { Print } from './core/pad-print';
@@ -113,7 +114,9 @@ export class Game implements GameApi {
       blocked: () => this.blocked,
       wasd: () => this.profile.settings.wasd,
       keys: () => this.profile.settings.keys,
+      mouse: () => this.profile.settings.mouse,
       buttons: () => this.profile.settings.pad,
+      playing: () => this.world !== null && !this.atTitle,
       keeps: () => this.profile.settings,
       named: () => hud.cursor,
       hotkey: (k) => this.hotkey(k),
@@ -510,7 +513,9 @@ export class Game implements GameApi {
   }
 
   setSettings(patch: Partial<GameSettings>): void {
-    Object.assign(this.profile.settings, patch);
+    const { settings } = this.profile;
+    Object.assign(settings, patch);
+    settings.mouse = walkable(settings.mouse, settings.wasd);
     this.views.settings(this.profile.settings);
     this.changed(false);
   }

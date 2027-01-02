@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ClassId, Slot, type RarityT } from '../../core/ids';
 import type { PanelId } from '../../api';
-import { buttonFor, keyFor, keyName, PAD_BUTTONS, type Action } from '../../core/keys';
+import { buttonFor, handName, PAD_BUTTONS, type Action } from '../../core/keys';
 import { printOn, readPad, shapeOf, toneOf } from '../../core/pad-print';
 import { RESOURCE_NAMES } from '../globes';
 import { useGame } from '../use-game';
@@ -23,14 +23,14 @@ export const CLASSES: readonly ClassText[] = [
   { id: ClassId.Rimebinder, name: 'Rimebinder', weapon: 'Bone staff and frost', line: 'Freezes the dead where they stand and breaks them from afar.', resource: RESOURCE_NAMES[ClassId.Rimebinder] },
 ];
 
-/** What the key of an action-bar slot does in core/keys.ts; with a mouse in the hand the first two belong to it. */
+/** What the key of an action-bar slot does in core/keys.ts. */
 export const SLOT_KEYS: Readonly<Record<number, Action>> = {
   [Slot.Basic]: 'basic', [Slot.Core]: 'core', [Slot.Tactical]: 'tactical', [Slot.Guard]: 'guard', [Slot.Ultimate]: 'ultimate', [Slot.Swap]: 'swap', [Slot.Evade]: 'evade', [Slot.Potion]: 'potion',
 };
-/** What stands on the key of an action, or on its button while he plays with the gamepad. '' without one. */
+/** What stands on the key of an action, or on its button while he plays with the gamepad. Without a key it is the button of the mouse, '' without any. */
 export const useKeyName = (): ((action: Action) => string) => {
-  const { onPad, print, profile: { settings: { keys, pad } } } = useGame();
-  return (action) => (onPad ? printOn(buttonFor(pad, action), print) : keyName(keyFor(keys, action)));
+  const { onPad, print, profile: { settings: { keys, mouse, pad } } } = useGame();
+  return (action) => (onPad ? printOn(buttonFor(pad, action), print) : handName(keys, mouse, action));
 };
 
 // ------------------------------------------------------------------ escape stack

@@ -352,6 +352,117 @@ const CHECKS = {
     note('said', first);
     note('walked', +walked.toFixed(2));
   },
+  async mouse(page, note) {
+    // Playwright knows three buttons; the two under the thumb go to the browser as the system would send them.
+    const wire = await page.context().newCDPSession(page);
+    const BITS = { left: 1, right: 2, middle: 4, back: 8, forward: 16 };
+    let at = [0, 0];
+    const move = (x, y) => { at = [x, y]; return page.mouse.move(x, y); };
+    const send = (type, button, buttons) => wire.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button, buttons, clickCount: 1 });
+    const down = (button) => send('mousePressed', button, BITS[button]);
+    const up = (button) => send('mouseReleased', button, 0);
+    const push = async (button, ms = 90) => { await down(button); await page.waitForTimeout(ms); await up(button); await page.waitForTimeout(ms); };
+    const own = () => page.evaluate(() => ({ ...__game.profile.settings.mouse }));
+    const said = () => page.textContent('.controls-foot p');
+    const flat = (o) => JSON.stringify(Object.entries(o).sort());
+    const open = () => page.evaluate(() => __game.panel);
+    /** Opens the choice with the mouse, as a player does, and answers with the button. */
+    const pick = async (name) => {
+      const box = await page.locator(`.pick button[aria-label^="${name}:"]`).boundingBox();
+      await move(box.x + box.width / 2, box.y + box.height / 2);
+      await push('left', 40);
+      ensure(await page.locator('.pick button.open').count() === 1, `${name} does not wait for an answer`);
+    };
+    await enter(page);
+    // Gone if the page is left and comes back.
+    await page.evaluate(() => { window.__here = true; });
+    const here = async (when) => ensure(await page.evaluate(() => window.__here === true && !!window.__game), `the page was left: ${when}`);
+    await page.keyboard.press('KeyH');
+    await page.waitForTimeout(450);
+    await pick('Evade');
+    await shot(page, '19e-mouse-waiting');
+    await page.keyboard.press('Escape');
+    ensure((await open()) === 'help' && Object.keys(await own()).length === 0, 'Esc does not only leave the choice');
+    await pick('Evade');
+    await push('back');
+    await here('by the answer of the thumb');
+    const first = await said();
+    await pick('Basic skill with the mouse');
+    await push('right');
+    const second = await said();
+    await pick('Ultimate');
+    await push('middle');
+    await pick('Map');
+    await push('forward');
+    // A click beside it leaves the choice of a key. It is no answer.
+    await pick('Drink a potion');
+    await move(at[0] - 150, at[1]);
+    await push('left');
+    ensure(await page.locator('.pick button.open').count() === 0, 'a click beside it does not leave the choice');
+    const map = await own();
+    ensure(flat(map) === flat({ evade: 'back', basic: 'right', core: 'left', ultimate: 'middle', map: 'forward' }), `chosen: ${JSON.stringify(map)}`);
+    ensure((await open()) === 'help' && (await page.evaluate(() => Object.keys(__game.profile.settings.keys).length)) === 0, 'an answer closes the page or changes a key');
+    await shot(page, '19f-mouse-chosen');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+
+    // Each button does what it was given and nothing else. Slots: 0 basic, 1 core, 4 ultimate, 6 evade, which is a state (3) and no slot.
+    await page.evaluate(() => { const h = __game.world.hero; __game.world.debug.god = true; h.resource = 100; });
+    await move(width * 0.62, height * 0.42);
+    const does = {};
+    for (const [button, slot] of [['right', 0], ['left', 1], ['middle', 4], ['back', 6]]) {
+      await until(page, '__game.world.hero.slot < 0', 4000);
+      await page.evaluate(() => { const h = __game.world.hero; h.resource = 100; h.cooldown.fill(0); window.__seen = new Set(); window.__look = setInterval(() => { const slot = h.state === 3 ? 6 : h.slot; if (slot >= 0) __seen.add(slot); }, 8); });
+      await push(button, 200);
+      does[button] = await page.evaluate(() => { clearInterval(__look); return [...__seen]; });
+      ensure(does[button].length === 1 && does[button][0] === slot, `the ${button} button does ${JSON.stringify(does[button])} and not ${slot}`);
+    }
+    await here('by the thumb in the fight');
+    await shot(page, '19g-mouse-hud');
+    await push('forward', 200);
+    ensure(await page.evaluate(() => !document.querySelector('.hud-bigmap').hidden), 'the other thumb button opens no map');
+    await here('by the other thumb button');
+    await push('forward', 200);
+    ensure(!(await page.evaluate(() => !document.querySelector('.hud-bigmap').hidden)), 'the second press does not close the map');
+
+    // Without W A S D he walks with the button of the basic skill, and it cannot be taken away.
+    await until(page, '__game.world.hero.slot < 0', 4000);
+    await page.evaluate(() => __game.setSettings({ wasd: false }));
+    const spot = () => page.evaluate(() => [__game.world.hero.x, __game.world.hero.z]);
+    const from = await spot();
+    await down('right');
+    await page.waitForTimeout(700);
+    await up('right');
+    const to = await spot();
+    const walked = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    ensure(walked > 1, `the button of the basic skill walks ${walked} m`);
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(450);
+    await pick('Change stance');
+    await push('right');
+    ensure(/walks with/.test(await said()) && flat(await own()) === flat(map), `the walk was given away: ${await said()}`);
+    await shot(page, '19h-mouse-refused');
+    await page.keyboard.press('Escape');
+
+    await page.evaluate(() => __game.save());
+    await page.reload();
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
+    ensure(flat(await own()) === flat(map), `after a reload: ${JSON.stringify(await own())}`);
+    await page.evaluate(() => __game.openPanel('help'));
+    await page.waitForTimeout(400);
+    await pick('Ultimate with the mouse');
+    await page.keyboard.press('Backspace');
+    await pick('Evade with the mouse');
+    await page.keyboard.press('KeyV');
+    const { ultimate, ...rest } = map;
+    ensure(flat(await own()) === flat(rest) && (await page.evaluate(() => __game.profile.settings.keys.evade)) === 'KeyV', `Backspace or a key where the mouse was asked: ${JSON.stringify(await own())}`);
+    await page.getByRole('button', { name: 'Reset keys' }).click();
+    ensure((await page.evaluate(() => Object.keys(__game.profile.settings.keys).length)) === 0, 'the keys do not go back');
+    ensure(Object.keys(await own()).length === 0, 'the buttons do not go back');
+    note('said', [first, second]);
+    note('does', does);
+    note('walked', +walked.toFixed(2));
+  },
   async pad(page, note) {
     const NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'];
     /** A gamepad that the check presses. */

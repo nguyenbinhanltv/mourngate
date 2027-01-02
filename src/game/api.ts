@@ -99,7 +99,9 @@ export interface GameSettings {
   flashes: number;
   /** Actions on other keys than the game's own. */
   keys: KeyMap;
-  /** The same for the buttons of the gamepad. */
+  /** The same for the buttons of the mouse. */
+  mouse: KeyMap;
+  /** And for those of the gamepad. */
   pad: KeyMap;
   /** What is printed on his gamepad; `auto` asks the browser. */
   padPrint: PrintChoice;
