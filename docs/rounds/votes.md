@@ -604,6 +604,16 @@ filmed from standing into the run (`stride`) at places that nobody had looked at
 | staff level at his side | 0 to 8, 10 the same | |
 | staff slanted beside him | 1 to 3, 20 the same | |
 
-All of them **dropped**, and the heroes run as before. What the judges say is the same in every vote: running to the left and towards the viewer the trailing sword is gone behind body and cloak, in the other directions it is
+All of them **dropped**. What the judges say is the same in every vote: running to the left and towards the viewer the trailing sword is gone behind body and cloak, in the other directions it is
 calm and easy to read, while over the shoulder it is always there but looks stiff, and it flies up when he sets off. A blade that climbs at 34 degrees points at the camera when he runs away; that is why the first vote, which
-left those directions out, was wrong. Not tried: the old way with an arm that swings. The choice is with the owner (`queue.md`).
+left those directions out, was wrong. Then the owner chose: the old way with an arm that swings, and no joint that turns further than a real one.
+
+| | Votes | Defect seen |
+|---|---|---|
+| sword low behind him, the arm swings, all eight directions | 3 to 1, 20 the same | none |
+
+By the rule for a matter of taste that is no win: at the size of the game it is hardly seen. It **stays because the owner asked for it**; agreed before the vote was that it needs more votes than the old way and no defect.
+
+The first version carried the hand from point to point, and its forearm was turned by 93 degrees, which no arm can do. In the version that stays the arm hangs from the shoulder, and the hand goes along an arc around it. What a
+joint does is measured now, in every frame (`tools/blender/characters/joints.py`): forearm 50 to 62 degrees, wrist 31 to 38 down and 15 to 27 sideways, elbow 16 to 44. The same tool says that the blows, the parry and the rising of
+both heroes go further than a real arm; that is round 41.
