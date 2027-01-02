@@ -9,12 +9,28 @@ Original dark-gothic isometric action RPG. Vite, strict TypeScript, Three.js r18
 3. No allocation in per-step or per-frame code: no closures, array literals, object literals, spreads, `Vector3` creation or string building in hot paths. Use pools and module-level scratch objects.
 4. Everything on the GPU is created at load or warm-up, pooled, and disposed by its owner. `renderer.info.memory` must return to the same numbers after every floor reset.
 5. Yaw 0 faces +Z; forward = (sin yaw, cos yaw); ground y = 0; metres; seconds.
-6. All names, art, icons, text and sound are original. Nothing from an existing franchise.
+6. All names, art, icons, text and sound are original. Nothing from an existing franchise. One thing was made by others, the font below.
 
 ## Frame
 
 `core/loop.ts`: clamp dt to 0.1 s, run 0..6 fixed steps of 1/60 s, compute `alpha`, then views once: actors, level, camera, VFX, audio, HUD. Then `events.clear()`.
 Hitstop holds only the enemy that was struck: `EnemyPool.pause` counts the seconds left, `EnemyPool.held` is 1 in a step in which it stood still. The hero, the other enemies, missiles and areas go on, so `world.hitstop` is always 0. `Ev.Hitstop` reports the length once per blow.
+
+## The font of the Vietnamese version
+
+`public/assets/fonts/viet.woff2` is one file of 25 KB, weights 400 to 700, cut out of Vollkorn by `scripts/fonts/viet.py`. Nothing loads it yet. English keeps the fonts of the system, so no page, no style sheet and no preload may name it: the Vietnamese words bring it with them.
+
+```ts
+const face = new FontFace('Mourngate Viet', `url(${assetUrl('fonts/viet.woff2')})`, { weight: '400 700' });
+document.fonts.add(await face.load());
+```
+
+* Wait for it before anything is painted: a canvas takes the next font without a word.
+* It has the letters of Vietnamese and the signs of our texts, and no others. `tests/viet-font.test.ts` finds a new sign; the list is in the script.
+* Figures stand on the line and are equally wide without a switch. There are no italics. Set `font-synthesis-style: none` for Vietnamese, or the browser slants the letters where a rule asks for italics, and a slanted ễ is hard to read.
+* The grave of ầ, ề and ồ stands left of the circumflex. In Vollkorn it is on the right, and at 11 to 15 px nobody could tell it from the acute.
+* Letters reach 1.06 of their size above the line and 0.25 below it, brackets 0.28. The font tells the browser the same, so text stands in a row where PT Serif would.
+* `vietWidth` in `tests/viet-width.ts` says how wide a text becomes.
 
 ## Module contracts
 

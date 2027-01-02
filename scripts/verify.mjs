@@ -112,6 +112,9 @@ const CHECKS = {
     await page.waitForTimeout(600);
     await shot(page, '00-title');
     note('backend', await page.evaluate('__game.backend'));
+    // The font of the Vietnamese version and its words are for those who read them.
+    const viet = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((name) => /viet|\/vi-|\.woff2/.test(name)));
+    ensure(!viet.length, `an English player loads ${viet.join(', ')}`);
     if (has('dev')) return;
     const first = await firstVisit(page);
     note('first visit', first);

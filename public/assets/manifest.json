@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T07:31:42.324Z",
+  "generatedAt": "2027-01-02T08:28:46.225Z",
   "assets": [
     {
       "id": "ambience.bell_1",
@@ -3736,6 +3736,24 @@
       "sha256": "83e1a75cd81d555041bf8fe5510f0a0767eaf1894fbf21beee0484d7ede92373",
       "source": "blender",
       "licence": "project-made"
+    },
+    {
+      "id": "font-licence",
+      "kind": "font",
+      "path": "fonts/OFL.txt",
+      "bytes": 4489,
+      "sha256": "53f9c99fa3d47f7d632a42ee7bab4a834a60a744f6026d676c3a223cef2b2ef3",
+      "source": "upstream",
+      "licence": "third-party"
+    },
+    {
+      "id": "viet",
+      "kind": "font",
+      "path": "fonts/viet.woff2",
+      "bytes": 24592,
+      "sha256": "56a23d496a0cdb76d249142ead9f103f6328ae10baf0144906802ebd8d228730",
+      "source": "upstream",
+      "licence": "third-party"
     },
     {
       "id": "gear-penitent-coif",
