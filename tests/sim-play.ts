@@ -37,6 +37,8 @@ export interface PlayOptions {
   contract?: number;
   /** Changes the level before the world is made from it. */
   prepare?: (level: LevelDef) => void;
+  /** Puts somebody else's hands between the bot and the keys. */
+  hands?: (bot: Bot) => Bot;
 }
 
 /** The game without a screen: builds a run like Game.build, lets the bot play it and applies the rules between the steps. */
@@ -52,7 +54,7 @@ export class Play {
   private readonly bot: Bot;
   private readonly tier: number;
 
-  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), heeds = true, takes = true, gives = false, contract, prepare }: PlayOptions = {}) {
+  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), heeds = true, takes = true, gives = false, contract, prepare, hands = (bot) => bot }: PlayOptions = {}) {
     this.profile = profile;
     this.tier = tier;
     profile.classId = classId;
@@ -75,7 +77,7 @@ export class Play {
         return n;
       },
     };
-    this.bot = createBot(kit, heeds, takes, gives);
+    this.bot = hands(createBot(kit, heeds, takes, gives));
   }
 
   /** One frame of one fixed step. `watch` sees the events of the step before they are cleared. */

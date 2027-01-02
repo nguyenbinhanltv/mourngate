@@ -5,7 +5,7 @@ import { SETS, nearestSet, setOf } from '../../systems/item-sets';
 import { INVENTORY_SIZE, EquipSlot, type Item } from '../../systems/items';
 import { baseOf } from '../../systems/item-gen';
 import { freeParagonPoints } from '../../systems/paragon';
-import { freeSkillPoints } from '../../systems/skill-tree';
+import { pointCalls } from '../../systems/skill-tree';
 import type { HeroStats } from '../../systems/stats';
 import { attackScore, itemPower, toughnessScore } from '../../systems/stats-compute';
 import { useGame } from '../use-game';
@@ -73,7 +73,7 @@ export function CharacterDock({ onClose }: { onClose: () => void }): ReactNode {
   const power = wornCount ? Math.round(gear.reduce((sum, it) => sum + (it ? itemPower(it) : 0), 0) / wornCount) : 0;
   return (
     <section className="mg-panel dock dock-right character" aria-labelledby="character-title">
-      <HeadBar title="Character" action="character" active="character" badges={{ skills: freeSkillPoints(p) > 0, paragon: freeParagonPoints(p) > 0 }} />
+      <HeadBar title="Character" action="character" active="character" badges={{ skills: pointCalls(p), paragon: freeParagonPoints(p) > 0 }} />
       <CloseBtn onClose={onClose} />
       <div className="body">
         <div className="lvl" title={`Level ${p.level}`}><b>{p.level}</b><span className="sr">Level</span></div>

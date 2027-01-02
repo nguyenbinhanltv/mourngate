@@ -14,6 +14,7 @@ import { changeClass, resetHero, respawnHero } from './sim/hero';
 import { layDown } from './sim/loot';
 import { idleWorld, stepWorld } from './sim/step';
 import { HERO } from './sim/tuning';
+import { giveAll } from './sim/waking';
 import { createInput, type HeroInput, type World } from './sim/world';
 import { openYard } from './sim/yard';
 import * as craft from './systems/crafting';
@@ -30,6 +31,7 @@ import { clearSave, loadProfile, saveProfile } from './systems/save';
 import * as tree from './systems/skill-tree';
 import { createStats, type HeroStats } from './systems/stats';
 import { computeStats } from './systems/stats-compute';
+import { FULL } from './systems/strength';
 import { applyDifficulty } from './systems/tiers';
 import { Changed, localDay, RunRules } from './run-rules';
 import { CAST, Views } from './views';
@@ -301,6 +303,8 @@ export class Game implements GameApi {
     }
     this.rules?.leave();
     p.tier = opts.tier;
+    // For good: nobody runs against a clock or a friend with half a hero.
+    if (opts.kind !== 'campaign') p.strength = FULL;
     this.summary = null;
     this.panel = null;
     try {
@@ -538,7 +542,19 @@ export class Game implements GameApi {
     if (!w) return;
     if (w.run.time > 0) return changeClass(w, classId, life, resource);
     w.hero.classId = classId;
+    // The body of ash that lies there from the start is his own.
+    if (w.director.mode === 'campaign') w.fallen.classId = classId;
     resetHero(w);
+  }
+
+  takeStrength(): void {
+    const { profile, world } = this;
+    if (profile.strength === FULL) return;
+    this.count?.note('waking', 'taken');
+    profile.strength = FULL;
+    if (world) giveAll(world);
+    this.command(true, 'ui.skill', false);
+    this.save();
   }
 
   setSettings(patch: Partial<GameSettings>): void {
@@ -551,7 +567,7 @@ export class Game implements GameApi {
 
   resetSave(): void {
     clearSave();
-    this.loadSave(prof.createProfile());
+    this.loadSave(prof.newcomer());
   }
   loadSave(profile: Profile): void {
     // How the game looks, sounds and is played belongs to the person, not to the heroes.

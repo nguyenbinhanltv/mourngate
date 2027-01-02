@@ -3,6 +3,7 @@ import { Ev } from './core/events';
 import { ENEMY_ASSET, Tier } from './core/ids';
 import type { World } from './sim/world';
 import type { Profile } from './systems/items';
+import { FULL } from './systems/strength';
 
 /**
  * Counts how far visits get, without knowing whose they are. Every step of the list in contracts/server.ts goes out at
@@ -46,6 +47,8 @@ export class Count {
   private waiting: Told[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private played = 0;
+  /** The hero of this campaign lacked a skill a frame ago. */
+  private lacks = false;
 
   /** `profile` is asked every time, because erasing the saved game puts another one in its place. */
   constructor(private readonly build: string, private readonly profile: () => Profile, private readonly out = outside()) {
@@ -87,6 +90,10 @@ export class Count {
     if (w.run.damage > 0 && mode !== 'yard') this.note('fight');
     if (w.hero.dead) this.note('fall');
     if (mode === 'campaign') this.note('zone', w.level.zones[w.zone]?.id);
+    const lacks = mode === 'campaign' && w.hero.skills !== FULL;
+    if (lacks) this.note('waking', w.hero.dead ? 'fell' : 'begun');
+    else if (this.lacks && mode === 'campaign' && !this.told.waking.has('taken')) this.note('waking', 'finished');
+    this.lacks = lacks;
     if (mode === 'dungeon') this.note('undervault', victory ? 'finished' : 'begun');
     if (w.boss >= 0) this.note('met', ENEMY_ASSET[w.enemies.type[w.boss]!]);
     for (let i = 0; i < events.count; i++) {

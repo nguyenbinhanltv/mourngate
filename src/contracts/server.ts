@@ -62,6 +62,8 @@ export const STEPS = {
   second: [''],
   fight: [''],
   fall: [''],
+  /** A hero who woke without his skills: he plays, fell before he had them all, has won them back, took them all at once. */
+  waking: ['begun', 'fell', 'finished', 'taken'],
   /** Zones of the campaign. */
   zone: ['cloister', 'undercroft', 'choir'],
   /** Great enemies. */

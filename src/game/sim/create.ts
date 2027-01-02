@@ -15,6 +15,7 @@ import { createWisps } from './wisps';
 import {
   createBreakablePool, createEnemyPool, createHazardPool, createHeroSim, createLootPool, createProjectilePool, type World,
 } from './world';
+import { createWaking } from './waking';
 import { createYard } from './yard';
 
 /**
@@ -43,6 +44,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     fallen: createFallen(),
     candles: createCandles(),
     wisps: createWisps(),
+    waking: createWaking(level),
     yard: createYard(),
     zone: 0,
     boss: -1,

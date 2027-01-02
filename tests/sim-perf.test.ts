@@ -19,6 +19,7 @@ describe('the sim under full load', () => {
     expect(report.load.hazards).toBeGreaterThanOrEqual(19);
     expect(report.kills).toBeGreaterThan(100);
     for (const damage of report.tolled) expect(damage).toBeGreaterThan(0);
+    expect(report.wakings).toBeGreaterThan(5);
     expect(report.dropped).toBe(0);
   });
 

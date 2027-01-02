@@ -1,5 +1,5 @@
-import type { LevelDef } from '@/contracts/level';
-import { BreakableKind, EnemyType, Tier } from '../../core/ids';
+import type { EmberDef, LevelDef, WakingDef } from '@/contracts/level';
+import { BreakableKind, EnemyType, Slot, Tier } from '../../core/ids';
 import { ARENA_RIMS, DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pillarBay, rubbleHeap } from './builder';
 
 /**
@@ -32,6 +32,26 @@ const ARENA = { x: 43, z: -38, r: 13 } as const;
 /** Outline of the ringers' garth, clockwise from the north-west. */
 const GARTH = [19, 13, 29, 13, 34, 18, 34, 29, 29, 34, 21, 34, 16, 29, 16, 16] as const;
 
+/**
+ * What a hero who woke without his skills gets back, and from whom: the pack asks for the skill before he has read its name.
+ * The husks climb out in a ring around him, those before the door stand close together, the oathbound keep away from him and
+ * throw, the nave comes at him from the front and from afar at once, the first hauler takes long to fell. Measured with the
+ * soft beginning (docs/first-ten-minutes.md): do not move the third one away from the throwers. Nobody gets past the altar.
+ */
+const EMBERS: readonly EmberDef[] = [
+  { slot: Slot.Core, groups: ['well', 'graves', 'procession', 'threshold', 'eastwalk', 'garth', 'altar'] },
+  { slot: Slot.Ultimate, groups: ['procession', 'altar'] },
+  { slot: Slot.Tactical, groups: ['threshold', 'eastwalk', 'altar'] },
+  { slot: Slot.Guard, groups: ['nave-south', 'altar'] },
+  { slot: Slot.Swap, groups: ['nave-north', 'altar'] },
+];
+
+/**
+ * With nothing but the basic skill eight husks cost a newcomer two thirds of his life, six cost a third. His own body lies
+ * before the great door: the map leads him there without a word, and its strength reaches him with the pack that waits there.
+ */
+const WAKING: WakingDef = { group: 'causeway', bodies: 6, x: -12.6, z: 13.6, yaw: NORTH };
+
 export function buildMourngate(): LevelDef {
   const b = new LevelBuilder(
     {
@@ -60,7 +80,7 @@ export function buildMourngate(): LevelDef {
   dressOssuary(b);
   dressAntechamber(b);
   dressArena(b);
-  return b.build();
+  return { ...b.build(), embers: EMBERS, waking: WAKING };
 }
 
 // ---- structure --------------------------------------------------------------------------------------------------------

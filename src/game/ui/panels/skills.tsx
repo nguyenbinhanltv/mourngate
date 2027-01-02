@@ -1,16 +1,17 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Slot } from '../../core/ids';
-import { mouseFor } from '../../core/keys';
-import type { StatId } from '../../systems/items';
+import { mouseFor, SLOT_KEYS } from '../../core/keys';
+import type { Profile, StatId } from '../../systems/items';
 import { freeParagonPoints } from '../../systems/paragon';
 import {
-  SECTION_GATES, SECTION_SLOTS, SKILL_TREES, canAllocateSkill, freeSkillPoints, nodeRank, skillEdges, skillNode, skillText, spentPoints, type SkillModId, type SkillNode,
+  SECTION_GATES, SECTION_SLOTS, SKILL_TREES, canAllocateSkill, freeSkillPoints, nodeRank, pointCalls, skillEdges, skillNode, skillText, spentPoints, type SkillModId, type SkillNode,
 } from '../../systems/skill-tree';
 import { getIcon } from '../icons';
+import { NOT_BACK } from '../lead';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rule, type GlyphName } from './art';
 import { Marked, SLOT_NAMES, skillBody, skillLines, skillOf, typeName } from './skill-text';
-import { Btn, Cap, CLASSES, CloseBtn, Confirm, CUE, cx, keyFocus, SLOT_KEYS, Tabs, useKeyName } from './ui';
+import { Btn, Cap, CLASSES, CloseBtn, Confirm, CUE, cx, keyFocus, Tabs, useKeyName } from './ui';
 
 const STAT_GLYPH: Partial<Record<StatId, GlyphName>> = {
   hpPct: 'heart', maxHp: 'heart', hpRegen: 'heart', bleedDamage: 'blood', physicalDamage: 'sword', damagePct: 'swords', fireDamage: 'flame', frostDamage: 'flake', shadowDamage: 'moon', holyDamage: 'star',
@@ -27,6 +28,9 @@ const MOD_GLYPH: Readonly<Record<SkillModId, GlyphName>> = {
 const nodeGlyph = (n: SkillNode): GlyphName | null => (n.kind === 'passive' ? statGlyph(n.stat!) : n.kind === 'mod' ? MOD_GLYPH[n.id as SkillModId] : null);
 const slotIcon = (classId: number, slot: number): string => getIcon(skillOf(classId, slot)?.id ?? 'evade');
 
+/** The skill itself and not what belongs to it: one that has not come back cannot be used, whatever it has learned. */
+const isGone = (p: Profile, n: SkillNode): boolean => n.kind === 'hub' && !(p.strength & (1 << n.slot));
+
 export const count = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
 /** Full-screen frame shared by the skill tree and the Litany. */
@@ -38,7 +42,7 @@ export function TreeScreen({ active, onClose, children }: { active: 'skills' | '
       <div className="tree-bg" aria-hidden="true"><i /><i /></div>
       {children}
       <header className="topbar">
-        <Tabs label="Growth" active={active} onSelect={(id) => game.openPanel(id)} tabs={[{ id: 'skills', label: 'Skill Tree', badge: freeSkillPoints(p) > 0 }, { id: 'paragon', label: 'Litany', badge: freeParagonPoints(p) > 0 }]} />
+        <Tabs label="Growth" active={active} onSelect={(id) => game.openPanel(id)} tabs={[{ id: 'skills', label: 'Skill Tree', badge: pointCalls(p) }, { id: 'paragon', label: 'Litany', badge: freeParagonPoints(p) > 0 }]} />
         <CloseBtn onClose={onClose} />
       </header>
       <div className="classes" role="radiogroup" aria-label="Class">
@@ -168,6 +172,7 @@ function NodeTip({ node, rect }: { node: SkillNode; rect: DOMRect }): ReactNode 
         <div className="next"><Rule /><h4>Next rank</h4><p><Marked text={node.kind === 'hub' ? (k ? skillBody(classId, node.slot, rank + 1, game.stats) : skillText(node, rank + 1, level)) : skillText(node, rank + 1, level)} /></p></div>
       )}
       {why && <p className={state === 'maxed' ? 'why ok' : 'why'}>{why}</p>}
+      {isGone(game.profile, node) && <p className="why">{NOT_BACK}</p>}
       <p className="card-hints">{state === 'ok' && <span><MouseGlyph button="left" />Learn</span>}{rank > node.freeRank && <span><MouseGlyph button="right" />Refund</span>}</p>
     </div>
   );
@@ -275,13 +280,14 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
             {nodes.map((n) => {
               const rank = nodeRank(skills, n);
               const state = canAllocateSkill(p, n.id);
-              const closed = state === 'gate' && rank === n.freeRank;
+              const gone = isGone(p, n);
+              const closed = gone || (state === 'gate' && rank === n.freeRank);
               const missing = SECTION_GATES[n.section]! - spentPoints(skills, classId, n.section);
               return (
                 <button
                   key={n.id} type="button" className={cx('node', n.kind, rank > 0 && !closed && 'on', state === 'ok' && 'open', closed && 'closed', shaken === n.id && 'no')}
                   style={{ left: `calc(${wx(n)} * var(--u))`, top: `calc(${wy(n)} * var(--u))` }}
-                  aria-describedby={tip?.id === n.id ? 'node-tip' : undefined} aria-label={`${n.name}, rank ${rank} of ${n.maxRank}${reason(classId, skills, n, state) && `. ${reason(classId, skills, n, state)}`}`}
+                  aria-describedby={tip?.id === n.id ? 'node-tip' : undefined} aria-label={`${n.name}, rank ${rank} of ${n.maxRank}${reason(classId, skills, n, state) && `. ${reason(classId, skills, n, state)}`}${gone ? `. ${NOT_BACK}` : ''}`}
                   onPointerEnter={(e) => { if (!grab.current?.moved) setTip({ id: n.id, rect: e.currentTarget.getBoundingClientRect() }); }} onPointerLeave={() => setTip(null)}
                   onFocus={(e) => { if (keyFocus(e.currentTarget)) reveal(e.currentTarget, n); }} onBlur={() => setTip(null)}
                   onClick={() => learn(n)} onContextMenu={(e) => { e.preventDefault(); game.refundSkill(n.id); }}
@@ -291,7 +297,7 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
                   {n.kind !== 'passive' && <img src={slotIcon(classId, n.slot)} alt="" draggable={false} />}
                   {n.kind !== 'hub' && <Glyph name={nodeGlyph(n)!} />}
                   {n.maxRank > 1 && <span className="rank"><b>{rank}</b>/{n.maxRank}</span>}
-                  {n.kind === 'hub' && closed && missing > 0 && <span className="gate"><Glyph name="lock" />{count(missing, 'point')}</span>}
+                  {n.kind === 'hub' && closed && !gone && missing > 0 && <span className="gate"><Glyph name="lock" />{count(missing, 'point')}</span>}
                 </button>
               );
             })}
@@ -307,7 +313,7 @@ export function SkillTree({ onClose }: { onClose: () => void }): ReactNode {
             const name = skillOf(classId, slot)?.name ?? skillNode(classId, 'evade')!.name;
             const button = !game.onPad && mouseFor(game.profile.settings.mouse, SLOT_KEYS[slot]!);
             return (
-              <li key={slot} title={name}><img src={slotIcon(classId, slot)} alt={name} />{button ? <MouseGlyph button={button} /> : <Cap name={keyOf(SLOT_KEYS[slot]!) || '–'} />}</li>
+              <li key={slot} title={name} className={p.strength & (1 << slot) ? undefined : 'gone'}><img src={slotIcon(classId, slot)} alt={name} />{button ? <MouseGlyph button={button} /> : <Cap name={keyOf(SLOT_KEYS[slot]!) || '–'} />}</li>
             );
           })}</ul>
         </div>

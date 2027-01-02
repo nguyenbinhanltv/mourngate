@@ -2,6 +2,7 @@ import type { StationKind } from '@/contracts/level';
 import { BellState, ContractKind, LootKind, Rarity } from '../core/ids';
 import { clamp01, damp } from '../core/math';
 import { shapeOf, toneOf, type Print } from '../core/pad-print';
+import type { MouseButton } from '../core/keys';
 import type { IsoCam } from '../render/types';
 import { canOpenLid } from '../sim/contracts';
 import { CONTRACT, HERO } from '../sim/tuning';
@@ -30,6 +31,8 @@ const PITCH = 2.7;
 const MAX_WIDTH = 44;
 /** What the bar at the bottom covers with globes, round buttons and buffs: from the centre line to a side, and its upper edge on a screen 100 units high. */
 export const BAR_ROOM = { half: 41, top: 81 } as const;
+/** And the line that tells a new hero a key (ui/lead.ts), while it is up. */
+export const LEAD_ROOM = { half: 13, top: 74.5 } as const;
 /** What the wide banner covers: from the centre line to a side, and its lower edge. */
 const BANNER_ROOM = { half: 31, bottom: 25.5 } as const;
 /** Seconds after touchdown until the label starts, and its fade. ref: combat.md loot_timing. */
@@ -56,6 +59,8 @@ export class LootLabels {
   showAll = false;
   /** The wide banner is up: names of places keep off its words, or the first one stands behind `The ringers ask` in every level. */
   banner = false;
+  /** The line over the bar is up. */
+  lead = false;
   /** Row -> thing: loot index, or -2 - station index (the standing bells and the coffin of a contract follow the stations), or -1 free. */
   private readonly owner = new Int16Array(ROWS).fill(-1);
   /** What the row shows: kind and uid or amount of a drop, 1 for a station within reach, the nails that hold. */
@@ -243,10 +248,11 @@ export class LootLabels {
   }
 
   private keepOffBar(o: Overlay, n: number): void {
-    const edge = o.height - (100 - BAR_ROOM.top) * o.u - this.rowH / 2;
     for (let a = 0; a < n; a++) {
       const r = this.order[a]!;
-      this.low[r] = Math.abs(this.cx[r]! - o.width / 2) < BAR_ROOM.half * o.u + this.width[r]! / 2 ? edge : Infinity;
+      const aside = Math.abs(this.cx[r]! - o.width / 2) - this.width[r]! / 2;
+      const { top } = this.lead && aside < LEAD_ROOM.half * o.u ? LEAD_ROOM : BAR_ROOM;
+      this.low[r] = aside < BAR_ROOM.half * o.u ? o.height - (100 - top) * o.u - this.rowH / 2 : Infinity;
     }
   }
 
@@ -380,6 +386,57 @@ function drawPadcap(c: Ctx, label: string, x: number, y: number, w: number, h: n
     c.textBaseline = 'alphabetic';
     c.fillText(label, x, y + (label.length < 2 ? 0.58 : 0.5) * u, w - 0.7 * u);
   }
+  c.restore();
+}
+
+/** A mouse with the button lit that is meant; those under the thumb have a number. */
+export function paintMouse(c: Ctx, x: number, y: number, button: MouseButton, d: number): void {
+  const w = 1.95 * d;
+  const h = 2.0 * d;
+  const l = x - w / 2;
+  const t = y - h / 2;
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.85)';
+  c.shadowBlur = 0.35 * d;
+  c.fillStyle = '#2a2c2c';
+  c.beginPath();
+  c.roundRect(l - 0.1 * d, t - 0.1 * d, w + 0.2 * d, h + 0.2 * d, 0.45 * d);
+  c.fill();
+  c.shadowColor = 'transparent';
+  const g = c.createLinearGradient(0, t, 0, t + h);
+  g.addColorStop(0, '#8b8880');
+  g.addColorStop(1, '#55534e');
+  c.fillStyle = g;
+  c.beginPath();
+  c.roundRect(l, t, w, h, 0.38 * d);
+  c.fill();
+  const bw = w * 0.36;
+  const lit = c.createLinearGradient(0, t, 0, t + h * 0.62);
+  lit.addColorStop(0, '#f4cf4d');
+  lit.addColorStop(1, '#c8951f');
+  c.fillStyle = lit;
+  if (button === 'back' || button === 'forward') {
+    c.beginPath();
+    c.roundRect(l, t, w, h, 0.38 * d);
+    c.fill();
+    c.fillStyle = '#1b1814';
+    c.font = `bold ${1.8 * d}px ${FONT.body}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(button === 'back' ? '4' : '5', x, y + 0.08 * d);
+    c.restore();
+    return;
+  }
+  c.beginPath();
+  if (button === 'left') c.roundRect(l, t, bw, h * 0.62, [0.38 * d, 0, 0, 0.1 * d]);
+  if (button === 'right') c.roundRect(l + w - bw, t, bw, h * 0.62, [0, 0.38 * d, 0.1 * d, 0]);
+  c.fill();
+  c.fillStyle = button === 'middle' ? lit : '#2e2d2a';
+  c.beginPath();
+  c.roundRect(x - 0.17 * d, t + 0.16 * d, 0.34 * d, h * 0.42, 0.15 * d);
+  c.fill();
+  c.fillStyle = 'rgba(20,20,18,0.7)';
+  c.fillRect(l, t + h * 0.62, w, Math.max(1, 0.1 * d));
   c.restore();
 }
 

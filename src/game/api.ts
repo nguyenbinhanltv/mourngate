@@ -178,6 +178,8 @@ export interface GameApi {
   resetParagon(): void;
 
   selectClass(classId: number): void;
+  /** A new hero who does not want to wait for his skills gets them all at once. */
+  takeStrength(): void;
   startRun(opts: RunOptions): Promise<void>;
   /** Today's descent on a tier, the same for everyone that day. Only reads: call it while rendering. */
   daily(tier: number): DailyDescent;

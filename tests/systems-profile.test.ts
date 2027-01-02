@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SHAPE, GEAR_HEROES } from '@/contracts/gear';
-import { ClassId, Rarity, type RarityT } from '@/game/core/ids';
+import { ClassId, Rarity, Slot, type RarityT } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
 import {
   CRAFT, canEnshrine, canReroll, enshrine, enshrineCost, hasRelic, relicsFor, rerollAffix, rerollCost, salvageAll, salvageItem, salvageYield, upgradeCost, upgradeItem,
@@ -10,13 +10,14 @@ import { POWERS } from '@/game/systems/items-powers';
 import { EquipSlot, INVENTORY_SIZE, STASH_SIZE, type EquipSlotT, type Item, type Profile } from '@/game/systems/items';
 import { PARAGON_LEVEL, PARAGON_SIZE, PARAGON_START, allocateParagon, freeParagonPoints } from '@/game/systems/paragon';
 import {
-  PROFILE_VERSION, addItem, createProfile, equipItem, gainXp, itemAt, moveFromStash, moveToStash, passesFilter, recordBossKill, selectClass, setLootFilter, sortItems,
-  takeItem, toggleLock, unequipItem,
+  PROFILE_VERSION, addItem, createProfile, equipItem, gainXp, itemAt, moveFromStash, moveToStash, newcomer, passesFilter, recordBossKill, selectClass, setLootFilter,
+  sortItems, takeItem, toggleLock, unequipItem,
 } from '@/game/systems/profile';
 import { BACKUP_KEY, BROKEN_KEY, SAVE_KEY, createSaveStore, keepsSaves, loadProfile, parseSave, saveProfile, type StorageLike } from '@/game/systems/save';
 import { allocateSkill } from '@/game/systems/skill-tree';
 import { LEVEL_CAP, computeStats, xpForLevel } from '@/game/systems/stats-compute';
 import { createStats } from '@/game/systems/stats';
+import { FULL, WAKING } from '@/game/systems/strength';
 
 const make = (seed: number, rarity: RarityT = Rarity.Rare, slot?: EquipSlotT, classId: number = ClassId.Penitent): Item => generateItem(new Rng(seed), 20, rarity, slot, 0, classId);
 const fill = (p: Profile, n = INVENTORY_SIZE): void => {
@@ -400,7 +401,9 @@ describe('save', () => {
   });
 
   it('starts fresh without a save', () => {
-    expect(createSaveStore(new FakeStorage()).load()).toEqual(createProfile());
+    expect(createSaveStore(new FakeStorage()).load()).toEqual(newcomer());
+    // He wakes without most of his skills. Everywhere else a new profile is that of a whole hero: bots, tests and tools.
+    expect([newcomer().strength, createProfile().strength]).toEqual([WAKING, FULL]);
   });
 
   it('falls back to the last good save and keeps the broken one', () => {
@@ -436,11 +439,11 @@ describe('save', () => {
     blocked.blocked = true;
     for (const storage of [blocked, null]) {
       const memory = createSaveStore(storage);
-      expect(memory.load()).toEqual(createProfile());
+      expect(memory.load()).toEqual(newcomer());
       expect(memory.save(p)).toBe(false);
       expect(memory.load()).toEqual(p);
       memory.clear();
-      expect(memory.load()).toEqual(createProfile());
+      expect(memory.load()).toEqual(newcomer());
     }
   });
 
@@ -475,6 +478,21 @@ describe('save', () => {
     expect(loaded.skills).toEqual([{}, { basic: 2 }]);
     expect(loaded.paragon).toEqual([[], [PARAGON_START - PARAGON_SIZE]]);
     computeStats(loaded, createStats());
+  });
+
+  it('never takes a skill from somebody who has played before', () => {
+    const fresh = createProfile();
+    const strengthOf = (strength: unknown, over: Partial<Profile> = {}): number => parseSave(JSON.stringify({ ...fresh, ...over, strength }))!.strength;
+    // From before there was such a thing, and everything that cannot be meant.
+    for (const v of [undefined, null, 'all', '193', -1, 256, 193.5, FULL]) expect(strengthOf(v), String(v)).toBe(FULL);
+    // Half way: what the file says, and never without what nobody can take from him.
+    expect(strengthOf(WAKING)).toBe(WAKING);
+    expect(strengthOf(WAKING | (1 << Slot.Core), { level: 3, history: lived().history })).toBe(WAKING | (1 << Slot.Core));
+    expect(strengthOf(1 << Slot.Core)).toBe(WAKING | (1 << Slot.Core));
+    expect(strengthOf(0)).toBe(WAKING);
+    expect(strengthOf(0, { level: 2 })).toBe(FULL);
+    const run = { day: '2027-01-02', kind: 'campaign', tier: 0, classId: 0, victory: false, time: 60, kills: 9, wave: 0, bestHit: 40, daily: false } as const;
+    expect(strengthOf(0, { history: [run] })).toBe(FULL);
   });
 
   it('repairs hostile fields one by one', () => {
