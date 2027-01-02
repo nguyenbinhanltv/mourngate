@@ -20,7 +20,8 @@ import { Globe, GLOBE, paintGlobeRing, paintHound, paintRinger, RESOURCE_NAMES }
 import { css, FONT, frameTint, HUD_LIGHT, iconCanvas, makeCanvas, noise2, Relief, type Ctx, type Rgb } from './icons';
 import { MessageLog } from './log';
 import { Look } from './look';
-import { capWidth, drawCap, LootLabels, PickupTray } from './loot-labels';
+import { Lead, NOT_BACK } from './lead';
+import { capWidth, drawCap, LootLabels, paintMouse, PickupTray } from './loot-labels';
 import { SidePanel } from './minimap';
 import { Frame, Nameplates, Overlay, TopBar } from './nameplates';
 import { TallyPanel } from './tally';
@@ -105,8 +106,6 @@ const CALM = 0.6;
 /** Metres around the anvil and the reliquary that count as the camp, unless an enemy is this close. */
 const CAMP = 9;
 const DANGER = 14;
-/** What he is told about a skill that he lacks, on the bar and in the tree. */
-export const NOT_BACK = 'It has not come back yet';
 const SMALL = Array.from({ length: 100 }, (_, i) => String(i));
 
 /** The hero stands by the anvil or the reliquary, and no enemy is close. */
@@ -142,6 +141,7 @@ class HudView implements Hud {
   private readonly labels = new LootLabels(this.look);
   private readonly text = new CombatText();
   private readonly bar: ActionBar;
+  private readonly lead: Lead;
   private readonly top: TopBar;
   private readonly side: SidePanel;
   private readonly tally: TallyPanel;
@@ -171,6 +171,7 @@ class HudView implements Hud {
     this.top = new TopBar(this.el, this.look);
     this.tray = new PickupTray(this.el);
     this.bar = new ActionBar(this.el, api, this.look, () => this.toggleMap());
+    this.lead = new Lead(this.el, api, this.look);
     this.toasts = new Toasts(this.el);
     this.log = new MessageLog(this.el);
     // Everything a canvas shows that matters is also there as text.
@@ -203,6 +204,7 @@ class HudView implements Hud {
     if (this.api.profile.settings.damageNumbers) this.text.onEvents(w);
     this.toasts.onEvents(w, this.api.profile.level);
     this.log.onEvents(w, this.api.profile.level);
+    this.lead.onEvents(w);
     const q = w.events;
     for (let i = 0; i < q.count; i++) {
       const e = q.items[i]!;
@@ -230,6 +232,7 @@ class HudView implements Hud {
     this.tray.clear();
     this.campT = 0;
     this.bar.reset();
+    this.lead.enter(w);
     this.top.reset();
   }
 
@@ -278,6 +281,7 @@ class HudView implements Hud {
     this.lastHitT += dt;
     this.top.update(w, this.focus(w), dt);
     this.bar.update(w, dt, this.inCamp(w, dt));
+    this.lead.update(w, dt);
     this.side.update(w, dt, alpha);
     this.tally.update(w, dt);
     this.tray.update(dt);
@@ -323,6 +327,7 @@ class HudView implements Hud {
     this.labels.resize(f.d);
     this.text.resize(f.d, this.look.numberScale);
     this.bar.resize(f);
+    this.lead.resize(f.d);
     this.top.resize(f);
     this.side.resize(f);
     this.toasts.resize(f.d);
@@ -338,6 +343,7 @@ class HudView implements Hud {
     this.text.resize(this.frame.d, this.look.numberScale);
     if (moved) {
       this.bar.relabel();
+      this.lead.relabel();
       this.labels.relabel();
     }
     this.top.recolor();
@@ -1109,44 +1115,6 @@ function paintTray(c: Ctx, x: (v: number) => number, y: (v: number) => number, d
   c.translate(x(TRAY.x + 1.5), y(TRAY.bottom - 0.9));
   c.scale(-1, 1);
   c.drawImage(spike, 0, 0);
-  c.restore();
-}
-
-function paintMouse(c: Ctx, x: number, y: number, side: 'left' | 'right', d: number): void {
-  const w = 1.95 * d;
-  const h = 2.0 * d;
-  const l = x - w / 2;
-  const t = y - h / 2;
-  c.save();
-  c.shadowColor = 'rgba(0,0,0,0.85)';
-  c.shadowBlur = 0.35 * d;
-  c.fillStyle = '#2a2c2c';
-  c.beginPath();
-  c.roundRect(l - 0.1 * d, t - 0.1 * d, w + 0.2 * d, h + 0.2 * d, 0.45 * d);
-  c.fill();
-  c.shadowColor = 'transparent';
-  const g = c.createLinearGradient(0, t, 0, t + h);
-  g.addColorStop(0, '#8b8880');
-  g.addColorStop(1, '#55534e');
-  c.fillStyle = g;
-  c.beginPath();
-  c.roundRect(l, t, w, h, 0.38 * d);
-  c.fill();
-  const bw = w * 0.36;
-  const lit = c.createLinearGradient(0, t, 0, t + h * 0.62);
-  lit.addColorStop(0, '#f4cf4d');
-  lit.addColorStop(1, '#c8951f');
-  c.fillStyle = lit;
-  c.beginPath();
-  if (side === 'left') c.roundRect(l, t, bw, h * 0.62, [0.38 * d, 0, 0, 0.1 * d]);
-  else c.roundRect(l + w - bw, t, bw, h * 0.62, [0, 0.38 * d, 0.1 * d, 0]);
-  c.fill();
-  c.fillStyle = '#2e2d2a';
-  c.beginPath();
-  c.roundRect(x - 0.17 * d, t + 0.16 * d, 0.34 * d, h * 0.42, 0.15 * d);
-  c.fill();
-  c.fillStyle = 'rgba(20,20,18,0.7)';
-  c.fillRect(l, t + h * 0.62, w, Math.max(1, 0.1 * d));
   c.restore();
 }
 

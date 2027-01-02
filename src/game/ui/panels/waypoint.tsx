@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { DailyDescent, Place, RunOptions } from '../../api';
 import { page } from '../../core/portal';
 import { Rng } from '../../core/rng';
+import { FULL } from '../../systems/strength';
 import { TIERS, dungeonAffixesOf, isTierUnlocked, monsterLevel, rollDungeonAffixes, type DungeonAffixDef, type DungeonAffixId } from '../../systems/tiers';
 import { STATION_NAMES } from '../loot-labels';
 import { useGame } from '../use-game';
@@ -77,6 +78,7 @@ function Roads(): ReactNode {
         <div className="road">
           <h3>{road.name}</h3>
           <p>{road.text}</p>
+          {id !== 'campaign' && p.strength !== FULL && <p className="record">This road gives you all your skills back.</p>}
           {id === 'bossrush' && <p className="record">Best time <b>{p.bestBossRush > 0 ? clock(p.bestBossRush) : 'none yet'}</b></p>}
           {id === 'waves' && <p className="record">Longest vigil <b>{p.bestWave > 0 ? `wave ${p.bestWave}` : 'none yet'}</b></p>}
           {dead && <p className="record"><span>Your own dead lies there since {id === 'waves' ? 'wave' : 'round'} {dead.wave}</span><span><b><Payment ash={dead.ash} sigils={0} /></b></span></p>}

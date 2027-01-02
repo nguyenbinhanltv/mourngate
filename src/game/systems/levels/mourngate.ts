@@ -1,4 +1,4 @@
-import type { EmberDef, LevelDef } from '@/contracts/level';
+import type { EmberDef, LevelDef, WakingDef } from '@/contracts/level';
 import { BreakableKind, EnemyType, Slot, Tier } from '../../core/ids';
 import { ARENA_RIMS, DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pillarBay, rubbleHeap } from './builder';
 
@@ -46,6 +46,12 @@ const EMBERS: readonly EmberDef[] = [
   { slot: Slot.Swap, groups: ['nave-north', 'altar'] },
 ];
 
+/**
+ * With nothing but the basic skill eight husks cost a newcomer two thirds of his life, six cost a third. His own body lies
+ * before the great door: the map leads him there without a word, and its strength reaches him with the pack that waits there.
+ */
+const WAKING: WakingDef = { group: 'causeway', bodies: 6, x: -12.6, z: 13.6, yaw: NORTH };
+
 export function buildMourngate(): LevelDef {
   const b = new LevelBuilder(
     {
@@ -74,7 +80,7 @@ export function buildMourngate(): LevelDef {
   dressOssuary(b);
   dressAntechamber(b);
   dressArena(b);
-  return { ...b.build(), embers: EMBERS };
+  return { ...b.build(), embers: EMBERS, waking: WAKING };
 }
 
 // ---- structure --------------------------------------------------------------------------------------------------------

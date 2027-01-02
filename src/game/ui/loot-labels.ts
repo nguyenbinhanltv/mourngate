@@ -368,6 +368,44 @@ function drawPadcap(c: Ctx, label: string, x: number, y: number, w: number, h: n
   c.restore();
 }
 
+export function paintMouse(c: Ctx, x: number, y: number, side: 'left' | 'right', d: number): void {
+  const w = 1.95 * d;
+  const h = 2.0 * d;
+  const l = x - w / 2;
+  const t = y - h / 2;
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.85)';
+  c.shadowBlur = 0.35 * d;
+  c.fillStyle = '#2a2c2c';
+  c.beginPath();
+  c.roundRect(l - 0.1 * d, t - 0.1 * d, w + 0.2 * d, h + 0.2 * d, 0.45 * d);
+  c.fill();
+  c.shadowColor = 'transparent';
+  const g = c.createLinearGradient(0, t, 0, t + h);
+  g.addColorStop(0, '#8b8880');
+  g.addColorStop(1, '#55534e');
+  c.fillStyle = g;
+  c.beginPath();
+  c.roundRect(l, t, w, h, 0.38 * d);
+  c.fill();
+  const bw = w * 0.36;
+  const lit = c.createLinearGradient(0, t, 0, t + h * 0.62);
+  lit.addColorStop(0, '#f4cf4d');
+  lit.addColorStop(1, '#c8951f');
+  c.fillStyle = lit;
+  c.beginPath();
+  if (side === 'left') c.roundRect(l, t, bw, h * 0.62, [0.38 * d, 0, 0, 0.1 * d]);
+  else c.roundRect(l + w - bw, t, bw, h * 0.62, [0, 0.38 * d, 0.1 * d, 0]);
+  c.fill();
+  c.fillStyle = '#2e2d2a';
+  c.beginPath();
+  c.roundRect(x - 0.17 * d, t + 0.16 * d, 0.34 * d, h * 0.42, 0.15 * d);
+  c.fill();
+  c.fillStyle = 'rgba(20,20,18,0.7)';
+  c.fillRect(l, t + h * 0.62, w, Math.max(1, 0.1 * d));
+  c.restore();
+}
+
 /** Grey cap with a dark bold letter, centred on x, y. */
 export function drawKeycap(c: Ctx, label: string, x: number, y: number, w: number, h: number, u: number): void {
   const l = x - w / 2;

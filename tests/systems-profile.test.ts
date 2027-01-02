@@ -10,8 +10,8 @@ import { POWERS } from '@/game/systems/items-powers';
 import { EquipSlot, INVENTORY_SIZE, STASH_SIZE, type EquipSlotT, type Item, type Profile } from '@/game/systems/items';
 import { PARAGON_LEVEL, PARAGON_SIZE, PARAGON_START, allocateParagon, freeParagonPoints } from '@/game/systems/paragon';
 import {
-  PROFILE_VERSION, addItem, createProfile, equipItem, gainXp, itemAt, moveFromStash, moveToStash, passesFilter, recordBossKill, selectClass, setLootFilter, sortItems,
-  takeItem, toggleLock, unequipItem,
+  PROFILE_VERSION, addItem, createProfile, equipItem, gainXp, itemAt, moveFromStash, moveToStash, newcomer, passesFilter, recordBossKill, selectClass, setLootFilter,
+  sortItems, takeItem, toggleLock, unequipItem,
 } from '@/game/systems/profile';
 import { BACKUP_KEY, BROKEN_KEY, SAVE_KEY, createSaveStore, keepsSaves, loadProfile, parseSave, saveProfile, type StorageLike } from '@/game/systems/save';
 import { allocateSkill } from '@/game/systems/skill-tree';
@@ -401,7 +401,9 @@ describe('save', () => {
   });
 
   it('starts fresh without a save', () => {
-    expect(createSaveStore(new FakeStorage()).load()).toEqual(createProfile());
+    expect(createSaveStore(new FakeStorage()).load()).toEqual(newcomer());
+    // He wakes without most of his skills. Everywhere else a new profile is that of a whole hero: bots, tests and tools.
+    expect([newcomer().strength, createProfile().strength]).toEqual([WAKING, FULL]);
   });
 
   it('falls back to the last good save and keeps the broken one', () => {
@@ -437,11 +439,11 @@ describe('save', () => {
     blocked.blocked = true;
     for (const storage of [blocked, null]) {
       const memory = createSaveStore(storage);
-      expect(memory.load()).toEqual(createProfile());
+      expect(memory.load()).toEqual(newcomer());
       expect(memory.save(p)).toBe(false);
       expect(memory.load()).toEqual(p);
       memory.clear();
-      expect(memory.load()).toEqual(createProfile());
+      expect(memory.load()).toEqual(newcomer());
     }
   });
 

@@ -1,9 +1,10 @@
 import type { LevelDef } from '@/contracts/level';
 import { Ev } from '../core/events';
-import { SLOT_COUNT } from '../core/ids';
+import { Slot, SLOT_COUNT } from '../core/ids';
 import { FULL } from '../systems/strength';
 import { skillCost } from './combat';
 import { GroupState } from './director';
+import { layFallen } from './fallen';
 import { WAKE } from './tuning';
 import type { World } from './world';
 
@@ -36,6 +37,20 @@ export function createWaking({ embers = [], spawns }: LevelDef): WakingState {
   for (const { slot, groups } of embers) for (const id of groups) brings[groupOf(id)]! |= 1 << slot;
   return { flames: Uint8Array.from(embers, (e) => groupOf(e.groups[0]!)), brings, due: 0, from: new Uint8Array(SLOT_COUNT), slot: -1, x: 0, z: 0, t: 0, freeAt: 0 };
 }
+
+/** Before a campaign begins: he has the skills of `strength`, and while he lacks some the beginning is softer. `first`: he has done nothing yet. */
+export function wake(w: World, strength: number, first: boolean): void {
+  w.hero.skills = strength;
+  if (strength === FULL) return;
+  ease(w);
+  const { waking, spawns } = w.level;
+  if (!waking) return;
+  const g = spawns.findIndex((s) => s.id === waking.group);
+  w.director.groupSize[g] = Math.min(w.director.groupSize[g]!, waking.bodies);
+  if (first) layFallen(w, { x: waking.x, z: waking.z, yaw: waking.yaw, classId: w.hero.classId, wave: 0, ash: 0 });
+}
+/** He is not told. */
+const ease = (w: World): void => void (w.director.enemyDamage = w.hero.skills & (1 << Slot.Tactical) ? 1 : WAKE.blows);
 
 /** After the director, and only while he lacks something. */
 export function stepWaking(w: World, dt: number): void {
@@ -76,6 +91,7 @@ function arrive(w: World): void {
   const h = w.hero;
   const { slot } = s;
   h.skills |= 1 << slot;
+  ease(w);
   h.charges[slot] = h.chargesMax[slot]!;
   h.cooldown[slot] = 0;
   h.resource = Math.max(h.resource, Math.min(w.stats.maxResource, skillCost(w, slot)));
@@ -87,6 +103,7 @@ function arrive(w: World): void {
 /** Everything at once, for whoever does not want to wait. */
 export function giveAll(w: World): void {
   w.hero.skills = FULL;
+  ease(w);
   w.waking.due = 0;
   w.waking.slot = -1;
 }

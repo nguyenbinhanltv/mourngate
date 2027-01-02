@@ -6,6 +6,7 @@ import { ChestState } from './sim/director';
 import { layFallen } from './sim/fallen';
 import { dropGold, dropLoot, layDown } from './sim/loot';
 import { FALLEN } from './sim/tuning';
+import { wake } from './sim/waking';
 import type { World } from './sim/world';
 import { clearDaily, dailyBest, dailyReward } from './systems/daily';
 import type { Profile, RunBest } from './systems/items';
@@ -56,6 +57,7 @@ export class RunRules {
     this.road = kind === 'yard' ? null : kind;
     this.before = daily ? { time: dailyBest(p, daily, tier), wave: 0 } : this.road ? { ...p.bests[this.road][tier]! } : { time: 0, wave: 0 };
     this.refreshBag();
+    if (kind === 'campaign') wake(w, p.strength, p.level === 1 && p.xp === 0);
     const was = this.road && p.fallen[this.road];
     if (!was) return;
     layFallen(w, was);

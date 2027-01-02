@@ -9,7 +9,7 @@ import { affixOf, baseOf } from './item-gen';
 import { POWERS } from './items-powers';
 import { EQUIP_SLOT_COUNT, INVENTORY_SIZE, STASH_SIZE, type Item, type ItemAffix, type Profile, type StatId } from './items';
 import { validateParagon } from './paragon';
-import { CLASS_COUNT, PROFILE_VERSION, RUN_KINDS, canEquip, createProfile } from './profile';
+import { CLASS_COUNT, PROFILE_VERSION, RUN_KINDS, canEquip, createProfile, newcomer } from './profile';
 import { totalSkillPoints, validateSkills } from './skill-tree';
 import { LEVEL_CAP, xpForLevel } from './stats-compute';
 import { readStrength } from './strength';
@@ -277,6 +277,8 @@ export function createSaveStore(storage: StorageLike | null): SaveStore {
       }
       if (text !== null) write(BROKEN_KEY, text);
       const backup = read(BACKUP_KEY);
+      if (text === null && backup === null) return newcomer();
+      // Whoever had a save that cannot be read has lost enough: he keeps his skills.
       return (backup === null ? null : parseSave(backup)) ?? createProfile();
     },
     save(p) {

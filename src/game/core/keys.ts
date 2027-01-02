@@ -1,3 +1,5 @@
+import { Slot } from './ids';
+
 /**
  * Which key and which button of a gamepad does what. The player may put every action on another one (ui/panels/settings.tsx);
  * the save keeps only what differs from the game's own. Keys are places on the keyboard (`KeyboardEvent.code`), so W A S D stays one block on
@@ -8,6 +10,10 @@ export const ACTIONS = [
   'interact', 'labels', 'map', 'character', 'skills', 'paragon', 'help',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
+/** What the key of each skill slot does; with a mouse in the hand the first two belong to it. */
+export const SLOT_KEYS: Readonly<Record<number, Action>> = {
+  [Slot.Basic]: 'basic', [Slot.Core]: 'core', [Slot.Tactical]: 'tactical', [Slot.Guard]: 'guard', [Slot.Ultimate]: 'ultimate', [Slot.Swap]: 'swap', [Slot.Evade]: 'evade', [Slot.Potion]: 'potion',
+};
 /** What the player changed, on the keyboard or on the gamepad. '' = no key, no button. */
 export type KeyMap = Readonly<Partial<Record<Action, string>>>;
 

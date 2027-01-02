@@ -96,6 +96,7 @@
 .assign ul { display: flex; gap: calc(1.1 * var(--u)); padding-top: calc(0.5 * var(--u)); }
 .assign li { display: grid; justify-items: center; gap: calc(0.5 * var(--u)); width: calc(5.4 * var(--u)); }
 .assign img { width: calc(4.9 * var(--u)); height: calc(4.9 * var(--u)); box-shadow: 0 0 0 1px #000, 0 0 0 2px #56615f; }
+.assign .gone { opacity: 0.35; }
 .assign .key { min-width: calc(1.9 * var(--u)); height: calc(1.9 * var(--u)); font-size: calc(1.35 * var(--u)); }
 .assign .mouse { height: calc(1.9 * var(--u)); }
 .bottombar { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; height: calc(5 * var(--u)); display: flex; align-items: center; justify-content: center; background: linear-gradient(rgb(18 22 23 / 0.95), rgb(8 10 11 / 0.98)); border-top: 1px solid #333d3f; box-shadow: 0 -1px 0 #000; }

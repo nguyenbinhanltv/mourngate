@@ -4,7 +4,7 @@ import { ANY_CLASS, baseOf, plainItem } from './item-gen';
 import { EQUIP_SLOT_COUNT, INVENTORY_SIZE, STASH_SIZE, type EquipSlotT, type Item, type Profile, type RunBest } from './items';
 import { PARAGON_LEVEL } from './paragon';
 import { LEVEL_CAP, itemPower, xpForLevel } from './stats-compute';
-import { FULL } from './strength';
+import { FULL, WAKING } from './strength';
 import { TIER_COUNT, unlockNextTier } from './tiers';
 
 /** Bump together with a new entry in save.ts MIGRATIONS. */
@@ -51,6 +51,8 @@ export function createProfile(name = 'Pilgrim'): Profile {
   }
   return p;
 }
+/** Somebody who has never been here: he wakes without most of his skills. Everywhere else a profile is that of a whole hero. */
+export const newcomer = (): Profile => ({ ...createProfile(), strength: WAKING });
 
 export function canEquip(classId: number, it: Item): boolean {
   const b = baseOf(it.base);

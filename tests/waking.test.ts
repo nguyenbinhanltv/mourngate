@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { ClassId, Slot } from '@/game/core/ids';
+import type { RunKind } from '@/game/api';
+import { ClassId, FallenState, Slot } from '@/game/core/ids';
 import { createWorld } from '@/game/sim/create';
 import { GroupState } from '@/game/sim/director';
 import { changeClass, Denied, placeHero, resetHero, respawnHero } from '@/game/sim/hero';
 import { damageHero } from '@/game/sim/combat';
-import { nearestOpen } from '@/game/sim/nav';
+import { isOpen, nearestOpen } from '@/game/sim/nav';
 import { stepWorld } from '@/game/sim/step';
 import { HERO, WAKE } from '@/game/sim/tuning';
 import { giveAll } from '@/game/sim/waking';
 import { createInput, type World } from '@/game/sim/world';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
-import { createProfile } from '@/game/systems/profile';
+import type { Profile } from '@/game/systems/items';
+import { newcomer } from '@/game/systems/profile';
 import { createStats } from '@/game/systems/stats';
 import { FULL, WAKING } from '@/game/systems/strength';
 import { arena, dummy } from './sim-arena';
@@ -148,10 +150,55 @@ describe('the flames of Mourngate', () => {
   });
 });
 
+describe('the softer beginning', () => {
+  const start = (profile: Partial<Profile> = {}, kind: RunKind = 'campaign', classId: number = ClassId.Penitent): Play =>
+    new Play({ kind, classId, profile: { ...newcomer(), ...profile } });
+  const causeway = level.spawns.findIndex((g) => g.id === 'causeway');
+  const bodies = (p: Play): number => p.w.director.groupSize[causeway]!;
+
+  it('has fewer dead on the causeway, and they strike softer until he can gather them', () => {
+    const p = start();
+    expect([bodies(p), p.w.director.enemyDamage]).toEqual([6, WAKE.blows]);
+    p.until((w) => w.director.groupState[causeway] === GroupState.Awake, 30);
+    expect(p.w.director.groupAlive[causeway]).toBe(6);
+    expect(p.until((w) => (w.hero.skills & (1 << Slot.Tactical)) !== 0, 300, (w) => { if (!(w.hero.skills & (1 << Slot.Tactical))) expect(w.director.enemyDamage).toBe(WAKE.blows); })).toBe(true);
+    expect(p.w.director.enemyDamage).toBe(1);
+    const half = start({ strength: WAKING | (1 << Slot.Tactical) });
+    expect([bodies(half), half.w.director.enemyDamage]).toEqual([6, 1]);
+    const taken = start();
+    giveAll(taken.w);
+    expect(taken.w.director.enemyDamage).toBe(1);
+  });
+
+  it('is not there for a whole hero, nor on another road', () => {
+    const whole = start({ strength: FULL });
+    expect([bodies(whole), whole.w.director.enemyDamage, whole.w.fallen.state]).toEqual([8, 1, FallenState.None]);
+    // Another road never finds him without his skills (Game.startRun), and the rules would not take them from him either.
+    const other = start({}, 'dungeon');
+    expect([other.w.hero.skills, other.w.director.enemyDamage, other.w.fallen.state]).toEqual([FULL, 1, FallenState.None]);
+  });
+
+  it('lays his own body before the great door, once, where he can walk to it', () => {
+    for (const classId of CLASSES) {
+      const { w } = start({}, 'campaign', classId);
+      const { x, z } = level.waking!;
+      expect(w.fallen).toMatchObject({ state: FallenState.Lies, x, z, classId, wave: 0, ash: 0 });
+      expect(isOpen(w.nav, x, z, HERO.radius)).toBe(true);
+      w.debug.god = true;
+      placeHero(w, x, z, 0);
+      const said: number[] = [];
+      for (let i = 0; i < 5; i++) { stepWorld(w, createInput(), FIXED_DT); for (let k = 0; k < w.events.count; k++) if (w.events.items[k]!.type === Ev.Fallen) said.push(w.events.items[k]!.a); w.events.clear(); }
+      expect(said).toEqual([classId]);
+      expect(w.hero.barrier).toBeGreaterThan(0);
+    }
+    for (const lived of [{ xp: 4 }, { level: 2 }, { strength: WAKING | (1 << Slot.Core), xp: 30 }]) expect(start(lived).w.fallen.state, JSON.stringify(lived)).toBe(FallenState.None);
+  });
+});
+
 describe('the bot, woken with three skills', () => {
   /** One campaign until `done`: when each skill came, and every refusal. */
   const run = (classId: number, seed: number, done: (p: Play) => boolean): { p: Play; came: [slot: number, at: number][]; refused: number; altar: number } => {
-    const p = new Play({ classId, seed, profile: { ...createProfile(), strength: WAKING } });
+    const p = new Play({ classId, seed, profile: newcomer() });
     const altar = level.spawns.findIndex((g) => g.id === 'altar');
     const out = { p, came: [] as [number, number][], refused: 0, altar: Infinity };
     let mask = p.w.hero.skills;

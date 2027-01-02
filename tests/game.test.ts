@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LevelDef } from '@/contracts/level';
 import type { PanelId, RunOptions } from '@/game/api';
-import { ClassId, Rarity, Slot } from '@/game/core/ids';
+import { ClassId, FallenState, Rarity, Slot } from '@/game/core/ids';
 import type { Hotkey } from '@/game/core/input';
 import { Rng } from '@/game/core/rng';
 import { Game } from '@/game/game';
@@ -16,6 +16,7 @@ import { generateItem } from '@/game/systems/item-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { createProfile } from '@/game/systems/profile';
 import { computeStats } from '@/game/systems/stats-compute';
+import { FULL, WAKING } from '@/game/systems/strength';
 
 /** What the tests reach of the class beyond its public face. */
 interface Inside {
@@ -265,6 +266,57 @@ describe('a save out of a file', () => {
     expect(game.world!.hero.classId).toBe(ClassId.Rimebinder);
     expect(game.world!.stats).toBe(game.stats);
     expect(wear).toHaveBeenLastCalledWith(other.equipped[ClassId.Rimebinder]);
+  });
+});
+
+describe('a hero who woke without his skills', () => {
+  const half = WAKING | (1 << Slot.Core);
+  const woken = async (strength: number): Promise<void> => {
+    allowBuilding();
+    game.profile.strength = strength;
+    await game.startRun({ kind: 'campaign', tier: 0 });
+  };
+
+  it('is somebody new, also after the saved game was erased', async () => {
+    await woken(FULL);
+    game.resetSave();
+    await vi.waitFor(() => expect(game.panel).toBe('title'));
+    expect([game.profile.strength, game.world!.hero.skills]).toEqual([WAKING, WAKING]);
+    // The body before the door is that of the hero he chooses at the title.
+    expect(game.world!.fallen).toMatchObject({ state: FallenState.Lies, classId: ClassId.Penitent });
+    game.selectClass(ClassId.Rimebinder);
+    expect(game.world!.fallen.classId).toBe(ClassId.Rimebinder);
+  });
+
+  it('gets everything back on every other road, the practice yard too, and for good', async () => {
+    for (const kind of ['dungeon', 'waves', 'bossrush', 'yard'] as const) {
+      await woken(half);
+      expect(game.world!.hero.skills, kind).toBe(half);
+      await game.startRun({ kind, tier: 0 });
+      expect([game.profile.strength, game.world!.hero.skills], kind).toEqual([FULL, FULL]);
+      await game.startRun({ kind: 'campaign', tier: 0 });
+      expect([game.profile.strength, game.world!.hero.skills, game.world!.director.enemyDamage], kind).toEqual([FULL, FULL, 1]);
+    }
+  });
+
+  it('keeps what has come back when he changes his class in the middle', async () => {
+    await woken(half);
+    game.openPanel(null);
+    seconds(0.2);
+    game.selectClass(ClassId.Rimebinder);
+    expect([game.profile.strength, game.world!.hero.skills]).toEqual([half, half]);
+  });
+
+  it('can take them all at once, which is saved and told to whoever counts', async () => {
+    await woken(half);
+    const note = vi.fn();
+    game.count = { note, frame: () => {} } as unknown as Game['count'];
+    saves = 0;
+    game.takeStrength();
+    expect([game.profile.strength, game.world!.hero.skills, game.world!.director.enemyDamage, saves]).toEqual([FULL, FULL, 1, 1]);
+    expect(note.mock.calls).toEqual([['waking', 'taken']]);
+    game.takeStrength();
+    expect([saves, note.mock.calls.length]).toEqual([1, 1]);
   });
 });
 

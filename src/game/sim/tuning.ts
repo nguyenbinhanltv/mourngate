@@ -1038,8 +1038,12 @@ export const BELL = {
   far: { radius: 3.2, amount: 2.5, least: 0.4, from: 5, full: 8.5, sameBlow: 0.3, knock: 1, delay: 0.1, every: 0.4 },
 } as const;
 
-/** How the skills of a new hero come back (sim/waking.ts): seconds of a flight, and seconds between one that has come and the next. */
-export const WAKE = { flight: 0.6, gap: 6 } as const;
+/**
+ * How a new hero wakes (sim/waking.ts): seconds in which a skill flies to him, seconds between one that has come and the
+ * next, and the share of every blow that he takes until he has the tactical one to answer with. Should people fall much
+ * more often than the bot, lower `blows` before anything else.
+ */
+export const WAKE = { flight: 0.6, gap: 6, blows: 0.75 } as const;
 
 /** The hero's own dead (sim/fallen.ts). `barrier`: share of his life, `blessing`: seconds of BuffId.Shrine. `ash`: most that a body of an earlier run holds, one per wave. */
 export const FALLEN = { reach: 1.3, barrier: 0.3, barrierSeconds: 8, blessing: 12, ash: 20 } as const;
