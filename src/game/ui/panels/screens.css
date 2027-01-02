@@ -155,7 +155,7 @@
 .mg .pick button.key:hover { filter: brightness(1.2); }
 .mg .pick button.none { color: #a9a396; background: none; box-shadow: inset 0 0 0 1px #4b5455; }
 .mg .pick button.pad { padding: 0 calc(0.7 * var(--u)); font: 400 calc(1.55 * var(--u)) / 1 var(--f-body); background: #1c2122; border: 0; cursor: var(--cursor-use); }
-.pick button.pad:where(:not([data-tone='a'], [data-tone='b'], [data-tone='x'], [data-tone='y'])) { color: #c9c3b8; }
+.pick button.pad { color: #c9c3b8; }
 .mg .pick button.pad:hover { filter: brightness(1.4); }
 .mg .pick button.open { color: #fff2ec; background: linear-gradient(#b31612, #6a0d0c); box-shadow: inset 0 0 0 1px #d4584a; }
 .controls-foot { display: flex; align-items: center; gap: calc(1 * var(--u)); height: calc(4.6 * var(--u)); border-top: 1px solid #1d2325; }

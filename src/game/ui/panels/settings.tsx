@@ -2,14 +2,19 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { GameSettings } from '../../api';
 import { Rarity, RARITY_NAMES } from '../../core/ids';
 import { ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, PAD_ACTIONS, type Action, type KeyMap } from '../../core/keys';
+import { printOn, toneOf, type Print } from '../../core/pad-print';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rail } from './art';
 import { Preview } from './preview';
-import { Btn, Choice, CloseBtn, Confirm, CUE, cx, Key, PadKey, Slider, Strip, Tabs, Toggle, useEscape, usePadAnswer } from './ui';
+import { Btn, Choice, CloseBtn, Confirm, CUE, cx, Key, PadKey, PadSign, Slider, Strip, Tabs, Toggle, useEscape, usePadAnswer } from './ui';
 
 const QUALITY = [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const;
 const FILTER = [[Rarity.Common, 'Everything'], [Rarity.Magic, RARITY_NAMES[Rarity.Magic]], [Rarity.Rare, RARITY_NAMES[Rarity.Rare]], [Rarity.Legendary, RARITY_NAMES[Rarity.Legendary]]] as const;
 const WARNINGS = [['ember', 'Ember'], ['clear', 'Yellow and blue']] as const;
+/** The four buttons under the right thumb tell the three kinds apart: the lowest, the right, the left and the upper one. */
+const PRINT = [
+  ['auto', 'Auto'], ['xbox', 'A B X Y'], ['playstation', ['Cross', 'Circle', 'Square', 'Triangle'].map((s) => <PadSign key={s} label={s} />)], ['nintendo', 'B A Y X'],
+] as const;
 const WALK = ['up', 'left', 'down', 'right'] as const;
 const BACKEND = { webgpu: 'WebGPU', webgl2: 'WebGL 2', pending: 'starting' } as const;
 
@@ -31,6 +36,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Toggle label={`Move with ${WALK.map((a) => keyName(keyFor(s.keys, a)) || '–').join(' ')}`} hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
         <Toggle label="Attack with one press" hint={s.wasd ? 'The basic skill goes on by itself. The next press ends it.' : 'One click on an enemy is enough. The next click ends it.'} value={s.attackStays} onChange={(attackStays) => set({ attackStays })} />
         <Toggle label="Loot names with one press" hint="They stay until the next press." value={s.namesStay} onChange={(namesStay) => set({ namesStay })} />
+        <Choice label="Gamepad" value={s.padPrint} options={PRINT} onChange={(padPrint) => set({ padPrint })} />
         <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
         <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]} · <a href="/licenses.md" target="_blank" rel="noopener" title="Opens in a new tab">Licences</a></small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
       </div>
@@ -124,9 +130,9 @@ const controls = ({ wasd, attackStays, namesStay }: GameSettings, pick: (action:
 const HOW = 'Choose a key or a button to change it.';
 type Device = 'keys' | 'pad';
 /** How each of the two is changed and what it is called. */
-const DEVICES: Readonly<Record<Device, { bind: typeof bind; place: (map: KeyMap, action: Action) => string; name: (place: string) => string; none: string }>> = {
+const DEVICES: Readonly<Record<Device, { bind: typeof bind; place: (map: KeyMap, action: Action) => string; name: (place: string, print: Print) => string; none: string }>> = {
   keys: { bind, place: keyFor, name: keyName, none: 'no key' },
-  pad: { bind: bindButton, place: buttonFor, name: (button) => button, none: 'no button' },
+  pad: { bind: bindButton, place: buttonFor, name: printOn, none: 'no button' },
 };
 
 export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
@@ -147,7 +153,7 @@ export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
     const old = game.profile.settings[device];
     const next = how.bind(old, action, place);
     const other = ACTIONS.find((a) => a !== action && how.place(next, a) !== how.place(old, a));
-    const tell = (a: Action): string => { const at = how.place(next, a); return `${ACTION_NAMES[a]}: ${at ? how.name(at) : how.none}.`; };
+    const tell = (a: Action): string => { const at = how.place(next, a); return `${ACTION_NAMES[a]}: ${at ? how.name(at, game.print) : how.none}.`; };
     game.playUi(CUE.click);
     game.setSettings({ [device]: next });
     setNote(other ? `${tell(action)} ${tell(other)}` : tell(action));
@@ -186,13 +192,14 @@ export function HelpPanel({ onClose }: { onClose: () => void }): ReactNode {
   const picker = (action: Action, device: Device, place: string): ReactNode => {
     const open = waiting?.action === action && waiting.device === device;
     const how = DEVICES[device];
+    const label = place && how.name(place, game.print);
     return (
       <button
-        type="button" className={cx(device === 'keys' ? 'key' : 'pad', !place && 'none', open && 'open')} data-tone={device === 'pad' && !open ? place.toLowerCase() : undefined}
-        aria-label={`${ACTION_NAMES[action]}${device === 'pad' ? ' on the gamepad' : ''}: ${open ? `press a ${device === 'pad' ? 'button' : 'key'}` : place ? how.name(place) : how.none}`}
+        type="button" className={cx(device === 'keys' ? 'key' : 'pad', !place && 'none', open && 'open')} style={{ color: device === 'pad' && !open ? toneOf(label, game.print) : undefined }}
+        aria-label={`${ACTION_NAMES[action]}${device === 'pad' ? ' on the gamepad' : ''}: ${open ? `press a ${device === 'pad' ? 'button' : 'key'}` : label || how.none}`}
         onClick={(e) => { e.currentTarget.focus(); game.playUi(CUE.click); setNote(HOW); setWaiting(open ? null : { action, device }); }}
         onBlur={() => setWaiting((w) => (w?.action === action && w.device === device ? null : w))}
-      >{open ? '…' : place ? how.name(place) : '+'}</button>
+      >{open ? '…' : label ? device === 'pad' ? <PadSign label={label} /> : label : '+'}</button>
     );
   };
   const pick = (action: Action): ReactNode => {

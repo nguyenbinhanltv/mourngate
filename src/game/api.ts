@@ -1,4 +1,5 @@
 import type { KeyMap } from './core/keys';
+import type { Print, PrintChoice } from './core/pad-print';
 import type { World } from './sim/world';
 import type { CraftCost } from './systems/crafting';
 import type { EquipSlotT, Item, Profile } from './systems/items';
@@ -100,6 +101,8 @@ export interface GameSettings {
   keys: KeyMap;
   /** The same for the buttons of the gamepad. */
   pad: KeyMap;
+  /** What is printed on his gamepad; `auto` asks the browser. */
+  padPrint: PrintChoice;
   /** One press starts the basic skill or shows the names of loot and the next one ends it, for whoever cannot hold a key down. */
   attackStays: boolean; namesStay: boolean;
 }
@@ -114,6 +117,8 @@ export interface GameApi {
   readonly profile: Profile;
   /** He plays with the gamepad at the moment: whoever shows a key shows its button then. */
   readonly onPad: boolean;
+  /** What is printed on the buttons of his gamepad. */
+  readonly print: Print;
   readonly stats: HeroStats;
   readonly world: World | null;
   readonly panel: PanelId | null;

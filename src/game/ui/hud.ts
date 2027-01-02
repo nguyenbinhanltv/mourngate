@@ -237,7 +237,7 @@ class HudView implements Hud {
 
   /** Settings and window size, also while the HUD is hidden: a title screen can stand still, a fight cannot. */
   private prepare(): void {
-    if (this.look.read(this.api.profile.settings, this.api.onPad)) this.relook();
+    if (this.look.read(this.api.profile.settings, this.api.onPad, this.api.print)) this.relook();
     // Baking the iron takes a while, so a window that is being dragged keeps the old layout until it rests.
     if (!this.frame || (this.staleSince >= 0 && performance.now() - this.staleSince > 150)) this.layout();
   }

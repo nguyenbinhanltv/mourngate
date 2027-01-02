@@ -24,6 +24,8 @@ pnpm build && pnpm preview
 
 Every key can be changed on the page Controls in the game (H). So can every button of the gamepad, except Start. The mouse buttons stay as they are.
 
+The table has the names of an Xbox gamepad. In the game the buttons have the names and signs of the gamepad that is plugged in (Xbox, PlayStation or Nintendo), as the browser tells it; Settings can set it by hand. What counts is the place of a button: the lowest of the four strikes on every gamepad.
+
 ## Where things are
 
 | Folder | |

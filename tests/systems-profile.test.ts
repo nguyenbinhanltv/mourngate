@@ -469,7 +469,7 @@ describe('save', () => {
     const p = lived();
     const good = everyItem(p).length;
     const bad = JSON.parse(JSON.stringify(p)) as Record<string, unknown> & Profile;
-    Object.assign(bad, { gold: 'lots', level: 9000, xp: -5, tier: 5, classId: 7, lootFilter: null, paragonPoints: 1e99, settings: { master: 40, quality: 'ultra', muted: 'yes', keys: { guard: 'F5' }, pad: { guard: 'Start' } } });
+    Object.assign(bad, { gold: 'lots', level: 9000, xp: -5, tier: 5, classId: 7, lootFilter: null, paragonPoints: 1e99, settings: { master: 40, quality: 'ultra', muted: 'yes', keys: { guard: 'F5' }, pad: { guard: 'Start' }, padPrint: 'toString' } });
     bad.inventory[1] = { ...bad.inventory[0]!, base: 'excalibur' };
     bad.inventory[2] = { ...bad.inventory[0]!, implicit: null as unknown as number };
     bad.inventory[4] = { ...bad.inventory[0]!, affixes: [{ stat: 'constructor' as 'armor', value: 5, roll: 1 }, { stat: 'armor', value: 5, roll: 9 }, { stat: 'armor', value: 6, roll: 1 }] };
@@ -478,7 +478,7 @@ describe('save', () => {
     bad.paragon[0] = [3, 4];
     const fixed = parseSave(JSON.stringify(bad))!;
     expect(fixed).toMatchObject({ gold: 0, level: LEVEL_CAP, xp: 0, classId: 1, lootFilter: 0, tierUnlocked: 2, tier: 2, sigils: 2 });
-    expect(fixed.settings).toMatchObject({ master: 1, quality: 'auto', muted: false, shake: 1, attackStays: false, namesStay: false, keys: {}, pad: {} });
+    expect(fixed.settings).toMatchObject({ master: 1, quality: 'auto', muted: false, shake: 1, attackStays: false, namesStay: false, keys: {}, pad: {}, padPrint: 'auto' });
     expect(fixed.inventory[1]).toBeNull();
     expect(fixed.inventory[2]).toBeNull();
     expect(fixed.inventory[4]!.affixes).toEqual([{ stat: 'armor', value: 5, roll: 1 }]);

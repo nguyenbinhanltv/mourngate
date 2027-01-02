@@ -817,6 +817,9 @@ describe('how the interface looks', () => {
     const { caps } = look;
     expect([look.read(settings, true), look.read(settings, true), look.caps]).toEqual([true, false, caps + 1]);
     expect([look.cap('guard'), look.cap('evade'), look.cap('core'), look.cap('paragon')]).toEqual(['L3', 'RB', 'X', '']);
+    // And the cap of another maker's gamepad says what is printed there.
+    expect([look.read(settings, true, 'playstation'), look.read(settings, true, 'playstation'), look.caps]).toEqual([true, false, caps + 2]);
+    expect([look.cap('guard'), look.cap('evade'), look.cap('core'), look.cap('paragon')]).toEqual(['L3', 'R1', 'Square', '']);
     expect([look.read(settings), look.cap('evade')]).toEqual([true, 'Space']);
   });
 

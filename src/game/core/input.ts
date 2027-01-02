@@ -6,6 +6,7 @@ import { LmbMode } from '../sim/hero';
 import type { HeroInput, World } from '../sim/world';
 import { BellState, Life, Slot } from './ids';
 import { actionOf, actionOfButton, buttonFor, keyOfEvent, PAD_BUTTONS, type Action, type KeyMap } from './keys';
+import { printOf, readPad, type Print } from './pad-print';
 import { clamp01 } from './math';
 
 /** The thing whose name is under the cursor: an index, or -1; the lid is there or not. */
@@ -53,12 +54,6 @@ const Kept = { Nothing: 0, InPlace: 1, Pursuit: 2 } as const;
 
 const _ground = { x: 0, z: 0 };
 const _scr = { x: 0, y: 0, visible: false };
-
-function readPad(): Gamepad | null {
-  const pads = navigator.getGamepads?.();
-  const pad = pads ? pads[0] ?? pads[1] ?? null : null;
-  return pad?.connected ? pad : null;
-}
 
 /** How far a stick is pushed: 0 the left one, 2 the right one. */
 const stick = (pad: Gamepad, axis: number): number => Math.hypot(pad.axes[axis] ?? 0, pad.axes[axis + 1] ?? 0);
@@ -137,6 +132,9 @@ export class InputLayer {
   private readonly stop = new AbortController();
   /** What he has in his hands. 'pad' hides the cursor, aims with the stick, and everything that shows a key shows a button. */
   mode: 'mouse' | 'pad' = 'mouse';
+  /** Whose letters stand on the gamepad that is plugged in. */
+  print: Print = 'xbox';
+  private padId: string | undefined;
 
   constructor(private readonly host: InputHost, private readonly canvas: HTMLElement) {
     const o = { signal: this.stop.signal };
@@ -242,6 +240,10 @@ export class InputLayer {
     const keeps = this.host.keeps();
     const pad = readPad();
     const buttons = padDown(pad);
+    if (pad && pad.id !== this.padId) {
+      this.padId = pad.id;
+      this.print = printOf(pad);
+    }
     // Let go of, with a panel in between or not, and also by a gamepad that is gone.
     this.namesPad &&= (buttons & this.maskOf('labels')) !== 0;
     if (this.names && !keeps.namesStay && !this.namesDown && !this.namesPad) this.showNames(false);

@@ -3,6 +3,7 @@ import type { DailyDescent, GameApi, GameSettings, ItemRef, PanelId, RunOptions,
 import { InputLayer, type Hotkey } from './core/input';
 import { Loop } from './core/loop';
 import { nextFrame } from './core/next-frame';
+import type { Print } from './core/pad-print';
 import { Rng } from './core/rng';
 import { createWorld } from './sim/create';
 import { createDirector } from './sim/director';
@@ -58,6 +59,12 @@ export class Game implements GameApi {
   loading = 0;
   backend: GameApi['backend'] = 'pending';
   onPad = false;
+  /** What the browser says about the gamepad. */
+  private found: Print = 'xbox';
+  get print(): Print {
+    const { padPrint } = this.profile.settings;
+    return padPrint === 'auto' ? this.found : padPrint;
+  }
   /** When he last changed between mouse and gamepad. */
   private handAt = -HAND_REST;
 
@@ -193,6 +200,10 @@ export class Game implements GameApi {
     if (this.onPad !== (this.input.mode === 'pad') && now - this.handAt > HAND_REST) {
       this.onPad = !this.onPad;
       this.handAt = now;
+      this.notify();
+    }
+    if (this.found !== this.input.print) {
+      this.found = this.input.print;
       this.notify();
     }
     this.simMs = 0;

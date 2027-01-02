@@ -1,5 +1,6 @@
 import { HISTORY_SIZE, type RunRecord } from '../api';
 import { readButtons, readKeys } from '../core/keys';
+import { PRINTS } from '../core/pad-print';
 import { clamp, clamp01 } from '../core/math';
 import { Rarity, type RarityT } from '../core/ids';
 import { DAILY, FALLEN } from '../sim/tuning';
@@ -187,6 +188,7 @@ function readProfile(raw: Raw): Profile {
     quality: s.quality === 'low' || s.quality === 'medium' || s.quality === 'high' ? s.quality : 'auto',
     wasd: bool(s.wasd, d.wasd), damageNumbers: bool(s.damageNumbers, d.damageNumbers),
     numberScale: num(s.numberScale, d.numberScale, 0.7, 1.6), warnings: s.warnings === 'clear' ? 'clear' : 'ember', flashes: num(s.flashes, d.flashes, 0.15, 1), keys: readKeys(s.keys), pad: readButtons(s.pad),
+    padPrint: PRINTS.find((p) => p === s.padPrint) ?? 'auto',
     attackStays: bool(s.attackStays, d.attackStays), namesStay: bool(s.namesStay, d.namesStay),
   };
   const bests = isRaw(raw.bests) ? raw.bests : {};

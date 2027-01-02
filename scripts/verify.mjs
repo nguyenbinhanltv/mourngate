@@ -445,6 +445,57 @@ const CHECKS = {
     ensure(Object.keys(await own()).length === 0, 'the buttons do not go back');
     note('said', [first, second]);
   },
+  async print(page, note) {
+    const IDS = { playstation: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', nintendo: '057e-2009-Pro Controller' };
+    /** Another gamepad, whose lowest button is pressed once behind a panel, or in the game the left stick. */
+    const plug = (id) => page.evaluate((id) => {
+      window.__pad = { id, mapping: 'standard', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+      navigator.getGamepads = () => [window.__pad];
+    }, id);
+    const push = async (i, ms = 120) => { for (const pressed of [true, false]) { await page.evaluate(([i, pressed]) => { __pad.buttons[i].pressed = pressed; }, [i, pressed]); await page.waitForTimeout(ms); } };
+    const cap = () => page.textContent('.hud-cap');
+    const caps = () => page.evaluate(() => [...document.querySelectorAll('.controls tr')].filter((r) => /^(Choose|Close|Pause|Evade|Basic skill|Equip or move)$/.test(r.cells[0].textContent)).map((r) => r.cells[2].textContent).join(' '));
+    const show = async (print) => { await page.evaluate((padPrint) => __game.setSettings({ padPrint }), print); await page.waitForTimeout(120); };
+    await enter(page);
+    const read = {};
+    for (const [print, id] of Object.entries(IDS)) {
+      await plug(id);
+      await push(10);
+      await page.waitForTimeout(450);
+      read[print] = [await cap()];
+      // A bell-ringer's word is enough to see the button that takes and talks.
+      await shot(page, `24a-${print}-hud`);
+      await page.evaluate(() => __game.openPanel('help'));
+      await page.waitForTimeout(450);
+      read[print].push(await caps());
+      await shot(page, `24b-${print}-controls`);
+      // The place counts and not the letter: button 1 closes on every gamepad.
+      await push(1);
+      ensure((await page.evaluate('__game.panel')) === null, `${print}: the right one of the four does not close the page`);
+    }
+    ensure(read.playstation.join() === 'Share,R1 Cross Options Cross Circle Square', `PlayStation: ${read.playstation}`);
+    ensure(read.nintendo.join() === 'Minus,R B Plus B A Y', `Nintendo: ${read.nintendo}`);
+    await page.evaluate(() => __game.openPanel('settings'));
+    await page.waitForTimeout(400);
+    await shot(page, '24c-print-settings');
+    await page.getByRole('radio', { name: 'A B X Y' }).click();
+    await page.waitForTimeout(150);
+    // The click was the mouse: the gamepad has to be in the hands again.
+    await push(10);
+    await page.waitForTimeout(450);
+    ensure((await cap()) === 'Back', `told that it is an Xbox gamepad, the map has ${await cap()}`);
+    await show('playstation');
+    await page.evaluate(() => __game.setSettings({ pad: { map: 'Y', interact: 'B', help: 'A', basic: 'X', core: '' } }));
+    await page.evaluate(() => __game.openPanel(null));
+    await page.waitForTimeout(300);
+    ensure((await page.evaluate(() => !!document.querySelector('.hud-cap svg path'))), 'the sign of the map is not drawn');
+    await shot(page, '24d-print-signs');
+    await page.evaluate(() => { __game.setSettings({ pad: {} }); __game.save(); });
+    await page.reload();
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
+    ensure((await page.evaluate('__game.print')) === 'playstation', 'the choice is lost after a reload');
+    note('read', read);
+  },
   async stays(page, note) {
     await enter(page);
     const said = () => page.textContent('.hud-proc');

@@ -6,6 +6,7 @@ import { InputLayer, type InputHost, type Named } from '@/game/core/input';
 import {
   actionOf, actionOfButton, ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, learn, PAD_ACTIONS, PAD_BUTTONS, readButtons, readKeys, type KeyMap,
 } from '@/game/core/keys';
+import { printOf, printOn, PRINTS, shapeOf, toneOf } from '@/game/core/pad-print';
 import { IsoCamera } from '@/game/render/camera';
 import { createWorld } from '@/game/sim/create';
 import { LmbMode } from '@/game/sim/hero';
@@ -681,5 +682,54 @@ describe('buttons of one\'s own', () => {
     win.dispatchEvent(pointer('pointermove', -1, 0));
     poll();
     expect(input.mode).toBe('mouse');
+  });
+});
+
+describe('what is printed on the gamepad', () => {
+  /** As the browsers write them: Chromium, Firefox, Safari. */
+  const IDS: readonly (readonly [string, string])[] = [
+    ['DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', 'playstation'],
+    ['Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', 'playstation'],
+    ['054c-05c4-Wireless Controller', 'playstation'],
+    ['DUALSHOCK 4 Wireless Controller Extended Gamepad', 'playstation'],
+    ['Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', 'nintendo'],
+    ['Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 200e)', 'nintendo'],
+    ['57e-2009-Pro Controller', 'nintendo'],
+    ['Pro Controller Extended Gamepad', 'nintendo'],
+    // One Joy-Con lies on its side: its letters are turned by a quarter.
+    ['Joy-Con (R) (STANDARD GAMEPAD Vendor: 057e Product: 2007)', 'xbox'],
+    ['Xbox 360 Controller (XInput STANDARD GAMEPAD)', 'xbox'],
+    ['Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', 'xbox'],
+    ['Some Revolution Pro Controller (STANDARD GAMEPAD Vendor: 146b Product: 0d01)', 'xbox'],
+    ['Some Revolution Pro Controller', 'xbox'],
+    ['', 'xbox'],
+  ];
+  it.each(IDS)('knows %s', (id, print) => {
+    expect(printOf({ id, mapping: 'standard' })).toBe(print);
+  });
+
+  it('does not guess where the order of the buttons is unknown, or nothing is told', () => {
+    expect(printOf({ id: IDS[0]![0], mapping: '' })).toBe('xbox');
+    expect(printOf({})).toBe('xbox');
+  });
+
+  it('has a name of its own for every button, and a sign or a colour only where the gamepad has one', () => {
+    for (const print of PRINTS) if (print !== 'auto') expect(new Set(PAD_BUTTONS.map((b) => printOn(b, print))).size, print).toBe(PAD_BUTTONS.length);
+    expect(['A', 'B', 'X', 'Y'].map((b) => printOn(b, 'nintendo'))).toEqual(['B', 'A', 'Y', 'X']);
+    expect(['A', 'RT', 'L3', 'L stick'].map((b) => printOn(b, 'playstation'))).toEqual(['Cross', 'R2', 'L3', 'L stick']);
+    expect(PAD_BUTTONS.filter((b) => shapeOf(printOn(b, 'playstation')))).toEqual(['A', 'B', 'X', 'Y']);
+    expect(PAD_BUTTONS.some((b) => shapeOf(b) || toneOf(printOn(b, 'nintendo'), 'nintendo'))).toBe(false);
+  });
+
+  it('finds out as soon as a gamepad is there, and once more for another one', () => {
+    pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    poll();
+    expect(input.print).toBe('xbox');
+    Object.assign(pad, { id: IDS[0]![0], mapping: 'standard' });
+    poll();
+    expect([input.mode, input.print]).toEqual(['mouse', 'playstation']);
+    Object.assign(pad, { id: IDS[4]![0] });
+    poll();
+    expect(input.print).toBe('nintendo');
   });
 });

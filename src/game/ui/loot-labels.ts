@@ -1,6 +1,7 @@
 import type { StationKind } from '@/contracts/level';
 import { BellState, ContractKind, LootKind, Rarity } from '../core/ids';
 import { clamp01, damp } from '../core/math';
+import { shapeOf, toneOf, type Print } from '../core/pad-print';
 import type { IsoCam } from '../render/types';
 import { canOpenLid } from '../sim/contracts';
 import { CONTRACT, HERO } from '../sim/tuning';
@@ -199,7 +200,7 @@ export class LootLabels {
       color = lid > 0 ? '#e2c48c' : '#f0ebdc';
       const cap = this.look.cap('interact');
       if (key > 0 && lid <= 0 && cap) {
-        const wide = cap.length < 2 ? 1.9 : capWidth(cap);
+        const wide = cap.length < 2 || shapeOf(cap) ? 1.9 : capWidth(cap);
         drawCap(this.look)(c, cap, pen + (wide / 2) * u, top + h / 2, wide * u, 1.95 * u, u);
         pen += (wide + 0.6) * u;
       }
@@ -342,13 +343,11 @@ function starMark(c: Ctx, x: number, y: number, r: number, color: string): void 
 }
 
 /** Room a cap needs for what stands on it, in units of the HUD. */
-export const capWidth = (text: string): number => (text.length < 2 ? 1.95 : Math.min(4.4, 0.4 + 1.05 * text.length));
+export const capWidth = (text: string): number => (text.length < 2 || shapeOf(text) ? 1.95 : Math.min(4.4, 0.4 + 1.05 * text.length));
 /** What he has in his hands: keys are grey and square, buttons dark and round, as on the page of controls. */
-export const drawCap = (look: Look): typeof drawKeycap => (look.onPad ? drawPadcap : drawKeycap);
+export const drawCap = (look: Look): typeof drawKeycap => (look.onPad ? (c, label, x, y, w, h, u) => drawPadcap(c, label, x, y, w, h, u, look.print) : drawKeycap);
 
-/** The colours of the four buttons under the right thumb, the same as .pad in panels/ui.css. */
-const PAD_TONE: Readonly<Record<string, string>> = { A: '#9ed68b', B: '#ef8379', X: '#8ebfe8', Y: '#ecd481' };
-function drawPadcap(c: Ctx, label: string, x: number, y: number, w: number, h: number, u: number): void {
+function drawPadcap(c: Ctx, label: string, x: number, y: number, w: number, h: number, u: number, print: Print): void {
   c.save();
   c.shadowColor = 'rgba(0,0,0,0.8)';
   c.shadowBlur = 0.3 * u;
@@ -360,11 +359,23 @@ function drawPadcap(c: Ctx, label: string, x: number, y: number, w: number, h: n
   c.strokeStyle = '#6a7678';
   c.lineWidth = Math.max(0.75, 0.12 * u);
   c.stroke();
-  c.fillStyle = PAD_TONE[label] ?? '#d6d0c5';
-  c.font = `bold ${(label.length < 2 ? 1.7 : 1.45) * u}px ${FONT.body}`;
-  c.textAlign = 'center';
-  c.textBaseline = 'alphabetic';
-  c.fillText(label, x, y + (label.length < 2 ? 0.58 : 0.5) * u, w - 0.7 * u);
+  const tone = toneOf(label, print) ?? '#d6d0c5';
+  const shape = shapeOf(label);
+  if (shape) {
+    const k = (1.3 * u) / 24;
+    c.translate(x - 12 * k, y - 12 * k);
+    c.scale(k, k);
+    c.strokeStyle = tone;
+    c.lineWidth = 3.4;
+    c.lineJoin = 'round';
+    c.stroke(new Path2D(shape));
+  } else {
+    c.fillStyle = tone;
+    c.font = `bold ${(label.length < 2 ? 1.7 : 1.45) * u}px ${FONT.body}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    c.fillText(label, x, y + (label.length < 2 ? 0.58 : 0.5) * u, w - 0.7 * u);
+  }
   c.restore();
 }
 

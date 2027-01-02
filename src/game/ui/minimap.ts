@@ -3,6 +3,7 @@ import type { GameApi } from '../api';
 import { CELL, TAU } from '../core/constants';
 import { BellState, ContractState, EnemyType, FallenState, Life, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
+import { shapeOf, toneOf } from '../core/pad-print';
 import { contractMark } from '../sim/contracts';
 import { ChestState, Encounter, Objective } from '../sim/director';
 import { gateOpen } from '../sim/nav';
@@ -597,7 +598,16 @@ export class SidePanel {
   /** The large map may be on another key. */
   relabel(): void {
     const key = this.look.cap('map');
+    const shape = this.look.onPad ? shapeOf(key) : undefined;
     this.cap.textContent = key;
+    if (shape) {
+      const sign = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      sign.setAttribute('viewBox', '0 0 24 24');
+      line.setAttribute('d', shape);
+      sign.append(line);
+      this.cap.replaceChildren(sign);
+    }
+    this.cap.style.color = (this.look.onPad && toneOf(key, this.look.print)) || '';
     this.cap.hidden = !key;
     this.cap.classList.toggle('on-pad', this.look.onPad);
   }

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type 
 import { ClassId, Slot, type RarityT } from '../../core/ids';
 import type { PanelId } from '../../api';
 import { buttonFor, keyFor, keyName, PAD_BUTTONS, type Action } from '../../core/keys';
+import { printOn, readPad, shapeOf, toneOf } from '../../core/pad-print';
 import { RESOURCE_NAMES } from '../globes';
 import { useGame } from '../use-game';
 import { Glyph, type GlyphName } from './art';
@@ -28,8 +29,8 @@ export const SLOT_KEYS: Readonly<Record<number, Action>> = {
 };
 /** What stands on the key of an action, or on its button while he plays with the gamepad. '' without one. */
 export const useKeyName = (): ((action: Action) => string) => {
-  const { onPad, profile: { settings: { keys, pad } } } = useGame();
-  return (action) => (onPad ? buttonFor(pad, action) : keyName(keyFor(keys, action)));
+  const { onPad, print, profile: { settings: { keys, pad } } } = useGame();
+  return (action) => (onPad ? printOn(buttonFor(pad, action), print) : keyName(keyFor(keys, action)));
 };
 
 // ------------------------------------------------------------------ escape stack
@@ -215,10 +216,16 @@ export function CloseBtn({ onClose }: { onClose: () => void }): ReactNode {
 }
 
 export const Key = ({ children }: { children: ReactNode }): ReactNode => <kbd className="key">{children}</kbd>;
-/** A button of the gamepad: the four under the right thumb have their colours. */
-export const PadKey = ({ name }: { name: string }): ReactNode => <kbd className="pad" data-tone={name.toLowerCase()}>{name}</kbd>;
+/** What is printed on a button: letters, or a sign with its name for a screen reader. */
+export function PadSign({ label }: { label: string }): ReactNode {
+  const shape = shapeOf(label);
+  return shape ? <><svg className="pad-sign" viewBox="0 0 24 24" aria-hidden="true"><path d={shape} /></svg><span className="sr">{label}</span></> : label;
+}
+const PadCap = ({ label }: { label: string }): ReactNode => <kbd className="pad" style={{ color: toneOf(label, useGame().print) }}><PadSign label={label} /></kbd>;
+/** A button of the gamepad under its name in core/keys.ts, as it is printed on the one in his hands. */
+export const PadKey = ({ name }: { name: string }): ReactNode => <PadCap label={printOn(name, useGame().print)} />;
 /** What useKeyName says, as the cap of what he has in his hands. */
-export const Cap = ({ name }: { name: string }): ReactNode => (useGame().onPad ? <PadKey name={name} /> : <Key>{name}</Key>);
+export const Cap = ({ name }: { name: string }): ReactNode => (useGame().onPad ? <PadCap label={name} /> : <Key>{name}</Key>);
 
 export interface TabDef<T extends string> { id: T; label: string; glyph?: GlyphName; badge?: boolean; action?: Action }
 /** Tab row. With glyphs only the picture shows and the label becomes its name. */
@@ -259,7 +266,7 @@ export function Toggle({ label, value, onChange, hint }: { label: string; value:
     </button>
   );
 }
-export function Choice<T extends string | number>({ label, value, options, onChange, hint }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; hint?: string }): ReactNode {
+export function Choice<T extends string | number>({ label, value, options, onChange, hint }: { label: string; value: T; options: readonly (readonly [T, ReactNode])[]; onChange: (v: T) => void; hint?: string }): ReactNode {
   const game = useGame();
   return (
     <div className="row choice" role="radiogroup" aria-label={label}>
@@ -350,7 +357,7 @@ export function useGamepad(root: RefObject<HTMLElement | null>, active: boolean,
     const onMouse = (e: PointerEvent): void => { if (e.movementX || e.movementY || e.type === 'pointerdown') delete root.current?.dataset.pad; };
     const tick = (now: number): void => {
       raf = requestAnimationFrame(tick);
-      const pad = navigator.getGamepads?.().find((p) => p?.connected);
+      const pad = readPad();
       if (!pad || !root.current) return;
       const el = topScope(root.current);
       let bits = 0;
