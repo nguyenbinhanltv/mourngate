@@ -12,7 +12,7 @@ import { clamp01, smoothstep } from '../core/math';
 import { readModel } from '../core/model-file';
 import { ENEMIES, SKILLS } from '../sim/tuning';
 import { loadGearFile } from './gear-loader';
-import { LATE_FOES, shellCharacter, shellWeapon } from './late';
+import { isLateFoe, shellCharacter, shellWeapon } from './late';
 
 export interface ClipInfo {
   clip: AnimationClip;
@@ -138,21 +138,20 @@ export async function loadWeapon(base: string, dir = 'characters'): Promise<Weap
 }
 
 /**
- * `onProgress` receives 0..1. With `carried`, the weapons that the heroes wear, only what the first minutes need: the great
- * enemies and all other weapons are shells, and the view fetches them later. Without it everything is loaded.
+ * `onProgress` receives 0..1. With `carried`, the weapons that the heroes wear, only what the title and the first steps need:
+ * the enemies of LATE_FOES and all other weapons are shells, and the view fetches them later. Without it everything is loaded.
  */
 export async function loadActorAssets(onProgress?: (done: number) => void, carried?: readonly string[]): Promise<ActorAssets> {
-  const isLate = (id: string): id is keyof typeof LATE_FOES => carried !== undefined && id in LATE_FOES;
   // Whoever carries nothing, or something of which nobody has made a model, gets the first weapon of his class.
   const now = new Set<string>(carried ? [...carried, ...DEFAULT_WEAPON] : WEAPON_BASES);
-  const total = ENEMY_ASSET.filter((id) => !isLate(id)).length + HERO_ASSET.length + WEAPON_BASES.filter((id) => now.has(id)).length;
+  const total = ENEMY_ASSET.filter((id) => !carried || !isLateFoe(id)).length + HERO_ASSET.length + WEAPON_BASES.filter((id) => now.has(id)).length;
   let done = 0;
   const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => {
     onProgress?.(++done / total);
     return v;
   });
   const [enemies, dressed, weapons] = await Promise.all([
-    Promise.all(ENEMY_ASSET.map((id) => (isLate(id) ? shellCharacter(id) : step(loadCharacter(id))))),
+    Promise.all(ENEMY_ASSET.map((id) => (carried && isLateFoe(id) ? shellCharacter(id) : step(loadCharacter(id))))),
     Promise.all(HERO_ASSET.map((id) => step(loadCharacter(id).then(async (body) => ({ body, gear: await loadGearFile(id, body) }))))),
     Promise.all(WEAPON_BASES.map((id) => (now.has(id) ? step(loadWeapon(id)) : shellWeapon(id)))),
   ]);

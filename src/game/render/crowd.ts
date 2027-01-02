@@ -581,7 +581,7 @@ export class Crowd {
     return list;
   }
 
-  /** Puts the model of a type in the place of its shell. Nobody of this type is in the world until then. */
+  /** Puts the model of a type in the place of its shell. Nobody of this type has come into the picture until then. */
   async receive(type: number, real: CharacterAsset, pause: Pause): Promise<void> {
     const shell = this.assets[type]!;
     const [from, to] = [real.meshes[0]!, shell.meshes[0]!];

@@ -6,19 +6,19 @@ import type { World } from '../sim/world';
 import { loadCharacter, loadWeapon, type ActorAssets } from './character-loader';
 import { Crowd } from './crowd';
 import { HeroView } from './hero-view';
-import { LateModels } from './late';
+import { LATE_FOES, LateModels } from './late';
 import { LootView } from './loot-view';
 import type { Actors, Stage } from './types';
 
 export interface ActorsView extends Actors {
   /**
-   * When the clothes of the hero are read, and with `foes` the great enemies too: `sync` after that shows them. Behind the
-   * loading screen. Rejects when the file of a great enemy did not come.
+   * When the clothes of the hero are read, and the models of these types of enemy are there: `sync` after that shows them.
+   * Behind the loading screen. Rejects when the file of an enemy did not come.
    */
-  ready(foes?: boolean): Promise<void>;
-  /** Fetches what the start did not wait for, one file after the other: great enemies, weapons, which it waits for, and the clothes he may still find. */
+  ready(foes?: readonly number[]): Promise<void>;
+  /** Fetches what the start did not wait for, one file after the other: enemies, weapons, which it waits for, and the clothes he may still find. */
   prefetch(): Promise<void>;
-  /** True while an enemy of this type has no model yet. Then `ready(true)` has to come before the next frame. */
+  /** True while this type of enemy has no model yet. Then `ready` has to come before one of them is seen. */
   lacks(type: number): boolean;
   /** The shapes of helm and chest on the screen, for tests and pages of dev/. */
   readonly shown: Readonly<Record<GearSlotId, string>>;
@@ -37,9 +37,10 @@ export function createActors(stage: Pick<Stage, 'layers' | 'cam'>, assets: Actor
   const hero = new HeroView(actors, fx, assets);
   const crowd = new Crowd(actors, fx, assets.enemies);
   const loot = new LootView(stage);
-  const foes = ENEMY_ASSET.filter((_, i) => assets.enemies[i]?.shell);
+  const typeOf = (name: string): number => (ENEMY_ASSET as readonly string[]).indexOf(name);
+  const foes = Object.keys(LATE_FOES).filter((name) => assets.enemies[typeOf(name)]?.shell);
   const late = new LateModels([...foes, ...[...assets.weapons.values()].filter((v) => v.shell).map((v) => v.base)], async (name, pause) => {
-    const type = foes.indexOf(name as (typeof foes)[number]) < 0 ? -1 : ENEMY_ASSET.indexOf(name as (typeof foes)[number]);
+    const type = typeOf(name);
     if (type < 0) await hero.receive(await loadWeapon(name), pause);
     else await crowd.receive(type, await loadCharacter(name), pause);
   });
@@ -61,8 +62,8 @@ export function createActors(stage: Pick<Stage, 'layers' | 'cam'>, assets: Actor
       loot.sync(w, alpha, dt, hero.at.x, hero.at.z);
     },
     heroSocket: (name, out) => hero.socket(name, out),
-    async ready(all = false): Promise<void> {
-      await Promise.all([hero.ready(), ...(all ? foes.map((name) => late.need(name)) : [])]);
+    async ready(types = []): Promise<void> {
+      await Promise.all([hero.ready(), ...types.map((type) => late.need(ENEMY_ASSET[type]!))]);
     },
     prefetch: () => late.prefetch().then(() => hero.prefetch()),
     lacks: (type) => late.lacks(ENEMY_ASSET[type]!),

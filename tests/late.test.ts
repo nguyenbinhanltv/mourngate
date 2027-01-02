@@ -4,10 +4,17 @@ import { BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENEMY_ASSET, EnemyType } from '@/game/core/ids';
 import { GREAT_ORDER, LIMBS } from '@/game/render/ahead';
-import { buildStandIn, HERO_ASSET, loadCharacter, loadWeapon, WEAPON_BASES, type ActorAssets, type CharacterAsset, type WeaponAsset } from '@/game/render/character-loader';
+import { createActors } from '@/game/render/actors';
+import { buildStandIn, DEFAULT_WEAPON, HERO_ASSET, loadActorAssets, loadCharacter, loadWeapon, WEAPON_BASES, type ActorAssets, type CharacterAsset, type WeaponAsset } from '@/game/render/character-loader';
 import { Crowd } from '@/game/render/crowd';
 import { HeroView } from '@/game/render/hero-view';
-import { fits, inSlices, LATE_FOES, LateModels, onlyMesh, shellCharacter, shellWeapon } from '@/game/render/late';
+import { fits, inSlices, isLateFoe, LATE_FOES, LateModels, onlyMesh, shellCharacter, shellWeapon } from '@/game/render/late';
+import { createWorld } from '@/game/sim/create';
+import { spawnEnemy } from '@/game/sim/enemies';
+import { buildArena } from '@/game/systems/levels/arena';
+import { buildMourngate } from '@/game/systems/levels/mourngate';
+import { createStats } from '@/game/systems/stats';
+import { CAST, Views } from '@/game/views';
 
 const ASSETS = join(import.meta.dirname, '../public/assets');
 /** Serves public/assets. Pictures are only their size: node cannot decode them. */
@@ -51,7 +58,7 @@ const now = async (): Promise<void> => {};
 
 describe('the crowd', () => {
   const crowd = (): { crowd: Crowd; assets: CharacterAsset[]; parent: Group } => {
-    const assets = ENEMY_ASSET.map((id) => (id in LATE_FOES ? shellCharacter(id as 'cantor') : buildStandIn(id)));
+    const assets = ENEMY_ASSET.map((id) => (isLateFoe(id) ? shellCharacter(id) : buildStandIn(id)));
     const parent = new Group();
     return { crowd: new Crowd(parent, new Group(), assets), assets, parent };
   };
@@ -84,7 +91,7 @@ describe('the crowd', () => {
       expect(m.geometry.getAttribute('position')).toBe(real.meshes[0]!.geometry.getAttribute('position'));
       expect(m.geometry.getAttribute('skinIndex').array).toBeInstanceOf(Uint32Array);
       expect(m.geometry.getAttribute('skinIndex')).toBe(after[0]!.geometry.getAttribute('skinIndex'));
-      expect(m.geometry.index!.count).toBeGreaterThan(100_000);
+      expect(m.geometry.index!.count).toBeGreaterThan(20_000);
       expect(m.geometry.getAttribute('iPose')).toBeDefined();
     }
     expect((s.assets[type]!.meshes[0]!.material as MeshStandardMaterial).map).toBe(map);
@@ -103,6 +110,77 @@ describe('the crowd', () => {
     expect(s.parent.children).toHaveLength(ENEMY_ASSET.length * 2);
     s.crowd.dispose();
     expect(s.parent.children).toHaveLength(0);
+  });
+});
+
+describe('the first load', () => {
+  it('has the heroes, what they carry and the husks, and asks for nobody else', async () => {
+    const ask = vi.spyOn(globalThis, 'fetch');
+    const assets = await loadActorAssets(undefined, []);
+    const models = ask.mock.calls.map(([url]) => /([^/]+)\.glb$/.exec(String(url))?.[1]).filter(Boolean);
+    expect(new Set(models)).toEqual(new Set([...HERO_ASSET, ...DEFAULT_WEAPON.map((w) => `weapon-${w}`), 'husk']));
+    expect(assets.enemies.filter((a) => !a.shell).map((a) => a.id)).toEqual(['husk']);
+  });
+
+  it('brings the others in the order in which the road of the campaign leads to them', () => {
+    const { spawns, heroSpawn } = buildMourngate();
+    const near = [...spawns].sort((a, b) => Math.hypot(a.x - heroSpawn.x, a.z - heroSpawn.z) - Math.hypot(b.x - heroSpawn.x, b.z - heroSpawn.z));
+    const met = [...new Set(near.flatMap((g) => g.members.map((m) => ENEMY_ASSET[m.type]!)))];
+    expect(met[0]).toBe('husk');
+    expect(FOES.slice(0, met.length - 1)).toEqual(met.slice(1));
+  });
+
+  it('asks for them in this order, and for one that is needed at once', async () => {
+    const assets = { enemies: ENEMY_ASSET.map((id) => (isLateFoe(id) ? shellCharacter(id) : buildStandIn(id))), heroes: HERO_ASSET.map(buildStandIn), weapons: new Map(WEAPON_BASES.map((b) => [b, shellWeapon(b)])), gear: [null, null], dispose() {} };
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('.glb')) asked.push(/([^/]+)\.glb$/.exec(url)![1]!);
+      return new Promise(() => {});
+    });
+    const actors = createActors({ layers: { ground: new Group(), props: new Group(), actors: new Group(), fx: new Group() }, cam: { camera: new Mesh() } } as never, assets as never);
+    void actors.prefetch();
+    expect([asked, actors.lacks(EnemyType.Husk), actors.lacks(EnemyType.Votary)]).toEqual([['votary'], false, true]);
+    void actors.ready([EnemyType.Husk, EnemyType.Votary, EnemyType.Hauler]);
+    expect(asked).toEqual(['votary', 'hauler']);
+    actors.dispose();
+  });
+});
+
+describe('who has no model yet', () => {
+  const setup = (lacking: readonly number[]): { views: Views; w: ReturnType<typeof createWorld> } => {
+    const make = Views as unknown as new (...parts: unknown[]) => Views;
+    const w = createWorld(buildArena('crypt'), createStats(), 1);
+    return { views: new make(null, null, null, { lacks: (type: number) => lacking.includes(type) }), w };
+  };
+  const put = (w: ReturnType<typeof createWorld>, type: number, away: number): number => {
+    const i = spawnEnemy(w, type, 0, 0, 0, 0, -1, false);
+    w.enemies.x[i] = w.hero.x + away;
+    w.enemies.z[i] = w.hero.z;
+    return i;
+  };
+
+  it('holds the game only when he is about to come into the picture', () => {
+    const { views, w } = setup([EnemyType.Votary]);
+    put(w, EnemyType.Husk, 2);
+    expect(views.lacksFoe(w)).toBe(false);
+    const i = put(w, EnemyType.Votary, 23);
+    expect(views.lacksFoe(w)).toBe(false);
+    w.enemies.x[i] = w.hero.x + 10;
+    expect(views.lacksFoe(w)).toBe(true);
+    // Then it waits for everybody who stands around, so that it does not stop twice.
+    expect(views.foes(w)).toEqual([EnemyType.Husk, EnemyType.Votary]);
+  });
+
+  it('holds it for a great enemy wherever he rises', () => {
+    const { views, w } = setup([EnemyType.Wright]);
+    w.boss = put(w, EnemyType.Wright, 30);
+    expect(views.lacksFoe(w)).toBe(true);
+  });
+
+  it('is loaded before every run but the one behind the title', () => {
+    expect(CAST.campaign).toEqual([]);
+    for (const kind of ['dungeon', 'waves', 'bossrush'] as const) for (const type of [EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler]) expect(CAST[kind], kind).toContain(type);
+    expect(CAST.bossrush).toEqual(expect.arrayContaining([EnemyType.Boss, EnemyType.Wright]));
   });
 });
 

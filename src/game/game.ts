@@ -26,7 +26,7 @@ import { createStats, type HeroStats } from './systems/stats';
 import { computeStats } from './systems/stats-compute';
 import { applyDifficulty } from './systems/tiers';
 import { Changed, localDay, RunRules } from './run-rules';
-import { Views } from './views';
+import { CAST, Views } from './views';
 
 /** Seconds between two saves while something keeps changing. */
 const SAVE_EVERY = 4;
@@ -152,11 +152,11 @@ export class Game implements GameApi {
     else this.advance(dt);
   }
 
-  /** On a slow line a hero can reach a great enemy before his model does: then the world waits behind the loading screen. */
+  /** On a slow line a hero can reach an enemy before its model does: then the world waits behind the loading screen. */
   private async awaitFoe(w: World): Promise<void> {
     this.busy = true;
     this.progress(0.5);
-    await this.warm(w, true).catch((e: unknown) => this.fail(e));
+    await this.warm(w, this.views.foes(w)).catch((e: unknown) => this.fail(e));
   }
 
   /** The loading screen stays, and somebody else says why. */
@@ -166,7 +166,7 @@ export class Game implements GameApi {
   }
 
   /** The last step behind the loading screen. */
-  private async warm(w: World, foes: boolean): Promise<void> {
+  private async warm(w: World, foes: readonly number[]): Promise<void> {
     await this.views.warm(w, foes);
     this.last = performance.now();
     this.busy = false;
@@ -302,7 +302,7 @@ export class Game implements GameApi {
     this.views.wear(p.equipped[p.classId]!);
     this.progress(from + (1 - from) * 0.45);
     await nextFrame();
-    await this.warm(w, opts.kind === 'bossrush');
+    await this.warm(w, CAST[opts.kind]);
   }
 
   /** The place of a run. Where nobody has named a seed the ringers rather ask for something else than the last time. */
