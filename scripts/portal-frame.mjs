@@ -148,6 +148,10 @@ async function play(name, run, page, note, miss) {
 
   // The same player comes back later.
   await game.evaluate(() => { __game.setSettings({ shake: 0.4 }); __game.save(); });
+  // A message in front of everything keeps the keys for itself. Space is its button.
+  await game.evaluate('__game.onLost()');
+  for (const key of KEYS.filter((k) => k !== 'Space')) { await page.keyboard.press(key); await scrolled(`${key} under a message`); }
+  await shot('message');
   await page.reload();
   game = framed();
   await until('window.__game?.loading >= 1 && __game.panel === "title"', 60);

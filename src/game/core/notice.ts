@@ -1,3 +1,4 @@
+import { holdKey } from './frame';
 import { gamepads } from './pads';
 import './notice.css';
 
@@ -35,6 +36,7 @@ export function showNotice({ title, text, button }: NoticeText, press: (box: HTM
   addEventListener('keydown', (e) => {
     if (!box.isConnected) return keys.abort();
     e.stopPropagation();
+    holdKey(e);
     if (e.key === 'Escape' || e.key === 'Tab') e.preventDefault();
     b.focus();
   }, { capture: true, signal: keys.signal });

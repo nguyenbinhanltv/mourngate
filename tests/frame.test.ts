@@ -22,6 +22,7 @@ describe('in a frame of another page', () => {
   }
   let win: EventTarget;
   let hold: () => void;
+  let holdKey: (e: KeyboardEvent) => void;
   beforeEach(async () => {
     win = new EventTarget();
     vi.stubGlobal('self', win);
@@ -29,7 +30,7 @@ describe('in a frame of another page', () => {
     vi.stubGlobal('Element', Box);
     vi.stubGlobal('getComputedStyle', (b: Box) => b);
     for (const name of ['addEventListener', 'removeEventListener'] as const) vi.stubGlobal(name, win[name].bind(win));
-    ({ holdPage: hold } = await import('@/game/core/frame') as typeof Frame);
+    ({ holdPage: hold, holdKey } = await import('@/game/core/frame') as typeof Frame);
   });
   const send = (type: string, target: Box, facts: object): boolean => {
     const e = Object.assign(new Event(type, { cancelable: true }), facts);
@@ -72,10 +73,21 @@ describe('in a frame of another page', () => {
     expect(heard).toEqual([true, false]);
   });
 
+  /** A message ends the way of a key before the window hears it, and asks for itself. */
+  const kept = (name: string, target: Box): boolean => {
+    const e = Object.assign(new Event('keydown', { cancelable: true }), { key: name });
+    Object.defineProperty(e, 'target', { value: target });
+    holdKey(e as unknown as KeyboardEvent);
+    return e.defaultPrevented;
+  };
+  it('stays still under a message too, whose button still takes its key', () => {
+    expect([kept('ArrowDown', new Box('button')), kept('PageDown', new Box('button')), kept(' ', new Box('button'))]).toEqual([true, true, false]);
+  });
+
   it('does nothing on a page of our own', () => {
     vi.stubGlobal('top', win);
     hold();
-    expect([key(' '), wheel(100)]).toEqual([false, false]);
+    expect([key(' '), wheel(100), kept('PageDown', new Box('button'))]).toEqual([false, false, false]);
   });
 
   it('goes on without gamepads where the question is an error, and asks once', async () => {

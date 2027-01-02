@@ -28,6 +28,10 @@ function onKey(e: KeyboardEvent): void {
   const el = elementOf(e);
   if (!el || (!takes(el, e.key) && !gives(el, ...way))) e.preventDefault();
 }
+/** For a message that keeps every key from the window (core/notice.ts): what it does not use scrolls that page as well. */
+export function holdKey(e: KeyboardEvent): void {
+  if (self !== top) onKey(e);
+}
 function onWheel(e: WheelEvent): void {
   // With Ctrl it changes the size of the page, and that is for the player to say.
   if (!e.defaultPrevented && !e.ctrlKey && !gives(elementOf(e), e.deltaX, e.deltaY)) e.preventDefault();

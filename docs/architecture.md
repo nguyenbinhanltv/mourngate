@@ -30,7 +30,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `core/next-frame.ts` | `nextFrame()`, `patiently(p, ms)` |
 | `core/notice.ts` | `showNotice(text, press)`: one message with one button in front of everything, without React, so it works before the game is there and after it has stopped |
 | `core/portal.ts` | what differs in a copy of the game for a portal (`vite build --mode itch` or `crazygames`, see `portals.md`): `page()`, `LICENCES`, `OWN_FULL_SCREEN`. Nobody else asks for the mode |
-| `core/frame.ts` | `holdPage()`: in a frame, keys and wheel do not scroll the page around the game. It hears the keys after `core/input.ts`, which leaves alone what was used before it |
+| `core/frame.ts` | `holdPage()`: in a frame, keys and wheel do not scroll the page around the game. It hears the keys after `core/input.ts`, which leaves alone what was used before it. `holdKey(e)` is for a message that lets no key through to the window |
 | `core/pads.ts` | `gamepads()`: the only place that asks the browser for gamepads, because in some frames the question is an error |
 | `sim/world.ts` | pools, `HeroSim`, `HeroInput`, `World` (given) |
 | `sim/create.ts` | `createWorld(level: LevelDef, stats: HeroStats, seed: number): World` |
