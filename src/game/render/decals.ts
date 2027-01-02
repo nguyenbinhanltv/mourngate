@@ -14,8 +14,8 @@ import { pooledFloorLight } from './lights';
 import type { Stage } from './types';
 import { look as on, NOISE, U } from './uniforms';
 
-/** Marks on the floor. `streak` runs along the yaw it is given; `blood` leans that way. */
-export type DecalKind = 'blood' | 'streak' | 'scorch' | 'frost' | 'crack' | 'ash' | 'slime' | 'wax';
+/** Marks on the floor. `streak` runs along the yaw it is given; `blood` leans that way, and so does `tallow`, which lies there when the player wants no blood. */
+export type DecalKind = 'blood' | 'streak' | 'scorch' | 'frost' | 'crack' | 'ash' | 'slime' | 'wax' | 'tallow';
 
 interface Look {
   /** Atlas cells to choose from. */
@@ -37,6 +37,7 @@ const LOOKS: Readonly<Record<DecalKind, Look>> = {
   ash: { cells: [12, 13], color: 0x8b857c, alpha: 0.8, roughness: 1, soft: 0.34, glow: 0 },
   slime: { cells: [14, 15], color: 0x3c4218, alpha: 0.9, roughness: 0.12, soft: 0.05, glow: 0 },
   wax: { cells: [14, 15], color: 0xcdbd95, alpha: 0.96, roughness: 0.42, soft: 0.05, glow: 0 },
+  tallow: { cells: [0, 1, 2, 3], color: 0x877c66, alpha: 0.92, roughness: 0.42, soft: 0.05, glow: 0 },
 };
 
 // ------------------------------------------------------------------------------------------------------------- atlas

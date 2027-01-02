@@ -7,6 +7,7 @@ import { CLASSES, clock, int, pct } from './ui';
 
 export const ROAD_NAMES: Readonly<Record<RunKind, string>> = { campaign: 'The Drowned Road', dungeon: 'Ossuary Descent', bossrush: 'Trial of Bells', waves: 'The Long Vigil' };
 export const DAILY_NAME = "The Day's Descent";
+export const YARD_NAME = 'The Practice Yard';
 export const nameOfRun = (r: { kind: RunKind; daily: string | boolean | null }): string => (r.daily ? DAILY_NAME : ROAD_NAMES[r.kind]);
 
 /** Headline of the end screen: what changed against the best run before. A wave counts upwards, a time only when it was won. */
@@ -47,12 +48,12 @@ const fallen = (n: number): string => (n <= 0 ? 'never fallen' : n === 1 ? 'fall
 /** A won daily descent. `falls` is missing where only the history is left of it. */
 export interface DailyWin { day: string; tier: number; classId: number; time: number; kills: number; falls?: number }
 
-/** One line that tells a friend of a daily descent. `page` = address of the game; the link behind it carries the time to beat. */
-export function shareLine(run: DailyWin, page: string): string {
+/** One line that tells a friend of a daily descent. `page` = address of the game, null where it has none; the link behind it carries the time to beat. */
+export function shareLine(run: DailyWin, page: string | null): string {
   const { day, tier, time } = run;
   const woes = dungeonAffixesOf(afflictionsOf(dailySeed(day, tier), tier)).map((a) => a.name).join(', ');
   const deeds = [`cleansed in ${clock(time)} as ${CLASSES[run.classId]?.name}`, `${int(run.kills)} slain`, ...(run.falls === undefined ? [] : [fallen(run.falls)])].join(', ');
-  return `MOURNGATE, ${DAILY_NAME}, ${longDay(day)}, ${TIERS[tier]?.name}: ${deeds}.${woes && ` Afflictions: ${woes}.`} Beat it: ${page}${markHash({ day, tier, time })}`;
+  return `MOURNGATE, ${DAILY_NAME}, ${longDay(day)}, ${TIERS[tier]?.name}: ${deeds}.${woes && ` Afflictions: ${woes}.`}${page === null ? '' : ` Beat it: ${page}${markHash({ day, tier, time })}`}`;
 }
 
 /** What the mark of a friend means today. Its day may be over, or not have begun where this player lives. */

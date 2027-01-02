@@ -2,22 +2,24 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { GameSettings } from '../../api';
 import { Rarity, RARITY_NAMES } from '../../core/ids';
 import { ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, PAD_ACTIONS, type Action, type KeyMap } from '../../core/keys';
+import { canFillScreen, fillScreen, useFilledScreen } from '../full-screen';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rail } from './art';
+import { Counted } from './counted';
+import { HelpGroup } from './help-group';
 import { Preview } from './preview';
-import { Btn, Choice, CloseBtn, Confirm, CUE, cx, Key, PadKey, Slider, Strip, Tabs, Toggle, useEscape, usePadAnswer } from './ui';
+import { SavedGame } from './saved-game';
+import { Btn, Choice, CloseBtn, CUE, cx, Key, PadKey, Slider, Strip, Tabs, Toggle, useEscape, usePadAnswer } from './ui';
 
 const QUALITY = [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const;
 const FILTER = [[Rarity.Common, 'Everything'], [Rarity.Magic, RARITY_NAMES[Rarity.Magic]], [Rarity.Rare, RARITY_NAMES[Rarity.Rare]], [Rarity.Legendary, RARITY_NAMES[Rarity.Legendary]]] as const;
 const WARNINGS = [['ember', 'Ember'], ['clear', 'Yellow and blue']] as const;
 const WALK = ['up', 'left', 'down', 'right'] as const;
-const BACKEND = { webgpu: 'WebGPU', webgl2: 'WebGL 2', pending: 'starting' } as const;
 
 export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
   const game = useGame();
   const s = game.profile.settings;
   const set = (patch: Partial<GameSettings>): void => game.setSettings(patch);
-  const [asking, setAsking] = useState(false);
   return (
     <Sheet title="Settings" active="settings" onClose={onClose} wide>
       <div className="form-col">
@@ -27,26 +29,32 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Slider label="Music" value={s.music} disabled={s.muted} onChange={(music) => set({ music })} />
         <Slider label="Surroundings" value={s.ambience} disabled={s.muted} onChange={(ambience) => set({ ambience })} />
         <Toggle label="Mute" value={s.muted} onChange={(muted) => set({ muted })} />
-        <h3>Play</h3>
-        <Toggle label={`Move with ${WALK.map((a) => keyName(keyFor(s.keys, a)) || '–').join(' ')}`} hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
-        <Toggle label="Attack with one press" hint={s.wasd ? 'The basic skill goes on by itself. The next press ends it.' : 'One click on an enemy is enough. The next click ends it.'} value={s.attackStays} onChange={(attackStays) => set({ attackStays })} />
-        <Toggle label="Loot names with one press" hint="They stay until the next press." value={s.namesStay} onChange={(namesStay) => set({ namesStay })} />
-        <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
-        <div className="row last"><span>Saved game<small>Renderer: {BACKEND[game.backend]} · <a href="/licenses.md" target="_blank" rel="noopener" title="Opens in a new tab">Licences</a></small></span><Btn onClick={() => setAsking(true)}>Erase</Btn></div>
+        <HelpGroup settings={s} set={set} />
+        <Counted />
+        <SavedGame />
       </div>
       <div className="form-col">
+        <h3>Play</h3>
+        <Toggle label={`Move with ${WALK.map((a) => keyName(keyFor(s.keys, a)) || '–').join(' ')}`} hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
+        <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
         <h3>Picture</h3>
+        {canFillScreen() && <FullScreen />}
         <Choice label="Quality" value={s.quality} options={QUALITY} onChange={(quality) => set({ quality })} />
         <Slider label="Screen shake" value={s.shake} onChange={(shake) => set({ shake })} />
         <Slider label="Flashes" hint="Lightning, bursts of light and everything that pulses." value={s.flashes} min={0.15} onChange={(flashes) => set({ flashes })} />
         <Choice label="Warning colours" value={s.warnings} options={WARNINGS} onChange={(warnings) => set({ warnings })} />
+        <Toggle label="Blood" hint="Off: ash and wax fly instead." value={s.blood} onChange={(blood) => set({ blood })} />
         <Toggle label="Damage numbers" value={s.damageNumbers} onChange={(damageNumbers) => set({ damageNumbers })} />
         <Slider label="Size of the numbers" value={s.numberScale} min={0.7} max={1.6} disabled={!s.damageNumbers} onChange={(numberScale) => set({ numberScale })} />
         <Preview settings={s} />
       </div>
-      {asking && <Confirm title="Erase the saved game" text="Both heroes, every item in bags and reliquary, and all progress will be gone. This cannot be undone." yes="Erase everything" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.resetSave(); }} />}
     </Sheet>
   );
+}
+
+function FullScreen(): ReactNode {
+  const game = useGame();
+  return <Toggle label="Full screen" value={useFilledScreen()} onChange={(on) => void fillScreen(on).catch(() => game.playUi(CUE.denied))} />;
 }
 
 function Sheet({ title, active, onClose, wide, children }: { title: string; active: 'settings' | 'help'; onClose: () => void; wide?: boolean; children: ReactNode }): ReactNode {

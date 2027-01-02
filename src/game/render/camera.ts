@@ -179,4 +179,9 @@ export class IsoCamera implements IsoCam {
     out.y = (0.5 - _v.y * 0.5) * this.height;
     out.visible = _v.z < 1 && _v.x > -1.15 && _v.x < 1.15 && _v.y > -1.2 && _v.y < 1.2;
   }
+
+  shows(x: number, y: number, z: number, beside: number): boolean {
+    _v.set(x, y, z).project(this.camera);
+    return _v.z < 1 && Math.abs(_v.x) < 1 + beside && Math.abs(_v.y) < 1 + beside;
+  }
 }

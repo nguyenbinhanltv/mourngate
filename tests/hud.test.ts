@@ -844,4 +844,13 @@ describe('how the interface looks', () => {
     expect(start(true, store([BACKUP_KEY]))).toEqual(usual);
     expect(start(true, () => { throw new Error('storage is off'); })).toEqual(calm);
   });
+
+  it('starts without blood for a new player of a portal that asks for it, and nowhere else', () => {
+    const blood = (mild: boolean | undefined, key?: string): boolean => {
+      const { settings } = createProfile();
+      startCalm(settings, false, () => ({ getItem: (k) => (k === key ? '{}' : null) }), mild);
+      return settings.blood;
+    };
+    expect([blood(undefined), blood(false), blood(true), blood(true, SAVE_KEY)]).toEqual([true, true, false, true]);
+  });
 });

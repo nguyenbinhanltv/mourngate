@@ -2,6 +2,7 @@ import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type 
 import { ClassId, Slot, type RarityT } from '../../core/ids';
 import type { PanelId } from '../../api';
 import { buttonFor, keyFor, keyName, PAD_BUTTONS, type Action } from '../../core/keys';
+import { gamepads } from '../../core/pads';
 import { RESOURCE_NAMES } from '../globes';
 import { useGame } from '../use-game';
 import { Glyph, type GlyphName } from './art';
@@ -56,7 +57,7 @@ export function runEscape(): boolean {
 // ------------------------------------------------------------------ focus
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select, a[href], [tabindex]:not([data-scope])';
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select, textarea, a[href], [tabindex]:not([data-scope])';
 const visible = (el: Element): boolean => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
 /** Focus that came by key or gamepad, not by a click: it shows its ring and its tooltip. */
 export const keyFocus = (el: Element): boolean => el.matches(':focus-visible, [data-pad] :focus');
@@ -81,6 +82,8 @@ export function moveFocus(root: HTMLElement, dir: Direction): void {
   const ax = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
   const ay = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
   if (here && scrollText(here, ay)) return;
+  // Sideways the other buttons of its own row come first: the middle of the wide row above can be nearer than the next of them.
+  const row = ax ? here?.closest('.row') : null;
   let best: HTMLElement | null = null;
   let score = Infinity;
   for (const el of all) {
@@ -92,7 +95,7 @@ export function moveFocus(root: HTMLElement, dir: Direction): void {
     if (along < 4) continue;
     // Overlap across the direction counts as straight ahead, so wide rows and small buttons mix well.
     const across = ax ? Math.max(0, Math.max(r.top, from.top) - Math.min(r.bottom, from.bottom)) : Math.max(0, Math.max(r.left, from.left) - Math.min(r.right, from.right));
-    const s = along + across * 3 + Math.abs(ax ? dy : dx) * 0.2;
+    const s = along + across * 3 + Math.abs(ax ? dy : dx) * 0.2 + (row && !row.contains(el) ? 1e5 : 0);
     if (s < score) { score = s; best = el; }
   }
   (best ?? (here ? null : all[0]))?.focus();
@@ -298,7 +301,8 @@ export function HeadBar({ title, action, active, badges, children }: { title: st
 /** Pale lead strip, the only light surface of a dialog. */
 export const Strip = ({ children, id }: { children: ReactNode; id?: string }): ReactNode => <h2 className="strip" id={id}><i aria-hidden="true" />{children}<i aria-hidden="true" /></h2>;
 
-export function Confirm({ title, text, yes, onYes, onNo }: { title: string; text: string; yes: string; onYes: () => void; onNo: () => void }): ReactNode {
+/** `children` are further ways out, between the no and the yes. */
+export function Confirm({ title, text, yes, onYes, onNo, children }: { title: string; text: ReactNode; yes: string; onYes: () => void; onNo: () => void; children?: ReactNode }): ReactNode {
   const ref = useFocusScope<HTMLDivElement>();
   useEscape(onNo);
   return (
@@ -306,7 +310,7 @@ export function Confirm({ title, text, yes, onYes, onNo }: { title: string; text
       <div ref={ref} className="dialog confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" tabIndex={-1} data-scope>
         <Strip id="confirm-title">{title}</Strip>
         <p id="confirm-text">{text}</p>
-        <div className="actions"><Btn data-autofocus onClick={onNo}>Keep it</Btn><Btn kind="blood" onClick={onYes}>{yes}</Btn></div>
+        <div className="actions"><Btn data-autofocus onClick={onNo}>Keep it</Btn>{children}<Btn kind="blood" onClick={onYes}>{yes}</Btn></div>
       </div>
     </div>
   );
@@ -350,7 +354,7 @@ export function useGamepad(root: RefObject<HTMLElement | null>, active: boolean,
     const onMouse = (e: PointerEvent): void => { if (e.movementX || e.movementY || e.type === 'pointerdown') delete root.current?.dataset.pad; };
     const tick = (now: number): void => {
       raf = requestAnimationFrame(tick);
-      const pad = navigator.getGamepads?.().find((p) => p?.connected);
+      const pad = gamepads().find((p) => p?.connected);
       if (!pad || !root.current) return;
       const el = topScope(root.current);
       let bits = 0;

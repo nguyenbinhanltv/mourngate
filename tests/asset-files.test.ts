@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { build } from 'vite';
 import type * as Files from '@/game/core/asset-file';
@@ -12,9 +13,9 @@ import { assetNames, hashedName } from '../vite.config';
 const TABLE = { 'characters/husk/husk.glb': 'characters/husk/husk.1a2b3c4d.glb', 'audio/audio-manifest.json': 'audio/audio-manifest.5e6f7a8b.json' };
 type Core = typeof Urls & typeof Files;
 /** The modules as a page sees them: with the table that a build wrote into index.html, or without one. */
-async function load(table?: Record<string, string>): Promise<Core> {
+async function load(table?: Record<string, string>, build?: string): Promise<Core> {
   vi.resetModules();
-  if (table) vi.stubGlobal('document', { getElementById: (id: string) => (id === 'asset-table' ? { textContent: JSON.stringify(table), dataset: { mb: '45' } } : null) });
+  if (table) vi.stubGlobal('document', { getElementById: (id: string) => (id === 'asset-table' ? { textContent: JSON.stringify(table), dataset: { mb: '45', build } } : null) });
   return { ...(await import('@/game/core/asset-url')), ...(await import('@/game/core/asset-file')) };
 }
 /** Answers with these, one after the other, and then with the last one again. */
@@ -100,6 +101,15 @@ describe('a file of a build', () => {
     expect(await outcome(readAsset('audio/audio-manifest.json', json, 2))).toBeInstanceOf(LostFile);
   });
 
+  it('is opened when it lies there compressed, as for a portal that counts bytes, and a torn one is asked for again', async () => {
+    const { readAsset, glbBytes } = await load(TABLE);
+    const zipped = Uint8Array.from(gzipSync(glb(4000)));
+    vi.useRealTimers();
+    const { asked } = serve(new Response(zipped.slice(0, 30)), new Response(zipped));
+    const file = await readAsset('characters/husk/husk.glb', glbBytes);
+    expect([file?.byteLength, asked.length]).toEqual([4000, 2]);
+  });
+
   it('that does not exist is not asked for, and the stand-in is there at once', async () => {
     await load(TABLE);
     const { asked } = serve(new Response(glb()));
@@ -114,6 +124,15 @@ describe('a file of a build', () => {
     serve(new TypeError('offline'));
     const { loadCharacter } = await import('@/game/render/character-loader') as typeof Loader;
     expect(await outcome(loadCharacter('husk'))).toBeInstanceOf(LostFile);
+  });
+});
+
+describe('the release', () => {
+  it('is the one that the build wrote into the page, and none where nobody did', async () => {
+    expect((await load(TABLE, '1a2b3c4')).BUILD).toBe('1a2b3c4');
+    for (const odd of [undefined, '', 'main', '1a2b3c4d']) expect((await load(TABLE, odd)).BUILD).toBe('local');
+    vi.unstubAllGlobals();
+    expect((await load()).BUILD).toBe('local');
   });
 });
 
@@ -135,8 +154,8 @@ describe('the build', () => {
     mkdirSync(join(root, file, '..'), { recursive: true });
     writeFileSync(join(root, file), text);
   };
-  const make = async (): Promise<{ files: string[]; table: Record<string, string>; read: (f: string) => string }> => {
-    await build({ root, configFile: false, logLevel: 'silent', plugins: [assetNames()] });
+  const make = async (zipped = false): Promise<{ files: string[]; table: Record<string, string>; read: (f: string) => string }> => {
+    await build({ root, configFile: false, logLevel: 'silent', plugins: [assetNames(zipped)] });
     const dist = join(root, 'dist');
     const read = (f: string): string => readFileSync(join(dist, f), 'utf8');
     const files = readdirSync(dist, { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(dist, f)).isFile()).sort();
@@ -173,6 +192,29 @@ describe('the build', () => {
     expect(assets.find((x) => x.path === 'env/arch.glb')!.bytes).toBe(sent.byteLength);
     expect(unpackGlb(sent).byteLength).toBeGreaterThan(sent.byteLength);
     expect(unpackGlb(own)).toBe(own);
+  });
+
+  it('writes the release into the page and into nothing else', async () => {
+    const before = await make();
+    const own = before.read('index.html');
+    expect(own).not.toContain('data-build');
+    vi.stubEnv('COMMIT', '1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d');
+    await build({ root, configFile: false, logLevel: 'silent', plugins: [assetNames()] }).finally(vi.unstubAllEnvs);
+    const page = readFileSync(join(root, 'dist/index.html'), 'utf8');
+    expect(page).toContain('data-mb="5" data-build="1a2b3c4">');
+    // scripts/check-http.sh knows the page of an image again by the same build without a release.
+    const [, pattern = ''] = /replace\(\/(.+?)\/, ''\)/.exec(readFileSync(join(import.meta.dirname, '../scripts/check-http.sh'), 'utf8')) ?? [];
+    expect(page.replace(new RegExp(pattern), '')).toBe(own);
+    expect(readdirSync(join(root, 'dist'), { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(root, 'dist', f)).isFile()).sort()).toEqual(before.files);
+  });
+
+  it('compresses the packed models once more where a portal counts the bytes of every file', async () => {
+    const plain = (await make()).table['env/arch.glb']!;
+    const bytes = readFileSync(join(root, 'dist/assets', plain));
+    const name = (await make(true)).table['env/arch.glb']!;
+    const sent = readFileSync(join(root, 'dist/assets', name));
+    expect(gunzipSync(sent).equals(bytes)).toBe(true);
+    expect([sent.length < bytes.length * 0.9, name]).toEqual([true, hashedName('env/arch.glb', sent)]);
   });
 
   it('gives one new name when one sound changes, and leaves the scripts alone', async () => {

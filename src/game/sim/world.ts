@@ -4,6 +4,7 @@ import { EventQueue } from '../core/events';
 import { SLOT_COUNT } from '../core/ids';
 import { Rng } from '../core/rng';
 import type { HeroStats } from '../systems/stats';
+import type { Help } from './help';
 
 /**
  * Sim state. Plain data: structure-of-arrays pools with fixed capacity. The sim writes it in fixed steps, views only
@@ -207,6 +208,8 @@ export interface HeroSim {
   slot: number; combo: number; comboT: number; fired: number;
   /** Enemy the running Last Nail is meant for, or -1. */
   nail: number;
+  /** Whom the blow that winds up leans to (World.help), -1 = nobody. */
+  leans: number;
   anim: number; animT: number;
   /** Locked attack direction and target point. */
   aimX: number; aimZ: number;
@@ -387,6 +390,8 @@ export interface World {
   hitstop: number; timeScale: number;
   /** What the screen of the player shows of SIGHT: `narrow` is the share of its width, `near` of all of it, for who has zoomed in. Set by the game, 1 = everything. */
   view: { narrow: number; near: number };
+  /** What the player has made easier for himself. Set by the game; a daily descent is played without. */
+  help: Help;
   hero: HeroSim;
   /** Recomputed by systems/stats.ts whenever gear, level, skills or paragon change. */
   stats: HeroStats;
@@ -404,6 +409,8 @@ export interface World {
   bells: BellSim;
   contract: ContractSim;
   fallen: FallenSim;
+  /** The practice yard, owned by sim/yard.ts. */
+  yard: import('./yard').YardSim;
   zone: number;
   /** Enemy index of the active boss, or -1. */
   boss: number;
@@ -427,7 +434,7 @@ export function createHeroSim(): HeroSim {
     classId: 0,
     x: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, y: 0, py: 0, vx: 0, vz: 0, kx: 0, kz: 0,
     radius: 0.42, hp: 1, barrier: 0, resource: 0,
-    state: 0, stateT: 0, stateDur: 0, slot: -1, combo: 0, comboT: 0, fired: 0, nail: -1, anim: 0, animT: 0, aimX: 0, aimZ: 1,
+    state: 0, stateT: 0, stateDur: 0, slot: -1, combo: 0, comboT: 0, fired: 0, nail: -1, leans: -1, anim: 0, animT: 0, aimX: 0, aimZ: 1,
     cooldown: f32(SLOT_COUNT), cooldownMax: f32(SLOT_COUNT), charges: u8(SLOT_COUNT), chargesMax: u8(SLOT_COUNT),
     iframes: 0, flash: 0, buffs: f32(16), buffsMax: f32(16), bufferSlot: 0, bufferT: 0,
     path: f32(256), pathLen: 0, pathAt: 0, moveX: 0, moveZ: 0, moving: 0,

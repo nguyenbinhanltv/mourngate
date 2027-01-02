@@ -1,5 +1,6 @@
 import type { GameSettings } from '../api';
 import { buttonFor, keyFor, keyName, layout, type Action, type KeyMap } from '../core/keys';
+import { MILD } from '../core/portal';
 import { BACKUP_KEY, SAVE_KEY } from '../systems/save';
 import { iconCanvas, makeCanvas, paintGlyph, type Rgb } from './icons';
 
@@ -110,17 +111,19 @@ export class Look {
 }
 
 /**
- * Somebody whose system asks for less motion gets a calm picture from the first moment. Only without a save: after that
- * the settings of the game count.
+ * Somebody whose system asks for less motion gets a calm picture from the first moment, and on a portal that asks for it
+ * the game begins without blood (`mild`). Only without a save: after that the settings of the game count.
  */
-export function startCalm(settings: GameSettings, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, saves: () => Pick<Storage, 'getItem'> = () => localStorage): void {
-  if (!reduced) return;
+export function startCalm(settings: GameSettings, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, saves: () => Pick<Storage, 'getItem'> = () => localStorage, mild = MILD): void {
+  if (!reduced && !mild) return;
   try {
     const store = saves();
     if (store.getItem(SAVE_KEY) !== null || store.getItem(BACKUP_KEY) !== null) return;
   } catch {
     // A browser without storage has no save either.
   }
+  if (mild) settings.blood = false;
+  if (!reduced) return;
   settings.flashes = 0.3;
   settings.shake = 0;
 }

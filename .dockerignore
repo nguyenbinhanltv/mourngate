@@ -1,4 +1,4 @@
-# Only what the Dockerfile copies.
+# Only what the two Dockerfiles copy.
 *
 !package.json
 !pnpm-lock.yaml
@@ -8,5 +8,6 @@
 !scripts/pack-glb.ts
 !public
 !src
+!server
 !deploy/nginx.conf
 **/.DS_Store

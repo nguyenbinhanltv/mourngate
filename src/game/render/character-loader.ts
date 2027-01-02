@@ -12,7 +12,7 @@ import { clamp01, smoothstep } from '../core/math';
 import { readModel } from '../core/model-file';
 import { ENEMIES, SKILLS } from '../sim/tuning';
 import { loadGearFile } from './gear-loader';
-import { LATE_FOES, shellCharacter, shellWeapon } from './late';
+import { isLateFoe, shellCharacter, shellWeapon } from './late';
 
 export interface ClipInfo {
   clip: AnimationClip;
@@ -138,21 +138,20 @@ export async function loadWeapon(base: string, dir = 'characters'): Promise<Weap
 }
 
 /**
- * `onProgress` receives 0..1. With `carried`, the weapons that the heroes wear, only what the first minutes need: the great
- * enemies and all other weapons are shells, and the view fetches them later. Without it everything is loaded.
+ * `onProgress` receives 0..1. With `carried`, the weapons that the heroes wear, only what the title and the first steps need:
+ * the enemies of LATE_FOES and all other weapons are shells, and the view fetches them later. Without it everything is loaded.
  */
 export async function loadActorAssets(onProgress?: (done: number) => void, carried?: readonly string[]): Promise<ActorAssets> {
-  const isLate = (id: string): id is keyof typeof LATE_FOES => carried !== undefined && id in LATE_FOES;
   // Whoever carries nothing, or something of which nobody has made a model, gets the first weapon of his class.
   const now = new Set<string>(carried ? [...carried, ...DEFAULT_WEAPON] : WEAPON_BASES);
-  const total = ENEMY_ASSET.filter((id) => !isLate(id)).length + HERO_ASSET.length + WEAPON_BASES.filter((id) => now.has(id)).length;
+  const total = ENEMY_ASSET.filter((id) => !carried || !isLateFoe(id)).length + HERO_ASSET.length + WEAPON_BASES.filter((id) => now.has(id)).length;
   let done = 0;
   const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => {
     onProgress?.(++done / total);
     return v;
   });
   const [enemies, dressed, weapons] = await Promise.all([
-    Promise.all(ENEMY_ASSET.map((id) => (isLate(id) ? shellCharacter(id) : step(loadCharacter(id))))),
+    Promise.all(ENEMY_ASSET.map((id) => (carried && isLateFoe(id) ? shellCharacter(id) : step(loadCharacter(id))))),
     Promise.all(HERO_ASSET.map((id) => step(loadCharacter(id).then(async (body) => ({ body, gear: await loadGearFile(id, body) }))))),
     Promise.all(WEAPON_BASES.map((id) => (now.has(id) ? step(loadWeapon(id)) : shellWeapon(id)))),
   ]);
@@ -506,6 +505,19 @@ const FIGURES: Readonly<Record<string, FigureDef>> = {
       for (let i = 0; i < 9; i++) k.add('chest', 4, spike(0.05, 1.1), [0.5 + i * 0.05, 1, -0.5 - i * 0.02], [-8, 0, 10 - i * 11]);
       k.add('hips', 1, tube(0.4, 0.62, 1.1, 14, true), [0, -0.4, 0]).add('hips', 1, tube(0.3, 0.3, 0.3, 12), [0.55, -0.1, 0.1], [0, 0, 90]);
       k.add('hand_R', 2, tube(0.06, 0.07, 2.6, 8), [0, -0.05, 0.6], [90, 0, 0]).add('hand_R', 4, box(0.5, 0.5, 0.7), [0, -0.05, 1.7]);
+    },
+  },
+  puppet: {
+    height: 1.73, body: build(1.3), walk: 1, run: 1,
+    swatches: [{ c: 0x6a5942, r: 0.93 }, { c: 0xd9cba6, r: 0.45 }, { c: 0x463830, r: 0.85 }],
+    dress(k, b) {
+      torso(k, b, 0.3, 0.2, 0);
+      k.add('chest', 2, tube(0.025, 0.025, 0.68, 8), [0, b.chest * 0.9, 0], [0, 0, 90]).add('head', 1, ball(0.11), [0, 0.1, 0.01], ZERO, [0.9, 1.15, 1]);
+      for (const [s, m] of [['_L', 1], ['_R', -1]] as const) {
+        k.add(`upperarm${s}`, 0, cap(0.05, b.upper), [0, -b.upper / 2, 0]);
+        for (const z of [1, -1]) k.add('root', 2, tube(0.036, 0.036, 1.5, 8), [0.43 * m, 0.74, 0.15 * z], [-11 * z, 0, 0]);
+      }
+      k.add('root', 2, tube(0.05, 0.05, 1.08, 8), [0, 1.47, 0], [0, 0, 90]);
     },
   },
   penitent: {

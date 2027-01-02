@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "character": "puppet",
+  "height": 1.729,
+  "triangles": 2425,
+  "clips": {
+    "idle": {
+      "duration": 4.0,
+      "loop": true,
+      "events": []
+    },
+    "hit": {
+      "duration": 0.6,
+      "loop": false,
+      "events": []
+    },
+    "stun": {
+      "duration": 2.0,
+      "loop": true,
+      "events": []
+    }
+  }
+}

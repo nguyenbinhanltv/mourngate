@@ -26,6 +26,8 @@ export interface IsoCam {
   orbit(dYaw: number, dPitch: number): void;
   screenToGround(px: number, py: number, out: { x: number; z: number }): boolean;
   worldToScreen(x: number, y: number, z: number, out: { x: number; y: number; visible: boolean }): void;
+  /** True for a point in the picture, or beside it by less than `beside` of its half width or height. */
+  shows(x: number, y: number, z: number, beside: number): boolean;
 }
 
 /** A fixed number of point lights that never changes, so materials never recompile. */

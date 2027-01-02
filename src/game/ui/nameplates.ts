@@ -1,5 +1,5 @@
 import { TAU } from '../core/constants';
-import { AFFIX_NAMES, BellRule, EnemyState, Life, Tier } from '../core/ids';
+import { AFFIX_NAMES, BellRule, EnemyState, EnemyType, Life, Tier } from '../core/ids';
 import { clamp01, lerp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { crossesOver } from '../sim/bells';
@@ -155,6 +155,10 @@ export class Nameplates {
       }
       const tier = e.tier[i]!;
       if (tier === Tier.Boss) continue;
+      if (e.type[i] === EnemyType.Puppet) {
+        this.drawPuppet(o, w, cam, i);
+        continue;
+      }
       const share = clamp01(e.hp[i]! / Math.max(1, e.maxHp[i]!));
       const lag = collapse(this.tail[i]!, share, dt);
       this.tail[i] = this.tail[i]! < share ? share : lag;
@@ -209,17 +213,22 @@ export class Nameplates {
     paintLife(ctx, x + inX, cy + inY, bw - inX * 2, bh - inY * 2, share, this.tail[i]!, e.shield[i]! / Math.max(1, e.maxHp[i]!), this.look.danger);
     if (this.frame) ctx.drawImage(this.frame, Math.round(x - 0.8 * u), Math.round(cy - 0.4 * u));
     // Stagger grows from the centre outwards, as on the boss bar.
-    const s = clamp01(e.stagger[i]!);
-    if (s > 0.01) {
-      const full = e.state[i] === EnemyState.Stun && s > 0.98;
-      const sw = (bw - inX * 2) * s;
-      ctx.fillStyle = '#050607';
-      ctx.fillRect(x + inX, cy + bh + u * 0.1, bw - inX * 2, u * 0.42);
-      ctx.fillStyle = full ? '#8fb9c4' : '#a39c88';
-      ctx.fillRect(cx - sw / 2, cy + bh + u * 0.14, sw, u * 0.32);
-    }
+    drawStagger(o, w, i, cx, cy + bh, bw - inX * 2);
     o.touch(px, py, plate.width, plate.height);
     o.bars.push(px, py, plate.width, plate.height);
+  }
+
+  /** It has no name and no life to lose, so only its stagger is worth a line. */
+  private drawPuppet(o: Overlay, w: World, cam: IsoCam, i: number): void {
+    const e = w.enemies;
+    if (e.stagger[i]! <= 0.01) return;
+    cam.worldToScreen(e.x[i]!, Nameplates.headOf(w, i), e.z[i]!, _p);
+    if (!_p.visible) return;
+    const wide = Math.round(ELITE.w * o.u);
+    const [cx, y] = [Math.round(_p.x * o.dpr), Math.round(_p.y * o.dpr - 1.6 * o.u)];
+    drawStagger(o, w, i, cx, y, wide);
+    o.touch(cx - wide / 2, y, wide, o.u);
+    o.bars.push(cx - wide / 2, y, wide, o.u);
   }
 
   /** Name, kind and affix discs are painted once per elite into a pooled canvas. */
@@ -258,6 +267,18 @@ export class Nameplates {
     list.forEach((name, k) => c.drawImage(iconCanvas(name), cx + (k - (list.length - 1) / 2) * pitch - size / 2, (ELITE.above + ELITE.h + 0.75) * u, size, size));
     return c;
   }
+}
+
+/** The stagger line under `y`, `wide` pixels when it is full. */
+function drawStagger({ ctx, u }: Overlay, w: World, i: number, cx: number, y: number, wide: number): void {
+  const e = w.enemies;
+  const s = clamp01(e.stagger[i]!);
+  if (s <= 0.01) return;
+  const full = e.state[i] === EnemyState.Stun && s > 0.98;
+  ctx.fillStyle = '#050607';
+  ctx.fillRect(cx - wide / 2, y + u * 0.1, wide, u * 0.42);
+  ctx.fillStyle = full ? '#8fb9c4' : '#a39c88';
+  ctx.fillRect(cx - (wide * s) / 2, y + u * 0.14, wide * s, u * 0.32);
 }
 
 /** One blow ends this one: a coffin nail whose tip stands at (cx, tip). */

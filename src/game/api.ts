@@ -8,8 +8,10 @@ import type { HeroStats } from './systems/stats';
 export type PanelId = 'character' | 'skills' | 'paragon' | 'smith' | 'stash' | 'waypoint' | 'settings' | 'pause' | 'death' | 'title' | 'help';
 
 export type RunKind = 'campaign' | 'dungeon' | 'bossrush' | 'waves';
+/** Where he can go. The practice yard is no road: nothing there is written down, so records and saves know only RunKind. */
+export type Place = RunKind | 'yard';
 export interface RunOptions {
-  kind: RunKind;
+  kind: Place;
   /** Difficulty tier index into systems/tiers.ts. */
   tier: number;
   seed?: number;
@@ -100,8 +102,16 @@ export interface GameSettings {
   keys: KeyMap;
   /** The same for the buttons of the gamepad. */
   pad: KeyMap;
+  /** False: ash and wax fly and stay on the ground instead of blood. */
+  blood: boolean;
   /** One press starts the basic skill or shows the names of loot and the next one ends it, for whoever cannot hold a key down. */
   attackStays: boolean; namesStay: boolean;
+  /** Help of his own choice (`help.ts`): the speed of the game, 0.7 to 1, and the share of every blow that reaches the hero, 0.4 to 1. */
+  gameSpeed: number; damageTaken: number;
+  /** A potion drinks itself when life runs low; a blow that would meet nobody turns to the foe nearest to the aim. */
+  selfPotion: boolean; aimLeans: boolean;
+  /** He may be counted (count.ts). */
+  count: boolean;
 }
 
 /**
@@ -123,6 +133,8 @@ export interface GameApi {
   readonly mark: Mark | null;
   readonly loading: number;
   readonly backend: 'webgpu' | 'webgl2' | 'pending';
+  /** Frames a second over the last seconds of play. */
+  readonly fps: number;
 
   openPanel(id: PanelId | null): void;
   togglePanel(id: PanelId): void;
@@ -160,8 +172,12 @@ export interface GameApi {
   daily(tier: number): DailyDescent;
   respawn(): void;
   leaveRun(): void;
+  /** In the practice yard: begins a new trial, and hangs seven puppets or one when `seven` is given. */
+  beginTrial(seven?: boolean): void;
   setSettings(patch: Partial<GameSettings>): void;
   resetSave(): void;
+  /** Ends the run and goes on from the title with these heroes instead of the present ones. The settings stay. */
+  loadSave(profile: Profile): void;
 
   playUi(cue: string): void;
 }

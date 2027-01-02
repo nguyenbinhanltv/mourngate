@@ -32,11 +32,20 @@ want / 200 content-type 'text/html; charset=utf-8'
 want / 200 content-encoding gzip
 want /assets/manifest.json 200 cache-control no-cache
 want /assets/manifest.json 200 content-type application/json
-want /licenses.md 200 cache-control no-cache
-want /licenses.md 200 content-type 'text/plain; charset=utf-8'
-for path in / /licenses.md /assets/manifest.json; do want "$path" 200 x-content-type-options nosniff; done
+for path in /licenses.md /privacy.md; do
+  want "$path" 200 cache-control no-cache
+  want "$path" 200 content-type 'text/plain; charset=utf-8'
+done
+for path in / /licenses.md /privacy.md /assets/manifest.json; do want "$path" 200 x-content-type-options nosniff; done
 # One name as the build makes them, one without a hash.
 for path in /assets/no-such-file.00000000.glb /assets/no-such-file.glb; do want "$path" 404 cache-control no-store; done
+
+# The small server for messages and counts stands behind the same name. The image of the site alone has none and says 404.
+if [ "$(ask -o /dev/null -w '%{http_code}' "$base/api/healthz")" = 404 ]; then echo "     no server for messages and counts here"
+else
+  want /api/healthz 200 cache-control no-store
+  want /api/word 405 cache-control no-store
+fi
 
 # One curl for all files, four at a time: through https a new connection for each would take longer than the files.
 node - "$base" "$tmp" "$here/dist" ${options[@]+"${options[@]}"} <<'EOJ' || failed=$((failed + 1))
@@ -51,8 +60,9 @@ const table = JSON.parse(/id="asset-table"[^>]*>([^<]*)</.exec(page)[1]);
 const listed = new Map(JSON.parse(readFileSync(`${tmp}/manifest`, 'utf8')).assets.map((a) => [a.path, a.bytes]));
 const files = [...page.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g)].map((m) => ({ name: m[1] }));
 for (const [plain, name] of Object.entries(table)) files.push({ name: `assets/${name}`, bytes: listed.get(plain) ?? -1 });
-// Another build's dist/ knows nothing about this server.
-const own = existsSync(`${dist}/index.html`) && readFileSync(`${dist}/index.html`, 'utf8') === page;
+// Another build's dist/ knows nothing about this server. An image names its release in the page, dist/ does not.
+const plain = (html) => html.replace(/ data-build="[^"]*"/, '');
+const own = existsSync(`${dist}/index.html`) && plain(readFileSync(`${dist}/index.html`, 'utf8')) === plain(page);
 if (own) for (const f of files) f.bytes = statSync(`${dist}/${f.name}`, { throwIfNoEntry: false })?.size ?? -1;
 
 writeFileSync(`${tmp}/list`, files.map((f, i) => `url = "${base}/${f.name}"\noutput = "${tmp}/${i}"\n`).join(''));

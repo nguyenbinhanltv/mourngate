@@ -86,6 +86,8 @@ export interface Profile {
   daily: DailyBest[];
   /** The hero's own dead in the places where a fall ends the run, until he comes back to them. */
   fallen: Partial<Record<RunKind, Fallen>>;
+  /** Visits that were counted here, and 2 for all after the first (count.ts). It never leaves this browser. */
+  visits: number;
 }
 export const INVENTORY_SIZE = 33;
 export const STASH_SIZE = 50;

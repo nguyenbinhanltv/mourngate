@@ -1,7 +1,7 @@
-import { E, matter, Matter } from '../particles';
+import { E, Matter, wet } from '../particles';
 import { decal, emit, emitRing, preset } from '../shared';
 
-const strand = matter(Matter.Drop, { c0: 0x7c0812, c1: 0x2c0206, life: [0.22, 0.42], speed: [6, 11], spread: 0.22, area: 0.05, rise: 0.4, size: [0.03, 0.055], grow: 0.6, drag: 3, gravity: 9, stretch: 0.85, glow: 0.15, alpha: 0.95 });
+const strand = wet(Matter.Drop, { c0: 0x7c0812, c1: 0x2c0206, life: [0.22, 0.42], speed: [6, 11], spread: 0.22, area: 0.05, rise: 0.4, size: [0.03, 0.055], grow: 0.6, drag: 3, gravity: 9, stretch: 0.85, glow: 0.15, alpha: 0.95 }, 0xc4b99f, 0x7a705c);
 
 /** Every open wound at once: dark strands in all directions inside a crimson cloud. */
 export default preset({

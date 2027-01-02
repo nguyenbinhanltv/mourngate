@@ -517,6 +517,21 @@ describe('actors view', () => {
     s.dispose();
   });
 
+  it('lights an elite with the crimson of danger, and the puppet of the yard with nothing', () => {
+    const rim = (type: number): number => {
+      const s = setup();
+      spawn(s.w, 0);
+      Object.assign(s.w.enemies.type, [type]);
+      s.w.enemies.tier[0] = Tier.Elite;
+      tick(s, 2);
+      const row = s.layers.actors.children.filter((c) => c.name.startsWith('crowd')).map((c) => rowsOf(c as Mesh)).find((r) => r.count > 0)!;
+      s.dispose();
+      return row.data[16]!;
+    };
+    expect(rim(EnemyType.Husk)).toBeGreaterThan(0.1);
+    expect(rim(EnemyType.Puppet)).toBe(0);
+  });
+
   it('burns every great enemy lower than a husk, so that the flames never cover what his arms announce', () => {
     const s = setup();
     [EnemyType.Husk, EnemyType.Boss, EnemyType.Wright].forEach((type, i) => {

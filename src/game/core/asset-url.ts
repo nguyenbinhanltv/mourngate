@@ -1,3 +1,5 @@
+import { isBuild, LOCAL } from '@/contracts/server';
+
 /**
  * Addresses of the files below assets/, built here and nowhere else.
  *
@@ -14,6 +16,9 @@ const ROOT = `${import.meta.env?.BASE_URL ?? '/'}assets/`;
 export const LISTED = table !== null;
 /** What a visit downloads at most, as the build measured it. */
 export const DOWNLOAD = tag?.dataset.mb ? `up to ${tag.dataset.mb} MB` : 'several dozen MB';
+
+/** The release that this page belongs to. It stands beside the table for the same reason: another commit alone renames no script. */
+export const BUILD = isBuild(tag?.dataset.build) ? tag!.dataset.build! : LOCAL;
 
 /** Where to ask for `path`, given below assets/. Null when a build has no such file. */
 export function assetUrl(path: string): string | null {

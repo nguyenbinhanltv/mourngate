@@ -3,7 +3,7 @@ import type { ZoneMood } from '@/contracts/level';
 import type { GameSettings } from '../api';
 import { json, readAsset } from '../core/asset-file';
 import { Ev, type GameEvent, HitFlag } from '../core/events';
-import { BellEnd, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
+import { BellEnd, BuffId, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, HazardKind, Life, LootKind, Rarity, Slot, Tier } from '../core/ids';
 import { clamp, clamp01, lerp } from '../core/math';
 import { Rng } from '../core/rng';
 import { BELL, NAIL } from '../sim/tuning';
@@ -696,7 +696,7 @@ class Engine implements AudioEngine {
         break;
       case Ev.EnemySpawn:
         if (w.enemies.state[e.a] === EnemyState.Spawn) this.emit(Q.emerge, x, z);
-        if (w.enemies.tier[e.a] === Tier.Elite && levelAt(x - this.lx, z - this.lz) > 0.35) this.emit(Q.elite, x, z);
+        if (w.enemies.tier[e.a] === Tier.Elite && e.b !== EnemyType.Puppet && levelAt(x - this.lx, z - this.lz) > 0.35) this.emit(Q.elite, x, z);
         break;
       case Ev.EnemyAttack:
         this.emit(WINDUP[w.enemies.type[e.a]! * MAX_ATTACKS + e.b] ?? -1, x, z);
@@ -949,7 +949,7 @@ class Engine implements AudioEngine {
     let seen = 0;
     for (let i = 0; i < p.cap; i++) {
       const s = p.state[i]!;
-      if (p.life[i] !== Life.Alive || s < EnemyState.Chase || s >= EnemyState.Dying) continue;
+      if (p.life[i] !== Life.Alive || s < EnemyState.Chase || s >= EnemyState.Dying || p.type[i] === EnemyType.Puppet) continue;
       const dx = p.x[i]! - this.lx;
       const dz = p.z[i]! - this.lz;
       if (dx * dx + dz * dz > THREAT_RANGE * THREAT_RANGE) continue;

@@ -30,7 +30,7 @@ if (site && has('dev')) { console.error('--url and --dev exclude each other'); p
 /** Seconds: the queue ends a job after MAX, a job begins no further check after BUDGET, and the title has to stand after LOAD. */
 const [MAX, BUDGET, LOAD] = site ? [290, 60, 180] : [170, 95, 60];
 /** Megabytes that a first visit may load before the title stands. */
-const FIRST_VISIT = 22;
+const FIRST_VISIT = 18.5;
 
 let base = '';
 const ensure = (ok, text) => { if (!ok) throw new Error(text); };
@@ -123,6 +123,29 @@ const CHECKS = {
     await shot(page, '01-idle-arena');
     const info = await page.evaluate('__game.views.stage.info()');
     note('info', info);
+  },
+  /** A line so slow that he comes to an enemy before its model does: the game waits for it behind the loading screen, and then goes on. */
+  async slow(page, note) {
+    let send;
+    const sent = new Promise((done) => { send = done; });
+    await page.route(/\/votary\.[^/]*glb$/, async (route) => { await sent; await route.continue(); });
+    await enter(page);
+    const far = await page.evaluate(() => { const w = __game.world; w.debug.god = true; return [__game.loading, __game.views.actors.lacks(1)]; }); // EnemyType.Votary
+    ensure(far[0] === 1 && far[1], `he cannot go in before the model is there: ${far}`);
+    await page.evaluate(() => { const w = __game.world; const g = w.level.spawns.find((s) => s.members.some((m) => m.type === 1)); __sim.placeHero(w, g.x - 4, g.z, 0); });
+    await until(page, '__game.loading < 1', 5000);
+    await page.waitForTimeout(500);
+    const ticks = await page.evaluate('__game.world.tick');
+    await page.waitForTimeout(500);
+    await shot(page, '01-slow-waits');
+    ensure((await page.evaluate('__game.world.tick')) === ticks, 'the fight goes on behind the loading screen');
+    send();
+    await until(page, '__game.loading >= 1 && !__game.views.actors.lacks(1)', 15000);
+    await page.waitForTimeout(400);
+    await shot(page, '01-slow-met');
+    const seen = await page.evaluate(() => { const w = __game.world; const votaries = [...w.enemies.life].filter((v, i) => v && w.enemies.type[i] === 1).length; return { votaries, moved: w.tick }; });
+    note('met', seen.votaries);
+    ensure(seen.votaries > 0 && seen.moved > ticks, 'the game does not go on');
   },
   async walk(page, note) {
     await enter(page);
@@ -531,6 +554,58 @@ const CHECKS = {
     ensure(!h.dead && h.hp > 0, 'the hero does not stand up again');
     note('respawned', h);
   },
+  /** "Tell the ringer": what is typed reaches the page and not the fight, and the words outlive a bad line. */
+  async word(page, note) {
+    const sent = [];
+    /** Any other answer than 204 is none of the small server: some networks answer everything with a page of their own. */
+    let status = 200;
+    await page.route('**/api/word', (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ status }); });
+    await enter(page);
+    const sheet = page.getByRole('dialog', { name: 'Tell the ringer' });
+    const box = page.getByRole('textbox', { name: 'Your words' });
+    const tell = () => page.getByRole('button', { name: 'Tell the ringer' }).click();
+    const panel = () => page.evaluate('__game.panel');
+    const words = 'I, C, K, P and M: every one of them opens a panel. 1 2 3 4';
+    await page.keyboard.press('Escape');
+    await tell();
+    ensure(await box.evaluate((e) => e === document.activeElement), 'he has to look for the place to write');
+    await page.keyboard.type(words);
+    await sheet.getByRole('radio', { name: 'unfair' }).click();
+    // The focus is on a button now, and a click lands beside the page: these letters are still not meant for the game.
+    await page.keyboard.press('KeyM');
+    await page.mouse.click(8, 8);
+    await page.keyboard.press('KeyC');
+    ensure((await panel()) === 'pause' && (await box.inputValue()) === words, 'a letter has reached the game, or not the page');
+    await page.keyboard.press('Escape');
+    ensure((await sheet.count()) === 0 && (await panel()) === 'pause', 'Esc does not close this page alone');
+    await tell();
+    ensure((await box.inputValue()) === words, 'the words are gone after the page was closed');
+    await shot(page, '24-word');
+    const send = (name) => sheet.getByRole('button', { name, exact: true }).click();
+    await send('Send');
+    await sheet.getByText('It did not get through.').waitFor();
+    ensure((await box.inputValue()) === words && (await sheet.getByRole('button', { name: 'Copy' }).count()) === 1, 'words that did not get through cannot be copied');
+    await shot(page, '24b-word-lost');
+    status = 204;
+    await sheet.getByRole('switch', { name: 'Send these facts along' }).click();
+    await send('Send again');
+    await sheet.getByText('The ringer has heard you.').waitFor();
+    await shot(page, '24c-word-sent');
+    ensure(sent.length === 2 && sent[0].facts?.hero === 'penitent' && sent[1].facts === null && sent[1].about === 'unfair' && sent[1].words === words, `sent: ${JSON.stringify(sent)}`);
+
+    // With a gamepad B closes the page, and then the menu behind it.
+    await page.evaluate(() => {
+      window.__pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+      navigator.getGamepads = () => [window.__pad];
+    });
+    const b = async () => { for (const on of [true, false]) { await page.evaluate((on) => { __pad.buttons[1].pressed = on; }, on); await page.waitForTimeout(120); } };
+    await page.waitForTimeout(120);
+    await b();
+    ensure((await sheet.count()) === 0 && (await panel()) === 'pause', 'B does not close this page alone');
+    await b();
+    ensure((await panel()) === null, 'B does not go back to the fight');
+    note('facts', sent[0].facts);
+  },
   /** The hero's own dead: strength where he rose again, ash where the run was over. */
   async fallen(page, note) {
     await enter(page);
@@ -587,6 +662,53 @@ const CHECKS = {
     const after = await page.evaluate(() => ({ level: __game.profile.level, skills: __game.profile.skills }));
     note('level', after.level);
     ensure(before.level > 1 && JSON.stringify(before) === JSON.stringify(after), `save does not survive a reload: ${JSON.stringify([before, after])}`);
+  },
+  /** A hero goes into a file and comes back out of it, with the keyboard alone; other files and a second thought change nothing. */
+  async file(page, note) {
+    await enter(page);
+    await page.evaluate(() => { __game.profile.level = 12; __game.setSettings({ shake: 0.4 }); __game.openPanel('settings'); });
+    await page.waitForTimeout(400);
+    const press = async (name) => { await page.getByRole('button', { name }).focus(); await page.keyboard.press('Enter'); };
+    const stored = async (name) => { const [file] = await Promise.all([page.waitForEvent('download'), press(name)]); return [file.suggestedFilename(), readFileSync(await file.path(), 'utf8')]; };
+    const load = async (name, buffer) => {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press('Load a file')]);
+      await chooser.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(buffer) });
+      await page.waitForTimeout(300);
+    };
+    const said = () => page.locator('.saved [role="status"]').textContent();
+    const [name, text] = await stored('Save to a file');
+    note('file', `${name}, ${text.length} bytes`);
+    ensure(/^mourngate-penitent-level-12-\d{4}-\d\d-\d\d\.json$/.test(name), `the file is called ${name}`);
+    await shot(page, '06-file-saved');
+
+    await page.evaluate(() => { Object.assign(__game.profile, { level: 20, gold: 777 }); __game.changed(); });
+    const own = () => page.evaluate(() => [__game.profile.level, __game.profile.gold, __game.profile.settings.shake, __game.panel]);
+    const before = JSON.stringify(await own());
+    for (const [what, content, answer] of [['notes.json', '{"version":3}', /not a saved game/], ['torn.json', text.slice(0, 300), /cannot be read/], ['huge.json', ' '.repeat(2 ** 21 + 1), /too large/]]) {
+      await load(what, content);
+      ensure(answer.test(await said()) && !(await page.getByRole('alertdialog').count()), `${what}: "${await said()}"`);
+    }
+    await shot(page, '06-file-refused');
+    await load(name, text);
+    const asked = await page.getByRole('alertdialog').textContent();
+    ensure(/level 12 .*level 20/.test(asked), `the question does not name both levels: ${asked}`);
+    const [mine, kept] = await stored('Save mine first');
+    ensure(/level-20/.test(mine) && JSON.parse(kept).save.gold === 777, `the present hero went into ${mine}`);
+    await shot(page, '06-file-question');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    ensure(JSON.stringify(await own()) === before, `a second thought leaves ${JSON.stringify(await own())} of ${before}`);
+
+    await load(name, text);
+    await page.evaluate(() => __game.setSettings({ shake: 0.7 }));
+    await press('Load the file');
+    await until(page, 'window.__game.loading >= 1 && window.__game.panel === "title"', LOAD * 1000);
+    await shot(page, '06-file-title');
+    await page.reload({ waitUntil: 'load' });
+    await until(page, 'window.__game && window.__game.loading >= 1', LOAD * 1000);
+    const after = await own();
+    note('after', after);
+    ensure(after[0] === 12 && after[1] !== 777 && after[2] === 0.7, `after loading: ${JSON.stringify(after)}`);
   },
   async runs(page, note) {
     await enter(page);
@@ -650,6 +772,50 @@ const CHECKS = {
     const rows = await page.locator('.history tbody tr').allInnerTexts();
     note('history', rows);
     ensure(rows.length === 1 && rows[0].includes('Today') && rows[0].includes('The Long Vigil'), 'the run is not in the history');
+  },
+  /** The practice yard as a player walks it: in by the crossroads, a trial, a second one beside it, seven puppets, and home with nothing. */
+  async yard(page, note) {
+    await enter(page);
+    const owned = () => page.evaluate(() => { const p = __game.profile; return JSON.stringify([p.level, p.xp, p.gold, p.ash, p.sigils, p.inventory, p.history, p.bests, p.fallen]); });
+    const tally = () => page.evaluate(() => document.querySelector('.hud-tally').innerText.replace(/\s+/g, ' '));
+    const before = await owned();
+    await page.evaluate(() => __game.openPanel('waypoint'));
+    await page.getByRole('radio', { name: /The Practice Yard/ }).click();
+    await page.getByRole('button', { name: 'Set out' }).click();
+    await until(page, 'window.__game.run?.kind === "yard" && window.__game.loading >= 1 && window.__game.panel === null', 30000);
+    await page.evaluate(() => __sim.placeHero(__game.world, 0.2, 1.7, Math.PI));
+    const trial = async () => {
+      await page.waitForTimeout(600);
+      await page.mouse.move(...await page.evaluate(() => { const o = {}; __game.views.stage.cam.worldToScreen(0, 1.2, 0, o); return [o.x, o.y]; }));
+      await page.mouse.down();
+      await page.waitForTimeout(6500);
+      await page.mouse.up();
+      return tally();
+    };
+    const first = await trial();
+    await shot(page, '21-yard');
+    ensure(/damage per second Since the first blow [1-9]/.test(first) && /Penance \d+ %/.test(first), `the tally says: ${first}`);
+    await page.keyboard.press('KeyG');
+    const second = await trial();
+    note('tally', second);
+    ensure(/before \S+, now \S+, [+−]\d+\.\d %/.test(second), `two trials are not compared: ${second}`);
+    await page.locator('.hud-tally').getByRole('button', { name: 'Hang seven puppets' }).click();
+    await until(page, 'window.__game.world.enemies.alive === 7');
+    await page.mouse.move(width / 2, height / 2);
+    await page.waitForTimeout(600);
+    await shot(page, '22-yard-seven');
+    // On the way home the crossroads have one button more than at home.
+    await page.evaluate(() => __game.openPanel('waypoint'));
+    await page.waitForTimeout(500);
+    await shot(page, '22-yard-roads');
+    const gap = await page.evaluate(() => document.querySelector('.roads-in + .actions .btn').getBoundingClientRect().top - document.querySelector('.roads-list > .btn').getBoundingClientRect().bottom);
+    ensure(gap >= 0, `the way home reaches ${-gap} px under the button below it`);
+    await page.evaluate(() => __game.openPanel(null));
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Return to Mourngate' }).click();
+    await until(page, 'window.__game.run?.kind === "campaign" && window.__game.loading >= 1', 30000);
+    ensure(await page.evaluate(() => document.querySelector('.hud-tally').hidden), 'the tally stays on the screen at home');
+    ensure(await owned() === before, 'the yard has changed what he owns');
   },
   /** The descent of the day keeps its promises: afflictions, best time and one reward. */
   async daily(page, note) {

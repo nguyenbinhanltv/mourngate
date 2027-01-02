@@ -1,0 +1,50 @@
+/* The tally of the practice yard, under the map where other roads name the next goal. It lets every click through but those on its buttons. */
+.hud-tally {
+  position: absolute;
+  top: calc(30.4 * var(--u));
+  right: calc(1.6 * var(--u));
+  box-sizing: border-box;
+  width: calc(30 * var(--u));
+  padding: calc(1.2 * var(--u)) calc(1.5 * var(--u)) calc(1.3 * var(--u));
+  background: linear-gradient(rgb(6 8 9 / 0.72), rgb(6 8 9 / 0.6));
+  box-shadow: inset 0 0 0 1px rgb(56 72 79 / 0.55);
+  font-size: calc(1.85 * var(--u));
+  line-height: calc(2.3 * var(--u));
+  color: var(--body);
+}
+.hud-tally b { font-weight: normal; color: var(--cream); font-variant-numeric: lining-nums tabular-nums; }
+.tally-head { display: flex; align-items: baseline; gap: calc(0.7 * var(--u)); margin-bottom: calc(0.7 * var(--u)); font-size: calc(1.65 * var(--u)); white-space: nowrap; }
+.hud-tally .tally-late { font: calc(4.2 * var(--u)) / 1 var(--font-title); color: #fbffff; }
+.hud-tally dl { margin: 0; }
+.hud-tally dl > div { display: flex; justify-content: space-between; }
+.hud-tally dt, .hud-tally dd { margin: 0; }
+.tally-shares { margin-top: calc(0.5 * var(--u)); }
+.tally-share {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: calc(0.3 * var(--u));
+  background: linear-gradient(#5a5342, #5a5342) bottom left / var(--share, 0%) calc(0.24 * var(--u)) no-repeat;
+}
+.hud-tally p { margin: calc(0.5 * var(--u)) 0 0; }
+.hud-tally p:empty { display: none; }
+.hud-tally .tally-versus { color: var(--cream); }
+.hud-tally .tally-versus.is-more { color: var(--ok); }
+.hud-tally .tally-advice { margin-top: calc(0.2 * var(--u)); font-size: calc(1.65 * var(--u)); }
+.tally-buttons { display: flex; flex-wrap: wrap; gap: calc(0.7 * var(--u)); margin-top: calc(0.7 * var(--u)); }
+.tally-buttons button {
+  display: flex;
+  align-items: center;
+  gap: calc(0.6 * var(--u));
+  height: calc(3 * var(--u));
+  padding: 0 calc(0.9 * var(--u));
+  border: 0;
+  background: var(--row);
+  box-shadow: inset 0 0 0 1px var(--iron-hi);
+  color: var(--cream);
+  font: calc(1.75 * var(--u)) / 1 var(--font-body);
+  pointer-events: auto;
+  cursor: inherit;
+}
+.tally-buttons button:hover { background: #2a302f; }
+.tally-buttons button:active { background: var(--iron); }
+.tally-buttons button:focus-visible { outline: calc(0.2 * var(--u)) solid var(--gold); }

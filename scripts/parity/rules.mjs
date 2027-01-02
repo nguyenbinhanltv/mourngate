@@ -2123,6 +2123,8 @@ async function measureInBrowser(ids, file) {
       await page.goto(`http://localhost:${port}/?test=1${query}`, { waitUntil: 'load' });
       await page.waitForFunction('window.__game && window.__game.loading >= 1 && window.__game.panel === "title"', null, { timeout: 60000 });
       await page.evaluate(() => window.__game.openPanel(null));
+      // Enemies and weapons that the start did not wait for.
+      await page.evaluate(() => window.__game.views.actors.prefetch());
       backend ||= await page.evaluate(() => window.__game.views.stage.backend);
       await work(page);
     } catch (e) {

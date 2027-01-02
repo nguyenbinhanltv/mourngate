@@ -7,6 +7,7 @@ import type { HeroInput, World } from '../sim/world';
 import { BellState, Life, Slot } from './ids';
 import { actionOf, actionOfButton, buttonFor, keyOfEvent, PAD_BUTTONS, type Action, type KeyMap } from './keys';
 import { clamp01 } from './math';
+import { gamepads } from './pads';
 
 /** The thing whose name is under the cursor: an index, or -1; the lid is there or not. */
 export type Named = Readonly<Pick<HeroInput, 'hoverLoot' | 'hoverStation' | 'hoverBell' | 'hoverLid'>>;
@@ -55,8 +56,8 @@ const _ground = { x: 0, z: 0 };
 const _scr = { x: 0, y: 0, visible: false };
 
 function readPad(): Gamepad | null {
-  const pads = navigator.getGamepads?.();
-  const pad = pads ? pads[0] ?? pads[1] ?? null : null;
+  const pads = gamepads();
+  const pad = pads[0] ?? pads[1] ?? null;
   return pad?.connected ? pad : null;
 }
 

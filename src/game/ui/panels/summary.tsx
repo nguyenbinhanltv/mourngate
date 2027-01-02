@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { RunKind, RunOptions, RunSummary } from '../../api';
+import { OWN_SERVER, page } from '../../core/portal';
 import { dailyReward } from '../../systems/daily';
 import { TIERS } from '../../systems/tiers';
 import { formatNumber } from '../combat-text';
@@ -7,15 +8,22 @@ import { getIcon } from '../icons';
 import { useGame } from '../use-game';
 import { Coin, Glyph, Payment, Rule } from './art';
 import { markVerdict, nameOfRun, share, shareLine, verdict } from './run-text';
-import { CopyLine, page } from './copy-line';
+import { CopyLine } from './copy-line';
 import { Btn, clock, cx, int } from './ui';
+import { WordPage } from './word';
 
 const RUN_TITLES: Readonly<Record<RunKind, readonly [won: string, lost: string]>> = {
   campaign: ['The last bell is silent', 'The road is not over'], dungeon: ['The descent is cleansed', 'The descent keeps its dead'], bossrush: ['The trial is passed', 'The trial is broken off'], waves: ['The vigil is over', 'The vigil is over'],
 };
 
-/** The end of a run. The upper half answers at a glance: how far, how hard, what ended it. The lower half is for the second look. */
+/** The end of a run, and "Tell the ringer" in front of it. */
 export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
+  const [telling, setTelling] = useState(false);
+  return <><Summary run={run} onTell={() => setTelling(true)} />{telling && <WordPage onClose={() => setTelling(false)} />}</>;
+}
+
+/** The upper half answers at a glance: how far, how hard, what ended it. The lower half is for the second look. */
+function Summary({ run, onTell }: { run: RunSummary; onTell: () => void }): ReactNode {
   const game = useGame();
   const { detail } = run;
   const { bestHit, killer } = detail;
@@ -77,6 +85,7 @@ export function SummaryScreen({ run }: { run: RunSummary }): ReactNode {
         {run.daily && run.victory && (
           <CopyLine className="btn-big" line={shareLine({ day: run.daily, tier: run.tier, classId: run.classId, time: run.time, kills: run.kills, falls: detail.deaths }, page())}>Copy for a friend</CopyLine>
         )}
+        {OWN_SERVER && <Btn className="btn-big" onClick={onTell}>Tell the ringer</Btn>}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SHAPE, GEAR_HEROES } from '@/contracts/gear';
 import { ClassId, Rarity, type RarityT } from '@/game/core/ids';
 import { Rng } from '@/game/core/rng';
@@ -13,7 +13,7 @@ import {
   PROFILE_VERSION, addItem, createProfile, equipItem, gainXp, itemAt, moveFromStash, moveToStash, passesFilter, recordBossKill, selectClass, setLootFilter, sortItems,
   takeItem, toggleLock, unequipItem,
 } from '@/game/systems/profile';
-import { BACKUP_KEY, BROKEN_KEY, SAVE_KEY, createSaveStore, loadProfile, parseSave, saveProfile, type StorageLike } from '@/game/systems/save';
+import { BACKUP_KEY, BROKEN_KEY, SAVE_KEY, createSaveStore, keepsSaves, loadProfile, parseSave, saveProfile, type StorageLike } from '@/game/systems/save';
 import { allocateSkill } from '@/game/systems/skill-tree';
 import { LEVEL_CAP, computeStats, xpForLevel } from '@/game/systems/stats-compute';
 import { createStats } from '@/game/systems/stats';
@@ -385,6 +385,7 @@ function lived(): Profile {
   p.settings.shake = 0.3;
   p.settings.quality = 'low';
   p.settings.attackStays = p.settings.namesStay = true;
+  Object.assign(p.settings, { gameSpeed: 0.8, damageTaken: 0.55, selfPotion: true, aimLeans: true });
   p.settings.keys = { guard: 'Digit1' };
   p.settings.pad = { guard: 'L3', core: '' };
   return p;
@@ -443,6 +444,17 @@ describe('save', () => {
     }
   });
 
+  it('knows whether the browser keeps anything, and leaves no trace of the question', () => {
+    const storage = new FakeStorage();
+    vi.stubGlobal('localStorage', storage);
+    expect([keepsSaves(), storage.data.size]).toEqual([true, 0]);
+    storage.full = true;
+    expect(keepsSaves()).toBe(false);
+    vi.stubGlobal('localStorage', null);
+    expect(keepsSaves()).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it('clears every key', () => {
     const storage = new FakeStorage();
     const store = createSaveStore(storage);
@@ -469,7 +481,7 @@ describe('save', () => {
     const p = lived();
     const good = everyItem(p).length;
     const bad = JSON.parse(JSON.stringify(p)) as Record<string, unknown> & Profile;
-    Object.assign(bad, { gold: 'lots', level: 9000, xp: -5, tier: 5, classId: 7, lootFilter: null, paragonPoints: 1e99, settings: { master: 40, quality: 'ultra', muted: 'yes', keys: { guard: 'F5' }, pad: { guard: 'Start' } } });
+    Object.assign(bad, { gold: 'lots', level: 9000, xp: -5, tier: 5, classId: 7, lootFilter: null, paragonPoints: 1e99, settings: { master: 40, quality: 'ultra', muted: 'yes', gameSpeed: 0.1, damageTaken: -3, selfPotion: 1, aimLeans: 'on', keys: { guard: 'F5' }, pad: { guard: 'Start' } } });
     bad.inventory[1] = { ...bad.inventory[0]!, base: 'excalibur' };
     bad.inventory[2] = { ...bad.inventory[0]!, implicit: null as unknown as number };
     bad.inventory[4] = { ...bad.inventory[0]!, affixes: [{ stat: 'constructor' as 'armor', value: 5, roll: 1 }, { stat: 'armor', value: 5, roll: 9 }, { stat: 'armor', value: 6, roll: 1 }] };
@@ -478,7 +490,7 @@ describe('save', () => {
     bad.paragon[0] = [3, 4];
     const fixed = parseSave(JSON.stringify(bad))!;
     expect(fixed).toMatchObject({ gold: 0, level: LEVEL_CAP, xp: 0, classId: 1, lootFilter: 0, tierUnlocked: 2, tier: 2, sigils: 2 });
-    expect(fixed.settings).toMatchObject({ master: 1, quality: 'auto', muted: false, shake: 1, attackStays: false, namesStay: false, keys: {}, pad: {} });
+    expect(fixed.settings).toMatchObject({ master: 1, quality: 'auto', muted: false, shake: 1, attackStays: false, namesStay: false, gameSpeed: 0.7, damageTaken: 0.4, selfPotion: false, aimLeans: false, keys: {}, pad: {} });
     expect(fixed.inventory[1]).toBeNull();
     expect(fixed.inventory[2]).toBeNull();
     expect(fixed.inventory[4]!.affixes).toEqual([{ stat: 'armor', value: 5, roll: 1 }]);

@@ -11,12 +11,12 @@ import { Box3 } from 'three';
 import type { AnimEventsFile } from '@/contracts/asset-manifest.schema';
 import { DEFAULT_SHAPE, GEAR_BASES, GEAR_GLOW, GEAR_HEROES, GEAR_ROOM, GEAR_SLOTS, shapeOf, type GearFile } from '@/contracts/gear';
 import { KIT, type KitFile, type KitPiece, type KitPieceId } from '@/contracts/kit';
-import { ANIM_NAMES, CLIP_FALLBACK, ClassId, ENEMY_ASSET, LOOPING, Slot } from '@/game/core/ids';
+import { ANIM_NAMES, CLIP_FALLBACK, ClassId, ENEMY_ASSET, EnemyType, LOOPING, Slot } from '@/game/core/ids';
 import { HERO_ASSET, loadWeapon, standInEvents, WEAPON_BASES } from '@/game/render/character-loader';
 import { createKit } from '@/game/render/kit-loader';
 import { SCRIPTS } from '@/game/sim/boss';
 import { leapHeight } from '@/game/sim/hero';
-import { ENEMIES, HERO, LEAP, SKILLS } from '@/game/sim/tuning';
+import { ENEMIES, HERO, LEAP, SKILLS, YARD } from '@/game/sim/tuning';
 import { ANY_CLASS, baseOf } from '@/game/systems/item-gen';
 import {
   ASSETS_DIR, CHARACTER_BUDGET, CHARACTERS, countTriangles, describeGlb, GEAR_BUDGET, isMain, KIT_FLAMES, kitPivot, kitTriangles, measureBounds, readGlb, WEAPON_BUDGET, writeAtomic, type Budget, type Glb,
@@ -34,6 +34,7 @@ const ART: Readonly<Record<string, { height: number; wide: string }>> = {
   oathbound: { height: 1.9, wide: 'shield 0.6 x 1.3' },
   cantor: { height: 7, wide: 'arm span 8.5' },
   wright: { height: 4.9, wide: 'maul to elbow 3.4' },
+  puppet: { height: 1.73, wide: 'beam of its frame 1.2' },
 };
 
 type Row = readonly (string | number)[];
@@ -73,7 +74,10 @@ function clipsOf(id: string): string {
   const type = (ENEMY_ASSET as readonly string[]).indexOf(id);
   const flinches = hero || (ENEMIES[type]?.flinch ?? 0) > 0;
   const great = SCRIPTS[type] !== undefined;
+  /** It neither walks, comes nor dies. */
+  const hangs = type === EnemyType.Puppet;
   const plays = (name: string): boolean => {
+    if (hangs) return name === 'idle' || name === 'hit' || name === 'stun';
     if (name === 'evade') return hero;
     if (name === 'hit') return flinches;
     if (name === 'stun' || name === 'spawn') return !hero;
@@ -87,7 +91,7 @@ function clipsOf(id: string): string {
     const clip = plan[name];
     if (!clip) return;
     const m = played[0];
-    const total = m ? m.windup + m.active + m.recover : name === 'evade' ? HERO.evadeTime : clip.duration;
+    const total = m ? m.windup + m.active + m.recover : name === 'evade' ? HERO.evadeTime : hangs && name === 'hit' ? YARD.swing : clip.duration;
     const share = (t: number): string => `${n3(t)} (${n2(t * total)} s)`;
     const from = clip.events.find((e) => e.type === 'hit_start')?.t;
     const to = clip.events.find((e) => e.type === 'hit_end')?.t;

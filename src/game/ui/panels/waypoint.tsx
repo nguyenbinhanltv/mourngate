@@ -1,22 +1,24 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type { DailyDescent, RunKind, RunOptions } from '../../api';
+import type { DailyDescent, Place, RunOptions } from '../../api';
+import { page } from '../../core/portal';
 import { Rng } from '../../core/rng';
 import { TIERS, dungeonAffixesOf, isTierUnlocked, monsterLevel, rollDungeonAffixes, type DungeonAffixDef, type DungeonAffixId } from '../../systems/tiers';
 import { STATION_NAMES } from '../loot-labels';
 import { useGame } from '../use-game';
 import { Glyph, Payment, Rail, Rule, type GlyphName } from './art';
-import { CopyLine, page } from './copy-line';
-import { DAILY_NAME, dayName, markVerdict, nameOfRun, outcome, ROAD_NAMES, shareLine } from './run-text';
+import { CopyLine } from './copy-line';
+import { DAILY_NAME, dayName, markVerdict, nameOfRun, outcome, ROAD_NAMES, shareLine, YARD_NAME } from './run-text';
 import { Btn, CLASSES, clock, CloseBtn, CUE, int, Strip, Tabs } from './ui';
 
-/** The daily descent stands among the roads, although it is a descent like the others with everything fixed. */
-type Road = RunKind | 'daily';
+/** The daily descent stands among the roads, although it is a descent like the others with everything fixed. So does the yard, which is none. */
+type Road = Place | 'daily';
 const ROADS: readonly { id: Road; name: string; glyph: GlyphName; line: string; text: string }[] = [
   { id: 'campaign', name: ROAD_NAMES.campaign, glyph: 'gate', line: 'From the gate to the last bell', text: 'Leave the town by the lower gate and follow the sunken road, chapel by chapel, to the thing that rings beneath it.' },
   { id: 'dungeon', name: ROAD_NAMES.dungeon, glyph: 'bones', line: 'New halls each time, with afflictions', text: 'The crypts under the town never stay in one shape. Clear the halls, open the inner gate, kill what sleeps behind it.' },
-  { id: 'daily', name: DAILY_NAME, glyph: 'moon', line: 'The same for everyone until midnight', text: 'The same halls, dead and afflictions all day, however often you go. Your first win on each difficulty pays extra.' },
+  { id: 'daily', name: DAILY_NAME, glyph: 'moon', line: 'The same for everyone until midnight', text: 'The same halls, dead and afflictions all day, however often you go. Your first win on each difficulty pays extra. Help from the settings rests here.' },
   { id: 'bossrush', name: ROAD_NAMES.bossrush, glyph: 'bell', line: 'Every great enemy, one after another', text: 'No halls and no rest: the great ones step into the ring in turn. Your time is carved into the gate.' },
   { id: 'waves', name: ROAD_NAMES.waves, glyph: 'hourglass', line: 'Hold the ring until you fall', text: 'Wave after wave, each stronger than the one before. The vigil ends when you do.' },
+  { id: 'yard', name: YARD_NAME, glyph: 'aim', line: 'Measure a weapon, a ring or a skill', text: 'A puppet of wax and sackcloth hangs behind the house of the ringers. It never falls and never strikes, and a tally counts what you do to it. Nothing is won or lost here. Your blows count the same on every difficulty, and what needs a dying foe does nothing.' },
 ];
 const AFFLICTION_GLYPH: Readonly<Record<DungeonAffixId, GlyphName>> = {
   coldFloors: 'flake', volatileDead: 'flame', huntingStorm: 'aim', thinVeil: 'bones', famine: 'heart', heavyTithe: 'hourglass', swiftDead: 'boot', ironRanks: 'shield', bloodPrice: 'blood', longShadow: 'moon', swollenRanks: 'skull', whettedBlades: 'swords',
@@ -56,7 +58,7 @@ function Roads(): ReactNode {
   const mark = game.mark?.day === daily.day ? game.mark : null;
   /** The best descent of today on this difficulty, while the history still knows it. */
   const won = daily.best > 0 && p.history.find((r) => r.daily && r.victory && r.day === daily.day && r.tier === tier && Math.floor(r.time) === Math.floor(daily.best));
-  const dead = id === 'daily' ? undefined : p.fallen[id];
+  const dead = id === 'daily' || id === 'yard' ? undefined : p.fallen[id];
   const start = (): void => {
     const opts: RunOptions = id === 'daily' ? { kind: 'dungeon', tier, daily: daily.day } : id === 'dungeon' ? { kind: id, tier, seed } : { kind: id, tier };
     void game.startRun(opts);
@@ -93,8 +95,8 @@ function Roads(): ReactNode {
           </div>
           <p className="tier-text"><i>{def.text}</i></p>
           <dl className="tier-facts">
-            <div><dt>Enemy level</dt><dd>{monsterLevel(p.level, tier)}</dd></div><div><dt>Life</dt><dd>{times(def.hp)}</dd></div><div><dt>Damage</dt><dd>{times(def.damage)}</dd></div>
-            <div><dt>Experience</dt><dd className="up">{times(def.xp * reward)}</dd></div><div><dt>Spoils</dt><dd className="up">{times(def.loot * reward)}</dd></div>
+            <div><dt>Enemy level</dt><dd>{monsterLevel(p.level, tier)}</dd></div><div><dt>Life</dt><dd>{times(def.hp)}</dd></div>
+            {id !== 'yard' && <><div><dt>Damage</dt><dd>{times(def.damage)}</dd></div><div><dt>Experience</dt><dd className="up">{times(def.xp * reward)}</dd></div><div><dt>Spoils</dt><dd className="up">{times(def.loot * reward)}</dd></div></>}
           </dl>
           {affixes.length > 0 && (
             <div className="afflictions">

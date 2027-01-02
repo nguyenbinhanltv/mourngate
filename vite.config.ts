@@ -24,8 +24,10 @@ export function hashedName(path: string, bytes: Uint8Array): string {
  * Packs the models that dist/assets has from public/, renames all files there, and writes the new names into index.html as
  * <script type="application/json" id="asset-table" data-mb="45">{"characters/cantor/cantor.glb":"characters/cantor/cantor.1a2b3c4d.glb", ...}.
  * It is data and not code, so `script-src 'self'` lets it pass. src/game/core/asset-url.ts reads it.
+ * The release stands beside it as data-build, where the build is told its commit: the Dockerfile does that.
+ * `zipped`: the models lie there compressed once more, for a portal that counts the bytes of every file (`glbBytes` opens them).
  */
-export function assetNames(): Plugin {
+export function assetNames(zipped = false): Plugin {
   let config: ResolvedConfig;
   let table: Record<string, string> = {};
   /** What the packed models are on the way. */
@@ -46,13 +48,15 @@ export function assetNames(): Plugin {
         let bytes: Uint8Array<ArrayBuffer> = Uint8Array.from(readFileSync(join(from, f)));
         if (f.endsWith('.glb')) {
           bytes = new Uint8Array(packGlb(bytes.buffer));
+          if (zipped) bytes = new Uint8Array(gzipSync(bytes, { level: 9 }));
           packed.set(f, { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
           if (config.build.write) writeFileSync(join(from, f), bytes);
         }
         table[f] = hashedName(f, bytes);
         sent += SHRINKS.test(f) ? gzipSync(bytes).length : bytes.length;
       }
-      return [{ tag: 'script', attrs: { type: 'application/json', id: 'asset-table', 'data-mb': String(Math.ceil(sent / 5e6) * 5) }, children: JSON.stringify(table), injectTo: 'head' }];
+      const build = process.env.COMMIT?.slice(0, 7);
+      return [{ tag: 'script', attrs: { type: 'application/json', id: 'asset-table', 'data-mb': String(Math.ceil(sent / 5e6) * 5), ...(build && { 'data-build': build }) }, children: JSON.stringify(table), injectTo: 'head' }];
     },
     writeBundle({ dir }) {
       for (const [plain, hashed] of Object.entries(table)) renameSync(join(dir!, 'assets', plain), join(dir!, 'assets', hashed));
@@ -65,10 +69,15 @@ export function assetNames(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), assetNames()],
+/** Builds for the page of a portal, by `--mode`; src/game/core/portal.ts says what differs in the game. */
+const PORTALS = ['itch', 'crazygames'];
+
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), assetNames(mode === 'crazygames')],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  server: { port: 5188 },
+  // `node server/main.ts` beside it takes messages and counts (docs/deployment.md, section 8). As an object, because the short form
+  // would tell the server another host than the browser did, and it compares the two. Without the server they fail as they do on a bad line.
+  server: { port: 5188, proxy: { '/api': { target: 'http://localhost:8081' } } },
   // Without this Vite also reads the pages of working copies under artifacts, and packs their React beside ours: two of them, and no hook works.
   optimizeDeps: { entries: ['index.html', 'dev/*.html'] },
   // Several checks may run at the same time on one desktop. The limit is there to end a test that hangs, not to judge a busy machine.
@@ -79,7 +88,7 @@ export default defineConfig({
     target: 'es2023',
     chunkSizeWarningLimit: 1600,
     // The licences of three and React ask that their texts go along with every copy.
-    license: { fileName: 'licenses.md' },
+    license: { fileName: PORTALS.includes(mode) ? 'licenses.txt' : 'licenses.md' },
     rollupOptions: { output: { manualChunks: (id) => (id.includes('/three/') ? 'three' : id.includes('/react') ? 'react' : undefined) } },
   },
-});
+}));

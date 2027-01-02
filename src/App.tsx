@@ -21,6 +21,7 @@ import './game/ui/panels/ui.css';
 import './game/ui/panels/character.css';
 import './game/ui/panels/skills.css';
 import './game/ui/panels/screens.css';
+import './game/ui/panels/word.css';
 
 type Screen = PanelId | 'loading' | 'summary' | null;
 /** Screens that only a decision ends. */

@@ -44,7 +44,7 @@ export interface FxHost {
   light(x: number, y: number, z: number, color: number, intensity: number, radius: number, life: number): void;
   decal(kind: FxDecalKind, x: number, z: number, yaw: number, size: number, life: number): void;
 }
-export type FxDecalKind = 'scorch' | 'blood' | 'frost' | 'crack' | 'wax' | 'ash';
+export type FxDecalKind = 'scorch' | 'blood' | 'frost' | 'crack' | 'wax' | 'ash' | 'tallow';
 
 let host: FxHost | null = null;
 export const setFxHost = (h: FxHost | null): void => void (host = h);
