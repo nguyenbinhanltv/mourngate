@@ -15,7 +15,7 @@ node scripts/portal-frame.mjs crazygames
 
 `portal.mjs` builds from the same source as the site. It writes no zip when one of the rules below is broken (`scripts/portal-rules.mjs`): number and size of the files, every address relative and leading to a file with exactly that name, no address of our own site.
 
-`portal-frame.mjs` puts the copy into a folder of a server, and a page of another site with a frame around it. It plays there four times: with WebGPU, with WebGL 2, with a storage that is blocked, and in a narrow frame (sandbox, no gamepad, no full screen, no WebGPU). It fails on an error in the console, on a request outside the folder, when a key or the wheel moves the page around the game, when a held key outlives the focus, when a click does not bring the keys back, and when the save is gone after a reload. One line of Chromium is let through: in a sandbox it reports that the title asked for the focus before the first click.
+`portal-frame.mjs` puts the copy into a folder of a server, and a page of another site with a frame around it. It plays there four times: with WebGPU, with WebGL 2, with a storage that is blocked, and in a narrow frame (sandbox, no gamepad, no full screen, no WebGPU). It fails on an error in the console, on a request outside the folder, when a key or the wheel moves the page around the game, also under a message, when a held key outlives the focus, when a click does not bring the keys back, and when the save is gone after a reload. One line of Chromium is let through: in a sandbox it reports that the title asked for the focus before the first click.
 
 What differs from the site (`src/game/core/portal.ts`):
 
@@ -89,9 +89,11 @@ A game begins with a **basic launch**: at least 7 days, until 500 people have pl
 | No link to a version that is played elsewhere | none, checked. Our page at GitHub names the site, so a link there is forbidden too |
 | No full-screen button of our own | none |
 | No login of our own, no advertisements of others | none |
-| Text of at least 11 px | **not in their smallest frames.** At 907 x 510 the small lines of the panels have 9 px, and the names of the keys too. At 1280 x 720 they have 12 |
+| Text of at least 11 px, measured in a frame of 800 x 450 | **not yet.** All sizes follow the height of the window: at 800 x 450 everything but the titles has 7 to 10 px, at 907 x 510 8 to 11, and only from 1216 x 684 on nearly everything has 11 or more. It needs a layout of its own for small frames, not one larger number |
 
-Their frames: 907x510, 1077x606, 1216x684 and 821x462 on a page; 1280x720, 1366x768, 1536x864 and 1920x1080 over the whole screen.
+Both things that are "not yet" are asked of a basic launch already, so **this copy is not ready to be sent in.**
+
+Their frames: 907x510, 1077x606, 1216x684 and 821x462 on a page, 800x450 for the smallest; 1280x720, 1366x768, 1536x864 and 1920x1080 over the whole screen.
 
 **What a full launch would need**, and nothing of it is built:
 
@@ -104,7 +106,7 @@ Their frames: 907x510, 1077x606, 1216x684 and 821x462 on a page; 1280x720, 1366x
 ### The steps of the owner
 
 1. The name, as above.
-2. The two switches of this list: "less blood" on from the start, and the size of the small texts.
+2. Wait for what the table calls "not yet": "less blood" on from the start, and texts for small frames.
 3. Make the account at developer.crazygames.com. Read the contract; the FAQ says that it is not exclusive.
 4. Build and check with the last two commands of section 1.
 5. Submit `dist-crazygames.zip` as an HTML5 game. No SDK, no progress saved on their side ("Progress Save": in the browser), landscape, desktop only.
@@ -121,12 +123,12 @@ Their frames: 907x510, 1077x606, 1216x684 and 821x462 on a page; 1280x720, 1366x
 
 > The bells of Mourngate ring by themselves, and what lies under the town answers them.
 >
-> Go down with the Penitent, who walks into the crowd with a greatsword, chains and holy ground, or with the Rimebinder, who freezes the dead where they stand and breaks them from afar. Every blow of an enemy is announced on the ground before it lands. Read it, step out of it, and strike back with full force.
+> Go down with the Penitent, who walks into the crowd with a greatsword, chains and holy ground, or with the Rimebinder, who freezes the dead where they stand and breaks them from afar. Every heavy blow of an enemy is announced on the ground before it lands. Read it, step out of it, and strike back with full force.
 >
 > - Two heroes with six skills each, a skill tree and a board of verses
 > - A road to follow, halls that are never the same twice, a trial of the great enemies, and a vigil that ends when you do
 > - A daily descent: the same halls for everyone until midnight
-> - Helms, armour and jewels that show on the body, sets that change a skill, and powers that can be taken from one item and set into another
+> - Weapons, helms and armour that show on the body, sets that change a skill, and powers that can be taken from one item and set into another
 > - Six difficulties
 > - Settings for shake, flashes, warning colours and the size of the numbers; every key and button can be changed
 >

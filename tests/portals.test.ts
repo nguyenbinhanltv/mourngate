@@ -36,6 +36,7 @@ describe('the files of a build', () => {
     ['an address at the root of the server in the page', { 'index.html': PAGE.replace('./assets/index-AAAAAAAA.js', '/assets/index-AAAAAAAA.js') }, /index\.html asks for \/assets\/index-AAAAAAAA\.js, which begins at the root/],
     ['one in the program', { 'assets/late-CCCCCCCC.js': 'const a={href:`/licenses.md`}' }, /late-CCCCCCCC\.js asks for \/licenses\.md, which begins at the root/],
     ['a question to a server of ours', { 'assets/late-CCCCCCCC.js': 'fetch("/api/word",{method:"POST"})' }, /late-CCCCCCCC\.js asks for \/api\/word, which begins at the root/],
+    ['one that carries something', { 'assets/late-CCCCCCCC.js': 'fetch(`/api/word?kind=${k}`);new Image().src="/seen?"+k' }, /asks for \/api\/word\?kind=, which begins at the root[^]*asks for \/seen\?, which/],
     ['a font of another server', { 'assets/index-BBBBBBBB.css': '@font-face{src:url(https://fonts.test/a.woff2)}' }, /loads https:\/\/fonts\.test\/a\.woff2 from another server/],
     ['a picture that is not there', { 'assets/wood-EEEEEEEE.webp': null }, /there is no assets\/wood-EEEEEEEE\.webp/],
     ['a name with another capital letter', { 'assets/env/arch.1a2b3c4d.glb': null, 'assets/env/Arch.1a2b3c4d.glb': 'g' }, /there is no assets\/env\/arch\.1a2b3c4d\.glb/],

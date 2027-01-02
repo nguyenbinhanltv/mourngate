@@ -8,7 +8,7 @@ import { faults, PORTALS } from './portal-rules.mjs';
 import { zip } from './zip.mjs';
 
 const portal = process.argv[2];
-if (!(portal in PORTALS)) { console.error(`usage: node scripts/portal.mjs ${Object.keys(PORTALS).join('|')}`); process.exit(64); }
+if (!Object.hasOwn(PORTALS, portal ?? '')) { console.error(`usage: node scripts/portal.mjs ${Object.keys(PORTALS).join('|')}`); process.exit(64); }
 
 const dir = `dist-${portal}`;
 const archive = `${dir}.zip`;

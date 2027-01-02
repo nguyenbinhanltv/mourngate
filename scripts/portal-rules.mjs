@@ -66,7 +66,7 @@ export function faults(portal, files) {
     if (name.endsWith('.css')) for (const url of matches(text.replace(/url\((["'])data:.*?\1\)/gs, ''), /url\(["']?([^"')]+)/g)) lead(name, url);
     if (!name.endsWith('.js')) continue;
     // Also the address of a server of ours, such as /api/word: on a portal somebody else would get what is sent there.
-    for (const url of matches(text, /["'`](\/\w[\w./-]*)["'`]/g)) lead(name, url);
+    for (const url of matches(text, /["'`](\/\w[^"'`\s$]*)/g)) lead(name, url);
     // Parts of the program that it loads later: beside this one, or named from the page.
     for (const url of matches(text, /["'`](\.\/[\w./-]+\.(?:js|css))["'`]|new URL\(["'`]([\w./-]+)["'`], ?import\.meta\.url/g)) lead(name, url);
     for (const url of matches(text, /["'`](assets\/[\w./-]+\.(?:js|css))["'`]/g)) lead(name, url, '.');
