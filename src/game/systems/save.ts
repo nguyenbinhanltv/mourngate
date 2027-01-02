@@ -188,6 +188,7 @@ function readProfile(raw: Raw): Profile {
     wasd: bool(s.wasd, d.wasd), damageNumbers: bool(s.damageNumbers, d.damageNumbers),
     numberScale: num(s.numberScale, d.numberScale, 0.7, 1.6), warnings: s.warnings === 'clear' ? 'clear' : 'ember', flashes: num(s.flashes, d.flashes, 0.15, 1), keys: readKeys(s.keys), pad: readButtons(s.pad),
     attackStays: bool(s.attackStays, d.attackStays), namesStay: bool(s.namesStay, d.namesStay), blood: bool(s.blood, d.blood),
+    gameSpeed: num(s.gameSpeed, d.gameSpeed, 0.7, 1), damageTaken: num(s.damageTaken, d.damageTaken, 0.4, 1), selfPotion: bool(s.selfPotion, d.selfPotion), aimLeans: bool(s.aimLeans, d.aimLeans),
   };
   const bests = isRaw(raw.bests) ? raw.bests : {};
   for (const kind of RUN_KINDS) {

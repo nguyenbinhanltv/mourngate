@@ -4,6 +4,7 @@ import { InputLayer, type Hotkey } from './core/input';
 import { Loop } from './core/loop';
 import { nextFrame } from './core/next-frame';
 import { Rng } from './core/rng';
+import { giveHelp, paceOf } from './help';
 import { createWorld } from './sim/create';
 import { createDirector } from './sim/director';
 import { changeClass, resetHero, respawnHero } from './sim/hero';
@@ -135,7 +136,11 @@ export class Game implements GameApi {
     if (this.summary) return 0;
     // A run that has begun holds still behind the title; after death the world goes on.
     if (this.atTitle) return this.world.run.time > 0 ? 0 : this.speed;
-    return this.panel === null || this.panel === 'death' ? this.speed : 0;
+    return this.panel === null || this.panel === 'death' ? this.speed * paceOf(this.profile.settings, this.onDaily) : 0;
+  }
+
+  private get onDaily(): boolean {
+    return this.run?.daily !== undefined;
   }
 
   /** The title or one of its sheets is open. */
@@ -189,6 +194,7 @@ export class Game implements GameApi {
     w.view.narrow = this.views.stage.cam.narrow;
     w.view.near = this.views.stage.cam.near;
     this.input.poll(this.intent);
+    giveHelp(w, this.profile.settings, this.onDaily, this.input.mode === 'pad');
     const now = performance.now();
     if (this.onPad !== (this.input.mode === 'pad') && now - this.handAt > HAND_REST) {
       this.onPad = !this.onPad;

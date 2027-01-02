@@ -4,6 +4,7 @@ import { Rarity, RARITY_NAMES } from '../../core/ids';
 import { ACTIONS, bind, bindButton, buttonFor, isFree, isFreeButton, keyFor, keyName, keyOfEvent, keysFor, PAD_ACTIONS, type Action, type KeyMap } from '../../core/keys';
 import { useGame } from '../use-game';
 import { Glyph, MouseGlyph, Rail } from './art';
+import { HelpGroup } from './help-group';
 import { Preview } from './preview';
 import { SavedGame } from './saved-game';
 import { Btn, Choice, CloseBtn, CUE, cx, Key, PadKey, Slider, Strip, Tabs, Toggle, useEscape, usePadAnswer } from './ui';
@@ -26,14 +27,13 @@ export function SettingsPanel({ onClose }: { onClose: () => void }): ReactNode {
         <Slider label="Music" value={s.music} disabled={s.muted} onChange={(music) => set({ music })} />
         <Slider label="Surroundings" value={s.ambience} disabled={s.muted} onChange={(ambience) => set({ ambience })} />
         <Toggle label="Mute" value={s.muted} onChange={(muted) => set({ muted })} />
-        <h3>Play</h3>
-        <Toggle label={`Move with ${WALK.map((a) => keyName(keyFor(s.keys, a)) || '–').join(' ')}`} hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
-        <Toggle label="Attack with one press" hint={s.wasd ? 'The basic skill goes on by itself. The next press ends it.' : 'One click on an enemy is enough. The next click ends it.'} value={s.attackStays} onChange={(attackStays) => set({ attackStays })} />
-        <Toggle label="Loot names with one press" hint="They stay until the next press." value={s.namesStay} onChange={(namesStay) => set({ namesStay })} />
-        <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
+        <HelpGroup settings={s} set={set} />
         <SavedGame />
       </div>
       <div className="form-col">
+        <h3>Play</h3>
+        <Toggle label={`Move with ${WALK.map((a) => keyName(keyFor(s.keys, a)) || '–').join(' ')}`} hint="Off: the left mouse button moves and attacks." value={s.wasd} onChange={(wasd) => set({ wasd })} />
+        <Choice label="Show loot" value={game.profile.lootFilter} options={FILTER} onChange={(r) => game.setLootFilter(r)} />
         <h3>Picture</h3>
         <Choice label="Quality" value={s.quality} options={QUALITY} onChange={(quality) => set({ quality })} />
         <Slider label="Screen shake" value={s.shake} onChange={(shake) => set({ shake })} />

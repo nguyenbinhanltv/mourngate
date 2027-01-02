@@ -276,6 +276,14 @@ export const ANSWER = {
   stagger: 2,
 } as const;
 
+/** What the player may have made easier (`World.help`). */
+export const HELP = {
+  /** Share of his life below which a potion drinks itself. */
+  drinkBelow: 1 / 3,
+  /** How far the aim leans, degrees: past the edge of a blow, or from the line of a shot. */
+  lean: { arc: 35, shot: 30 },
+} as const;
+
 /** The step of the skill that runs: a swing of the combo, or the Last Nail. */
 export function runningStep(h: { classId: number; slot: number; combo: number; nail: number }): SkillStep | undefined {
   const def = SKILLS[h.classId]?.[h.slot];

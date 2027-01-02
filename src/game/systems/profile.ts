@@ -34,6 +34,7 @@ export function createProfile(name = 'Pilgrim'): Profile {
     settings: {
       master: 0.8, sfx: 0.9, music: 0.6, ambience: 0.7, muted: false, shake: 1, quality: 'auto', wasd: true, damageNumbers: true,
       numberScale: 1, warnings: 'ember', flashes: 1, keys: {}, pad: {}, attackStays: false, namesStay: false, blood: true,
+      gameSpeed: 1, damageTaken: 1, selfPotion: false, aimLeans: false,
     },
     bests: createBests(), history: [], daily: [], fallen: {},
   };

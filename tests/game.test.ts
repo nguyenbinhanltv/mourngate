@@ -73,6 +73,32 @@ describe('the picture', () => {
   });
 });
 
+describe('help of the player\'s own choice', () => {
+  const asked = { gameSpeed: 0.7, damageTaken: 0.4, selfPotion: true, aimLeans: true };
+  const stepsIn = (n: number): number => { const { tick } = w; seconds(n); return w.tick - tick; };
+
+  it('takes hold in the middle of a run, and lets go again', () => {
+    expect(stepsIn(2)).toBeCloseTo(120, -1);
+    Object.assign(game.profile.settings, asked);
+    expect(stepsIn(2)).toBeCloseTo(84, -1);
+    expect(w.help).toEqual({ damage: 0.4, potions: true, aim: true });
+    Object.assign(game.profile.settings, createProfile().settings);
+    expect(stepsIn(2)).toBeCloseTo(120, -1);
+    expect(w.help).toEqual({ damage: 1, potions: false, aim: false });
+  });
+
+  it('rests in the descent of the day, and leaves the gamepad its own aim', () => {
+    Object.assign(game.profile.settings, asked);
+    game.run = { kind: 'dungeon', tier: 0, daily: localDay() };
+    expect(stepsIn(2)).toBeCloseTo(120, -1);
+    expect(w.help).toEqual({ damage: 1, potions: false, aim: false });
+    game.run = { kind: 'dungeon', tier: 0 };
+    Object.assign(inside.input!, { mode: 'pad' });
+    seconds(0.1);
+    expect(w.help).toEqual({ damage: 0.4, potions: true, aim: false });
+  });
+});
+
 describe('title', () => {
   it('lets the hero breathe before a run without starting its clock', () => {
     game.openPanel('title');

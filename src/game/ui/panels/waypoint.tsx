@@ -14,7 +14,7 @@ type Road = RunKind | 'daily';
 const ROADS: readonly { id: Road; name: string; glyph: GlyphName; line: string; text: string }[] = [
   { id: 'campaign', name: ROAD_NAMES.campaign, glyph: 'gate', line: 'From the gate to the last bell', text: 'Leave the town by the lower gate and follow the sunken road, chapel by chapel, to the thing that rings beneath it.' },
   { id: 'dungeon', name: ROAD_NAMES.dungeon, glyph: 'bones', line: 'New halls each time, with afflictions', text: 'The crypts under the town never stay in one shape. Clear the halls, open the inner gate, kill what sleeps behind it.' },
-  { id: 'daily', name: DAILY_NAME, glyph: 'moon', line: 'The same for everyone until midnight', text: 'The same halls, dead and afflictions all day, however often you go. Your first win on each difficulty pays extra.' },
+  { id: 'daily', name: DAILY_NAME, glyph: 'moon', line: 'The same for everyone until midnight', text: 'The same halls, dead and afflictions all day, however often you go. Your first win on each difficulty pays extra. Help from the settings rests here.' },
   { id: 'bossrush', name: ROAD_NAMES.bossrush, glyph: 'bell', line: 'Every great enemy, one after another', text: 'No halls and no rest: the great ones step into the ring in turn. Your time is carved into the gate.' },
   { id: 'waves', name: ROAD_NAMES.waves, glyph: 'hourglass', line: 'Hold the ring until you fall', text: 'Wave after wave, each stronger than the one before. The vigil ends when you do.' },
 ];

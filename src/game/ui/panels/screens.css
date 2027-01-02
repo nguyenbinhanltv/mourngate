@@ -132,10 +132,11 @@
 .dialog.form > .tabs { justify-content: center; margin: calc(1.6 * var(--u)) 0 calc(0.8 * var(--u)); }
 .dialog.form .tab { min-width: calc(16 * var(--u)); }
 .dialog.form.wide { width: calc(126 * var(--u)); }
-.wide .form-in { display: grid; grid-template-columns: calc(55 * var(--u)) 1fr; gap: 0 calc(3.6 * var(--u)); height: calc(62 * var(--u)); }
-.preview { display: block; width: 100%; height: calc(23 * var(--u)); margin-top: calc(1.6 * var(--u)); border: 1px solid #000; box-shadow: 0 0 0 1px #2f393b; }
+.wide .form-in { display: grid; grid-template-columns: calc(55 * var(--u)) 1fr; gap: 0 calc(3.6 * var(--u)); height: calc(70 * var(--u)); }
+.preview { display: block; width: 100%; height: calc(20 * var(--u)); margin-top: calc(1.6 * var(--u)); border: 1px solid #000; box-shadow: 0 0 0 1px #2f393b; }
 .form-in { height: calc(66 * var(--u)); padding: 0 calc(2 * var(--u)) calc(1 * var(--u)); }
 .form-in h3 { margin: calc(1.1 * var(--u)) 0 calc(0.2 * var(--u)); color: var(--c-title); font: 600 calc(2.2 * var(--u)) / calc(2.9 * var(--u)) var(--f-title); letter-spacing: 0.06em; text-transform: uppercase; }
+.form-in .form-note { margin: 0; padding: 0 calc(1.2 * var(--u)) calc(0.4 * var(--u)) !important; text-align: left; color: var(--c-dim); font-size: calc(1.7 * var(--u)); line-height: calc(2.2 * var(--u)); }
 .row.last { grid-template-columns: 1fr auto; margin-top: calc(1.2 * var(--u)); border: 0 !important; box-shadow: none; }
 .row.saved { grid-template-columns: 1fr auto auto auto; gap: calc(0.5 * var(--u)) calc(1 * var(--u)); }
 .saved small { grid-column: 1 / -1; overflow-wrap: anywhere; }

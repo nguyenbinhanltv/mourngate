@@ -6,6 +6,7 @@ import { createBells } from './bells';
 import { createContract } from './contracts';
 import { createDirector } from './director';
 import { createFallen } from './fallen';
+import { createHelp } from './help';
 import { placeHero, resetHero } from './hero';
 import { Source, SOURCE_COUNT } from './ledger';
 import { createNav } from './nav';
@@ -23,7 +24,7 @@ export function createWorld(level: LevelDef, stats: HeroStats, seed: number): Wo
     level,
     rng: new Rng(seed),
     events: new EventQueue(),
-    time: 0, tick: 0, hitstop: 0, timeScale: 1, view: { narrow: 1, near: 1 },
+    time: 0, tick: 0, hitstop: 0, timeScale: 1, view: { narrow: 1, near: 1 }, help: createHelp(),
     hero: createHeroSim(),
     stats,
     enemies: createEnemyPool(),

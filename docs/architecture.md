@@ -34,6 +34,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `sim/step.ts` | `stepWorld(w: World, input: HeroInput, dt: number): void` calls hero, enemies, director, projectiles, hazards, loot, breakables |
 | `sim/tuning.ts` | `SKILLS`, `HERO`, `ENEMIES`, `COMBAT` tables (given) |
 | `sim/hero.ts` | `stepHero(w, input, dt)`, `requestSkill(w, slot)`, `leapHeight(seconds)`: height of the hero over the ground during Requiem, pure; `h.x` and `h.z` stay the anchor on the ground |
+| `sim/help.ts` | `World.help`, what the player has made easier: the share of a blow that reaches him (`damageHero`, before the barrier), potions that drink themselves (`readInput`), and `leanTo(w, def, x, z, step)`, whom a blow that would meet nobody turns to (`aim` in `sim/hero.ts`). Neutral in a new world; the rules do not know the settings |
 | `sim/combat.ts` | `damageEnemy(w, i, amount, dtype, flags, dx, dz, knock, source)`, `damageHero(w, amount, attacker, flags, dtype, by)`, `debuffHero(w, id, seconds, dps, by)`, `applyStatus(w, i, status, seconds, power)`, `rollHit(w, coef, slot)` returning into scratch, `typedWeapon(w, dtype)` the weapon damage that burns, bleeds and other effects without a roll of their own start from |
 | `sim/ledger.ts` | who did it, as numbers: `skillSource(classId, slot)`, `powerSource(bit)`, `Source.*` for damage to enemies, `blame(w, enemy, cause)` for blows on the hero. Damage without a source counts for nobody |
 | `sim/projectiles.ts` | `spawnProjectile(w, spec)`, `stepProjectiles(w, dt)` |
@@ -89,6 +90,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `ui/look.ts` | `Look`: colours of danger, strength of flashes and size of numbers for the interface, from the settings; `startCalm` for a new profile |
 | `ui/hud.ts` | imperative HUD: `createHud(root, api): Hud` `sync(w, cam, dt)` |
 | `ui/panels/*.tsx` | React drawers, `useGame()` |
+| `help.ts` | `giveHelp(w, settings, daily, onPad)` fills `World.help` before the steps of each frame, `paceOf` is the speed of the game (`Game.timeScale`). Both are neutral in a daily descent, and the gamepad keeps its own aim |
 | `game.ts` | `Game` wires everything and implements `GameApi` |
 
 ### The web of Wystan

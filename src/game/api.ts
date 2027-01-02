@@ -104,6 +104,10 @@ export interface GameSettings {
   blood: boolean;
   /** One press starts the basic skill or shows the names of loot and the next one ends it, for whoever cannot hold a key down. */
   attackStays: boolean; namesStay: boolean;
+  /** Help of his own choice (`help.ts`): the speed of the game, 0.7 to 1, and the share of every blow that reaches the hero, 0.4 to 1. */
+  gameSpeed: number; damageTaken: number;
+  /** A potion drinks itself when life runs low; a blow that would meet nobody turns to the foe nearest to the aim. */
+  selfPotion: boolean; aimLeans: boolean;
 }
 
 /**

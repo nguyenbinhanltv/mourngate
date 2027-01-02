@@ -49,7 +49,7 @@ The sizes are those of what "done" asks for, not of every feature in the tables 
 | A4 | **Save in a file** | Built (`expansion-roadmap.md`). Save and load the hero as a file. He lives in one browser and is lost with its data; bugs and lost progress are a fault in 7 of 10 flawed hits (S1) | S |
 | A5 | **Less blood** | Built (`expansion-roadmap.md`). A switch that turns blood into ash and wax. CrazyGames asks for PEGI 12 (S2) | S |
 | A6 | **Builds for portals** | itch.io first, then CrazyGames (over 50 million players a month, S4). Their front page for phones takes games of 20 MB at most before the start (S2); ours is 20.1 (M). Their rules forbid links to a version that can be played elsewhere. Poki later if at all: it blocks requests to other servers, and its blog wants every game to work upright (S3) | M |
-| A7 | **Help of one's own choice** | Speed of the game 70 to 100 %, damage taken, potions that drink themselves, aim that leans to the nearest foe. Each on its own, at any time, without losing rewards; not in the daily descent | S |
+| A7 | **Help of one's own choice** | Built (`expansion-roadmap.md`). Speed of the game 70 to 100 %, damage taken, potions that drink themselves, aim that leans to the nearest foe. Each on its own, at any time, without losing rewards; not in the daily descent | S |
 | A8 | **Practice yard** | A puppet that shows damage per second, by skill and by stat. Players can answer "is this ring better" themselves | S |
 | A9 | **A page to show** | Film of 40 seconds, ten pictures, a text for the press, made by script from the running game | S |
 | A10 | **Counting without spying** | How many start, reach the first undervault, and leave where. Needs a small server and a word in the game: the owner decides | M |

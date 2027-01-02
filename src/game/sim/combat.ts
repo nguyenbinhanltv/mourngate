@@ -13,7 +13,7 @@ import { cancelHazards, inStorm, insideWedge, spawnBurst } from './hazards';
 import { blameAlso, Cause, powerSource, skillSource, Source } from './ledger';
 import { dropHeirloom, dropLoot } from './loot';
 import { lineOfSight, queryEnemies } from './nav';
-import { AFFIX, ANSWER, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE } from './tuning';
+import { AFFIX, ANSWER, BOSS, BUFF, COMBAT, DUNGEON, ENEMIES, HERO, LEGENDARY, MODS, NAIL, RANK, REACTION, SETS, SKILLS, STATUS, TIER_SCALE, type SkillDef } from './tuning';
 import { REACTION_COUNT, type HeroSim, type World } from './world';
 
 /**
@@ -30,6 +30,9 @@ export const hasPower = (w: World, bit: number): boolean => (w.stats.powers & bi
 export const wears = (w: World, set: number): boolean => w.stats.set === set;
 const hasDungeonAffix = (w: World, bit: number): boolean => (w.tier.affixes & bit) !== 0;
 export const areaScale = (w: World): number => w.stats.areaSize;
+/** Shards of one cast of a basic skill that shoots, and the radians between two of them. */
+export const shardsOf = (w: World, def: SkillDef, last: boolean): number => (last ? def.p.lastShots! : def.p.shots!) + (hasMod(w, Slot.Basic, SkillMod.splitShards) ? MODS.splitShards.shots : 0);
+export const fanOf = (w: World, def: SkillDef): number => ((hasMod(w, Slot.Basic, SkillMod.splitShards) ? MODS.splitShards.spreadDeg : def.arcDeg) * Math.PI) / 180;
 
 // ------------------------------------------------------------------------------------------------------- hero rolls
 
@@ -686,6 +689,7 @@ export function damageHero(w: World, amount: number, attacker: number, flags: nu
   const dot = (flags & HitFlag.Dot) !== 0;
   let taken = amount * (1 - s.damageReduction) * guarded(w);
   if (dtype !== DamageType.Physical) taken *= 1 - s.resist;
+  taken *= w.help.damage;
 
   const absorbed = Math.min(h.barrier, taken);
   h.barrier -= absorbed;
