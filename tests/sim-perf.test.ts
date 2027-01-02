@@ -19,6 +19,7 @@ describe('the sim under full load', () => {
     expect(report.load.hazards).toBeGreaterThanOrEqual(19);
     expect(report.kills).toBeGreaterThan(100);
     for (const damage of report.tolled) expect(damage).toBeGreaterThan(0);
+    expect(report.wakings).toBeGreaterThan(5);
     expect(report.dropped).toBe(0);
   });
 
@@ -32,6 +33,14 @@ describe('the sim under full load', () => {
   it('keeps each contract of the ringers on the way, and asks for it in less than 0.02 ms', () => {
     for (const kept of report.kept) expect(kept).toBeGreaterThan(0);
     for (const ms of report.contractMs) expect(ms).toBeLessThan(0.02);
+  });
+
+  it('does the same on a floor full of wax, and asks for it in less than 0.05 ms', () => {
+    const { windows, heapBefore, heapAfter, ms, clots } = report.wax;
+    expect(ms).toBeLessThan(0.05);
+    expect(windows.reduce((a, b) => a + b, 0) / windows.length).toBeLessThan(0.6);
+    expect(clots).toBeGreaterThan(0);
+    expect(heapAfter - heapBefore).toBeLessThan(1_000_000);
   });
 
   it('keeps nothing: the heap does not grow over 20000 steps', () => {

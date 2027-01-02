@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { Ev } from '@/game/core/events';
-import { Affix, BuffId, ClassId, ContractBeat, ContractKind, ContractState, DamageType, EnemyType, Reaction, Slot, Status, Tier } from '@/game/core/ids';
+import { Affix, BuffId, ClassId, ContractBeat, ContractKind, ContractState, DamageType, ENEMY_TYPE_COUNT, EnemyType, Reaction, Slot, Status, Tier } from '@/game/core/ids';
 import { killerOf, runDetail } from '@/game/run-detail';
 import { applyStatus, damageEnemy, damageHero, grantBuff, setBlow, strikeEnemy } from '@/game/sim/combat';
 import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
 import { attackCause, blame, blameAlso, Cause, culpritOf, powerSource, skillSource, Source, SOURCE_COUNT } from '@/game/sim/ledger';
 import { CONTRACT, ENEMIES } from '@/game/sim/tuning';
-import { CONTRACT_GROUP, type World } from '@/game/sim/world';
+import { AFFIX_SLOTS, ATTACK_SLOTS, CONTRACT_GROUP, type World } from '@/game/sim/world';
 import { LegendaryPower, POWERS } from '@/game/systems/items-powers';
 import { SkillMod } from '@/game/systems/skill-tree';
+import { DUNGEON_AFFIXES } from '@/game/systems/tiers';
 import { eliteName } from '@/game/ui/nameplates';
 import { arena, bit, dummy, input, run, seconds } from './sim-arena';
 import { typicalHero } from './systems-balance-model';
@@ -211,6 +212,32 @@ describe('who struck the hero down', () => {
     expect(killerOf(blame(w, -1, Cause.Dungeon + 2))).toEqual({ name: 'The descent itself', attack: 'Hunting Storm' });
     expect(killerOf(blameAlso(blame(w, i, 0), Cause.Dungeon + 8))?.attack).toBe('Blood Price');
     expect([killerOf(0), culpritOf(0)]).toEqual([null, null]);
+  });
+
+  // With 7 bits for the cause and 3 for the type, a blow of the seventh type read as an affix and the eighth type as nobody.
+  it('brings back every cause, type, tier and seed', () => {
+    const code = (type: number, tier: number, seed: number, cause: number): number => blame({ enemies: { type: [type], tier: [tier], seed: [seed] } } as unknown as World, 0, cause);
+    const stored = new Int32Array(1);
+    for (let type = 0; type < ENEMY_TYPE_COUNT; type++) for (const tier of Object.values(Tier)) for (let attack = 0; attack < ATTACK_SLOTS; attack++) for (const seed of [0, 0.0001, 0.37, 0.5, 0.99999, 1]) {
+      stored[0] = code(type, tier, seed, attackCause(type, attack));
+      const by = culpritOf(stored[0])!;
+      expect([by.cause, by.type, by.tier]).toEqual([attackCause(type, attack), type, tier]);
+      expect(Math.abs(by.seed - seed)).toBeLessThan(1 / 0xffff);
+    }
+    for (const cause of [Cause.Affix, Cause.Affix + AFFIX_SLOTS - 1, Cause.Dungeon, Cause.Dungeon + DUNGEON_AFFIXES.length - 1, Cause.Crack]) {
+      expect(culpritOf(code(ENEMY_TYPE_COUNT - 1, Tier.Elite, 0.4, cause))).toMatchObject({ cause, type: ENEMY_TYPE_COUNT - 1, tier: Tier.Elite });
+      expect(culpritOf(blameAlso(code(3, Tier.Champion, 0.4, 5), cause))).toMatchObject({ cause, type: 3, tier: Tier.Champion });
+      expect(culpritOf(blame(arena(), -1, cause))).toMatchObject({ cause, type: -1 });
+    }
+  });
+
+  it('has room for every type, affix and affliction, none over another', () => {
+    expect(Cause.Affix).toBeGreaterThanOrEqual(Cause.Attack + ENEMY_TYPE_COUNT * ATTACK_SLOTS);
+    expect(Cause.Dungeon).toBeGreaterThanOrEqual(Cause.Affix + AFFIX_SLOTS);
+    expect(Cause.Crack).toBeGreaterThanOrEqual(Cause.Dungeon + DUNGEON_AFFIXES.length);
+    // The last type of the four bits means the place itself.
+    expect(ENEMY_TYPE_COUNT).toBeLessThanOrEqual(15);
+    for (const { attacks } of Object.values(ENEMIES)) expect(attacks.length).toBeLessThanOrEqual(ATTACK_SLOTS);
   });
 
   it('finds the one who lit the fire', () => {

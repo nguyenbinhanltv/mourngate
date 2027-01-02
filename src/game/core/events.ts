@@ -102,6 +102,15 @@ export const Ev = {
   WispsSet: 48,
   /** One goes into the last chest. a = how many are left, x/z = the chest. */
   WispHome: 49,
+  /** The bell of the night before the first door (sim/night.ts). a = 0 far away and long before, then stroke 1 to 3, x/z = where its ring starts, v = metres the eye follows it. */
+  Toll: 60,
+  /** A skill is on its way back to a hero who woke without it. a = SkillSlot, x/z = middle of the pack that brings it, v = seconds of its flight. */
+  SkillBack: 61,
+  /**
+   * Wax on the floor changed (sim/wax.ts). a = WaxBeat, b = 1 for the lump of a Taperling, x/z = its middle, v = radius, w = lumps
+   * that flow together when a = Merge, flags = WaxFlag bits.
+   */
+  Wax: 62,
 } as const;
 export type EvType = (typeof Ev)[keyof typeof Ev];
 

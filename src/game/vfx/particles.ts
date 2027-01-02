@@ -74,6 +74,9 @@ export const E = {
   dangerEmber: glowing(Light.Mote, { c0: 0xffa050, c1: 0xe02808, life: [0.5, 1.4], speed: [0.6, 3], spread: 0.7, area: 0.3, size: [0.024, 0.046], grow: 0.3, drag: 1.4, gravity: -1.2, curl: 0.3, glow: 6.5, alpha: 1.6 }),
   dangerSpark: glowing(Light.Spark, { c0: 0xffc070, c1: 0xff3a10, life: [0.2, 0.5], speed: [4, 10], spread: 0.6, size: [0.018, 0.032], grow: 0.3, drag: 2.6, gravity: 10, stretch: 0.8, glow: 8, alpha: 1.5 }),
   holyMote: glowing(Light.Mote, { c0: 0xfff2cc, c1: 0xf0b45c, life: [0.7, 1.7], speed: [0.2, 1.1], spread: 0.9, area: 0.5, rise: 0.4, size: [0.018, 0.036], grow: 0.4, drag: 1.2, gravity: -0.8, curl: 0.2, glow: 6, alpha: 1.6 }),
+  /** What is the hero's own and comes back to him: a flame as pale as gold, far from the red-orange of danger, and what rises from it. Alone the motes would be snow among snow. */
+  ownFlame: glowing(Light.Flame, { c0: 0xffe8b4, c1: 0xd6a458, life: [0.35, 0.6], speed: [0.1, 0.5], spread: 0.3, area: 0.05, size: [0.13, 0.21], grow: 0.45, drag: 1.5, gravity: -2.1, spin: 0.15, glow: 1.8, alpha: 0.3 }),
+  ownMote: glowing(Light.Mote, { c0: 0xfff2cc, c1: 0xf0b45c, life: [0.6, 1.3], speed: [0.1, 0.5], spread: 0.8, area: 0.16, rise: 0.25, size: [0.022, 0.042], grow: 0.35, drag: 1.2, gravity: -0.9, curl: 0.2, glow: 6, alpha: 1.6 }),
   frostMote: glowing(Light.Mote, { c0: 0xeefaff, c1: 0x92bcd8, life: [0.5, 1.3], speed: [0.3, 1.8], spread: 0.9, area: 0.3, size: [0.016, 0.032], grow: 0.4, drag: 1.8, gravity: 0.5, curl: 0.25, glow: 4.5, alpha: 1 }),
   frostSpark: glowing(Light.Spark, { c0: 0xf4fcff, c1: 0x9ccaea, life: [0.14, 0.36], speed: [4, 10], spread: 0.55, size: [0.015, 0.027], grow: 0.3, drag: 3.4, gravity: 7, stretch: 0.85, glow: 7, alpha: 1.2 }),
   soul: glowing(Light.Wisp, { c0: 0xe8dcff, c1: 0x5a3cb0, life: [0.7, 1.4], speed: [0.8, 2.4], spread: 0.45, area: 0.4, size: [0.045, 0.085], grow: 0.4, drag: 0.8, gravity: -1.4, curl: 0.5, stretch: 1.1, glow: 2.6, alpha: 0.5 }),

@@ -10,6 +10,7 @@ import { attackPhase, enter, moveBody, paceOf, playOnce, spawnEnemy, walkCycle, 
 import { cancelHazards, freeHazard } from './hazards';
 import type { Vec2 } from './nav';
 import { BOSS, BOSS_AI, COMBAT, ENEMIES, WRIGHT_AI, type BossAi } from './tuning';
+import { clearWax } from './wax';
 import { ATTACK_SLOTS, type World } from './world';
 
 /**
@@ -451,6 +452,8 @@ export function stepBossDeath(w: World, i: number, before: number): void {
     clearGround(w);
     cancelHazards(w, i);
     for (let k = 0; k < e.cap; k++) if (e.life[k] === Life.Alive) damageEnemy(w, k, e.maxHp[k]! + e.shield[k]!, DamageType.Holy, 0, 0, 0, 0);
+    // Or the candles among them would rise once more when he has won.
+    clearWax(w);
   }
   for (let k = 0; k < script.ai.deathShakes.length; k++) {
     const when = script.ai.deathShakes[k]!;

@@ -3,6 +3,7 @@ import { MODS, RANK, SKILLS } from '../sim/tuning';
 import type { Profile, StatId } from './items';
 import { statText } from './item-gen';
 import type { HeroStats } from './stats';
+import { FULL } from './strength';
 import type { StatTotals } from './stats-compute';
 
 /** Bits inside HeroStats.skillMods[slot]. Bits repeat between slots and classes: always read them with their slot. */
@@ -213,6 +214,8 @@ export function spentPoints(skills: Ranks, classId: number, beforeSection = Infi
 /** One point per level plus the rewards for unlocked difficulty tiers. */
 export const totalSkillPoints = (p: Profile): number => p.level + p.tierUnlocked * POINTS_PER_TIER;
 export const freeSkillPoints = (p: Profile): number => totalSkillPoints(p) - spentPoints(p.skills[p.classId]!, p.classId);
+/** Is the mark on the tree lit? A hero who has just woken has a point too, but no thought for it before his first level. */
+export const pointCalls = (p: Profile): boolean => freeSkillPoints(p) > 0 && (p.level > 1 || p.strength === FULL);
 
 /** Every rank in range, every parent owned, every used section open. The points budget is checked by the caller. */
 function rulesHold(skills: Ranks, classId: number): boolean {

@@ -9,12 +9,30 @@ Original dark-gothic isometric action RPG. Vite, strict TypeScript, Three.js r18
 3. No allocation in per-step or per-frame code: no closures, array literals, object literals, spreads, `Vector3` creation or string building in hot paths. Use pools and module-level scratch objects.
 4. Everything on the GPU is created at load or warm-up, pooled, and disposed by its owner. `renderer.info.memory` must return to the same numbers after every floor reset.
 5. Yaw 0 faces +Z; forward = (sin yaw, cos yaw); ground y = 0; metres; seconds.
-6. All names, art, icons, text and sound are original. Nothing from an existing franchise.
+6. All names, art, icons, text and sound are original. Nothing from an existing franchise. One thing was made by others, the font below.
 
 ## Frame
 
 `core/loop.ts`: clamp dt to 0.1 s, run 0..6 fixed steps of 1/60 s, compute `alpha`, then views once: actors, level, camera, VFX, audio, HUD. Then `events.clear()`.
 Hitstop holds only the enemy that was struck: `EnemyPool.pause` counts the seconds left, `EnemyPool.held` is 1 in a step in which it stood still. The hero, the other enemies, missiles and areas go on, so `world.hitstop` is always 0. `Ev.Hitstop` reports the length once per blow.
+
+## The font of the Vietnamese version
+
+`public/assets/fonts/viet.woff2` is one file of 25 KB, weights 400 to 700, cut out of Vollkorn by `scripts/fonts/viet.py`. Nothing loads it yet. English keeps the fonts of the system, so no page, no style sheet and no preload may name it: the Vietnamese words bring it with them.
+
+```ts
+const face = new FontFace('Mourngate Viet', `url(${assetUrl('fonts/viet.woff2')})`, { weight: '400 700' });
+document.fonts.add(await face.load());
+```
+
+* Wait for it before anything is painted: a canvas takes the next font without a word.
+* It has the letters of Vietnamese and the signs of our texts, and no others. `tests/viet-font.test.ts` finds a new sign; the list is in the script.
+* Figures stand on the line and are equally wide without a switch. There are no italics. Set `font-synthesis-style: none` for Vietnamese, or the browser slants the letters where a rule asks for italics, and a slanted ễ is hard to read.
+* The grave of ầ, ề and ồ stands left of the circumflex. In Vollkorn it is on the right, and at 11 to 15 px nobody could tell it from the acute.
+* Words such as Vĩnh, Tĩnh, Vặn and Về have more room behind the capital than in Vollkorn, where the accent runs into its arm. The script measures every such pair and stops when two come closer than 0.036 of the letter size.
+* At 11.2 px on an ordinary screen ế and ể look nearly the same, as do ớ and ở. Words can be read, but no smaller text should be set, and none where the tone alone decides.
+* Letters reach 1.06 of their size above the line and 0.25 below it, brackets 0.28. The font tells the browser the same, so text stands in a row where PT Serif would.
+* `vietWidth` in `tests/viet-width.ts` says how wide a text becomes.
 
 ## Module contracts
 
@@ -53,6 +71,9 @@ Signatures are fixed; add helpers freely inside your own files.
 | `sim/contracts.ts` | the contracts of the ringers (`docs/contracts.md`): `stepContract(w, dt)` right after the bells, `openLid(w)`, and what `kill` asks (`firstFall`, `xpShare`, `contractHearsDeath`). `World.contract` is the truth, but reads as open where `LevelDef.contract` is left out: ask for that first. Views ask `purseNow`, `packsToNail` and `contractMark`. Its bodies have the group `CONTRACT_GROUP`: they count for no gate and wake nobody. Its numbers are `CONTRACT` in `sim/tuning.ts`, measured by `tests/contracts-report.ts` |
 | `sim/candles.ts` | the candles of a vigil (`docs/vigil-candles.md`): `offerCandles(w)`, `stepCandles(w, dt)` and `snuffCandles(w)`, called by the director between the waves, and `keeps(w, light)`, which the rules ask where something is worked out. `World.candles` is the truth. Its numbers are `CANDLES` in `sim/tuning.ts`, measured by `tests/candles-report.ts` |
 | `sim/wisps.ts` | the grave lights of an undervault (`docs/grave-lights.md`): `raiseWisp(w)` when a pack is gone, `stepWisps(w)`, `setWisps(w, x, z)` at the basin, `basinShare(lights)` for the life of the great enemy, `leadHome(w)` and `wispHome(w, x, z)` at the last chest, all but `setWisps` called by the director. `World.wisps` is the truth. Its numbers are `WISPS` in `sim/tuning.ts`, measured by `tests/lights-report.ts` |
+| `sim/waking.ts` | a new hero lacks most of his skills, and packs bring them back (`docs/first-ten-minutes.md`): `wake(w, strength, first)` from `RunRules` before a campaign, `stepWaking(w, dt)` after the director and only while `HeroSim.skills` is not full, `giveAll(w)`. `World.waking` says where the flames stand and what is on its way; the packs are `LevelDef.embers`, the softer beginning `LevelDef.waking`, the numbers `WAKE` in `sim/tuning.ts`, measured by `tests/first-report.ts` |
+| `sim/night.ts` | the half minute before a new hero wakes (`docs/first-ten-minutes.md`, section 7): `createNight(level, stats, classId, seed)` makes a second world on the same level, `arm` gives it another hero, `stepNight` stands in the place of `stepDirector` while `DirectorState.night` is there (mode `night`). In it `kill` pays nothing. `NightState.bodies` is the one thing that the game writes: whose models are there, so that nobody climbs out without one. Views ask `isDecided`, `darkness`, `mayLeave`. `Game.world` is the night and `Game.after` the campaign until `isOver`; then `wakeFrom` and `Views.change`. Numbers in `NIGHT` of `sim/tuning.ts` |
+| `sim/wax.ts` | wax on the floor (`docs/wax.md`): `pour(w, x, z, r, seconds, lump?, state?)`, `inSoft(w, x, z)`, `waxPace` for whoever walks, `stepWax(w, dt)`, and the `waxHears*` hooks that `combat.ts`, `hazards.ts` and `projectiles.ts` call for every blow of the hero. Whoever adds a new way to strike calls them too. `World.wax.on` is false where the level has no `wax`: then nothing here does anything. Its numbers are `WAX` in `sim/tuning.ts` |
 | `sim/yard.ts` | the practice yard: `openYard(w, seed?)` turns a world into one, `stepYard(w)` counts after everything else of a step, and `World.yard` is the tally. `sinceFirst`, `lately`, `trialSeconds`, `beforeThen`, `nowThen`, `outgrew` and `counts` read it. The puppet is an enemy of its own (`EnemyType.Puppet`): every blow goes through `damageEnemy` like any other, only its life stays. Numbers are `YARD` in `sim/tuning.ts` |
 | `sim/bot.ts` | `createBot(kit?: BotKit, heeds?, takes?, gives?): Bot`: plays a run like a careful player, through `HeroInput` alone; `bot(w, input)` before every `stepWorld`. `BotKit` lets it wear items, learn skills and salvage. Its habits (reaction time, spacing, patience) are the table `BOT` in `sim/tuning.ts`. In the game only the debug tools use it (autopilot); it is also the measure of balance in `tests/play-report.ts` (one round of the Trial: `--kind bossrush --first 2 --last 2`), `tests/sim-wright-bot.test.ts`, `tests/sim-run.test.ts` and `scripts/parity/rules.mjs` |
 | `systems/stats.ts` | `HeroStats`, `createStats()` (given) |
@@ -61,7 +82,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/item-sets.ts` | `SETS`, `SetId`, `setOf(item)`, `wholeSet(gear)`: three bases that tell one story, rare or better. Known by the base, so a save holds nothing about them. `computeStats` writes `HeroStats.set`, and the sim asks `wears(w, SetId.…)`. Numbers in `SETS` of `sim/tuning.ts` |
 | `systems/items-powers.ts` | `LegendaryPower`, `powersFor(slot, classId)`: the powers an item may roll; `PowerDef.notFor` names a class that cannot use one |
 | `systems/tiers.ts` | `TIERS`, `applyDifficulty(out, tier, heroLevel, affixes)`, `unlockNextTier(p, tier)`. Life and damage are set so that a hero of the level and gear a tier is meant for needs 90 to 160 s for the boss |
-| `systems/profile.ts` | `createProfile()`, inventory operations (pure functions on Profile returning success) |
+| `systems/strength.ts` | `FULL`, `WAKING`, `UNSEEN`, `readStrength(v, played)`: which skills a hero has, one bit per `SkillSlot`, in the save as `Profile.strength`; `UNSEEN` = the night comes first |
+| `systems/profile.ts` | `createProfile()`, a whole hero; `newcomer()`, a stranger who wakes with few skills; inventory operations (pure functions on Profile returning success) |
 | `systems/save.ts` | `loadProfile()`, `saveProfile(p)` with version migration, never throws. `keepsSaves()`: false where the browser stores nothing, and then the title says so |
 | `systems/save-file.ts` | `saveFileText(p)`, `saveFileName(p, day)`, `readSaveFile(file)`: the saved game as a file and back through `parseSave`. A mark stands around the profile, and a file without it is refused, unless it is the bare text of a save: bag, reliquary, gear and the count of items found. Gives the profile, or why not. `Game.loadSave(profile)` puts it in the place of the present one and leads to the title, as `resetSave` does; the settings stay |
 | `systems/daily.ts` | `dailySeed`, `afflictionsOf`, `dailyBest`, `dailyReward`, `clearDaily`: day and tier alone decide a daily descent |
@@ -72,9 +94,10 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
 | `systems/levels/bells.ts` | `placeBells(level, plan, seed)`: one or two standing bells in a finished undervault, with dice of its own, so that no seed changes its halls |
 | `systems/levels/contracts.ts` | `placeContract(level, plan, seed, tier, force?)`: the one contract of a finished undervault, after the bells and like them with dice of its own |
-| `systems/levels/basin.ts` | `placeBasin(level, plan)`: the basin for the grave lights, last of all and without dice; it takes the place of loose litter only |
+| `systems/levels/basin.ts` | `placeBasin(level, plan)`: the basin for the grave lights, after bells and contract, before the wax works, and without dice; it takes the place of loose litter only |
+| `systems/levels/wax-works.ts` | `openWaxWorks(level, plan, cost)`: the rooms with vats keep wax (`LevelDef.wax`), and their packs are paid out again as Taperlings. No dice. It is the last step of `generateDungeon` and has to stay that: it reads what bells and contracts have chosen |
 | `systems/levels/yard.ts` | `buildYard()`: a small court without anything to fight, break or find. It is a `Place` but no `RunKind`, so saves, records and history know nothing of it |
-| `systems/dungeon-gen.ts` | `generateDungeon(seed, tier, contract?): LevelDef`; `contract` forces a `ContractKind` for tests and pictures, -1 = none. Every undervault ends in Wystan's yard, a sealed rotunda with a bare floor of 9 m. A seed names the same halls for good (the daily descent lives on it): whoever takes something out keeps its draws from `rng`. `recast` furnishes up to three rooms anew, with dice of its own: a bone hall for an ossuary, a cistern for a flooded hall, wax works for a nave or chapel |
+| `systems/dungeon-gen.ts` | `generateDungeon(seed, tier, contract?, wax = true): LevelDef`; `contract` forces a `ContractKind` for tests and pictures, -1 = none; `wax` false leaves out the wax works, for comparisons. Every undervault ends in Wystan's yard, a sealed rotunda with a bare floor of 9 m. A seed names the same halls for good (the daily descent lives on it): whoever takes something out keeps its draws from `rng`. `recast` furnishes up to three rooms anew, with dice of its own: a bone hall for an ossuary, a cistern for a flooded hall, wax works for a nave or chapel |
 | `render/stage.ts` | `createStage(canvas, opts): Promise<Stage>` renderer, scene, camera, pipeline, light pool, quality |
 | `render/camera.ts` | `IsoCamera` follow, zoom, the picture on narrow screens and what is seen of it (`World.view`, read by `sim/sight.ts`), trauma shake, free orbit, `screenToGround(nx, ny, out)`, `worldToScreen(x, y, z, out)` |
 | `render/lights.ts` | `LightPool` fixed number of point lights; `flash(x, y, z, color, intensity, radius, life)`, `setStatic(lights: LightDef[])` |
@@ -83,7 +106,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/snow-cover.ts` | `snowCover(fields, p, up, rise): Cover`, `snowLeft`, `trodden`: how deep the snow lies and what the feet have left of it, one rule for the ground, the carpets on it and the slabs in it. `snowSkin` is its colour and its crust, for the ground and for the surface `yard`, which floor pieces get where they lie in a yard (`level-view.ts`) |
 | `render/brink.ts` | outline of snow that ends over a drop, cut from what carries it |
 | `render/actors.ts` | `createActors(stage, assets): Actors` with `sync(w, alpha, dt)`; crowd (one draw per type), hero, sockets, weapon trails, afterimages |
-| `render/late.ts` | every enemy but the husk, and the weapons nobody wears, come after the title, in the order in which a hero meets them (`LATE_FOES`). Until then a shell with the same shaders stands in their place; `LateModels` fetches them one by one (`Actors.prefetch`), or at once when somebody needs one (`Actors.ready(types)`). `Views.lacksFoe` sees one without a model coming into the picture and makes the game wait behind the loading screen; a run that begins among enemies waits for them before it starts (`CAST` in `views.ts`, see engine-notes) |
+| `render/late.ts` | every enemy but the husk, and the weapons nobody wears, come after the title, in the order in which a hero meets them (`LATE_FOES`). Until then a shell with the same shaders stands in their place; `LateModels` fetches them one by one (`Actors.prefetch`), or at once when somebody needs one (`Actors.ready(types)`). `Views.lacksFoe` sees one without a model coming into the picture and makes the game wait behind the loading screen; a run that begins among enemies waits for them before it starts (`castOf` in `views.ts`, see engine-notes). The night never waits: `Views.bodies` tells it who is there |
 | `render/hero-view.ts` | the heroes: poses, class change, weapon, afterimages. `setEquipment` only notes the three bases; the next `sync` dresses him, so it may come before the class is known. `ready()` waits for the pieces he wears |
 | `render/ahead.ts` | `covered`, `coveredByLimbs`, `forward`, `pullOf`: who hides the hero from the camera, and how far his depth moves to bring him in front |
 | `contracts/server.ts` | what a page may send to the small server, and the limits of it: `Word` with its `Facts`, `Count` with its `STEPS`. It imports nothing, because the server reads the same file |
@@ -94,16 +117,19 @@ Signatures are fixed; add helpers freely inside your own files.
 | `render/gear.ts` | the dyes of helms and chests |
 | `render/crowd.ts` | baked-animation instancing (see engine-notes) |
 | `render/decals.ts` | fixed ring buffer `DecalRing.add(kind, x, z, yaw, size, life)`; cracks are kept as a distance in the fifth row of its atlas, blood and wax as a depth in the sixth: a thin film lets the floor through, a pool does not |
+| `render/wax-view.ts` | `createWaxView(stage): WaxView`: all pools of `World.wax` and their wicks in one draw, and nothing while none lies. It remembers what it drew, so that a pool fades which the rules have dropped at once. Soft wax is drawn over firm wax, because it is what counts where both lie. `keeps(x, z)`: marks of wax are left out there, because what slows must not look like what does not |
 | `render/telegraphs.ts` | draws `HazardPool` wind-ups and active areas, wind-ups once more on a great enemy who hides them (he is drawn first, `GREAT_ORDER` in `ahead.ts`), the web of Wystan, and what hurts nobody: the nails before a nailed coffin and the rope of a contract |
 | `render/loot-view.ts` | drops, beams, globes, the candles of a vigil with their rings. One material for all models: a metalness below 0 says glass with blood in it (globe and vial). Nothing here glows red, because red on the floor warns (`tests/loot-view.test.ts`) |
 | `render/weather.ts` | snow, ash, embers, rain around the camera |
 | `render/bells-view.ts` | swings the standing bells and leads the sign of the rule that holds under the hero; the signs are drawn by `bell-glyph.ts`, their four lights are `BELL_LIGHT` in `bell-look.ts` for every view |
 | `vfx/system.ts` | `createVfx(stage): Vfx` `play(id, params)`, `onEvents(w)`, `update(dt, w)`, `warmup()`, `dispose()`. `setBlood(on)`: the host through which every preset reaches particles and ground gives ash and wax for blood. Whatever is as red as blood is a `wet` spec in `vfx/particles.ts` and carries what flies in its place, with the same numbers; the mark `blood` becomes `tallow` |
 | `vfx/presets/<id>.ts` | default `VfxPreset` (contracts/vfx-preset.ts) |
-| `audio/engine.ts` | `createAudio(): AudioEngine` `onEvents(w, listener)`, `play(cue, x?, z?)`, `setMix(settings)`, `unlock()`, `dispose()`. A cue with `warns` (dB) plays on a bus of its own, and hero, crowd and loot step back for it |
+| `audio/engine.ts` | `createAudio(): AudioEngine` `onEvents(w, listener)`, `play(cue, x?, z?)`, `setMix(settings)`, `unlock()`, `dispose()`. A cue with `warns` (dB) plays on a bus of its own, and hero, crowd and loot step back for it. A cue's `group` says when it is fetched: `core` at the start, the group of a class or of the great enemies when they are there, `wax` in a level with wax |
 | `ui/look.ts` | `Look`: colours of danger, strength of flashes and size of numbers for the interface, from the settings; `startCalm` for a new profile |
 | `ui/full-screen.ts` | `canFillScreen()`, `fillScreen(on)`, `useFilledScreen()` for the switch in the settings. Esc goes on closing panels where the browser allows it, and holding it ends the full screen |
 | `ui/hud.ts` | imperative HUD: `createHud(root, api): Hud` `sync(w, cam, dt)` |
+| `ui/lead.ts` | `Lead`: one line over the bar, a key and what it does, for a hero who woke without his skills, and in the night before. It goes when he has done it. `LootLabels.lead` keeps names above it |
+| `ui/skip.ts` | `SkipSign`: lower right, how to leave the night. A press goes through it to the fight while he strikes or where an enemy stands behind it |
 | `ui/tally.ts` | `TallyPanel`: what `sim/yard.ts` counts, four times a second, in the place of the next goal. `companyWords`, `versus` and `advice` are its texts |
 | `ui/panels/*.tsx` | React drawers, `useGame()` |
 | `help.ts` | `giveHelp(w, settings, daily, onPad)` fills `World.help` before the steps of each frame, `paceOf` is the speed of the game (`Game.timeScale`). Both are neutral in a daily descent, and the gamepad keeps its own aim |

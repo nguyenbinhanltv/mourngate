@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three/webgpu';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,8 @@ import { spawnEnemy } from '@/game/sim/enemies';
 import { buildArena } from '@/game/systems/levels/arena';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { createStats } from '@/game/systems/stats';
-import { CAST, Views } from '@/game/views';
+import { castOf, Views } from '@/game/views';
+import { UNMADE } from '../scripts/asset-manifest';
 
 const ASSETS = join(import.meta.dirname, '../public/assets');
 /** Serves public/assets. Pictures are only their size: node cannot decode them. */
@@ -33,9 +34,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const FOES = Object.keys(LATE_FOES) as (keyof typeof LATE_FOES)[];
+/** Those who have a model. */
+const MADE = FOES.filter((id) => !UNMADE.includes(id));
 
 describe('a shell', () => {
-  it.each(FOES)('has the shaders of the file: %s', async (id) => {
+  it('is there for everybody but the husks, and has a file, unless the list of the unmade says so', () => {
+    expect(new Set<string>([...FOES, 'husk'])).toEqual(new Set(ENEMY_ASSET));
+    for (const id of FOES) expect(existsSync(join(ASSETS, `characters/${id}/${id}.glb`)), id).toBe(!UNMADE.includes(id));
+  });
+
+  it.each(MADE)('has the shaders of the file: %s', async (id) => {
     const [shell, real] = [shellCharacter(id), await loadCharacter(id)];
     expect(real.standIn).toBe(false);
     expect(real.meshes).toHaveLength(1);
@@ -77,7 +85,7 @@ describe('the crowd', () => {
     expect(parent.children.length).toBeGreaterThan(first.length);
   });
 
-  it.each(FOES)('takes a model in without a new mesh, material or picture: %s', async (id) => {
+  it.each(MADE)('takes a model in without a new mesh, material or picture: %s', async (id) => {
     const s = crowd();
     const type = ENEMY_ASSET.indexOf(id);
     const before = draws(s.parent, id);
@@ -92,8 +100,8 @@ describe('the crowd', () => {
       expect(m.geometry.getAttribute('position')).toBe(real.meshes[0]!.geometry.getAttribute('position'));
       expect(m.geometry.getAttribute('skinIndex').array).toBeInstanceOf(Uint32Array);
       expect(m.geometry.getAttribute('skinIndex')).toBe(after[0]!.geometry.getAttribute('skinIndex'));
-      // The puppet is a small file.
-      expect(m.geometry.index!.count).toBeGreaterThan(id === 'puppet' ? 6000 : 20_000);
+      // The puppet and the Taperling are small files.
+      expect(m.geometry.index!.count).toBeGreaterThan(id === 'puppet' ? 6000 : id === 'taperling' ? 12_000 : 20_000);
       expect(m.geometry.getAttribute('iPose')).toBeDefined();
     }
     expect((s.assets[type]!.meshes[0]!.material as MeshStandardMaterial).map).toBe(map);
@@ -204,9 +212,16 @@ describe('who has no model yet', () => {
   });
 
   it('is loaded before every run but the one behind the title', () => {
-    expect(CAST.campaign).toEqual([]);
-    for (const kind of ['dungeon', 'waves', 'bossrush'] as const) for (const type of [EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler]) expect(CAST[kind], kind).toContain(type);
-    expect(CAST.bossrush).toEqual(expect.arrayContaining([EnemyType.Boss, EnemyType.Wright]));
+    const cast = (kind: Parameters<typeof castOf>[0]): readonly number[] => castOf(kind, {});
+    expect(cast('campaign')).toEqual([]);
+    for (const kind of ['dungeon', 'waves', 'bossrush'] as const) for (const type of [EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler]) expect(cast(kind), kind).toContain(type);
+    expect(cast('bossrush')).toEqual(expect.arrayContaining([EnemyType.Boss, EnemyType.Wright]));
+  });
+
+  it('waits for the two of wax where wax lies, and nowhere else', () => {
+    const waxen = [EnemyType.Taperling, EnemyType.Clot];
+    expect(castOf('dungeon', { wax: [[0, 0, 4, 4]] })).toEqual(expect.arrayContaining(waxen));
+    for (const kind of ['campaign', 'dungeon', 'waves', 'bossrush', 'yard'] as const) for (const type of waxen) expect(castOf(kind, {}), kind).not.toContain(type);
   });
 });
 

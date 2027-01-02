@@ -4,24 +4,26 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AudioManifest, validateAudioManifest } from '@/contracts/audio-manifest';
-import { ATTACK, BAR, BREAK, CAST, CONTRACT_SOUNDS, CUES, cueIndex, DEATH, DROP, HAZARD, LAND, LAST_RATE, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, SCENES, SUMMONS, SWING, TOLL_GAIN, TOLL_RATE, VOICE, VOICES, WINDUP } from '@/game/audio/cues';
+import { ATTACK, BAR, BREAK, CAST, CONTRACT_SOUNDS, CUES, cueIndex, DEATH, DROP, FALL_AFTER, HAZARD, LAND, LAST_RATE, LOOP_GUARD, MATERIAL, MAX_ATTACKS, MOODS, MUSIC_BARS, Q, REACTION, RISE_AFTER, SCENES, SUMMONS, SWING, TOLL_GAIN, TOLL_RATE, VOICE, VOICES, WINDUP } from '@/game/audio/cues';
 import { createAudio, levelAt, panAt, VOICE_CAP, VoicePolicy } from '@/game/audio/engine';
 import { MusicDirector, nextOnGrid, SCORE, Section, stemLevel } from '@/game/audio/music';
 import { synthesize, synthRate } from '@/game/audio/synth';
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { BellEnd, BellRule, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, HazardKind, Slot, Tier } from '@/game/core/ids';
+import { BellEnd, BellRule, ClassId, ContractBeat, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, HazardKind, Slot, Tier, WaxBeat, WaxFlag, WaxState } from '@/game/core/ids';
 import { BossMode, SCRIPTS, Web } from '@/game/sim/boss';
 import { damageEnemy } from '@/game/sim/combat';
 import { Source } from '@/game/sim/ledger';
 import { stepWorld } from '@/game/sim/step';
+import { pour } from '@/game/sim/wax';
 import { createInput, type World } from '@/game/sim/world';
 import { openYard } from '@/game/sim/yard';
-import { BELL, ENEMIES, WRIGHT_AI } from '@/game/sim/tuning';
+import { BELL, ENEMIES, NIGHT, WRIGHT_AI } from '@/game/sim/tuning';
 import { SFX_PROMPTS, VOICE_LINES } from '../scripts/audio-prompts';
 import { decode, loudness, master, SR, wav } from '../scripts/bake-audio';
 import { call, costOf, finish, hashOf, lineRequest, sfxRequest } from '../scripts/gen-elevenlabs';
 import { arena, dummy } from './sim-arena';
+import { nightWorld } from './sim-night';
 import { circle, clearAdds, fight, hall, holdLife, slay } from './sim-hall';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -413,6 +415,71 @@ describe('warnings', () => {
   }, 30_000);
 });
 
+describe('the wax of the undervaults', () => {
+  const waxed = (): World => arena({ wax: [[-20, -20, 20, 20]] });
+  const loudness = (n: Note): number => n.path.reduce((g, k) => g * k.value, 1);
+
+  it('is loaded only where it lies', async () => {
+    const mine = CUES.flatMap((c, i) => (c.group === 'wax' ? [i] : []));
+    for (const [w, there] of [[arena(), 0], [waxed(), mine.length]] as const) {
+      const { audio, play } = await recorder();
+      const { bank } = audio as unknown as { bank: { buffers: (unknown[] | null)[] } };
+      await play(w, 0.5);
+      expect(mine.filter((i) => bank.buffers[i]).length).toBe(there);
+      audio.dispose();
+    }
+    // Everything else that can be heard in a fight is there from the start.
+    for (const t of [MATERIAL, DEATH, VOICE]) for (const [type, cue] of t.entries()) if (cue >= 0 && CUES[cue]!.group === 'wax') expect([EnemyType.Taperling, EnemyType.Clot]).toContain(type);
+  }, 30_000);
+
+  it('tells of a heap that rises out of sight, louder than what fights at his feet, and then the heap breathes', async () => {
+    const { audio, notes, heard, play } = await recorder();
+    const w = waxed();
+    // A strip is given away again, so each is measured while it sounds.
+    let near = 0;
+    for (const cue of ['impact.flesh', 'impact.tallow', 'enemy.taperling.attack', 'enemy.clot.windup']) {
+      audio.play(cue, 0, 0);
+      await play(w, 0.1);
+      near = Math.max(near, loudness(notes(id(cue)).at(-1)!));
+    }
+    // Twelve metres are past the edge of the picture on every side.
+    w.events.push(Ev.Wax, WaxBeat.Merge, 1, 12, 0, 0, 0, 1, 3, 0);
+    await play(w, 0.1);
+    expect(notes(id('wax.merge'))).toHaveLength(1);
+    expect(loudness(notes(id('wax.merge'))[0]!)).toBeGreaterThan(near);
+    await play(w, 1.2);
+    expect(heard(id('wax.rise'))[0]! - heard(id('wax.merge'))[0]!).toBeCloseTo(RISE_AFTER, 1);
+    audio.dispose();
+  }, 30_000);
+
+  it('sounds when the hero changes it, and is silent when it changes by itself', async () => {
+    const { audio, heard, play } = await recorder();
+    const w = waxed();
+    const beats = [[WaxBeat.Off, 'wax.shatter'], [WaxBeat.Soft, 'wax.thaw'], [WaxBeat.Set, 'wax.set'], [WaxBeat.Out, 'wax.out']] as const;
+    for (const flags of [0, WaxFlag.Poured, WaxFlag.ByHero]) {
+      for (const [beat, name] of beats) {
+        w.events.push(Ev.Wax, beat, 1, 1, 0, 0, 0, 1, 0, flags);
+        await play(w, 0.3);
+        expect(heard(id(name)).length, `${name} ${flags}`).toBe(flags === WaxFlag.ByHero ? 1 : 0);
+      }
+    }
+    audio.dispose();
+  }, 30_000);
+
+  it('changes the step of the hero where it is soft, and there only', async () => {
+    const { audio, heard, play } = await recorder();
+    const w = waxed();
+    pour(w, 0, 0, 2, 60);
+    pour(w, 8, 0, 2, 60, 0, WaxState.Set);
+    for (const x of [0, 8, 4]) {
+      w.events.push(Ev.Footstep, 0, 0, x, 0, 0, 0, 0, 0, 0);
+      await play(w, 0.3);
+    }
+    expect([heard(Q.stepWax).length, heard(MOODS.crypt.step).length + heard(MOODS.snow.step).length + heard(MOODS.boss.step).length]).toEqual([1, 2]);
+    audio.dispose();
+  }, 30_000);
+});
+
 describe('the puppet of the practice yard', () => {
   it('is no elite and no threat to the ear: nothing warns of it, and the music stays calm', async () => {
     const { audio, heard, play } = await recorder();
@@ -570,6 +637,53 @@ describe('a contract', () => {
     for (const kind of Object.values(ContractKind)) for (const cue of CONTRACT_SOUNDS[kind]!) expect(CUES[cue]!.group, CUES[cue]!.id).toBe('boss');
     expect(CONTRACT_SOUNDS).toHaveLength(Object.keys(ContractKind).length);
   });
+});
+
+describe('the bell of the night', () => {
+  it('is heard once from afar, comes down in three strokes, and nobody speaks of a defeat', async () => {
+    const { audio, notes, heard, forget, play } = await recorder();
+    const w = nightWorld(ClassId.Penitent, 1);
+    const input = createInput();
+    const step = (): void => stepWorld(w, input, FIXED_DT);
+    const night = w.director.night!;
+    night.pack = NIGHT.packs.length;
+    night.t = NIGHT.hint - 0.1;
+    await play(w, 3, step);
+    const far = notes(Q.bellWake);
+    expect(far).toHaveLength(1);
+    const hint = { rate: far[0]!.rate, loud: far[0]!.path[0]!.value };
+    forget();
+    night.t = NIGHT.bell - 0.1;
+    await play(w, NIGHT.over, step);
+    const strokes = notes(Q.bellWake);
+    expect(strokes.map((s) => +(s.at - strokes[0]!.at).toFixed(1))).toEqual([0, NIGHT.apart, NIGHT.apart * 2].map((t) => +t.toFixed(1)));
+    const loud = strokes.map((s) => s.path[0]!.value);
+    expect(loud).toEqual([...loud].sort((a, b) => a - b));
+    expect(loud[0]).toBeGreaterThan(hint.loud * 1.5);
+    const rates = strokes.map((s) => s.rate);
+    expect(rates).toEqual([...rates].sort((a, b) => b - a));
+    expect(rates[2], 'from afar it was the last of them').toBe(hint.rate);
+    // He falls after the third, and that is all.
+    expect(heard(Q.heroDeath)).toHaveLength(1);
+    expect(heard(Q.heroDeath)[0]! - strokes[2]!.at).toBeCloseTo(FALL_AFTER, 1);
+    w.hero.hp = 0;
+    await play(w, 3);
+    expect(heard(Q.defeat)).toEqual([]);
+    audio.dispose();
+  }, 30_000);
+
+  it('rings into silence: the music stops with the first stroke', async () => {
+    const { audio, play } = await recorder();
+    const { music } = audio as unknown as { music: { update: (...args: unknown[]) => void } };
+    const calm = vi.spyOn(music, 'update');
+    const w = nightWorld(ClassId.Penitent, 1);
+    await play(w, 0.1);
+    expect(calm.mock.lastCall!.at(-1)).toBe(false);
+    w.director.night!.stroke = 1;
+    await play(w, 0.1);
+    expect(calm.mock.lastCall!.at(-1)).toBe(true);
+    audio.dispose();
+  }, 30_000);
 });
 
 describe('sounds that are still to come', () => {

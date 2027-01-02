@@ -79,6 +79,26 @@ export interface StationDef {
   rotY?: number;
 }
 
+/** Where a hero who woke without his skills gets one back. `slot` = SkillSlot; the first of `groups` that wakes brings it, and a small flame stands where the first of them waits. */
+export interface EmberDef {
+  slot: number;
+  groups: readonly string[];
+}
+
+/**
+ * For as long as he lacks something the pack `group` has no more than `bodies`. At x, z he stands in the night before
+ * (sim/night.ts), with his face to the door behind which the bell rings, and there his own body of ash lies when he wakes.
+ */
+export interface WakingDef {
+  group: string;
+  bodies: number;
+  x: number;
+  z: number;
+  yaw: number;
+  bellX: number;
+  bellZ: number;
+}
+
 /** A bell the hero may ring once: it wakes a pack and lends him one rule for a while (docs/standing-bells.md). `rule` = BellRule. */
 export interface BellDef {
   x: number;
@@ -132,6 +152,12 @@ export interface LevelDef {
   bells?: readonly BellDef[];
   /** Still water below the floor of these rectangles (x0, z0, x1, z1); it shows where the floor is gone. The third mood has its own everywhere. Left out: none. */
   pools?: readonly (readonly [number, number, number, number])[];
+  /** In the order in which the skills are to come. Left out: none come back here. */
+  embers?: readonly EmberDef[];
+  /** A softer beginning for him. Left out: none. */
+  waking?: WakingDef;
+  /** Rooms (x0, z0, x1, z1) where wax stays on the floor (docs/wax.md). Left out: nowhere, and who works with it does without. */
+  wax?: readonly (readonly [number, number, number, number])[];
   /** What the ringers ask for here. Left out: nothing. */
   contract?: ContractDef;
   heroSpawn: { x: number; z: number; yaw: number };

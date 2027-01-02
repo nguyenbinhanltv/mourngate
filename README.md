@@ -8,7 +8,7 @@ pnpm dev          # http://localhost:5188
 pnpm build && pnpm preview
 ```
 
-`?debug=1` opens the debug tools (spawners, slow motion, free camera, hitboxes, nav grid, GPU memory, leak test), and F3 then hides and shows them. They load only with `?debug=1`, `?test=1` (for the browser checks) or `?vfx=<id>` (one effect in a loop); without one of these F3 does nothing. `?debug=1&foe=wright` or `&foe=cantor` starts in front of that great enemy. `?gl=1` forces WebGL 2.
+`?debug=1` opens the debug tools (spawners, slow motion, free camera, hitboxes, nav grid, GPU memory, leak test), and F3 then hides and shows them. They load only with `?debug=1`, `?test=1` (for the browser checks) or `?vfx=<id>` (one effect in a loop); without one of these F3 does nothing. `?debug=1&foe=wright` or `&foe=cantor` starts in front of that great enemy. With these tools the hero has all his skills; `&strength=193` shows one who has just woken without them, `&strength=own` the one of the save. `?gl=1` forces WebGL 2.
 
 ## Controls
 
@@ -42,7 +42,7 @@ The table has the names of an Xbox gamepad. In the game the buttons have the nam
 
 ## Files of a build
 
-`pnpm build` names every file of `public/assets` after its contents (`cantor.glb` becomes `cantor.1a2b3c4d.glb`), so a server may let browsers keep all of `dist/assets` for good, except `manifest.json`. The table of names is in `index.html`, which must be asked for on every visit. It also packs the models (`scripts/pack-glb.ts`), which makes meshes and clips smaller for an eighth of a millimetre of accuracy; the files in `public/assets` stay plain GLB. In the code an address below `assets/` comes from `assetUrl()` in `src/game/core/asset-url.ts` and from nowhere else. `dist/licenses.md` has the licences of the libraries.
+`pnpm build` names every file of `public/assets` after its contents (`cantor.glb` becomes `cantor.1a2b3c4d.glb`), so a server may let browsers keep all of `dist/assets` for good, except `manifest.json`. The table of names is in `index.html`, which must be asked for on every visit. It also packs the models (`scripts/pack-glb.ts`), which makes meshes and clips smaller for an eighth of a millimetre of accuracy; the files in `public/assets` stay plain GLB. In the code an address below `assets/` comes from `assetUrl()` in `src/game/core/asset-url.ts` and from nowhere else. `dist/licenses.md` has the licences of the libraries and of the font.
 
 ## Checks
 
@@ -79,4 +79,4 @@ Going back to an earlier release, and how the cluster is set up: [`docs/deployme
 
 ## Licence
 
-The source code is under the [Apache License 2.0](LICENSE). The models, pictures, sounds and texts of the game are not: all rights reserved. [`NOTICE`](NOTICE) has the terms of both.
+The source code is under the [Apache License 2.0](LICENSE). The models, pictures, sounds and texts of the game are not: all rights reserved. The font of the Vietnamese version is a part of Vollkorn, under the SIL Open Font License. [`NOTICE`](NOTICE) has the terms of all three.

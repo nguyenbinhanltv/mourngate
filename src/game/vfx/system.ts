@@ -1,21 +1,24 @@
 import type { VfxParams, VfxPreset } from '@/contracts/vfx-preset';
 import { Ev, HitFlag, type GameEvent } from '../core/events';
-import { BellEnd, BellRule, BreakableKind, BuffId, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, FallenState, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier } from '../core/ids';
+import { BellEnd, BellRule, BreakableKind, BuffId, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyState, EnemyType, FallenState, HazardKind, Life, LootKind, ProjectileKind, Rarity, Reaction, Slot, Tier, WaxBeat, WaxFlag } from '../core/ids';
+import { clamp01, lerp } from '../core/math';
 import { BELL_LIGHT, isToll, tollRule, tollStrength } from '../render/bell-look';
 import type { Stage, Vfx } from '../render/types';
 import { staysInWeb } from '../render/web';
 import { U } from '../render/uniforms';
 import { BossMode, SCRIPTS, Web } from '../sim/boss';
-import { ANSWER, BELL, BOSS, CANDLES, ENEMIES, LEAP, NAIL, SKILLS, WRIGHT_AI } from '../sim/tuning';
+import { GroupState } from '../sim/director';
+import { ANSWER, BELL, BOSS, CANDLES, ENEMIES, LEAP, NAIL, NIGHT, SKILLS, WAKE, WRIGHT_AI } from '../sim/tuning';
 import { CONTRACT_GROUP, type World } from '../sim/world';
-import { E, Particles, R } from './particles';
+import { FULL } from '../systems/strength';
+import { E, Particles, R, TOLLS } from './particles';
 import { PRESETS } from './presets';
 import { STORM_FADE } from './presets/starlesswinter';
 import footring, { RING_SIZE } from './presets/footring';
 import { createAfflictions } from './presets/live-afflictions';
 import { createProjectileView } from './presets/live-projectiles';
 import { SHELL_END } from './presets/looks';
-import { FxInstance, owned, setFxHost, type FxDecalKind } from './shared';
+import { emitRing, FxInstance, owned, setFxHost, type FxDecalKind } from './shared';
 
 /** Heavy effects have their own meshes. Hits, deaths and debris are particles and rings only, and are not counted. */
 export const HEAVY_BUDGET = 12;
@@ -31,6 +34,8 @@ const HOLD = 1e-4;
 const STAR_CAST = 3;
 /** Metres above the floor where missiles burst. */
 const SHOT_HEIGHT = 1.05;
+/** Of a lump on the floor. */
+const WICK_HEIGHT = 0.3;
 /** Reach of the ring that a leaping hero leaves behind, metres. */
 const LIFTOFF = 2.1;
 /** Seconds after his death when Wystan closes the lid over himself. */
@@ -39,10 +44,18 @@ const LID_SHUTS = WRIGHT_AI.deathShakes[1];
 const CALL_REACH = { struck: 5.5, over: 2.4 } as const;
 /** The ring that closes on the hero when he has gathered all of the dead he has room for: from how far, metres, and how long it takes. */
 const ALL_THERE = { radius: 3.2, seconds: 0.45 } as const;
+/** The ring of a stroke in the night: in so many seconds it is where the rules say (NIGHT.front), and how bright the first is, which fells them all, and the other two. It is the white of ash: brighter it would be a flood of light without an edge. */
+const STROKE = { seconds: 1.5, first: 0.06, gain: 0.045 } as const;
+/** The five skills that the bell takes out of him, one with each square that goes out on the bar (ui/hud.ts): seconds from one to the next and to the bell, tongues a second, and metres that they rise and spread on the way. */
+const THEFT = { skills: 5, apart: 0.12, flight: 0.75, rate: 110, arc: 1.3, spread: 1.1 } as const;
 /** Where the dead of a bell climb out: the ring closes to a bit less than half of this, metres. */
 const RISE_SIZE = 0.85;
 /** Reach of the candlelight that leaves the nailed coffin, metres. */
 const COFFIN_LIGHT = 2.6;
+/** The flame of a skill that waits: tongues per second and every how many of them a mote, metres above the ground, how near he must be for it to burn, and seconds between two breaths of its light. */
+const FLAME = { rate: 22, mote: 3, height: 0.8, seen: 24, breath: 0.7 } as const;
+/** And its flight to him: tongues per second, and metres that the middle of its way is higher than both ends. */
+const FLIGHT = { rate: 150, arc: 1.4 } as const;
 /** Bursts of sparks per second under his maul while he runs along the cords, and how far ahead of him, metres. */
 const GRIND = { rate: 45, ahead: 1.9 } as const;
 
@@ -376,7 +389,10 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     }
     p.y = ENEMIES[e.b]!.height * 0.45;
     p.power = 0.85 + e.v * 0.5 + (e.w >= Tier.Elite ? 0.4 : 0) + (e.b === EnemyType.Hauler ? 0.5 : 0);
-    start(e.b === EnemyType.Votary ? 'waxsplash' : e.b === EnemyType.Husk ? 'bloodburst' : 'boneburst', p);
+    if (e.b === EnemyType.Taperling) p.power *= 0.6;
+    // Its fire went out long ago.
+    if (e.b === EnemyType.Clot) p.variant = 2;
+    start(e.b === EnemyType.Votary || e.b === EnemyType.Taperling || e.b === EnemyType.Clot ? 'waxsplash' : e.b === EnemyType.Husk ? 'bloodburst' : 'boneburst', p);
     if (w.enemies.tier[e.a]! < Tier.Elite && !(e.flags & HitFlag.Crit)) return;
     p.y = 0;
     start('emberdeath', p);
@@ -545,6 +561,15 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     start('bellcall', p);
   };
 
+  /** The bell of the night: one ring runs out from it, in the white of ash and as fast as it fells them, with what lies on the ground. */
+  const stroke = (e: GameEvent): void => {
+    const { thin, mote } = TOLLS[BellRule.Dead]!;
+    particles.ring(thin, e.x, 0.05, e.z, e.v, STROKE.seconds, 0, (e.a === 1 ? STROKE.first : STROKE.gain) * lerp(0.5, 1, U.flashes.value));
+    emitRing(mote, e.x, 0.2, e.z, 2, 40, 1, 0.1, 1.2);
+    emitRing(E.dust, e.x, 0.1, e.z, 2, 24, 1, 0.1, 1.6);
+    stage.lights.flash(e.x, 2.2, e.z + 0.8, BELL_LIGHT[BellRule.Dead]!, 42 * U.flashes.value, 14, 1.1);
+  };
+
   /** Bell of the Dead: how many he had gathered a frame ago. */
   let gathered = 0;
   /** The last one he has room for is there: a ring closes on him. That is the moment he waits for, and his flames drown among the bodies of a fight. */
@@ -592,6 +617,121 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
     particles.emit(E.soul, x, 1, z, 8 * n, 0, 1, 0, 1);
     stage.lights.flash(x, 1.8, z, 0xc4b0ff, 26 * U.flashes.value, 7, 1.1);
   };
+  /** SkillSlot that was on its way to him a frame ago, or -1; tongues that are still due over each flame, and along the flight; seconds to the next breath of light. */
+  let coming = -1;
+  let owedFlame = 0;
+  let owedTrail = 0;
+  let breath = 0;
+  /** A small flame burns where a skill waits that the hero lacks, and after its pack has woken it flies to him on a high arc. */
+  const watchSkills = (w: World, dt: number): void => {
+    const h = w.hero;
+    const { slot, x, z, t, flames } = w.waking;
+    if (coming >= 0 && slot < 0 && h.skills & (1 << coming)) skillComes(h.x, h.z);
+    coming = slot;
+    if (h.skills === FULL) return;
+    owedFlame += dt * FLAME.rate;
+    const tongues = Math.floor(owedFlame);
+    owedFlame -= tongues;
+    breath -= dt;
+    let near: number = FLAME.seen;
+    let lit = -1;
+    for (let i = 0; i < flames.length; i++) {
+      const of = w.level.embers![i]!.slot;
+      // The pack that has woken brings it, also when it is not the one over which it burned until then, and even when it is dead by now.
+      const due = (w.waking.due & (1 << of)) !== 0;
+      const g = due ? w.waking.from[of]! : flames[i]!;
+      const at = w.level.spawns[g]!;
+      const far = Math.hypot(at.x - h.x, at.z - h.z);
+      if (far >= FLAME.seen || h.skills & (1 << of) || of === slot || (!due && w.director.groupState[g] === GroupState.Dead)) continue;
+      burn(at.x, FLAME.height, at.z, tongues);
+      if (far >= near) continue;
+      near = far;
+      lit = g;
+    }
+    // Two breaths overlap, and only the nearest flame has light of its own: the lights are few, and blows need them.
+    if (lit >= 0 && breath <= 0) {
+      breath = FLAME.breath;
+      stage.lights.flash(w.level.spawns[lit]!.x, 1, w.level.spawns[lit]!.z, 0xffcb8c, 8, 5, FLAME.breath * 2);
+    }
+    if (slot < 0 || h.dead) return;
+    owedTrail += dt * FLIGHT.rate;
+    const trail = Math.floor(owedTrail);
+    owedTrail -= trail;
+    for (let i = 0; i < trail; i++) {
+      // Spread over the way of this frame, or a slow machine would show beads.
+      const p = clamp01((t - (dt * i) / trail) / WAKE.flight);
+      burn(lerp(x, h.x, p), FLAME.height + FLIGHT.arc * 4 * p * (1 - p), lerp(z, h.z, p), 1);
+    }
+  };
+  /** Where he stood when each of them left him, and tongues that are due. */
+  const leftAt = new Float32Array(THEFT.skills * 2);
+  let taken = 0;
+  let owedTheft = 0;
+  /** With the second stroke they fly to the bell, the same flames that he will see again over the packs. */
+  const watchTheft = (w: World, dt: number): void => {
+    const n = w.director.night;
+    if (!n || n.stroke < 2) return void (taken = 0);
+    const t = n.bell - NIGHT.apart;
+    if (t > THEFT.skills * THEFT.apart + THEFT.flight) return;
+    for (; taken < THEFT.skills && t >= taken * THEFT.apart; taken++) {
+      leftAt[taken * 2] = w.hero.x;
+      leftAt[taken * 2 + 1] = w.hero.z;
+      particles.emit(E.holyMote, w.hero.x, 1.1, w.hero.z, 8, 0, 1, 0, 1);
+    }
+    owedTheft += dt * THEFT.rate;
+    const trail = Math.floor(owedTheft);
+    owedTheft -= trail;
+    for (let k = 0; k < taken; k++) {
+      const x = leftAt[k * 2]!;
+      const z = leftAt[k * 2 + 1]!;
+      const dx = n.from.x - x;
+      const dz = n.from.z - z;
+      const aside = ((k % 2 ? 1 : -1) * Math.ceil(k / 2) * THEFT.spread) / Math.max(1, Math.hypot(dx, dz));
+      for (let i = 0; i < trail; i++) {
+        const p = (t - k * THEFT.apart - (dt * i) / trail) / THEFT.flight;
+        if (p < 0 || p > 1) continue;
+        // They tear themselves away from him, slowly at first.
+        const way = p * p;
+        const bow = 4 * p * (1 - p);
+        burn(x + dx * way - dz * aside * bow, 1.1 + THEFT.arc * bow, z + dz * way + dx * aside * bow, 1);
+      }
+    }
+  };
+  let burnt = 0;
+  const burn = (x: number, y: number, z: number, tongues: number): void => {
+    particles.emit(E.ownFlame, x, y, z, tongues, 0, 1, 0, 1);
+    for (let i = 0; i < tongues; i++) if (++burnt % FLAME.mote === 0) particles.emit(E.ownMote, x, y, z, 1, 0, 1, 0, 1);
+  };
+  const skillComes = (x: number, z: number): void => {
+    particles.ring(R.gold, x, 0.05, z, 1.5, 0.5, 0, 0.6);
+    particles.emit(E.holyMote, x, 0.9, z, 26, 0, 1, 0, 1);
+    stage.lights.flash(x, 1.4, z, 0xffd894, 15, 6, 0.7);
+  };
+  /** What the floor says for itself is in render/wax-view.ts. Here is what flies. */
+  const waxTurns = (e: GameEvent): void => {
+    const { x, z } = e;
+    const byHero = (e.flags & WaxFlag.ByHero) !== 0;
+    if (e.a === WaxBeat.Out) {
+      // Its last sparks, and a small dark cloud that stays over what is done.
+      particles.emit(E.ember, x, WICK_HEIGHT, z, 4, 0, 1, 0, 0.55);
+      particles.emit(E.soot, x, WICK_HEIGHT, z, 3, 0, 1, 0, 0.5);
+    } else if (e.a === WaxBeat.Off) {
+      particles.emit(E.bone, x, 0.15, z, 16, 0, 1, 0, 1.15);
+      particles.emit(E.dust, x, 0.1, z, 2, 0, 1, 0, 0.5);
+    } else if (e.a === WaxBeat.Soft && e.flags & WaxFlag.Poured) {
+      // A heap that comes down in it throws it outwards. What a Taperling leaves has a splash of its own.
+      if (!e.b) emitRing(E.wax, x, 0.12, z, e.v * 0.5, Math.round(e.v * 7), 1, 0.75, 0.9);
+    } else if (e.a === WaxBeat.Soft && byHero) {
+      particles.emit(E.smoke, x, 0.1, z, e.b ? 2 : 4, 0, 0.8, 0, e.v * 0.4);
+      particles.emit(E.ember, x, 0.15, z, 5, 0, 1, 0, 0.7);
+    } else if (e.a === WaxBeat.Set && byHero) {
+      particles.emit(E.mist, x, 0.12, z, e.b ? 1 : 4, 0, 0.3, 0, e.v * 0.6);
+      emitRing(E.frostMote, x, 0.1, z, e.v * 0.8, e.b ? 6 : 12, -1, 0.5);
+    } else if (e.a === WaxBeat.Merge) {
+      // It boils where they meet: drops that run inwards. The heap breaks out of them (Ev.EnemySpawn).
+      emitRing(E.wax, x, 0.1, z, 1.1, 14, -0.6, 1.1, 0.8);
+    }
+  };
 
   const onHero = (id: string, radius: number, w: World): void => {
     const s = start(id, fill(w.hero.x, w.hero.z, 0, 1, radius));
@@ -629,6 +769,11 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
           p.variant = e.b === EnemyType.Wright && w.director.mode !== 'bossrush' ? 0 : 1;
           p.duration = BOSS.introSeconds * SCRIPTS[e.b]!.ai.riseShare;
           start('gravespawn', p);
+        } else if (e.b === EnemyType.Clot) {
+          const p = fill(e.x, e.z, 0, 0, 1);
+          p.power = 1.5;
+          p.variant = 2;
+          start('waxsplash', p);
         } else if (e.v > 0) {
           start('gravespawn', fill(e.x, e.z, e.dx, e.dz, 0.9));
           if (w.level.contract?.kind === ContractKind.Rope && w.enemies.group[e.a] === CONTRACT_GROUP) pulledUp(w, e);
@@ -683,6 +828,9 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
         start('bosstoll', p);
         return;
       }
+      case Ev.Toll:
+        if (e.a > 0) stroke(e);
+        return;
       case Ev.BellRung:
         bellRing(e.x, e.z, e.b, CALL_REACH.struck, 0);
         stage.lights.flash(e.x, 2.2, e.z + 0.8, BELL_LIGHT[e.b]!, 42, 11, 1.1);
@@ -694,6 +842,8 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       case Ev.BellOver:
         if (e.v !== BellEnd.HeroFell) bellRing(e.x, e.z, e.b, CALL_REACH.over, 0);
         return;
+      case Ev.Wax:
+        return waxTurns(e);
       case Ev.Contract:
         if (e.a === ContractKind.Grave ? e.b === ContractState.Kept : e.a === ContractKind.Lid && (e.b === ContractState.Running || (e.b === ContractState.Lost && e.v === ContractEnd.HeroFell))) lidMoves(w);
         return;
@@ -842,6 +992,8 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       watchWright(w, dt);
       watchDead(w);
       watchFallen(w, dt);
+      watchSkills(w, dt);
+      watchTheft(w, dt);
       for (let i = running.length - 1; i >= 0; i--) {
         const s = running[i]!;
         place(w, s);
@@ -877,7 +1029,7 @@ export function createVfx(stage: Stage, opts: VfxOptions = {}): VfxSystem {
       coil = null;
       torn = grind = 0;
       agape = false;
-      corpse = -1;
+      corpse = coming = -1;
       particles.clear();
     },
     async warmup() {

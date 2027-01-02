@@ -112,6 +112,9 @@ const CHECKS = {
     await page.waitForTimeout(600);
     await shot(page, '00-title');
     note('backend', await page.evaluate('__game.backend'));
+    // The font of the Vietnamese version and its words are for those who read them.
+    const viet = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((name) => /viet|\/vi-|\.woff2/.test(name)));
+    ensure(!viet.length, `an English player loads ${viet.join(', ')}`);
     if (has('dev')) return;
     const first = await firstVisit(page);
     note('first visit', first);
@@ -146,6 +149,157 @@ const CHECKS = {
     const seen = await page.evaluate(() => { const w = __game.world; const votaries = [...w.enemies.life].filter((v, i) => v && w.enemies.type[i] === 1).length; return { votaries, moved: w.tick }; });
     note('met', seen.votaries);
     ensure(seen.votaries > 0 && seen.moved > ticks, 'the game does not go on');
+  },
+  /** Somebody who has never been here sees the night first: everything climbs out, the bell fells them, takes his skills and fells him, and he wakes in the yard without a page, a loading screen or a long frame between the two. */
+  async night(page, note) {
+    await enter(page, '&strength=own');
+    // The longest frame of every second of the night, and what has been on the screen that does not belong there.
+    await page.evaluate(() => {
+      const seen = (window.__seen = { longest: 0, change: 0, at: 0, panels: [], waits: 0, bodies: new Set(), dark: '', dawn: [] });
+      let last = performance.now();
+      let world = __game.world;
+      let since = 9;
+      const tick = (now) => {
+        const ms = now - last;
+        last = now;
+        since = world === __game.world ? since + ms / 1000 : 0;
+        if (since < 1) seen.change = Math.max(seen.change, ms);
+        const { views } = __game;
+        // The last picture of the night with its HUD, and how the first second of the morning comes out of it.
+        if (world.director.night) seen.dark = `${views.veil} ${+views.hud.el.style.opacity}`;
+        else if (since < 1) seen.dawn.push(views.veil);
+        if (ms > seen.longest) [seen.longest, seen.at] = [ms, __game.world.time];
+        world = __game.world;
+        if (__game.panel !== null) seen.panels.push(__game.panel);
+        if (__game.loading < 1) seen.waits++;
+        const e = world.enemies;
+        if (world.director.night) for (let i = 0; i < e.cap; i++) if (e.life[i]) seen.bodies.add(e.type[i]);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const begins = await page.evaluate(() => { const { profile, world } = __game; return [profile.strength, world.hero.skills, world.director.night !== null]; });
+    ensure(`${begins}` === '0,255,true', `a first visit does not begin with the night: ${begins}`);
+    await shot(page, '01-night-begins');
+    // He strikes as somebody does who tries the keys: at the thick of them, with everything that he has.
+    const keys = ['KeyR', 'KeyE', 'KeyQ', 'Digit1'];
+    const strike = async (i) => {
+      const at = await page.evaluate(() => {
+        const { hero: h, enemies: e } = __game.world;
+        let best = -1;
+        for (let i = 0; i < e.cap; i++) if (e.life[i] === 1 && (best < 0 || Math.hypot(e.x[i] - h.x, e.z[i] - h.z) < Math.hypot(e.x[best] - h.x, e.z[best] - h.z))) best = i;
+        if (best < 0) return null;
+        const o = {};
+        __game.views.stage.cam.worldToScreen(e.x[best], 0.6, e.z[best], o);
+        return [o.x, o.y];
+      });
+      if (at) await page.mouse.click(...at, { button: i % 2 ? 'right' : 'left' });
+      if (i % 5 === 0) await page.keyboard.press(keys[(i / 5) % keys.length]);
+      await page.waitForTimeout(140);
+    };
+    const t = () => page.evaluate('__game.world.time');
+    let taken = false;
+    for (let i = 0; (await page.evaluate('__game.world.director.night.bell')) < 0; i++) {
+      await strike(i);
+      if (!taken && (await t()) > 10) { taken = true; await shot(page, '01-night-fight'); }
+      ensure((await t()) < 30, 'no bell rings');
+    }
+    const felled = await page.evaluate(() => { const { enemies, run } = __game.world; return [enemies.alive, run.kills]; });
+    const toll = (s) => until(page, `!__game.world.director.night || __game.world.director.night.bell >= ${s}`, 8000);
+    await toll(0.3);
+    await shot(page, '01-night-toll');
+    await toll(1.9);
+    await page.keyboard.press('KeyR');
+    await page.waitForTimeout(100);
+    const words = await page.evaluate(() => [document.querySelector('.hud-proc').textContent, document.querySelector('.hud-skip').hidden]);
+    ensure(`${words}` === 'The bell has taken it,true', `a skill that the bell took says "${words}"`);
+    await shot(page, '01-night-taken');
+    await toll(3.2);
+    // Asked before the picture is taken: on a slow machine that takes longer than what is left of the night.
+    const fallen = await page.evaluate(() => { const { hero: h, director: d } = __game.world; return [h.dead, h.skills, d.night?.stroke, __game.panel]; });
+    await shot(page, '01-night-falls');
+    ensure(`${fallen}` === '1,193,3,', `the bell does not fell him: ${fallen}`);
+    await until(page, '!__game.world.director.night', 8000);
+    await page.waitForTimeout(1000);
+    await shot(page, '01-night-wakes');
+    const wakes = await page.evaluate(() => { const { profile: p, world: w } = __game; return { strength: p.strength, skills: w.hero.skills, mode: w.director.mode, gold: p.gold, xp: p.xp, kills: w.run.kills, dead: w.hero.dead, saved: JSON.stringify(localStorage).includes('193') }; });
+    const seen = await page.evaluate(() => ({ ...__seen, longest: Math.round(__seen.longest), at: +__seen.at.toFixed(1), change: Math.round(__seen.change), bodies: [...__seen.bodies].sort() }));
+    note('felled by him and by the bell', [felled[1], felled[0]]);
+    note('frames ms', { longest: seen.longest, at: seen.at, change: seen.change });
+    note('bodies', seen.bodies);
+    ensure(JSON.stringify(wakes) === JSON.stringify({ strength: 193, skills: 193, mode: 'campaign', gold: 0, xp: 0, kills: 0, dead: 0, saved: true }), `he does not wake as somebody new: ${JSON.stringify(wakes)}`);
+    ensure(seen.panels.length === 0 && seen.waits === 0, `a page or a loading screen in the night: ${seen.panels[0]} ${seen.waits}`);
+    ensure(seen.dark === '1 0', `the worlds change in the light, veil and HUD ${seen.dark}`);
+    ensure(seen.dawn.every((v, i) => i === 0 || v <= seen.dawn[i - 1]) && seen.dawn.at(-1) === 0, `the morning flickers: ${seen.dawn.map((v) => v.toFixed(2))}`);
+    ensure(!(await page.evaluate(() => document.querySelector('.hud-log').textContent)).includes('fallen'), 'the log of the morning speaks of a fall');
+    ensure(seen.change < 100, `the change from the night to the day takes a frame of ${seen.change} ms`);
+    ensure(felled[1] > 20 && felled[0] > 0, `he felled ${felled[1]} and the bell ${felled[0]}`);
+    await enter(page, '&strength=own');
+    ensure((await page.evaluate('__game.world.director.night')) === null, 'the night comes again after he has seen it');
+  },
+  /** Somebody who has never been here wakes with few skills, and the first pack brings one back. The line is slow: in the night only husks come, and nobody waits for the others, also when he skips it. Later the game waits for the votaries behind the first pack while the skill is on its way, and then it comes. */
+  async waking(page, note) {
+    let send;
+    const sent = new Promise((done) => { send = done; });
+    await page.route(/\/(votary|oathbound|hauler)\.[^/]*glb$/, async (route) => { await sent; await route.continue(); });
+    await enter(page, '&strength=own');
+    /** What the line says, '' = there is none; and for the key of a skill on the bar how many pixels of it are painted over the iron. */
+    const line = () => page.evaluate(() => { const el = document.querySelector('.hud-lead'); return el.classList.contains('is-on') ? el.textContent : ''; });
+    const cap = (i) => page.evaluate((i) => {
+      const { base, iron, d } = __game.views.hud.bar;
+      const at = [(base.canvas.width / 2) + ((i - 2.5) * 5.83 - 1) * d, base.canvas.height - 3.2 * d, 2 * d, 2.2 * d].map(Math.round);
+      const [a, b] = [base, iron].map((c) => c.getImageData(...at).data);
+      return a.reduce((n, v, k) => n + (Math.abs(v - b[k]) > 24 ? 1 : 0), 0);
+    }, i);
+    const strength = () => page.evaluate('__game.profile.strength');
+    await until(page, '__game.world.time > 5', 8000);
+    await shot(page, '01-waking-night');
+    const night = await page.evaluate(() => { const { enemies: e, director: d } = __game.world; return [__game.loading, d.night.bodies, [...e.life].every((v, i) => !v || e.type[i] === 0), e.alive]; }); // EnemyType.Husk
+    ensure(night[0] === 1 && night[1] === 1 && night[2] && night[3] > 5, `on a slow line the night is not only husks: ${night}`);
+    await page.keyboard.press('Escape');
+    await until(page, '!__game.world.director.night', 3000);
+    ensure((await strength()) === 193 && (await page.evaluate('__game.panel')) === null, `after the night he has ${await strength()} and not 193`);
+    // Whoever skipped the bell sees his squares go out now.
+    await page.waitForTimeout(900);
+    const caps = [await cap(0), await cap(4), await cap(5)];
+    ensure(caps[0] === 0 && caps[2] === 0 && caps[1] > 100, `the keys of missing skills are painted: ${caps}`);
+    await page.waitForTimeout(1700);
+    await shot(page, '01-waking');
+    ensure((await line()).endsWith('Walk'), `nobody tells him how to walk: "${await line()}"`);
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(400);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.press('KeyQ');
+    await page.waitForTimeout(100);
+    ensure((await page.evaluate("document.querySelector('.hud-proc').textContent")) === 'It has not come back yet', 'a missing skill does not say why');
+    ensure((await line()) === '', 'the line stays after he has walked');
+    await page.evaluate(() => { const w = __game.world; w.debug.god = true; const g = w.level.spawns.find((s) => s.id === 'well'); __sim.placeHero(w, g.x - 5, g.z + 1, 0); });
+    await until(page, '__game.loading < 1', 5000);
+    ensure((await page.evaluate('__game.world.hero.skills')) === 193, 'a skill came behind the loading screen');
+    send();
+    await until(page, '__game.loading >= 1 && __game.world.waking.slot === 1', 15000);
+    await page.waitForTimeout(200);
+    await shot(page, '01-waking-flight');
+    await until(page, '(__game.world.hero.skills & 2) !== 0', 3000);
+    await page.waitForTimeout(500);
+    await shot(page, '01-waking-back');
+    note('line', await line());
+    ensure((await line()).endsWith('Cinder Cleave') && (await cap(5)) > 100, `the core skill is back without its key or its line: "${await line()}"`);
+    await page.mouse.click(...(await aim(page)), { button: 'right' });
+    await page.waitForTimeout(300);
+    // He has not struck with the basic skill yet, so that comes next.
+    ensure((await line()).endsWith('Strike'), `after the skill is used the line says "${await line()}"`);
+    await page.keyboard.press('Escape');
+    await until(page, '__game.panel === "pause"', 3000);
+    await page.waitForTimeout(400);
+    await shot(page, '01-waking-pause');
+    await page.getByRole('button', { name: 'Take all skills at once' }).click();
+    await until(page, '__game.panel === null');
+    await page.waitForTimeout(400);
+    await shot(page, '01-waking-all');
+    ensure((await strength()) === 255 && (await cap(0)) > 100, 'not every skill is back');
+    await enter(page, '&strength=own');
+    ensure((await strength()) === 255, 'the save does not know that he has his skills');
   },
   async walk(page, note) {
     await enter(page);
@@ -678,8 +832,10 @@ const CHECKS = {
     // Where the button also walks, one click on an enemy is the whole fight against him.
     await page.evaluate(() => { __game.setSettings({ wasd: false }); __cmd.spawnPack(); const w = __game.world; w.enemies.hp.fill(400); w.enemies.maxHp.fill(400); });
     await page.waitForTimeout(600);
-    await aim(page);
-    await click();
+    // Husks leap: a click may find nobody where one stood a moment ago. Then he clicks again, as people do.
+    const pursues = () => page.evaluate(() => { const { targetEnemy: i } = __game.world.hero; return i >= 0 && __game.world.enemies.life[i] === 1; });
+    for (let i = 0; i < 5 && !(await pursues()); i++) { await aim(page); await click(); }
+    ensure(await pursues(), 'five clicks on enemies meet nobody');
     await page.mouse.move(640, 60);
     await page.waitForTimeout(600);
     const first = await hits();
@@ -1015,6 +1171,53 @@ const CHECKS = {
       await page.waitForTimeout(kind === 'waves' ? 7000 : 3000);
       await shot(page, `07-${kind}`);
     }
+  },
+  /** A floor with wax works: candles come, their stumps burn on, and what burns to the end rises as a Clot, both in their own bodies and with their own sounds. Then frost sets a pool. */
+  async wax(page, note) {
+    await enter(page);
+    await page.evaluate(() => __game.startRun({ kind: 'dungeon', tier: 0, seed: 303 }));
+    const floor = await page.evaluate(() => {
+      const w = __game.world;
+      w.debug.god = true;
+      const [x0, z0, x1, z1] = w.level.wax?.[0] ?? [0, 0, 0, 0];
+      __sim.placeHero(w, (x0 + x1) / 2, (z0 + z1) / 2, 0);
+      return { rooms: w.level.wax?.length ?? 0, candles: w.level.spawns.flatMap((s) => s.members).reduce((n, m) => n + (m.type === 7 ? m.count : 0), 0) }; // EnemyType.Taperling
+    });
+    note('floor', floor);
+    ensure(floor.rooms > 0 && floor.candles >= 3, 'this floor has no wax works');
+    /** Lumps that burn, pools that are set, Clots that live. */
+    const now = () => page.evaluate(() => {
+      const { wax: p, enemies: e } = __game.world;
+      const count = (a, ok) => a.reduce((n, _, i) => n + (ok(i) ? 1 : 0), 0);
+      return { lumps: count(p.state, (i) => p.state[i] === 1 && p.lump[i]), set: count(p.state, (i) => p.state[i] === 2), clots: count(e.life, (i) => e.life[i] === 1 && e.type[i] === 8) };
+    });
+    await page.waitForTimeout(2600);
+    // EnemyType.Taperling and .Clot. A Clot is on no list of the floor, so its model has to be there before the first one rises.
+    // `shell` falls when the real geometry has been poured into the crowd. The asset itself keeps the one triangle of its shell.
+    const bodies = await page.evaluate(() => [7, 8].map((t) => { const a = __game.views.assets.enemies[t]; return { id: a.id, own: !a.shell && !a.standIn }; }));
+    note('bodies', bodies);
+    ensure(bodies.every((b) => b.own), 'somebody made of wax has no model');
+    await shot(page, '25-candles');
+    await page.evaluate(() => __cmd.killAll());
+    await page.waitForTimeout(900);
+    const fallen = await now();
+    note('after the kill', fallen);
+    await shot(page, '25a-lumps');
+    ensure(fallen.lumps >= 3, 'the dead candles leave nothing that burns');
+    await until(page, '(() => { const e = __game.world.enemies; return e.life.some((l, i) => l === 1 && e.type[i] === 8); })()', 8000);
+    await page.waitForTimeout(1400);
+    await shot(page, '25b-clot');
+    const sound = await page.evaluate(() => { const { state, synthesized, started } = __game.views.audio.info; return { state, synthesized, started }; });
+    note('sound', sound);
+    ensure(sound.state === 'running' && sound.synthesized === 0, 'a sound of the wax does not come from its file');
+    await page.evaluate(() => __cmd.pourWax());
+    await page.waitForTimeout(500);
+    await page.evaluate(() => __cmd.touchWax(true));
+    await page.waitForTimeout(450);
+    const firm = await now();
+    note('after the frost', firm);
+    await shot(page, '25c-set');
+    ensure(firm.set >= 1, 'frost does not set the wax');
   },
   /** A vigil fought and lost: the page after it tells what really happened, and the last runs remember it. */
   async end(page, note) {

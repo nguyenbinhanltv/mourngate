@@ -3,7 +3,7 @@ import { Color, GreaterDepth, Group, Mesh, Vector3, type Material } from 'three/
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUES } from '@/game/audio/cues';
 import { Ev } from '@/game/core/events';
-import { BellEnd, BellRule, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, ProjectileKind, Slot, Tier } from '@/game/core/ids';
+import { BellEnd, BellRule, ClassId, ContractEnd, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, ProjectileKind, Slot, Tier, WaxBeat, WaxFlag } from '@/game/core/ids';
 import { GREAT_ORDER } from '@/game/render/ahead';
 import { BELL_LIGHT } from '@/game/render/bell-look';
 import { CONTRACT_LIGHT } from '@/game/render/contract-glyph';
@@ -15,7 +15,7 @@ import { cordCount } from '@/game/sim/bosses/wright';
 import { hazardSpec, spawnBurst, spawnHazard } from '@/game/sim/hazards';
 import { Source } from '@/game/sim/ledger';
 import { projectileSpec, spawnProjectile } from '@/game/sim/projectiles';
-import { ANSWER, BELL, BOSS_AI, CONTRACT, ELITE_RING, LEAP, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
+import { ANSWER, BELL, BOSS_AI, CONTRACT, ELITE_RING, LEAP, NIGHT, SKILLS, WRIGHT_AI } from '@/game/sim/tuning';
 import { CONTRACT_GROUP, createInput, type World } from '@/game/sim/world';
 import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
@@ -28,6 +28,7 @@ import { RING_SIZE } from '@/game/vfx/presets/footring';
 import { cloneGeometry, FROST, GOLD, liveResources, type Stop } from '@/game/vfx/shared';
 import { createVfx, HEAVY_BUDGET, type VfxSystem } from '@/game/vfx/system';
 import { arena, input, press, run } from './sim-arena';
+import { nightWorld } from './sim-night';
 import { circle, clearAdds, fight, holdLife, slay } from './sim-hall';
 
 const presetIds = new Set(PRESETS.map((p) => p.id));
@@ -259,6 +260,37 @@ describe('marks and rings on the ground', () => {
     expect(seen(4, 1.2)).toBe(true);
     p.dispose();
     setGround(null);
+  });
+});
+
+describe('the bell of the night', () => {
+  it('sends a ring with every stroke, and with the second his five skills fly to it, one after the other', () => {
+    const { vfx } = bench();
+    const w = nightWorld(ClassId.Penitent, 1);
+    const ring = vi.spyOn(vfx.particles, 'ring');
+    const emit = vi.spyOn(vfx.particles, 'emit');
+    const strokes = () => ring.mock.calls.filter((c) => c[0] === TOLLS[BellRule.Dead]!.thin).length;
+    const night = w.director.night!;
+    night.pack = NIGHT.packs.length;
+    // The stroke from afar that nobody can place yet shows nothing.
+    night.t = NIGHT.hint - DT;
+    play(w, vfx, 10);
+    expect(strokes()).toBe(0);
+    night.t = NIGHT.bell - DT;
+    play(w, vfx, Math.round(NIGHT.apart / DT) - 2);
+    expect(strokes()).toBe(1);
+    const flames = () => emit.mock.calls.filter((c) => c[0] === E.ownFlame);
+    expect(flames()).toEqual([]);
+    const { x, z } = w.hero;
+    play(w, vfx, Math.round(2 / DT));
+    expect(strokes()).toBe(3);
+    const far = flames().map((c) => Math.hypot(c[1] - x, c[3] - z));
+    expect(Math.min(...far)).toBeLessThan(1);
+    const way = Math.hypot(night.from.x - x, night.from.z - z);
+    expect(Math.max(...far)).toBeGreaterThan(way * 0.9);
+    expect(Math.max(...far)).toBeLessThan(way * 1.1);
+    // His fall has motes of its own.
+    expect(emit.mock.calls.filter((c) => c[0] === E.holyMote && c[4] === 8)).toHaveLength(5);
   });
 });
 
@@ -506,6 +538,28 @@ describe('standing bells', () => {
       vfx.update(w, DT);
       expect(vfx.heavy).toBe(0);
     }
+  });
+});
+
+describe('wax', () => {
+  it('throws up what it was made into: sparks and soot, pieces, drops, frost, and nothing when it turns by itself', () => {
+    const thrown = (a: number, lump: number, flags: number): unknown[] => {
+      const { vfx } = bench();
+      const emit = vi.spyOn(vfx.particles, 'emit');
+      const w = arena({ wax: [[-9, -9, 9, 9]] });
+      w.events.push(Ev.Wax, a, lump, 3, 0, 0, 0, 2, 0, flags);
+      vfx.onEvents(w);
+      return [...new Set(emit.mock.calls.map(([spec]) => spec))];
+    };
+    const { ByHero, Poured } = WaxFlag;
+    expect(thrown(WaxBeat.Out, 1, ByHero)).toEqual([E.ember, E.soot]);
+    expect(thrown(WaxBeat.Out, 1, 0)).toEqual([E.ember, E.soot]);
+    expect(thrown(WaxBeat.Off, 1, ByHero)).toContain(E.bone);
+    expect(thrown(WaxBeat.Soft, 0, Poured)).toEqual([E.wax]);
+    expect(thrown(WaxBeat.Soft, 0, ByHero)).toContain(E.smoke);
+    expect(thrown(WaxBeat.Set, 0, ByHero)).toContain(E.frostMote);
+    expect(thrown(WaxBeat.Merge, 1, 0)).toEqual([E.wax]);
+    for (const beat of [WaxBeat.Soft, WaxBeat.Set]) expect(thrown(beat, 1, 0)).toEqual([]);
   });
 });
 

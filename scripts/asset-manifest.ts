@@ -24,8 +24,10 @@ export const ASSETS_DIR = fileURLToPath(new URL('../public/assets', import.meta.
 /** Written by the sync next to the manifest: where each imported file came from and what it looked like then. */
 export const LOCK_FILE = 'studio-lock.json';
 
+/** Enemies whose model is still being made: the game draws the figure of character-loader.ts. Whoever adds the file takes its name out of here. */
+export const UNMADE: readonly string[] = [];
 /** Folders under characters/. */
-export const CHARACTERS: readonly string[] = [...HERO_ASSET, ...ENEMY_ASSET];
+export const CHARACTERS: readonly string[] = [...HERO_ASSET, ...ENEMY_ASSET.filter((id) => !UNMADE.includes(id))];
 
 export interface Budget {
   triangles: number;
@@ -44,6 +46,8 @@ export const CHARACTER_BUDGET: Readonly<Record<string, Budget>> = {
   oathbound: { triangles: 14_000, joints: 40, materials: 1, texture: 1024 },
   cantor: { triangles: 80_000, joints: 80, materials: 3, texture: 2048 },
   wright: { triangles: 60_000, joints: 80, materials: 1, texture: 2048 },
+  taperling: { triangles: 6_000, joints: 30, materials: 1, texture: 1024 },
+  clot: { triangles: 12_000, joints: 30, materials: 1, texture: 1024 },
   puppet: { triangles: 3_000, joints: 12, materials: 1, texture: 512 },
 };
 
@@ -502,7 +506,8 @@ export function checkGearFile(v: unknown, body: Glb): { problems: string[]; warn
 
 // --- manifest -------------------------------------------------------------------------------------------------------
 
-type Kind = Pick<AssetEntry, 'id' | 'kind' | 'source'>;
+/** `licence`: only where it is not our own work. */
+type Kind = Pick<AssetEntry, 'id' | 'kind' | 'source'> & Partial<Pick<AssetEntry, 'licence'>>;
 /** The layout of public/assets. A file that matches no line is unknown and fails the check. */
 const LAYOUT: readonly [RegExp, (m: RegExpMatchArray) => Kind][] = [
   [/^characters\/weapon-([a-z0-9_]+)(?:\/weapon-\1)?\.glb$/, (m) => ({ id: `weapon-${m[1]}`, kind: 'weapon', source: 'blender' })],
@@ -516,6 +521,8 @@ const LAYOUT: readonly [RegExp, (m: RegExpMatchArray) => Kind][] = [
   [/^ui\/([a-z0-9_/-]+)\.(?:png|jpg|webp|svg)$/, (m) => ({ id: m[1] as string, kind: 'icon', source: 'procedural' })],
   [/^audio\/audio-manifest\.json$/, () => ({ id: 'audio-manifest', kind: 'audio', source: 'procedural' })],
   [/^audio\/([a-z0-9_./-]+)\.(?:ogg|mp3|m4a|wav|webm)$/, (m) => ({ id: m[1] as string, kind: 'audio', source: 'procedural' })],
+  [/^fonts\/([a-z0-9_-]+)\.woff2$/, (m) => ({ id: m[1] as string, kind: 'font', source: 'upstream', licence: 'third-party' })],
+  [/^fonts\/OFL\.txt$/, () => ({ id: 'font-licence', kind: 'font', source: 'upstream', licence: 'third-party' })],
 ];
 export function classify(path: string): Kind | null {
   for (const [pattern, make] of LAYOUT) { const m = path.match(pattern); if (m) return make(m); }
@@ -557,7 +564,7 @@ export function buildManifest(root: string): { manifest: AssetManifest; problems
     assets.push({
       id: kind.id, kind: kind.kind, path, bytes: bytes.length, sha256: hash,
       source: locked ? 'aaa-studio' : (madeBy.get(path) ?? kind.source),
-      licence: locked?.licence ?? 'project-made',
+      licence: locked?.licence ?? kind.licence ?? 'project-made',
     });
   }
   const file = join(root, 'manifest.json');
@@ -638,6 +645,9 @@ export function checkAssets(root: string): { problems: string[]; warnings: strin
   const wanted = ['manifest.json', 'env/arch.glb', 'env/props.glb', 'env/vault.glb', audioFile, ...CHARACTERS.flatMap((c) => [`characters/${c}/${c}.glb`, `characters/${c}/anim-events.json`])];
   for (const f of wanted) if (!here.has(f)) problems.push(`${f}: missing`);
   for (const id of WEAPON_BASES) if (![...here].some((f) => weaponOf(f) === id)) warnings.push(`characters/weapon-${id}: missing, the game draws its stand-in`);
+
+  // The fonts are not ours, and their licence wants to go wherever they go.
+  if ([...here].some((f) => f.endsWith('.woff2')) && !here.has('fonts/OFL.txt')) problems.push('fonts/OFL.txt: missing, and no font may go out without its licence');
 
   if (here.has(audioFile)) {
     try {

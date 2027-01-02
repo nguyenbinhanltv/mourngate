@@ -13,6 +13,7 @@ import { createProfile } from '@/game/systems/profile';
 import { parseSave } from '@/game/systems/save';
 import { createStats } from '@/game/systems/stats';
 import { computeStats } from '@/game/systems/stats-compute';
+import { FULL, WAKING } from '@/game/systems/strength';
 import { readCount } from '../server/validate';
 
 const BUILD = '1a2b3c4';
@@ -42,7 +43,7 @@ const sent = async (): Promise<string[][]> => {
   }));
   return all;
 };
-const world = (mode: 'campaign' | 'dungeon' | 'yard' = 'campaign'): World => {
+const world = (mode: 'campaign' | 'dungeon' | 'yard' | 'night' = 'campaign'): World => {
   const stats = createStats();
   computeStats(profile, stats);
   const w = createWorld(buildMourngate(), stats, 5);
@@ -134,6 +135,49 @@ describe('what goes out', () => {
     expect(await sent()).toEqual([['undervault begun', 'undervault finished', 'minutes under 1', 'hands touch']]);
   });
 
+  it('tells how a hero who woke without his skills comes to them, and nothing of it for a whole one', async () => {
+    const lived = async (after: (c: Count, w: World) => void): Promise<string[]> => {
+      tab.clear();
+      posts.length = 0;
+      const c = visit();
+      const w = world();
+      w.hero.skills = WAKING;
+      c.frame(w, 1);
+      after(c, w);
+      c.end('mouse');
+      return (await sent()).flat().filter((step) => step.startsWith('waking'));
+    };
+    expect(await lived(() => {})).toEqual(['waking begun']);
+    expect(await lived((c, w) => { w.hero.dead = 1; c.frame(w, 1); w.hero.dead = 0; w.hero.skills = FULL; c.frame(w, 1); w.hero.dead = 1; c.frame(w, 1); })).toEqual(['waking begun', 'waking fell', 'waking finished']);
+    // Game.takeStrength says it before the next frame sees a whole hero.
+    expect(await lived((c, w) => { c.note('waking', 'taken'); w.hero.skills = FULL; c.frame(w, 1); })).toEqual(['waking begun', 'waking taken']);
+    // He loaded a saved game of somebody who has them all.
+    expect(await lived((c) => c.frame(world(), 1))).toEqual(['waking begun']);
+    // Another road gave them to him.
+    expect(await lived((c) => { c.frame(world('dungeon'), 1); c.frame(world(), 1); })).toEqual(['waking begun']);
+    const c = visit();
+    posts.length = 0;
+    c.frame(world(), 1);
+    c.end('mouse');
+    expect((await sent()).flat().some((step) => step.startsWith('waking'))).toBe(false);
+  });
+
+  it('tells who has skipped the night, and never the fall that it ends with', async () => {
+    const c = visit();
+    const w = world('night');
+    w.run.damage = 12;
+    c.frame(w, 1);
+    w.hero.dead = 1;
+    c.frame(w, 1);
+    c.note('waking', 'skipped');
+    const day = world();
+    day.hero.skills = WAKING;
+    c.frame(day, 1);
+    c.end('mouse');
+    expect((await sent()).flat()).toEqual(expect.arrayContaining(['fight', 'waking skipped', 'waking begun']));
+    expect((await sent()).flat().filter((step) => /fall|fell/.test(step))).toEqual([]);
+  });
+
   it('takes blows at the puppet of the practice yard for no fight', async () => {
     const c = visit();
     const w = world('yard');
@@ -200,7 +244,7 @@ describe('the page about it', () => {
   it('is short and names everything that is counted', () => {
     expect(text.split(/\s+/).filter(Boolean).length).toBeLessThan(200);
     const said: Record<keyof typeof STEPS, RegExp> = {
-      opened: /visits begin/, second: /come back/, fight: /fight/, fall: /fall/, zone: /reach a place/, undervault: /an undervault/, met: /great enemy/, beaten: /great enemy/, minutes: /how many minutes/, renderer: /renderer/, language: /language of the browser in two letters/, hands: /mouse, gamepad or touch/,
+      opened: /visits begin/, second: /come back/, fight: /fight/, fall: /fall/, waking: /skip the first night, .*win back their skills/, zone: /reach a place/, undervault: /an undervault/, met: /great enemy/, beaten: /great enemy/, minutes: /how many minutes/, renderer: /renderer/, language: /language of the browser in two letters/, hands: /mouse, gamepad or touch/,
     };
     for (const [step, words] of Object.entries(said)) expect(text, step).toMatch(words);
     expect(text).toContain(`After ${WORDS_KEPT} days`);

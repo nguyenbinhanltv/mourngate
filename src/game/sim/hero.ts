@@ -22,6 +22,7 @@ import { castCircle, findPath, isOpen, lineOfSight, moveCircle, queryEnemies, sy
 import { freeProjectile, PIERCE_ALL, projectileSpec, spawnProjectile } from './projectiles';
 import { sightTo } from './sight';
 import { AI, BELL, CANDLES, COMBAT, ENEMIES, FROST, HELP, HERO, LEAP, LEGENDARY, MODS, NAIL, RANK, runningStep, SETS, SKILLS, type SkillDef, type SkillStep, type Weight } from './tuning';
+import { waxHears, waxPace } from './wax';
 import { basinWaits } from './wisps';
 import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
@@ -32,8 +33,8 @@ import { HIT_WORDS, type HeroInput, type HeroSim, type World } from './world';
 
 /** What the held left button does: decided on the press, kept until it is released. */
 export const LmbMode = { None: 0, Walk: 1, Attack: 2, Fetch: 3 } as const;
-/** Ev.SkillDenied reasons. */
-export const Denied = { No: 0, Resource: 1, Cooldown: 2 } as const;
+/** Ev.SkillDenied reasons. Unlearned: he woke without this skill and it has not come back yet. */
+export const Denied = { No: 0, Resource: 1, Cooldown: 2, Unlearned: 3 } as const;
 
 const EPS = 1e-6;
 /** Metres his step forward adds to the reach of the Last Nail. */
@@ -105,6 +106,7 @@ function stepCharges(w: World, dt: number): void {
 /** Why a skill cannot be used now. A cooldown that ends within `grace` seconds does not count. */
 function denial(w: World, slot: number, grace: number): number {
   const h = w.hero;
+  if (!(h.skills & (1 << slot))) return Denied.Unlearned;
   if (w.debug.noCooldown) return Denied.No;
   if (h.chargesMax[slot]! > 0 && h.charges[slot] === 0 && h.cooldown[slot]! > grace) return Denied.Cooldown;
   return canPay(w, slot) ? Denied.No : Denied.Resource;
@@ -836,6 +838,8 @@ function gallowsChains(w: World, def: SkillDef, step: SkillStep): void {
   groundTarget(w, def.range);
   const x = at.x;
   const z = at.z;
+  // They seize their victims one by one and leave no field, so nothing else tells the floor of them.
+  waxHears(w, x, z, 0, r, Math.PI, def.dtype, false);
   const n = catchAround(w, x, z, r);
   const total = hasPower(w, LegendaryPower.shackledSaint) ? catchMore(w, x, z, n) : n;
   const gatherX = drag ? h.x + h.dirX * def.p.feet! : x;
@@ -1370,7 +1374,7 @@ function walk(w: World, input: HeroInput, dt: number): void {
     chooseWay(w, input);
     if (h.state === HeroState.Attack) pace *= skillOf(h, h.slot).moveWhile;
   }
-  if (h.buffs[BuffId.Chilled]! > 0) pace *= 1 - HERO.chilledSlow;
+  pace *= waxPace(w, h.x, h.z, h.buffs[BuffId.Chilled]! > 0 ? 1 - HERO.chilledSlow : 1);
   if (h.buffs[BuffId.Aegis]! > 0 && h.classId === ClassId.Penitent && hasMod(w, Slot.Guard, SkillMod.cleansing)) pace *= 1 + MODS.cleansing.move;
   h.moveX = want.x;
   h.moveZ = want.z;

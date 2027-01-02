@@ -9,6 +9,7 @@ import {
   DOOR_SPAN, DRESSING, LevelBuilder, candleNook, graveRow, kneelingRing, pickWeighted, pillarBay, regularOutline, rubbleHeap, type Door, type DoorKind, type Side, type Weighted,
 } from './levels/builder';
 import { placeContract } from './levels/contracts';
+import { openWaxWorks } from './levels/wax-works';
 
 /**
  * Procedural dungeon: a self-avoiding main path over a coarse grid, one or two loops between its rooms, dead-end side
@@ -98,7 +99,7 @@ const BUDGET = {
   /** Multiplier on the first and the last room of the path. */
   first: 0.75,
   last: 1.45,
-  cost: { [EnemyType.Husk]: 1, [EnemyType.Votary]: 2, [EnemyType.Hauler]: 5, [EnemyType.Oathbound]: 1.4 } as Readonly<Record<number, number>>,
+  cost: { [EnemyType.Husk]: 1, [EnemyType.Votary]: 2, [EnemyType.Hauler]: 5, [EnemyType.Oathbound]: 1.4, [EnemyType.Taperling]: 0.7 } as Readonly<Record<number, number>>,
   championCost: 2.2,
   maxGroup: 11,
   /** Rooms longer than this get two groups. */
@@ -119,8 +120,8 @@ const ZONE_NAMES = ['The Broken Steps', 'The Lower Vaults', 'The Drowned Deep'] 
 
 const { Urn, Crate, Barrel } = BreakableKind;
 
-/** `contract`: the ContractKind to place instead of the drawn one, -1 = none. */
-export function generateDungeon(seed: number, tier: number, contract?: number): LevelDef {
+/** `contract`: the ContractKind to place instead of the drawn one, -1 = none. `wax`: false = as it was before the wax works (levels/wax-works.ts). */
+export function generateDungeon(seed: number, tier: number, contract?: number, wax = true): LevelDef {
   const rng = new Rng(Math.imul(seed, 0x9e3779b1) ^ (tier * 0x85ebca6b));
   const plan = planDungeon(rng, tier);
   const [w, h] = layOut(plan);
@@ -151,6 +152,8 @@ export function generateDungeon(seed: number, tier: number, contract?: number): 
   level.bells = placeBells(level, plan, seed);
   level.contract = placeContract(level, plan, seed, tier, contract);
   placeBasin(level, plan);
+  // Has to stay last: bells, contracts and whatever else looks at the packs choose their halls by who stands there today.
+  if (wax) openWaxWorks(level, plan, BUDGET.cost);
   return level;
 }
 

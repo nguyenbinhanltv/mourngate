@@ -18,6 +18,7 @@ export function breakOne(w: World, i: number, dx: number, dz: number): void {
   const x = b.x[i]!;
   const z = b.z[i]!;
   w.events.push(Ev.Break, i, b.kind[i]!, x, z, dx, dz);
+  if (w.director.night) return;
   const loot = LOOT.breakable;
   if (w.rng.chance(loot.gold)) dropGold(w, x, z, w.rng.range(loot.goldMin, loot.goldMax));
   if (w.rng.chance(loot.globe)) dropGlobe(w, x, z);

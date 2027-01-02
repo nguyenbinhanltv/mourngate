@@ -199,7 +199,7 @@ export const flashCurve = (flash: number): number => smooth(0.05, 0.6, flash);
 
 const FROZEN_START = 0.04;
 const FROZEN_SECONDS = 0.5;
-/** Corpses lie until COMBAT.corpseTime; those killed while frozen fall apart at once. */
+/** Corpses lie until COMBAT.corpseTime; those killed while frozen fall apart at once. Not a Taperling: the wick of its lump stands on its stub. */
 export function dissolveAt(age: number, frozen: boolean): number {
   return frozen ? clamp01((age - FROZEN_START) / FROZEN_SECONDS) : clamp01((age - COMBAT.corpseTime) / COMBAT.dissolveTime);
 }
@@ -708,7 +708,7 @@ export class Crowd {
     m.yaw[i] = yaw;
     m.scale[i] = scale;
 
-    if (e.life[i] === Life.Dying && m.life[i] !== Life.Dying) m.frozenDeath[i] = m.frozen[i]! > 0.4 ? 1 : 0;
+    if (e.life[i] === Life.Dying && m.life[i] !== Life.Dying) m.frozenDeath[i] = m.frozen[i]! > 0.4 && e.type[i] !== EnemyType.Taperling ? 1 : 0;
     m.life[i] = e.life[i]!;
     m.age[i] = e.deathT[i]!;
 

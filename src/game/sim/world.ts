@@ -4,7 +4,9 @@ import { EventQueue } from '../core/events';
 import { SLOT_COUNT } from '../core/ids';
 import { Rng } from '../core/rng';
 import type { HeroStats } from '../systems/stats';
+import { FULL } from '../systems/strength';
 import type { Help } from './help';
+import { WAX } from './tuning';
 
 /**
  * Sim state. Plain data: structure-of-arrays pools with fixed capacity. The sim writes it in fixed steps, views only
@@ -194,6 +196,8 @@ export type BreakablePool = ReturnType<typeof createBreakablePool>;
 
 export interface HeroSim {
   classId: number;
+  /** One bit per SkillSlot he may use (systems/strength.ts). The game sets it for a new world, sim/waking.ts fills it up. */
+  skills: number;
   x: number; z: number; yaw: number;
   px: number; pz: number; pyaw: number;
   /** Height of the body over its ground anchor (x, z), above 0 only during a leap, and the same one step ago. */
@@ -378,6 +382,28 @@ export interface WispSim {
   x: number; z: number;
 }
 
+/** Wax on the floor, owned by sim/wax.ts. */
+export function createWaxPool(on: boolean, n: number = WAX.cap) {
+  return {
+    /** False where the level has none (LevelDef.wax): nothing is poured, and everything about it returns at once. */
+    on,
+    cap: n,
+    used: 0,
+    /** WaxState. */
+    state: u8(n),
+    /** 1 = the lump of a Taperling: soft, its wick burns. */
+    lump: u8(n),
+    /** 1 once frost has held somebody in it. */
+    held: u8(n),
+    x: f32(n), z: f32(n), r: f32(n),
+    /** Seconds left in this state, and seconds since it last changed. */
+    t: f32(n), age: f32(n),
+    /** 0..1, another one for every pool that is poured: views tell them apart by it. */
+    seed: f32(n),
+  };
+}
+export type WaxPool = ReturnType<typeof createWaxPool>;
+
 /** The contract of the level, owned by sim/contracts.ts. Without LevelDef.contract all zero, `who` -1: that reads as Open, so ask for level.contract first. */
 export interface ContractSim {
   /** ContractState, and per kind: Toll = dead in this toll, Lid = nails gone, Rope and Grave = rises. */
@@ -436,6 +462,9 @@ export interface World {
   fallen: FallenSim;
   candles: CandleSim;
   wisps: WispSim;
+  /** What a new hero still waits for, owned by sim/waking.ts. */
+  waking: import('./waking').WakingState;
+  wax: WaxPool;
   /** The practice yard, owned by sim/yard.ts. */
   yard: import('./yard').YardSim;
   zone: number;
@@ -458,7 +487,7 @@ export interface World {
 
 export function createHeroSim(): HeroSim {
   return {
-    classId: 0,
+    classId: 0, skills: FULL,
     x: 0, z: 0, yaw: 0, px: 0, pz: 0, pyaw: 0, y: 0, py: 0, vx: 0, vz: 0, kx: 0, kz: 0,
     radius: 0.42, hp: 1, barrier: 0, resource: 0,
     state: 0, stateT: 0, stateDur: 0, slot: -1, combo: 0, comboT: 0, fired: 0, nail: -1, leans: -1, anim: 0, animT: 0, aimX: 0, aimZ: 1,

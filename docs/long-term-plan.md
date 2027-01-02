@@ -12,7 +12,7 @@ Written on 2027-01-02. The owner has chosen groups A, B and C, in this order, al
 
 | | Today (M) |
 |---|---|
-| Common enemies | 4 |
+| Common enemies | 4, and the two of wax |
 | Great enemies | 2 |
 | Regions | 3 moods, one hand-made road, one kind of undervault |
 | People to talk to, story, tasks that last longer than a run | none |
@@ -44,7 +44,7 @@ The sizes are those of what "done" asks for, not of every feature in the tables 
 | | Feature | What it is, and why | Size |
 |---|---|---|---|
 | A1 | **Vietnamese** | The whole game in the owner's language, switched in the settings; the ground for every further language. The game uses only fonts of the system, and the carved capitals may lack the accents: one small font has to come along | M |
-| A2 | **The first ten minutes** | The hero begins with all his strength before the gate, falls, and wakes with one skill. Each skill comes back where it is needed. Poki advises the same: show the strong hero for ten seconds, and no lessons in text (S3) | M |
+| A2 | **The first ten minutes** | Built (`first-ten-minutes.md`): for half a minute the hero stands before the gate with all his strength, and falls to a bell. He wakes with one skill, and each of the others comes back where it is needed. Open: nobody new has played it. Poki advises the same: show the strong hero for ten seconds, and no lessons in text (S3) | M |
 | A3 | **Tell the ringer** | A button in the pause and after a fall: a few words, with the facts of the run added for the player to see. Built with a small server of our own (`deployment.md`, section 8) | S |
 | A4 | **Save in a file** | Built (`expansion-roadmap.md`). Save and load the hero as a file. He lives in one browser and is lost with its data; bugs and lost progress are a fault in 7 of 10 flawed hits (S1) | S |
 | A5 | **Less blood** | Built (`expansion-roadmap.md`). A switch that turns blood into ash and wax. CrazyGames asks for PEGI 12 (S2) | S |
@@ -60,11 +60,11 @@ The four materials of the art bible give four regions. Each has its own rule in 
 
 | | Feature | What it is, and why | Size |
 |---|---|---|---|
-| B1 | **The Chandlers' Ward** (wax) | A quarter that melts. Fire opens walls of wax and leaves ground that slows; frost makes it hard to walk on again | L |
+| B1 | **The Chandlers' Ward** (wax) | A quarter that melts. Fire opens walls of wax and leaves ground that slows; frost makes it hard to walk on again. **Begun**: the rule and the first two enemies, with their models and sounds, are in the undervaults, the quarter itself is not (`wax.md`) | L |
 | B2 | **The Nailworks** (nails) | Foundries with hammers that fall in time. Who knows the beat lets them strike the enemy | L |
 | B3 | **The Undertow** (water) | Halls where the tide comes and goes. At high water one fights on the biers and the pews | L |
 | B4 | **The Field of Bells** (bells) | A snowfield where the fallen bells of the abbey lie. Loud skills wake what sleeps beneath | L |
-| B5 | **Eight more families** | *Taperlings*: small, many, run together into a big one when they melt. *Bell divers*: safe beneath their bell until it is knocked off. *Coopers*: shut a fallen foe in a barrel and roll it at you. *Ferriers*: pull you along with a wave. *Bellhounds*: hunt the loudest skill. *Ash moths*: eat the light round the hero. *Sextons*: carry the dead to one another. *The Hollow Choir*: sing your own last skill back | M each pair |
+| B5 | **Eight more families** | *Taperlings*: small, many, run together into a big one when they melt (built, `wax.md`). *Bell divers*: safe beneath their bell until it is knocked off. *Coopers*: shut a fallen foe in a barrel and roll it at you. *Ferriers*: pull you along with a wave. *Bellhounds*: hunt the loudest skill. *Ash moths*: eat the light round the hero. *Sextons*: carry the dead to one another. *The Hollow Choir*: sing your own last skill back | M each pair |
 | B6 | **Four great enemies** | *The Chandler*, whose arena melts away. *The Nailsmith*, who forges the weapon he strikes with next before your eyes. *The Ferryman*, who fights on a sinking boat. *The Abbess Below*, seen only in the water until the last third | L each |
 | B7 | **Twenty with a name** | Elites with a name, one rule of their own and one item only they leave | M |
 | B8 | **The Ringers' Rest** | A place with people instead of an anvil at the road: smith, chandler, ferrywoman, a child who counts the bells. It fills up as the hero frees them | L |

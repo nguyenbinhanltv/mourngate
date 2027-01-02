@@ -62,6 +62,8 @@ export const STEPS = {
   second: [''],
   fight: [''],
   fall: [''],
+  /** Somebody new: he left the night before his campaign, plays without his skills, fell before he had them all, has won them back, took them all at once. */
+  waking: ['skipped', 'begun', 'fell', 'finished', 'taken'],
   /** Zones of the campaign. */
   zone: ['cloister', 'undercroft', 'choir'],
   /** Great enemies. */

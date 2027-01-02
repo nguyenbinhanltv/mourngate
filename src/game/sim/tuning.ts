@@ -412,7 +412,41 @@ export const ENEMIES: Readonly<Record<number, EnemyDef>> = {
     id: 'puppet', name: 'Practice Puppet', hp: 50, speed: 0, accel: 0, turnRate: 0, radius: 0.34, height: 1.6, mass: Infinity, keepMin: 0, keepMax: 0, xp: 0, flinch: 0, elite: { hp: 1.38, scale: 1.4 },
     attacks: [],
   },
+  [EnemyType.Taperling]: {
+    id: 'taperling', name: 'Taperling', hp: 20, speed: 5.5, accel: 30, turnRate: 9, radius: 0.3, height: 1.05, mass: 0.7, keepMin: 0, keepMax: 1.1, xp: 5, flinch: 0.28, elite: { hp: 1, scale: 1 },
+    attacks: [atk({ id: 'scald', name: 'Scald', anim: Anim.Attack1, windup: 0.42, active: 0.1, recover: 0.5, range: 1.35, damage: 10, arcDeg: 110, radius: 1.5, cooldown: 0.9 })],
+  },
+  // Life per lump it rose from (WAX.lump).
+  [EnemyType.Clot]: {
+    id: 'clot', name: 'Clot', hp: 42, speed: 2.7, accel: 11, turnRate: 4, radius: 0.72, height: 2.2, mass: 3.6, keepMin: 0, keepMax: 1.9, xp: 10, flinch: 0, elite: { hp: 1, scale: 1 },
+    attacks: [atk({ id: 'slump', name: 'Slump', anim: Anim.Attack2, windup: 0.95, active: 0.15, recover: 0.9, range: 2.9, damage: 38, hazard: HazardKind.SlamRed, radius: 2.5, cooldown: 2.4, weight: 'heavy', p: { ahead: 1.6 } })],
+  },
 };
+
+/** Wax on the floor (sim/wax.ts, docs/wax.md). Radii in metres, times in seconds. */
+export const WAX = {
+  /** Pools at once. A full floor gives up the oldest firm one. */
+  cap: 96,
+  /** Pace of whoever walks in soft wax. Of this and a chill only the stronger counts. */
+  slow: 0.65,
+  /** Frost on soft wax holds who stands in it: others, and an elite or a body of `bigMass`. */
+  hold: 1.2,
+  holdBig: 0.5,
+  bigMass: 3,
+  /** Set wax is gone after this, and soft again for `remelt` when fire touches it. */
+  stays: 12,
+  remelt: 5,
+  /**
+   * What is left of a Taperling. It burns for `seconds`; then `least` to `most` of them within `link` metres rise as one Clot, in
+   * `rise` seconds, and no more than `clots` of those live at once. Set by frost it thaws after `thaw`. A blow finds the wick
+   * within `wick` of the middle, but not in the first `deaf` seconds after a change: the blow that fells it would put it out too.
+   */
+  lump: { r: 0.95, seconds: 2.8, link: 2.2, least: 3, most: 6, thaw: 6, deaf: 0.35, wick: 0.45, rise: 1, clots: 3 },
+  /** Poured by the falling tallow of a Votary, the blow of a Clot and its death. */
+  votary: { r: 1.8, seconds: 5 },
+  slump: { r: 2.1, seconds: 6 },
+  clotDeath: { r: 1.6, seconds: 6 },
+} as const;
 
 export const BOSS = {
   /** Phase starts at or below this fraction of life. */
@@ -810,8 +844,8 @@ export const AI = {
   corpseDrag: 9,
   corpseAirDrag: 1.7,
   gravity: 16,
-  /** Seconds until the body lies, per EnemyType. ref: ~300 ms. */
-  fallSeconds: [0.38, 0.5, 0.9, 0.42, 3.4, 4],
+  /** Seconds until the body lies, per EnemyType. ref: ~300 ms. The puppet never does. */
+  fallSeconds: [0.38, 0.5, 0.9, 0.42, 3.4, 4, 0, 0.35, 0.7],
   /** A corpse younger than this is never recycled for a new enemy, seconds. */
   corpseMin: 1,
   /** Flight of enemy missiles: seconds, radius, and the share of the hero's movement they are aimed ahead of. */
@@ -1038,6 +1072,42 @@ export const BELL = {
   far: { radius: 3.2, amount: 2.5, least: 0.4, from: 5, full: 8.5, sameBlow: 0.3, knock: 1, delay: 0.1, every: 0.4 },
 } as const;
 
+/**
+ * How a new hero wakes (sim/waking.ts): seconds in which a skill flies to him, seconds between one that has come and the
+ * next, and the share of every blow that he takes until he has them all. Should people fall much more often than the bot,
+ * lower `blows` before anything else.
+ */
+export const WAKE = { flight: 0.6, gap: 6, blows: 0.75, near: 8, seen: 0.5, waits: 1.5 } as const;
+
+/** The night before he wakes (sim/night.ts). */
+export const NIGHT = {
+  /** What it adds to the hero: damage, life, resource per second. */
+  power: 3, life: 2, flow: 3,
+  /**
+   * Share of a blow of the dead, and the share of his life at which the bell comes early. It lies above the one at which the
+   * edges of the picture turn red (views.ts), so nobody sees himself dying before it rings.
+   */
+  blows: 0.3, early: 0.4,
+  /** Second, EnemyType and bodies of each pack; how many husks come for a body whose model is not there yet. The last one has just climbed out when the bell rings: it has to have somebody to fell. */
+  packs: [
+    [0.6, EnemyType.Husk, 10], [4, EnemyType.Husk, 8], [7.5, EnemyType.Oathbound, 3], [8, EnemyType.Husk, 8], [12, EnemyType.Hauler, 2], [12.5, EnemyType.Husk, 8],
+    [16, EnemyType.Votary, 3], [16.5, EnemyType.Husk, 8], [19.5, EnemyType.Hauler, 1], [20, EnemyType.Husk, 8], [22.2, EnemyType.Husk, 12],
+  ],
+  instead: 2,
+  /** Most of them alive at once, and seconds between two that climb out. */
+  most: 28, gap: 0.06,
+  /** Metres from him to where a pack climbs out, and the radius of a pack. Is he farther than `hold` from where he began, it comes from there, within so many radians, and draws him back to the door. */
+  from: 6, to: 10, clump: 2.6, hold: 8, wide: 1.6,
+  /** Seconds: one stroke far away, and the first of the three. */
+  hint: 12, bell: 24,
+  /** Seconds between the three, and after the first one until the picture goes dark, until it is black, and until the night is over. */
+  apart: 1.3, dark: 3.6, black: 4.1, over: 4.6,
+  /** Metres a second at which each runs out, how far the eye follows it, and how far from him it begins at the most. */
+  front: 30, reach: 24, away: 14,
+  /** Seconds to black for who wants no more of it, and how soon he may say so. */
+  leave: 0.6, asks: 1,
+} as const;
+
 /** The hero's own dead (sim/fallen.ts). `barrier`: share of his life, `blessing`: seconds of BuffId.Shrine. `ash`: most that a body of an earlier run holds, one per wave. */
 export const FALLEN = { reach: 1.3, barrier: 0.3, barrierSeconds: 8, blessing: 12, ash: 20 } as const;
 
@@ -1213,8 +1283,8 @@ export const BOT = {
   /** Way points tried for every step: directions, and distances in metres. */
   directions: 16,
   strides: [0.9, 1.9, 3.3, 5.4],
-  /** Costs of a step: per metre walked, per metre out of reach, per square metre of lost elbow room, near the rim of an arena, and in the way of a blow or a missile. */
-  cost: { walk: 0.15, reach: 1.1, crowd: 0.9, rim: 0.6, blow: 60, soon: 10, late: 20, crossing: 40, missile: 6 },
+  /** Costs of a step: per metre walked, per metre out of reach, per square metre of lost elbow room, near the rim of an arena, in the way of a blow or a missile, and in soft wax: a third of fire. */
+  cost: { walk: 0.15, reach: 1.1, crowd: 0.9, rim: 0.6, blow: 60, soon: 10, late: 20, crossing: 40, missile: 6, warm: 20 },
   rim: 3.5,
   /** Drops farther away than this are left alone; a goal that is not reached within `patience` seconds is given up. */
   lootSight: 16,

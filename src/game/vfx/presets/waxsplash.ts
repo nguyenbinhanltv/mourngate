@@ -1,7 +1,7 @@
 import { E, R } from '../particles';
 import { decal, emit, preset, ring } from '../shared';
 
-/** Molten wax. `variant` 1 is the enemy's burning orb landing: red-orange light, because it can hurt. */
+/** Molten wax. `variant` 1 is the enemy's burning orb landing: red-orange light, because it can hurt. 2 is cold tallow, which has no flame left. */
 export default preset({
   id: 'waxsplash', duration: 0.4, impactAt: 0, pool: 10,
   build(b) {
@@ -15,8 +15,10 @@ export default preset({
         emit(E.dangerSpark, x, y, z, 7, -dx, 0.6, -dz, 0.9);
         return;
       }
-      emit(E.fire, x, y + 0.5, z, 3, 0, 1, 0, 0.8);
-      emit(E.ember, x, y + 0.5, z, 8, dx, 1, dz, 1);
+      if (i.variant !== 2) {
+        emit(E.fire, x, y + 0.5, z, 3, 0, 1, 0, 0.8);
+        emit(E.ember, x, y + 0.5, z, 8, dx, 1, dz, 1);
+      }
       decal('wax', x + dx * 0.3, z + dz * 0.3, i.yaw, 1.3 * power);
     });
   },

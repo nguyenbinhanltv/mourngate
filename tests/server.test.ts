@@ -250,6 +250,10 @@ describe('a count', () => {
     };
     for (const [why, body] of Object.entries(wrong)) expect(await fresh('count', body), why).toBe(400);
     expect(sums()).toEqual(before);
+    // A page of a later release knows more steps than this server. What both know is counted, and nothing else is kept.
+    const later = { build: '7654321', steps: [['name', 'Ann'], ['fight', ''], ['zone', 'attic'], ['__proto__', '']] };
+    expect(await fresh('count', later)).toBe(204);
+    expect(Object.keys(sums()).filter((k) => !(k in before)).map((k) => k.slice(k.indexOf(' ') + 1))).toEqual(['7654321 fight']);
   });
 
   it('cannot be used to fill the disk with releases that never were', async () => {

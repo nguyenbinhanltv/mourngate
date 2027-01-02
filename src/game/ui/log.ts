@@ -48,7 +48,8 @@ export class MessageLog {
       if (e.type === Ev.LootPickup) this.found(w, e.w, e.b, e.v);
       else if (e.type === Ev.EnemyDeath && e.w === Tier.Elite) this.say(`${eliteName(w.enemies.seed[e.a]!)} is laid to rest`, COMBAT);
       else if (e.type === Ev.LevelUp) this.say(`You have reached level ${e.a > 0 ? e.a : level}`, SYSTEM);
-      else if (e.type === Ev.HeroDeath) this.say('You have fallen', COMBAT);
+      // In the night it was the bell.
+      else if (e.type === Ev.HeroDeath && !w.director.night) this.say('You have fallen', COMBAT);
     }
   }
 

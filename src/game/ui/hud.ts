@@ -4,13 +4,15 @@ import type { GameApi } from '../api';
 import { CAP, FIXED_DT, TAU } from '../core/constants';
 import { Ev } from '../core/events';
 import { BellRule, BuffId, EnemyState, Life, Slot, Tier } from '../core/ids';
-import type { Action, MouseButton } from '../core/keys';
+import type { Action } from '../core/keys';
 import { clamp01, damp } from '../core/math';
 import type { IsoCam } from '../render/types';
 import { canPay } from '../sim/combat';
+import { Denied } from '../sim/hero';
 import { BELL, SKILLS } from '../sim/tuning';
 import type { World } from '../sim/world';
 import { xpForLevel } from '../systems/stats-compute';
+import { FULL } from '../systems/strength';
 import { BELL_RGB, BELL_WORDS } from './bell-words';
 import { BasinCard } from './basin-card';
 import { CandleCards } from './candle-cards';
@@ -20,8 +22,10 @@ import { Globe, GLOBE, paintGlobeRing, paintHound, paintRinger, RESOURCE_NAMES }
 import { css, FONT, frameTint, HUD_LIGHT, iconCanvas, makeCanvas, noise2, Relief, type Ctx, type Rgb } from './icons';
 import { MessageLog } from './log';
 import { Look } from './look';
-import { capWidth, drawCap, LootLabels, PickupTray } from './loot-labels';
+import { Lead, NOT_BACK, TAKEN } from './lead';
+import { capWidth, drawCap, LootLabels, paintMouse, PickupTray } from './loot-labels';
 import { SidePanel } from './minimap';
+import { SkipSign } from './skip';
 import { Frame, Nameplates, Overlay, TopBar } from './nameplates';
 import { TallyPanel } from './tally';
 import { Toasts } from './toasts';
@@ -41,6 +45,8 @@ export interface Hud {
   setAttack(on: boolean): void;
   /** Opens or closes the large map; returns the new state. */
   toggleMap(open?: boolean): boolean;
+  /** 0..1: how dark the picture is behind it. It goes and comes with the picture. */
+  setVeil(v: number): void;
   dispose(): void;
 }
 
@@ -58,9 +64,18 @@ const KEY = { w: 1.95, h: 2.1, cy: 97.9 } as const;
 /** How far light reaches past a square, half the way to the next one, and past what has more room around it. */
 const HALO = { square: 0.32, free: 0.68 } as const;
 
+/** Seconds from one square that goes out to the next. */
+const GO_OUT = 0.12;
+
 /** The six squares from left to right with what their keys do; the last two belong to the mouse, if he has one in his hand. */
 const ORDER = [Slot.Tactical, Slot.Guard, Slot.Ultimate, Slot.Swap, Slot.Basic, Slot.Core] as const;
 const KEYS = ['tactical', 'guard', 'ultimate', 'swap', 'basic', 'core'] as const;
+
+/** What the bar shows after one more square has gone out, the one farthest to the right of those whose skill he has lost. */
+export function oneLess(shown: number, skills: number): number {
+  for (let i = ORDER.length - 1; i >= 0; i--) if (shown & ~skills & (1 << ORDER[i]!)) return shown & ~(1 << ORDER[i]!);
+  return skills;
+}
 
 interface RoundDef { x: number; y: number; icon: string; key: Action; keyX: number; keyW: number; slot: number }
 const EVADE: RoundDef = { x: 26.7, y: 84.6, icon: 'evade', key: 'evade', keyX: 20.9, keyW: 4.4, slot: Slot.Evade };
@@ -142,6 +157,8 @@ class HudView implements Hud {
   private readonly basin = new BasinCard();
   private readonly text = new CombatText();
   private readonly bar: ActionBar;
+  private readonly lead: Lead;
+  private readonly skip: SkipSign;
   private readonly top: TopBar;
   private readonly side: SidePanel;
   private readonly tally: TallyPanel;
@@ -161,6 +178,7 @@ class HudView implements Hud {
   private boss = -1;
   private campT = 0;
   private camp = false;
+  private veil = 0;
 
   constructor(root: HTMLElement, private readonly api: GameApi) {
     this.el.className = 'hud';
@@ -170,7 +188,9 @@ class HudView implements Hud {
     this.tally = new TallyPanel(this.el, api, this.look);
     this.top = new TopBar(this.el, this.look);
     this.tray = new PickupTray(this.el);
-    this.bar = new ActionBar(this.el, api, this.look, () => this.toggleMap());
+    this.bar = new ActionBar(this.el, api, this.look, () => void (this.world?.director.night || this.toggleMap()));
+    this.lead = new Lead(this.el, api, this.look);
+    this.skip = new SkipSign(this.el, api, this.look);
     this.toasts = new Toasts(this.el);
     this.log = new MessageLog(this.el);
     // Everything a canvas shows that matters is also there as text.
@@ -197,12 +217,18 @@ class HudView implements Hud {
     this.side.map.toggle(open);
     return this.side.map.isOpen;
   }
+  setVeil(v: number): void {
+    if (v === this.veil) return;
+    this.veil = v;
+    this.el.style.opacity = `${1 - v}`;
+  }
 
   onEvents(w: World): void {
     if (w !== this.world) this.enter(w);
     if (this.api.profile.settings.damageNumbers) this.text.onEvents(w);
     this.toasts.onEvents(w, this.api.profile.level);
     this.log.onEvents(w, this.api.profile.level);
+    this.lead.onEvents(w);
     const q = w.events;
     for (let i = 0; i < q.count; i++) {
       const e = q.items[i]!;
@@ -212,7 +238,7 @@ class HudView implements Hud {
           this.lastHitT = 0;
         }
       } else if (e.type === Ev.SkillCast) this.bar.press(e.a);
-      else if (e.type === Ev.SkillDenied) this.bar.deny(e.a, e.v, w.hero.classId);
+      else if (e.type === Ev.SkillDenied) this.bar.deny(w, e.a, e.v);
       else if (e.type === Ev.LootPickup) this.tray.add(w, e.b, e.w, e.v);
     }
   }
@@ -232,6 +258,7 @@ class HudView implements Hud {
     this.tray.clear();
     this.campT = 0;
     this.bar.reset();
+    this.lead.enter(w);
     this.top.reset();
   }
 
@@ -265,9 +292,10 @@ class HudView implements Hud {
     o.begin();
     this.plates.draw(o, w, cam, alpha, dt);
     this.labels.banner = this.toasts.bannerUp;
+    this.labels.lead = this.lead.speaks;
     this.labels.draw(o, w, cam, c, dt);
-    this.candles.draw(o, w, cam, this.toasts.topReach);
-    this.basin.draw(o, w, cam, this.toasts.topReach);
+    this.candles.draw(o, w, cam, this.toasts.taken);
+    this.basin.draw(o, w, cam, this.toasts.taken);
     this.text.draw(o, cam, dt);
 
     c.hoverEnemy = c.hoverLoot >= 0 ? -1 : c.pickEnemy(w, cam);
@@ -282,6 +310,8 @@ class HudView implements Hud {
     this.lastHitT += dt;
     this.top.update(w, this.focus(w), dt);
     this.bar.update(w, dt, this.inCamp(w, dt));
+    this.lead.update(w, dt);
+    this.skip.update(w, w.director.night !== null && c.pickEnemy(w, cam, true) >= 0);
     this.side.update(w, dt, alpha);
     this.tally.update(w, dt);
     this.tray.update(dt);
@@ -329,6 +359,8 @@ class HudView implements Hud {
     this.basin.clear();
     this.text.resize(f.d, this.look.numberScale);
     this.bar.resize(f);
+    this.lead.resize(f.d);
+    this.skip.resize(f.d);
     this.top.resize(f);
     this.side.resize(f);
     this.toasts.resize(f.d);
@@ -344,6 +376,8 @@ class HudView implements Hud {
     this.text.resize(this.frame.d, this.look.numberScale);
     if (moved) {
       this.bar.relabel();
+      this.lead.relabel();
+      this.skip.relabel();
       this.labels.relabel();
     }
     this.top.recolor();
@@ -364,6 +398,8 @@ const Mode = { Ready: 0, Cooling: 1, Charging: 2, Grey: 3 } as const;
 /** Steps of a full turn of the cooldown wedge. */
 const WEDGE = 180;
 const FLASH_STEPS = 20;
+/** In place of the state of a skill that the hero lacks. */
+const BARE = -2;
 
 /** Every look of one skill square, painted once per class and size. */
 interface Tile {
@@ -418,6 +454,12 @@ class ActionBar {
   private readonly proc = document.createElement('div');
   private readonly buttons: HTMLButtonElement[] = [];
   private readonly tiles: Tile[] = [];
+  /** The square of a skill that he lacks. */
+  private bare: HTMLCanvasElement | null = null;
+  /** The skills whose squares and caps are painted, one bit per SkillSlot. */
+  private skills = FULL;
+  /** Seconds until the next square goes out of those whose skill he has lost. */
+  private outT = 0;
   private disc: HTMLCanvasElement | null = null;
   /** Light around a square, a round button and their keys, when a bell asks for them. */
   private halos: { slots: Readonly<Record<number, { square: HTMLCanvasElement; key: HTMLCanvasElement }>>; round: HTMLCanvasElement; space: HTMLCanvasElement } | null = null;
@@ -483,6 +525,7 @@ class ActionBar {
       b.style.top = `${f.height - (100 - r.y + ROUND / 2) * f.u}px`;
     });
     this.disc = paintDisc(f.d);
+    this.bare = paintBare(f.d);
     this.paintIron();
     this.relabel();
     this.classId = -1;
@@ -508,15 +551,16 @@ class ActionBar {
     this.ready.fill(FLASH);
     this.pressed.fill(0);
     this.xp = -1;
-    this.procT = 0;
+    this.procT = this.outT = 0;
     this.proc.classList.remove('is-on');
   }
 
   press(slot: number): void {
     this.pressed[slot] = PRESS;
   }
-  deny(slot: number, reason: number, classId: number): void {
-    this.say(reason === 1 ? `Not enough ${RESOURCE_NAMES[classId as keyof typeof RESOURCE_NAMES]}` : slot === Slot.Potion ? 'No draught to drink' : 'Not ready yet');
+  deny(w: World, slot: number, reason: number): void {
+    if (reason === Denied.Unlearned) return this.say(w.director.night ? TAKEN : NOT_BACK);
+    this.say(reason === Denied.Resource ? `Not enough ${RESOURCE_NAMES[w.hero.classId as keyof typeof RESOURCE_NAMES]}` : slot === Slot.Potion ? 'No draught to drink' : 'Not ready yet');
   }
   say(text: string): void {
     if (this.proc.textContent !== text) this.proc.textContent = text;
@@ -528,12 +572,14 @@ class ActionBar {
   update(w: World, dt: number, camp: boolean): void {
     const h = w.hero;
     const s = w.stats;
-    this.life.update(dt, h.hp / s.maxHp, h.barrier / s.maxHp, h.buffs);
+    // The bell takes his whole life at once. The band of it would be a globe full of yellow in a picture that turns grey.
+    this.life.update(dt, h.hp / s.maxHp, h.barrier / s.maxHp, h.buffs, !w.director.night || h.dead === 0);
     this.resource.update(dt, h.resource / s.maxResource, 0, null);
     this.lifeMeter.update(dt, h.hp, s.maxHp);
     this.resourceMeter.update(dt, h.resource, s.maxResource);
     if (this.procT > 0 && (this.procT -= dt) <= 0) this.proc.classList.remove('is-on');
     if (h.classId !== this.classId) this.setClass(h.classId);
+    if (h.skills !== this.skills) this.follow(h.skills, dt);
     for (let i = 0; i < ORDER.length; i++) this.drawSlot(w, i, dt, camp);
     for (let i = 0; i < ROUNDS.length; i++) this.drawRound(w, i, dt);
     this.drawBuffs(w);
@@ -547,6 +593,16 @@ class ActionBar {
     this.tiles.length = 0;
     for (const slot of ORDER) this.tiles.push(paintTile(SKILLS[classId]![slot]!.id, this.d));
     this.repaint();
+  }
+  /** What came back while he plays rings like a skill that is ready again. What the bell takes goes out square by square, from the right; for whoever has skipped it, when he wakes. */
+  private follow(skills: number, dt: number): void {
+    if (dt > 0) for (const slot of ORDER) if (skills & ~this.skills & (1 << slot)) this.ready[slot] = 0;
+    if (dt > 0 && (this.skills & ~skills) !== 0) {
+      if ((this.outT -= dt) > 0) return;
+      this.outT = GO_OUT;
+      this.skills = oneLess(this.skills, skills);
+    } else this.skills = skills;
+    this.paintCaps();
   }
   /** Everything that moves is drawn again in the next frame. */
   private repaint(): void {
@@ -598,7 +654,13 @@ class ActionBar {
   private drawSlot(w: World, i: number, dt: number, camp: boolean): void {
     const slot = ORDER[i]!;
     const h = w.hero;
-    const usable = !camp && !h.dead && canPay(w, slot);
+    if (!(this.skills & (1 << slot))) {
+      if (this.keys[i] !== BARE) this.live.drawImage(this.bare!, Math.round(this.x((i - 2.5) * SLOT.pitch - SLOT.w / 2)), Math.round(this.y(SLOT.cy - SLOT.h / 2)));
+      this.keys[i] = BARE;
+      return;
+    }
+    // One that is about to go out stays lit until its turn comes.
+    const usable = !(h.skills & (1 << slot)) || (!camp && !h.dead && canPay(w, slot));
     const kept = slot === Slot.Basic && this.kept;
     const call = kept ? BREATH.steps : usable ? this.call(w, slot) : 0;
     const key = this.stateKey(w, slot, dt, usable) * 16 + call;
@@ -822,6 +884,7 @@ class ActionBar {
     for (let i = 0; i < KEYS.length; i++) {
       const cx = x((i - 2.5) * SLOT.pitch);
       const k = KEYS[i]!;
+      if (!(this.skills & (1 << ORDER[i]!))) continue;
       const button = this.look.button(k);
       if (button) paintMouse(c, cx, y(KEY.cy), button, d);
       else if (this.look.cap(k)) cap(c, this.look.cap(k).toUpperCase(), cx, y(KEY.cy), this.keyWidth(k) * d, KEY.h * d, d);
@@ -985,6 +1048,20 @@ function paintTile(id: string, d: number): Tile {
   };
 }
 
+/** Iron with nothing in it, for a skill that the hero lacks: no picture that he could take for one that only rests. */
+function paintBare(d: number): HTMLCanvasElement {
+  const w = Math.round(SLOT.w * d);
+  const h = Math.round(SLOT.h * d);
+  const c = makeCanvas(w, h);
+  const g = c.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h / 2, w * 0.72);
+  g.addColorStop(0, '#151c1e');
+  g.addColorStop(1, '#070a0b');
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, h);
+  bevel(c, 0, 0, w, h, Math.max(1.5, 0.26 * d), [18, 24, 26], [38, 48, 52], [66, 80, 85]);
+  return c.canvas;
+}
+
 /** Metal frame lit from the upper left. */
 function bevel(c: Ctx, x: number, y: number, w: number, h: number, t: number, low: Rgb, body: Rgb, high: Rgb): void {
   const side = (fill: string, pts: readonly number[]): void => {
@@ -1083,57 +1160,6 @@ function paintTray(c: Ctx, x: (v: number) => number, y: (v: number) => number, d
   c.translate(x(TRAY.x + 1.5), y(TRAY.bottom - 0.9));
   c.scale(-1, 1);
   c.drawImage(spike, 0, 0);
-  c.restore();
-}
-
-/** A mouse with the button lit that is meant; those under the thumb have a number. */
-function paintMouse(c: Ctx, x: number, y: number, button: MouseButton, d: number): void {
-  const w = 1.95 * d;
-  const h = 2.0 * d;
-  const l = x - w / 2;
-  const t = y - h / 2;
-  c.save();
-  c.shadowColor = 'rgba(0,0,0,0.85)';
-  c.shadowBlur = 0.35 * d;
-  c.fillStyle = '#2a2c2c';
-  c.beginPath();
-  c.roundRect(l - 0.1 * d, t - 0.1 * d, w + 0.2 * d, h + 0.2 * d, 0.45 * d);
-  c.fill();
-  c.shadowColor = 'transparent';
-  const g = c.createLinearGradient(0, t, 0, t + h);
-  g.addColorStop(0, '#8b8880');
-  g.addColorStop(1, '#55534e');
-  c.fillStyle = g;
-  c.beginPath();
-  c.roundRect(l, t, w, h, 0.38 * d);
-  c.fill();
-  const bw = w * 0.36;
-  const lit = c.createLinearGradient(0, t, 0, t + h * 0.62);
-  lit.addColorStop(0, '#f4cf4d');
-  lit.addColorStop(1, '#c8951f');
-  c.fillStyle = lit;
-  if (button === 'back' || button === 'forward') {
-    c.beginPath();
-    c.roundRect(l, t, w, h, 0.38 * d);
-    c.fill();
-    c.fillStyle = '#1b1814';
-    c.font = `bold ${1.8 * d}px ${FONT.body}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(button === 'back' ? '4' : '5', x, y + 0.08 * d);
-    c.restore();
-    return;
-  }
-  c.beginPath();
-  if (button === 'left') c.roundRect(l, t, bw, h * 0.62, [0.38 * d, 0, 0, 0.1 * d]);
-  if (button === 'right') c.roundRect(l + w - bw, t, bw, h * 0.62, [0, 0.38 * d, 0.1 * d, 0]);
-  c.fill();
-  c.fillStyle = button === 'middle' ? lit : '#2e2d2a';
-  c.beginPath();
-  c.roundRect(x - 0.17 * d, t + 0.16 * d, 0.34 * d, h * 0.42, 0.15 * d);
-  c.fill();
-  c.fillStyle = 'rgba(20,20,18,0.7)';
-  c.fillRect(l, t + h * 0.62, w, Math.max(1, 0.1 * d));
   c.restore();
 }
 

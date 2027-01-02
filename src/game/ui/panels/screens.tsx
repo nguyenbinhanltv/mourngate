@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { OWN_SERVER } from '../../core/portal';
 import { localDay } from '../../run-rules';
 import { keepsSaves } from '../../systems/save';
+import { FULL } from '../../systems/strength';
 import { TIERS } from '../../systems/tiers';
 import { getIcon } from '../icons';
 import { companyWords } from '../tally';
@@ -126,6 +127,7 @@ export function PauseMenu({ onClose }: { onClose: () => void }): ReactNode {
           <Btn kind="blood" data-autofocus onClick={onClose}>Continue</Btn>
           <Btn onClick={() => game.openPanel('settings')}>Settings</Btn>
           <Btn onClick={() => game.openPanel('help')}>Controls</Btn>
+          {game.profile.strength !== FULL && <Btn onClick={() => { game.takeStrength(); onClose(); }}>Take all skills at once</Btn>}
           {yard?.open === 1 && <Btn onClick={() => { game.beginTrial(!yard.wanted); onClose(); }}>{companyWords(yard.wanted)}</Btn>}
           {OWN_SERVER && <Btn onClick={() => setTelling(true)}>Tell the ringer</Btn>}
           {away && <Btn onClick={() => game.leaveRun()}>Return to Mourngate</Btn>}

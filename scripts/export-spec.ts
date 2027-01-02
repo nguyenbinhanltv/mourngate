@@ -34,6 +34,8 @@ const ART: Readonly<Record<string, { height: number; wide: string }>> = {
   oathbound: { height: 1.9, wide: 'shield 0.6 x 1.3' },
   cantor: { height: 7, wide: 'arm span 8.5' },
   wright: { height: 4.9, wide: 'maul to elbow 3.4' },
+  taperling: { height: 1.05, wide: 'skirt 0.3' },
+  clot: { height: 2.2, wide: 'as wide as high' },
   puppet: { height: 1.73, wide: 'beam of its frame 1.2' },
 };
 

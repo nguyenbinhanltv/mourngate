@@ -178,10 +178,14 @@ export interface GameApi {
   resetParagon(): void;
 
   selectClass(classId: number): void;
+  /** A new hero who does not want to wait for his skills gets them all at once. */
+  takeStrength(): void;
   startRun(opts: RunOptions): Promise<void>;
   /** Today's descent on a tier, the same for everyone that day. Only reads: call it while rendering. */
   daily(tier: number): DailyDescent;
   respawn(): void;
+  /** Somebody new does not want the night before his campaign: it goes dark, and he wakes. */
+  skipNight(): void;
   leaveRun(): void;
   /** In the practice yard: begins a new trial, and hangs seven puppets or one when `seven` is given. */
   beginTrial(seven?: boolean): void;

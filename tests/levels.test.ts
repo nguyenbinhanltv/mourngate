@@ -305,13 +305,18 @@ describe('dungeon generator', () => {
   });
 
   it('keeps halls, doors and groups of every seed: a day or a seed somebody wrote down stays the same place', () => {
-    const hash = createHash('sha256');
-    for (let seed = 1; seed <= 30; seed++) {
-      const l = generateDungeon(seed, seed % 13);
-      hash.update(JSON.stringify([l.w, l.h, l.originX, l.originZ, l.cells.map((c) => Number(c === CellType.Wall)), l.zone, l.gates, l.stations.filter((s) => s.kind !== 'basin'), l.heroSpawn, l.spawns]));
-    }
+    const all = (wax: boolean): string => {
+      const hash = createHash('sha256');
+      for (let seed = 1; seed <= 30; seed++) {
+        const l = generateDungeon(seed, seed % 13, undefined, wax);
+        hash.update(JSON.stringify([l.w, l.h, l.originX, l.originZ, l.cells.map((c) => Number(c === CellType.Wall)), l.zone, l.gates, l.stations.filter((s) => s.kind !== 'basin'), l.heroSpawn, l.spawns]));
+      }
+      return hash.digest('hex').slice(0, 16);
+    };
     // Taken from the generator before Wystan moved in, without the guards he replaced and the basin that came later. A new value here moves every seed.
-    expect(hash.digest('hex').slice(0, 16)).toBe('dcaa3278479d1f11');
+    expect(all(false)).toBe('dcaa3278479d1f11');
+    // The same with the packs of the wax works exchanged: who stands in a chandlery is new, and nothing else (wax-works.test.ts).
+    expect(all(true)).toBe('d80033ce240174a0');
   });
 
   it(`makes ${SEEDS} sound, solvable dungeons, none much slower than the others`, () => {

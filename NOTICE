@@ -1,17 +1,22 @@
 MOURNGATE
 Copyright 2026 An Nguyen
 
-Two kinds of terms apply to this repository and to the game that is built from it.
+Three kinds of terms apply to this repository and to the game that is built from it.
 
 1. The source code is under the Apache License, Version 2.0. The text is in LICENSE. That is every file here, except for
-   part 2.
+   parts 2 and 3.
 
 2. All rights are reserved for the models, the pictures, the sounds and the texts of the game:
-   - everything in public/assets, and the same models, pictures and sounds when the scripts of this repository make them
-     anew;
+   - everything in public/assets but the folder fonts (part 3), and the same models, pictures and sounds when the scripts
+     of this repository make them anew;
    - the texts for players (names, descriptions, dialogue), also where they stand in the source code.
    You may play the game where its owner publishes it. Without written permission you may not copy, change, publish or
    sell these parts. Whoever uses the code puts something else in their place.
 
-Parts made by others are covered by neither and keep their own licences. The game names them, with the full texts, in
-licenses.md (licenses.txt in a copy for a portal), a file that every build writes and every copy of the game carries.
+3. The font of the Vietnamese version, public/assets/fonts/viet.woff2, is a part of Vollkorn by Friedrich Althausen,
+   Copyright 2017 The Vollkorn Project Authors (https://github.com/FAlthausen/Vollkorn-Typeface), changed by
+   scripts/fonts/viet.py. It is under the SIL Open Font License, Version 1.1. The text is in public/assets/fonts/OFL.txt.
+
+The libraries that go into the build are covered by none of these and keep their own licences. The game names them and the
+font, with the full texts, in licenses.md (licenses.txt in a copy for a portal), a file that every build writes and every
+copy of the game carries.

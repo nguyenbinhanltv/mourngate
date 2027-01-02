@@ -53,6 +53,46 @@
 }
 .hud-proc.is-on { opacity: 1; transition-duration: 0.05s; }
 
+/* ---------------------------------------------------------------- one key and what it does, over the bar (lead.ts) */
+.hud-lead {
+  position: absolute;
+  left: 50%;
+  bottom: calc(21.5 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(0.5 * var(--u));
+  padding: calc(0.25 * var(--u)) calc(5 * var(--u));
+  transform: translateX(-50%);
+  font-size: calc(2.4 * var(--u));
+  color: #f0ebdc;
+  white-space: nowrap;
+  background: linear-gradient(90deg, transparent, rgb(6 8 9 / 0.62) 22%, rgb(6 8 9 / 0.62) 78%, transparent);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.hud-lead.is-on { opacity: 1; transition-duration: 0.15s; }
+
+/* ---------------------------------------------------------------- the way out of the first night (skip.ts) */
+.hud-skip {
+  position: absolute;
+  right: calc(1.6 * var(--u));
+  bottom: calc(1.4 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(0.4 * var(--u));
+  padding: calc(0.4 * var(--u)) calc(0.8 * var(--u));
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: calc(1.95 * var(--u));
+  color: #c0c1bc;
+  text-shadow: inherit;
+  cursor: inherit;
+  pointer-events: auto;
+  animation: hud-fade 0.6s;
+}
+.hud-skip:hover { color: #f0f5f3; }
+
 .hud-top.is-leaving { animation: hud-warp 0.45s ease-in forwards; }
 @keyframes hud-warp {
   35% { transform: scale(1.02, 0.86); filter: brightness(calc(1 + 0.9 * var(--flash, 1))); opacity: 0.95; }

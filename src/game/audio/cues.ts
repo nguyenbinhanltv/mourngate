@@ -1,6 +1,6 @@
 import type { AudioCategory, AudioCue } from '@/contracts/audio-manifest';
 import type { ZoneMood } from '@/contracts/level';
-import { BreakableKind, ClassId, DamageType, ENEMY_TYPE_COUNT, EnemyType, HazardKind, LootKind, ProjectileKind, Reaction, Slot } from '../core/ids';
+import { BreakableKind, ClassId, DamageType, ENEMY_TYPE_COUNT, EnemyType, HazardKind, LootKind, ProjectileKind, Reaction, Slot, WaxBeat } from '../core/ids';
 import { ENEMIES, WRIGHT_AI } from '../sim/tuning';
 
 /**
@@ -8,7 +8,7 @@ import { ENEMIES, WRIGHT_AI } from '../sim/tuning';
  * public/assets/audio/audio-manifest.json; the engine takes files and mix values from the manifest and falls back to
  * this table and synth.ts when it is missing. After changing a number here run `pnpm tsx scripts/bake-audio.ts --manifest`.
  */
-export type CueGroup = 'core' | 'penitent' | 'rimebinder' | 'boss' | 'bed' | 'voice';
+export type CueGroup = 'core' | 'penitent' | 'rimebinder' | 'boss' | 'wax' | 'bed' | 'voice';
 
 export interface CueDef extends Omit<AudioCue, 'files' | 'source' | 'prompt' | 'text' | 'voice'> {
   variations: number;
@@ -50,11 +50,11 @@ const loop = (id: string, category: 'music' | 'ambience', volumeDb: number, dura
 const skill = (cls: 'penitent' | 'rimebinder', id: string, volumeDb: number, over: Partial<CueDef> = {}): CueDef =>
   cue(`skill.${id}`, 'hero', volumeDb, { group: cls, variations: 2, pitchJitter: 0.03, ...over });
 /** The four sounds every enemy type has. */
-const creature = (type: string, windup: number, attack: number, voice: number, death: number): CueDef[] => [
-  cue(`enemy.${type}.windup`, 'enemy', windup, { maxConcurrent: 2, priority: 45 }),
-  cue(`enemy.${type}.attack`, 'enemy', attack, { priority: 38 }),
-  cue(`enemy.${type}.voice`, 'enemy', voice, { cooldownMs: 700, maxConcurrent: 2, pitchJitter: 0.1, priority: 20 }),
-  cue(`enemy.${type}.death`, 'enemy', death, { cooldownMs: 55, pitchJitter: 0.1, priority: 42 }),
+const creature = (type: string, windup: number, attack: number, voice: number, death: number, over: Partial<CueDef> = {}): CueDef[] => [
+  cue(`enemy.${type}.windup`, 'enemy', windup, { maxConcurrent: 2, priority: 45, ...over }),
+  cue(`enemy.${type}.attack`, 'enemy', attack, { priority: 38, ...over }),
+  cue(`enemy.${type}.voice`, 'enemy', voice, { cooldownMs: 700, maxConcurrent: 2, pitchJitter: 0.1, priority: 20, ...over }),
+  cue(`enemy.${type}.death`, 'enemy', death, { cooldownMs: 55, pitchJitter: 0.1, priority: 42, ...over }),
 ];
 const voice = (id: string, volumeDb: number): CueDef => cue(`voice.${id}`, 'voice', volumeDb, { duck: [-7, 2.2, 1] });
 
@@ -126,6 +126,19 @@ export const CUES: readonly CueDef[] = [
   cue('enemy.emerge', 'enemy', -13, { cooldownMs: 140 }),
   cue('enemy.elite', 'enemy', -8, { variations: 2, cooldownMs: 1200, maxConcurrent: 1, priority: 65, duck: [-4, 0.8, 1] }),
 
+  // The wax of the undervaults, loaded where it lies. What the hero does to it he hears; what the floor does by itself is
+  // silent, but for the heap that rises: it passes by the crowd, because it happens behind him.
+  cue('step.wax', 'hero', -24, { variations: 4, cooldownMs: 120, pitchJitter: 0.08, priority: 16, group: 'wax' }),
+  cue('impact.tallow', 'impact', -10, { group: 'wax' }),
+  cue('wax.out', 'impact', -12, { cooldownMs: 60, priority: 56, group: 'wax' }),
+  cue('wax.set', 'impact', -15, { cooldownMs: 60, maxConcurrent: 2, priority: 44, group: 'wax' }),
+  cue('wax.thaw', 'impact', -17, { variations: 2, cooldownMs: 90, maxConcurrent: 2, group: 'wax' }),
+  cue('wax.shatter', 'impact', -11, { cooldownMs: 50, priority: 54, group: 'wax' }),
+  cue('wax.merge', 'enemy', -12, { variations: 2, cooldownMs: 250, maxConcurrent: 2, pitchJitter: 0.04, priority: 84, warns: 7, duck: [-3, 0.7, 0.5], group: 'wax' }),
+  cue('wax.rise', 'enemy', -9, { variations: 2, cooldownMs: 250, maxConcurrent: 2, priority: 66, group: 'wax' }),
+  ...creature('taperling', -16, -16, -21, -14, { group: 'wax' }),
+  ...creature('clot', -9, -5, -14, -7, { variations: 2, group: 'wax' }),
+
   // Ground danger
   cue('telegraph.warn', 'enemy', -16, { variations: 2, cooldownMs: 130, maxConcurrent: 2, pitchJitter: 0.02, priority: 85, warns: 14, duck: [-4, 0.2, 0.3] }),
   cue('telegraph.boss', 'boss', -11, { variations: 2, cooldownMs: 250, group: 'core', warns: 9, duck: [-4, 0.25, 0.3] }),
@@ -185,7 +198,7 @@ export const CUES: readonly CueDef[] = [
   cue('gate.close', 'impact', -5, { variations: 1, cooldownMs: 400, maxConcurrent: 2, pitchJitter: 0.02, priority: 75, duck: [-4, 0.4, 0.8] }),
 
   // Standing bells. A rule may toll three times a second, so its toll is short; its own pitch tells which bell it is.
-  cue('bell.wake', 'impact', -7, { variations: 1, channels: 2, spatial: false, cooldownMs: 600, maxConcurrent: 1, pitchJitter: 0, priority: 93, duck: [-5, 1, 1.4] }),
+  cue('bell.wake', 'impact', -7, { variations: 1, channels: 2, spatial: false, cooldownMs: 600, maxConcurrent: 3, pitchJitter: 0, priority: 93, duck: [-5, 1, 1.4] }),
   cue('bell.toll', 'impact', -10, { variations: 2, cooldownMs: 70, maxConcurrent: 3, pitchJitter: 0.012, priority: 60 }),
   cue('bell.last', 'ui', -15, { cooldownMs: 400, maxConcurrent: 1, pitchJitter: 0, priority: 86 }),
   cue('bell.end', 'ui', -11, { cooldownMs: 600, maxConcurrent: 1, pitchJitter: 0, priority: 88 }),
@@ -267,6 +280,7 @@ export const Q = {
   ownNail: need('hazard.wall'), nail: need('wright.nail'), lid: need('wright.lid'), reel: need('wright.reel'), pull: need('wright.pull'),
   goldDrop: need('loot.gold.drop'), pickup: need('loot.pickup'), gold: need('loot.gold'), globe: need('loot.globe'),
   gateOpen: need('gate.open'), gateClose: need('gate.close'), denied: need('ui.denied'), zone: need('ui.zone'), objective: need('ui.objective'), shrine: need('ui.shrine'),
+  stepWax: need('step.wax'), waxRise: need('wax.rise'),
   bellWake: need('bell.wake'), bellToll: need('bell.toll'), bellLast: need('bell.last'), bellEnd: need('bell.end'),
   wardEnds: need('skill.reliquaryward.aftermath'), victory: need('music.victory'), defeat: need('music.defeat'),
 } as const;
@@ -283,6 +297,11 @@ export const ALL_THERE = { rate: 1.75, gain: 1.2 } as const;
 /** Speed and loudness of the tap with 1, 2 and 3 seconds left: it sinks and swells, or nobody hears it in a fight. */
 export const LAST_RATE = [0.88, 0.94, 1] as const;
 export const LAST_GAIN = [2, 1.7, 1.4] as const;
+
+/** Loudness and speed of the strokes in the night (Ev.Toll): one far away, as low as the last of them, and the three that come down to it. They ring over a fight of 30 bodies, so they are far louder than a standing bell. */
+export const STROKES = [[0.9, 0.6], [2.2, 0.8], [2.5, 0.7], [3, 0.6]] as const;
+/** Seconds from the last of them to his own fall: first the bell is heard. */
+export const FALL_AFTER = 0.3;
 
 /** What a contract borrows from the Coffinwright, by ContractKind: his sounds are loaded in his own yard only. Here they are softer. */
 export const CONTRACT_SOUNDS: readonly (readonly number[])[] = [[], [Q.nail, Q.lid], [Q.reel, Q.pull], [Q.lid]];
@@ -352,7 +371,7 @@ export const STORM_SECONDS = 6;
 
 export const MATERIAL = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'impact.flesh'], [EnemyType.Votary, 'impact.flesh'], [EnemyType.Hauler, 'impact.bone'], [EnemyType.Oathbound, 'impact.metal'], [EnemyType.Boss, 'impact.metal'],
-  [EnemyType.Wright, 'impact.bone'], [EnemyType.Puppet, 'impact.flesh'],
+  [EnemyType.Wright, 'impact.bone'], [EnemyType.Puppet, 'impact.flesh'], [EnemyType.Taperling, 'impact.wax'], [EnemyType.Clot, 'impact.tallow'],
 ]);
 export const ELEMENT = table(8, [
   [DamageType.Holy, 'impact.holy'], [DamageType.Fire, 'impact.fire'], [DamageType.Frost, 'impact.frost'], [DamageType.Shadow, 'impact.shadow'],
@@ -360,10 +379,16 @@ export const ELEMENT = table(8, [
 export const DEATH = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'enemy.husk.death'], [EnemyType.Votary, 'enemy.votary.death'], [EnemyType.Hauler, 'enemy.hauler.death'],
   [EnemyType.Oathbound, 'enemy.oathbound.death'], [EnemyType.Boss, 'boss.death'], [EnemyType.Wright, 'wright.bound'],
+  [EnemyType.Taperling, 'enemy.taperling.death'], [EnemyType.Clot, 'enemy.clot.death'],
 ]);
 export const VOICE = table(ENEMY_TYPE_COUNT, [
   [EnemyType.Husk, 'enemy.husk.voice'], [EnemyType.Votary, 'enemy.votary.voice'], [EnemyType.Hauler, 'enemy.hauler.voice'], [EnemyType.Oathbound, 'enemy.oathbound.voice'],
+  [EnemyType.Taperling, 'enemy.taperling.voice'], [EnemyType.Clot, 'enemy.clot.voice'],
 ]);
+/** By WaxBeat. What the floor does by itself is silent, but for the heap that rises. */
+export const WAX_SOUND = table(5, [[WaxBeat.Off, 'wax.shatter'], [WaxBeat.Soft, 'wax.thaw'], [WaxBeat.Set, 'wax.set'], [WaxBeat.Out, 'wax.out'], [WaxBeat.Merge, 'wax.merge']]);
+/** Seconds after the merge at which the heap has its first breath: the wax boils alone before. */
+export const RISE_AFTER = 0.72;
 
 /** `type.attack` ids of sim/tuning.ts to [wind-up, landing]. Attacks without a row use the first two sounds of the type. */
 const ATTACKS: Readonly<Record<string, readonly [string, string]>> = {

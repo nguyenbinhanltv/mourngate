@@ -14,7 +14,9 @@ import { createStage, type StageHandle } from './render/stage';
 import { createTelegraphs, type Telegraphs } from './render/telegraphs';
 import type { LevelView } from './render/types';
 import { U } from './render/uniforms';
+import { createWaxView, type WaxView } from './render/wax-view';
 import { createWeather, type Weather } from './render/weather';
+import { darkness } from './sim/night';
 import { ENEMIES } from './sim/tuning';
 import type { World } from './sim/world';
 import { EquipSlot, type Item } from './systems/items';
@@ -29,12 +31,22 @@ const ELITE_REACH = 13;
 /** How far beside the picture somebody is about to come into it, as a share of its half: he walks, and the camera steps back for the strong. */
 const BESIDE = 0.35;
 
+/** How hard the camera shakes with each stroke of the bell in the night, by CAMERA.shakeAmp. The one from far away does not shake it. */
+const TOLL_SHAKE = [0, 2, 3, 4] as const;
+/** Seconds until the dark of the night has lifted from the morning. */
+const DAWN = 0.5;
+const ALL_TYPES = ENEMY_ASSET.map((_, t) => t);
+
 const COMMON = [EnemyType.Husk, EnemyType.Votary, EnemyType.Oathbound, EnemyType.Hauler] as const;
+/** Out of the wax works (systems/levels/wax-works.ts). */
+const WAXEN = [EnemyType.Taperling, EnemyType.Clot] as const;
 /**
  * Types of enemy whose models a run waits for before it begins. In front of the gate nobody waits: there they come while he
  * reads the title and walks. Everywhere else they stand close to him at once.
  */
-export const CAST: Readonly<Record<Place, readonly number[]>> = { campaign: [], dungeon: COMMON, waves: COMMON, bossrush: [...COMMON, EnemyType.Boss, EnemyType.Wright], yard: [EnemyType.Puppet] };
+const CAST: Readonly<Record<Place, readonly number[]>> = { campaign: [], dungeon: COMMON, waves: COMMON, bossrush: [...COMMON, EnemyType.Boss, EnemyType.Wright], yard: [EnemyType.Puppet] };
+/** Who can come in this place. Nobody waits for the two of wax where no wax lies: a Clot is on no list of spawns, so the floor has to say it. */
+export const castOf = (kind: Place, level: Pick<LevelDef, 'wax'>): readonly number[] => (level.wax ? [...CAST[kind], ...WAXEN] : CAST[kind]);
 
 /**
  * Everything the player sees and hears, in one place: creation, the order of one frame, and the change of a level.
@@ -47,12 +59,14 @@ export class Views {
   private phase = 0;
   private lookT = 0;
   private bossShot = false;
+  /** How dark the picture is. */
+  private veil = 0;
   /** Nothing of this level has been drawn since the loading screen. */
   private fresh = false;
 
   private constructor(
     readonly stage: StageHandle, readonly kit: Kit, readonly assets: ActorAssets, readonly actors: ActorsView, readonly decals: DecalRing,
-    readonly telegraphs: Telegraphs, readonly vfx: VfxSystem, readonly weather: Weather, readonly hud: Hud, readonly audio: AudioEngine,
+    readonly wax: WaxView, readonly telegraphs: Telegraphs, readonly vfx: VfxSystem, readonly weather: Weather, readonly hud: Hud, readonly audio: AudioEngine,
   ) {}
 
   /** `lost` is called when the graphics device is gone, which can happen while the models are still on their way. */
@@ -69,8 +83,10 @@ export class Views {
       loadActorAssets((v) => { bodies = v; tell(); }, carried),
     ]);
     const decals = new DecalRing(stage);
-    const vfx = createVfx(stage, { decal: (kind, x, z, yaw, size, life) => decals.add(kind, x, z, yaw, size, life) });
-    return new Views(stage, kit, assets, createActors(stage, assets), decals, createTelegraphs(stage), vfx, createWeather(stage), createHud(hudRoot, api), createAudio());
+    const wax = createWaxView(stage);
+    // Where wax stays on the floor and means something, none lies there that means nothing.
+    const vfx = createVfx(stage, { decal: (kind, x, z, yaw, size, life) => { if (kind !== 'wax' || !wax.keeps(x, z)) decals.add(kind, x, z, yaw, size, life); } });
+    return new Views(stage, kit, assets, createActors(stage, assets), decals, wax, createTelegraphs(stage), vfx, createWeather(stage), createHud(hudRoot, api), createAudio());
   }
 
   /** Before `enter`: brings what this place has and the title had not. */
@@ -80,18 +96,34 @@ export class Views {
 
   /** Replaces the place. The next frame draws the new one. */
   enter(def: LevelDef, w: World): void {
-    this.vfx.clear();
-    this.decals.clear();
+    this.wax.enter(def);
     this.level?.dispose();
     const { stage } = this;
-    const h = w.hero;
     this.level = createLevelView(stage, def, this.kit);
     def.stations.forEach((s, i) => { if (s.kind === 'exit') this.level!.setStation(i, false); });
     stage.setMood(def.zones[w.zone]?.mood ?? 'crypt', 0.001);
-    U.hero.value.set(h.x, 0, h.z);
-    stage.cam.setFraming(CAMERA.framing.normal);
-    stage.cam.snap(h.x, h.z);
+    this.turnTo(w, 0);
+  }
+  /** The same place and another world, in the dark: nothing is built, and nothing of what he saw a moment ago stays but his steps in the snow, where he stood. */
+  change(w: World): void {
+    this.turnTo(w, 1);
+  }
+  private turnTo({ hero: { x, z } }: World, veil: number): void {
+    const { cam } = this.stage;
+    this.vfx.clear();
+    this.decals.clear();
+    U.hero.value.set(x, 0, z);
+    cam.setFraming(CAMERA.framing.normal);
+    cam.snap(x, z);
     this.hurt = this.death = this.phase = U.foe.value.w = 0;
+    this.veil = veil;
+  }
+
+  /** The types of enemy whose models are there, one bit each. */
+  get bodies(): number {
+    let bits = 0;
+    for (const t of ALL_TYPES) if (!this.actors.lacks(t)) bits |= 1 << t;
+    return bits;
   }
 
   /** A great enemy in the world, or somebody who is about to come into the picture, has no model yet: `warm` has to come before the next frame. */
@@ -109,7 +141,7 @@ export class Views {
   /** The types of enemy in the world, seen or not. */
   foes(w: World): number[] {
     const { life, type } = w.enemies;
-    return ENEMY_ASSET.map((_, t) => t).filter((t) => life.some((v, i) => v !== Life.Free && type[i] === t));
+    return ALL_TYPES.filter((t) => life.some((v, i) => v !== Life.Free && type[i] === t));
   }
 
   /** Compiles every shader, uploads every texture and paints the HUD behind the loading screen. `foes`: types of enemy that have to be there. */
@@ -141,6 +173,7 @@ export class Views {
     this.level?.update(w, dt);
     this.vfx.onEvents(w);
     this.vfx.update(w, dt * speed);
+    this.wax.update(w, dt * speed);
     this.telegraphs.update(w, dt * speed);
     this.decals.update();
     this.weather.update(dt);
@@ -171,6 +204,7 @@ export class Views {
     for (let i = 0; i < q.count; i++) {
       const e = q.items[i]!;
       if (e.type === Ev.Shake) this.stage.cam.shake(e.v);
+      else if (e.type === Ev.Toll) this.stage.cam.shake(TOLL_SHAKE[e.a]!);
       else if (e.type === Ev.ZoneEnter) this.stage.setMood(w.level.zones[e.a]?.mood ?? 'crypt', 2.2);
       else if (e.type === Ev.HeroRespawn) this.stage.cam.snap(e.x, e.z);
       else if (e.type === Ev.HeroHit) this.hurt = Math.min(1, this.hurt + clamp01(e.v / w.stats.maxHp) * 1.6);
@@ -181,6 +215,7 @@ export class Views {
   private frameShot(w: World, dt: number, menu: boolean): void {
     this.lookT -= dt;
     const boss = w.boss >= 0;
+    const { night } = w.director;
     // The way out to the boss begins with him, not with the next look around.
     if (this.lookT > 0 && boss === this.bossShot) return;
     this.bossShot = boss;
@@ -189,6 +224,8 @@ export class Views {
     const { x, z } = w.hero;
     let want: number = framing.normal;
     if (menu) want = framing.camp;
+    // Back, to see all of them fall, and close to him when he is the last.
+    else if (night) want = night.stroke >= 3 ? framing.camp : night.stroke > 0 ? framing.elite : framing.normal;
     else if (boss) want = framing.boss;
     else {
       const e = w.enemies;
@@ -211,6 +248,10 @@ export class Views {
     // The floor breaks open and burns for Osmund alone: under the web of Wystan nothing may glow red but his warnings.
     this.phase = damp(this.phase, w.boss >= 0 && w.enemies.type[w.boss] === EnemyType.Boss ? w.enemies.phase[w.boss]! : 0, 1.4, dt);
     U.bossPhase.value = this.phase;
+    const { night } = w.director;
+    this.veil = night ? darkness(night) : Math.max(0, this.veil - Math.min(dt, 0.05) / DAWN);
+    this.stage.setVeil(this.veil);
+    this.hud.setVeil(this.veil);
   }
 
   wear(gear: readonly (Item | null)[]): void {
@@ -236,6 +277,7 @@ export class Views {
     this.audio.dispose();
     this.vfx.dispose();
     this.telegraphs.dispose();
+    this.wax.dispose();
     this.weather.dispose();
     this.decals.dispose();
     this.actors.dispose();

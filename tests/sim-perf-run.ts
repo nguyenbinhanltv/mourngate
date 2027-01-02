@@ -3,21 +3,24 @@
 // node --expose-gc --import tsx tests/sim-perf-run.ts
 import { FIXED_DT } from '@/game/core/constants';
 import { Ev } from '@/game/core/events';
-import { Affix, BellRule, BellState, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, LootKind, ProjectileKind, Tier } from '@/game/core/ids';
+import { Affix, BellRule, BellState, ContractKind, ContractState, DamageType, EnemyType, HazardKind, HazardShape, LootKind, ProjectileKind, Tier, WaxBeat } from '@/game/core/ids';
 import { ringBell } from '@/game/sim/bells';
 import { createBot } from '@/game/sim/bot';
 import { openLid, stepContract } from '@/game/sim/contracts';
 import { createWorld } from '@/game/sim/create';
-import { findSpot } from '@/game/sim/director';
+import { findSpot, GroupState } from '@/game/sim/director';
 import { spawnEnemy } from '@/game/sim/enemies';
 import { hazardSpec, spawnHazard } from '@/game/sim/hazards';
 import { resetHero } from '@/game/sim/hero';
 import { Source } from '@/game/sim/ledger';
 import { projectileSpec, spawnProjectile } from '@/game/sim/projectiles';
 import { stepWorld } from '@/game/sim/step';
+import { stepWaking } from '@/game/sim/waking';
+import { pour, stepWax } from '@/game/sim/wax';
 import { createInput } from '@/game/sim/world';
 import { buildMourngate } from '@/game/systems/levels/mourngate';
 import { createStats } from '@/game/systems/stats';
+import { FULL, WAKING } from '@/game/systems/strength';
 
 export interface PerfReport {
   /** Milliseconds per step: each entry is the mean of WINDOW steps. */
@@ -33,6 +36,10 @@ export interface PerfReport {
   /** By ContractKind: how often it was kept, and milliseconds stepContract takes while it runs. */
   kept: number[];
   contractMs: number[];
+  /** How often a new hero got all his skills back. */
+  wakings: number;
+  /** The same load once more on a floor full of wax, with Taperlings among the dead: as above, and milliseconds stepWax takes. */
+  wax: { windows: number[]; heapBefore: number; heapAfter: number; ms: number; clots: number };
   dropped: number;
 }
 
@@ -42,6 +49,7 @@ const AREAS = 20;
 const WARM_UP = 4000;
 const STEPS = 20000;
 const WINDOW = 500;
+const WAX_STEPS = 8000;
 /** stepContract is over too soon to be timed alone. A step without time moves nothing. */
 const AT_ONCE = 50;
 /**
@@ -69,7 +77,7 @@ function refill(): void {
   const room = contract.kind === ContractKind.Rope && w.contract.bodies === 0 ? 3 : 0;
   while (enemies.alive < ENEMIES - room && findSpot(w, hero.x, hero.z, 4, 14, 1, at)) {
     const k = w.rng.int(0, 11);
-    spawnEnemy(w, k < 6 ? EnemyType.Husk : k < 9 ? EnemyType.Oathbound : k < 11 ? EnemyType.Votary : EnemyType.Hauler, at.x, at.z, k === 5 ? Tier.Elite : Tier.Normal, k === 5 ? 1 << (w.tick & 7) : 0, -1, false);
+    spawnEnemy(w, w.wax.on && k < 3 ? EnemyType.Taperling : k < 6 ? EnemyType.Husk : k < 9 ? EnemyType.Oathbound : k < 11 ? EnemyType.Votary : EnemyType.Hauler, at.x, at.z, k === 5 ? Tier.Elite : Tier.Normal, k === 5 ? 1 << (w.tick & 7) : 0, -1, false);
   }
   while (projectiles.used < MISSILES) {
     const a = w.rng.range(0, 6.28);
@@ -84,6 +92,7 @@ function refill(): void {
     s.dtype = DamageType.Fire;
     if (spawnHazard(w, s) < 0) break;
   }
+  while (w.wax.on && w.wax.used < w.wax.cap) pour(w, hero.x + w.rng.range(-9, 9), hero.z + w.rng.range(-9, 9), 1.8, w.rng.range(1, 6), +(w.wax.used % 4 === 0));
 }
 
 let rung = 0;
@@ -114,12 +123,36 @@ function timeContract(): void {
   t.n += AT_ONCE;
 }
 
+/** The five skills of a new hero come back again and again: a flight of 0.6 s, 6 s of waiting, and from the start. */
+const fresh = createWorld(level, createStats(), SEED);
+fresh.director.groupState.fill(GroupState.Awake);
+function wake(): void {
+  if (fresh.hero.skills === FULL) {
+    fresh.hero.skills = WAKING;
+    wakings++;
+  }
+  fresh.time += FIXED_DT;
+  stepWaking(fresh, FIXED_DT);
+  fresh.events.clear();
+}
+let wakings = 0;
+
+let clots = 0;
+const waxed = { ms: 0, n: 0 };
+function timeWax(): void {
+  const t0 = performance.now();
+  for (let k = 0; k < AT_ONCE; k++) stepWax(w, 0);
+  waxed.ms += performance.now() - t0;
+  waxed.n += AT_ONCE;
+}
+
 function play(steps: number, windows: number[] | null, load: PerfReport['load']): void {
   let spent = 0;
   for (let k = 1; k <= steps; k++) {
     refill();
     ringNext();
     contractNext();
+    wake();
     load.enemies += enemies.alive / steps;
     load.projectiles += projectiles.used / steps;
     load.hazards += hazards.used / steps;
@@ -129,8 +162,9 @@ function play(steps: number, windows: number[] | null, load: PerfReport['load'])
     spent += performance.now() - t0;
     // The game takes items out of the world when they are picked up.
     for (let i = 0; i < events.count; i++) if (events.items[i]!.type === Ev.LootPickup && events.items[i]!.w === LootKind.Item) w.lootItems.delete(events.items[i]!.v);
+    for (let i = 0; i < events.count; i++) if (events.items[i]!.type === Ev.Wax && events.items[i]!.a === WaxBeat.Merge) clots++;
     events.clear();
-    if (windows && k % 20 === 0) timeContract();
+    if (windows && k % 20 === 0) (w.wax.on ? timeWax : timeContract)();
     if (windows && k % WINDOW === 0) {
       windows.push(spent / WINDOW);
       spent = 0;
@@ -148,5 +182,17 @@ const load = { enemies: 0, projectiles: 0, hazards: 0 };
 const heapBefore = collect();
 play(STEPS, windows, load);
 const heapAfter = collect();
+const { kills } = w.run;
 const tolled = bells.map(({ rule }) => w.run.bySource[Source.Bell + rule]!);
-console.log(JSON.stringify({ windows, heapBefore, heapAfter, load, kills: w.run.kills, tolled, kept, contractMs: timed.map(({ ms, n }) => ms / n), dropped: events.dropped } satisfies PerfReport));
+const thrice = [...kept];
+
+// Last, and with the same dice as before up to here: wax slows who walks in it, and the fight above is chosen by hand.
+w.wax.on = true;
+const wax = { windows: [] as number[], heapBefore: 0, heapAfter: 0, ms: 0, clots: 0 };
+play(1000, null, { enemies: 0, projectiles: 0, hazards: 0 });
+wax.heapBefore = collect();
+play(WAX_STEPS, wax.windows, { enemies: 0, projectiles: 0, hazards: 0 });
+wax.heapAfter = collect();
+wax.ms = waxed.ms / waxed.n;
+wax.clots = clots;
+console.log(JSON.stringify({ windows, heapBefore, heapAfter, load, kills, tolled, kept: thrice, contractMs: timed.map(({ ms, n }) => ms / n), wakings, wax, dropped: events.dropped } satisfies PerfReport));

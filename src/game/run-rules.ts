@@ -6,11 +6,13 @@ import { ChestState } from './sim/director';
 import { layFallen } from './sim/fallen';
 import { dropGold, dropLoot, layDown } from './sim/loot';
 import { FALLEN } from './sim/tuning';
+import { wake } from './sim/waking';
 import { setWisps } from './sim/wisps';
 import type { World } from './sim/world';
 import { clearDaily, dailyBest, dailyReward } from './systems/daily';
 import type { Profile, RunBest } from './systems/items';
 import { addItem, gainXp, recordBossKill } from './systems/profile';
+import { WAKING } from './systems/strength';
 import { runDetail } from './run-detail';
 import { Toast } from './ui/toasts';
 
@@ -57,6 +59,8 @@ export class RunRules {
     this.road = kind === 'yard' ? null : kind;
     this.before = daily ? { time: dailyBest(p, daily, tier), wave: 0 } : this.road ? { ...p.bests[this.road][tier]! } : { time: 0, wave: 0 };
     this.refreshBag();
+    // Somebody new has the night before him, and this is the world that he will wake in.
+    if (kind === 'campaign') wake(w, p.strength || WAKING, p.level === 1 && p.xp === 0);
     const was = this.road && p.fallen[this.road];
     if (!was) return;
     layFallen(w, was);
@@ -92,6 +96,10 @@ export class RunRules {
         if (recordBossKill(p, this.opts.tier)) this.unlockedTier = this.opts.tier + 1;
         changed |= Changed.Stats;
       }
+    }
+    if (w.hero.skills !== p.strength) {
+      p.strength = w.hero.skills;
+      changed |= Changed.Profile;
     }
     if (w.director.victory && this.wonAt < 0) {
       this.win();

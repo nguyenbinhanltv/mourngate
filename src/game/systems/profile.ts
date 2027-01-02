@@ -4,6 +4,7 @@ import { ANY_CLASS, baseOf, plainItem } from './item-gen';
 import { EQUIP_SLOT_COUNT, INVENTORY_SIZE, STASH_SIZE, type EquipSlotT, type Item, type Profile, type RunBest } from './items';
 import { PARAGON_LEVEL } from './paragon';
 import { LEVEL_CAP, itemPower, xpForLevel } from './stats-compute';
+import { FULL, UNSEEN } from './strength';
 import { TIER_COUNT, unlockNextTier } from './tiers';
 
 /** Bump together with a new entry in save.ts MIGRATIONS. */
@@ -36,7 +37,7 @@ export function createProfile(name = 'Pilgrim'): Profile {
       numberScale: 1, warnings: 'ember', flashes: 1, keys: {}, mouse: {}, pad: {}, padPrint: 'auto', attackStays: false, namesStay: false, blood: true,
       gameSpeed: 1, damageTaken: 1, selfPotion: false, aimLeans: false, count: true,
     },
-    bests: createBests(), history: [], daily: [], fallen: {}, visits: 0,
+    bests: createBests(), history: [], daily: [], fallen: {}, strength: FULL, visits: 0,
   };
   for (let c = 0; c < CLASS_COUNT; c++) {
     const gear = emptySlots(EQUIP_SLOT_COUNT);
@@ -50,6 +51,8 @@ export function createProfile(name = 'Pilgrim'): Profile {
   }
   return p;
 }
+/** Somebody who has never been here: the night comes first, and then he wakes without most of his skills. Everywhere else a profile is that of a whole hero. */
+export const newcomer = (): Profile => ({ ...createProfile(), strength: UNSEEN });
 
 export function canEquip(classId: number, it: Item): boolean {
   const b = baseOf(it.base);

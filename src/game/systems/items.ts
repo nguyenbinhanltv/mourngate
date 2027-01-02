@@ -86,6 +86,8 @@ export interface Profile {
   daily: DailyBest[];
   /** The hero's own dead in the places where a fall ends the run, until he comes back to them. */
   fallen: Partial<Record<RunKind, Fallen>>;
+  /** Which skills he has, one bit per SkillSlot, and 0 before the first night (strength.ts). */
+  strength: number;
   /** Visits that were counted here, and 2 for all after the first (count.ts). It never leaves this browser. */
   visits: number;
 }

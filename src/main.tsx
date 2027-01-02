@@ -11,6 +11,7 @@ import type { Tools } from './game/debug-install';
 import { Game } from './game/game';
 import { readMark } from './game/systems/mark';
 import { keepsSaves } from './game/systems/save';
+import { FULL, readStrength } from './game/systems/strength';
 import { startCalm } from './game/ui/look';
 
 const NO_CONTROLS: NoticeText = {
@@ -63,6 +64,8 @@ game.onFail = fail;
 
 const tools: Tools = { debug: query.get('debug') === '1', test: query.get('test') === '1', vfx: query.get('vfx'), foe: query.get('foe'), without: query.get('without') };
 const wantsTools = tools.debug || tools.test || !!tools.vfx;
+// Tools look at a hero who has all his skills. `strength=0` begins with the night, `strength=193` shows one who has just woken, `strength=own` the one of the save.
+if (wantsTools && query.get('strength') !== 'own') game.profile.strength = readStrength(Number(query.get('strength') ?? FULL), false);
 /** Tools for developers in a file of their own. Players do not load it, and the game runs without it. */
 const loadTools = async (): Promise<void> => {
   if (!wantsTools) return;

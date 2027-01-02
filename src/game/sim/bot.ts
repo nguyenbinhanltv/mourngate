@@ -14,6 +14,7 @@ import { pointInHazard } from './hazards';
 import { LmbMode } from './hero';
 import { findPath, isOpen, lineOfSight, nearestOpen, queryEnemies, walkLine } from './nav';
 import { BOT, CONTRACT, HERO, NAV, SKILLS } from './tuning';
+import { inSoft } from './wax';
 import { basinWaits } from './wisps';
 import { CANDLE_PLACES, CONTRACT_GROUP, type HeroInput, type World } from './world';
 
@@ -674,7 +675,8 @@ function packNear(w: World, x: number, z: number, r: number): boolean {
 
 const inEncounter = (w: World): boolean => w.director.encounter === Encounter.Silence || w.director.encounter === Encounter.Fight;
 const isBig = (w: World, i: number): boolean => w.enemies.tier[i]! >= Tier.Elite;
-const ready = (w: World, slot: number): boolean => w.hero.charges[slot]! > 0 || w.hero.cooldown[slot]! <= 0;
+const has = (w: World, slot: number): boolean => (w.hero.skills & bit(slot)) !== 0;
+const ready = (w: World, slot: number): boolean => has(w, slot) && (w.hero.charges[slot]! > 0 || w.hero.cooldown[slot]! <= 0);
 
 /** The closest enemy that is awake and can be hurt. Keeps the current one unless another is clearly closer. */
 function pickFoe(w: World, current: number): number {
@@ -762,7 +764,7 @@ function across(w: World): number {
 }
 
 /** It can pay for a core skill, and has life to spare if life pays for it. */
-const affords = (w: World): boolean => canPay(w, Slot.Core) && (lifePrice(w, Slot.Core) === 0 || w.hero.hp > w.stats.maxHp * BOT.burnsAbove);
+const affords = (w: World): boolean => has(w, Slot.Core) && canPay(w, Slot.Core) && (lifePrice(w, Slot.Core) === 0 || w.hero.hp > w.stats.maxHp * BOT.burnsAbove);
 
 /** How far it strikes without a step when a bell asks for distance: with the core skill, when it can pay for one. */
 function longArm(w: World): number {
@@ -898,6 +900,7 @@ function chooseStep(w: World, foe: number, hurried: boolean): void {
       if (cost >= best) continue;
       cost += c.missile * missilesAt(w, x, z);
       const blow = blowAt(w, x, z);
+      if (cost < best && inSoft(w, x, z)) cost += c.warm;
       if (blow < Infinity) cost += c.blow - Math.min(blow, 2) * c.soon + (blow < r / HERO.moveSpeed ? c.late : 0);
       if (cost < best && crossesBlow(w, ux, uz, r)) cost += c.crossing;
       if (cost < best && (r === 0 || walkLine(w.nav, h.x, h.z, x, z, h.radius - 0.02))) {

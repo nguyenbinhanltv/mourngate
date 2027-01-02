@@ -11,7 +11,9 @@ import { createPack, freeEnemy, spawnEnemy, type Pack } from './enemies';
 import { freeHazard } from './hazards';
 import { dropGlobe, dropLoot, dropMaterial, dropPotion } from './loot';
 import { isOpen, lineOfSight, nearestOpen, sampleFlow, setGate, walkLine, type Vec2 } from './nav';
+import { startNight, stepNight, type NightState } from './night';
 import { AI, BOSS_RUSH, CANDLES, DIRECTOR, ENEMIES, WAVES } from './tuning';
+import { clearWax } from './wax';
 import { basinShare, leadHome, raiseWisp, stepWisps, wispHome, wispsHearDeath } from './wisps';
 import { CONTRACT_GROUP, type World } from './world';
 
@@ -33,8 +35,13 @@ export const Notice = {
   ZoneCleared: 0, GateOpened: 1, EliteSlain: 2, ChestOpened: 3, WaveCleared: 5, BossSlain: 6, Ambush: 7, GateSealed: 8, WaveStart: 10,
 } as const;
 
+/** A run, or the night before the first of them, which is none. */
+export type DirectorMode = Place | 'night';
+
 export interface DirectorState {
-  readonly mode: Place;
+  readonly mode: DirectorMode;
+  /** Owned by sim/night.ts, null on every other day. */
+  readonly night: NightState | null;
   /** Extra strength of enemies in wave survival and boss rush. */
   enemyHp: number;
   enemyDamage: number;
@@ -91,9 +98,9 @@ export interface DirectorState {
 const at: Vec2 = { x: 0, z: 0 };
 const HUNTED_TYPES = 4;
 
-export function createDirector(level: LevelDef, mode: Place = 'campaign'): DirectorState {
+export function createDirector(level: LevelDef, mode: DirectorMode = 'campaign'): DirectorState {
   const n = level.spawns.length;
-  const scripted = mode === 'waves' || mode === 'bossrush';
+  const scripted = mode === 'waves' || mode === 'bossrush' || mode === 'night';
   const goal = new Int16Array(OBJECTIVE_COUNT);
   const courtyard = new Uint8Array(n);
   const groupSize = new Int16Array(n);
@@ -110,7 +117,7 @@ export function createDirector(level: LevelDef, mode: Place = 'campaign'): Direc
   if (guarded && n > 0) courtyard[exitGuards(level)] = 1;
   if (mode === 'waves') goal[Objective.Waves] = 1;
   else if (mode === 'bossrush') goal[Objective.BossRush] = BOSS_RUSH.rounds;
-  else if (mode !== 'yard') {
+  else if (mode !== 'yard' && mode !== 'night') {
     goal[Objective.Courtyard] = countOf(courtyard);
     for (const l of level.lights) {
       if (guarded || beacons.count === DIRECTOR.beacons) break;
@@ -122,7 +129,7 @@ export function createDirector(level: LevelDef, mode: Place = 'campaign'): Direc
     goal[Objective.Boss] = level.boss ? 1 : 0;
   }
   return {
-    mode, enemyHp: 1, enemyDamage: 1,
+    mode, night: mode === 'night' ? startNight(level) : null, enemyHp: 1, enemyDamage: 1,
     groupState: new Uint8Array(n).fill(scripted ? GroupState.Dead : GroupState.Dormant),
     groupNext: new Int16Array(n), groupSize, groupAlive: new Int16Array(n), groupT: new Float32Array(n),
     gateOpen: Uint8Array.from(level.gates, (g) => (g.needs.length > 0 ? 0 : 1)),
@@ -137,7 +144,7 @@ export function createDirector(level: LevelDef, mode: Place = 'campaign'): Direc
 }
 
 /** How many bodies a member of a spawn group stands for. Champions and elites come as written. */
-export function headcount(mode: Place, group: SpawnGroup, member: SpawnMember): number {
+export function headcount(mode: DirectorMode, group: SpawnGroup, member: SpawnMember): number {
   if ((member.tier ?? Tier.Normal) !== Tier.Normal) return member.count;
   return Math.round(member.count * DIRECTOR.crowd[mode === 'campaign' ? group.mode : 'dungeon']);
 }
@@ -165,6 +172,7 @@ const toast = (w: World, id: number, b = 0, v = 0): void => w.events.push(Ev.Toa
 
 export function stepDirector(w: World, dt: number): void {
   const d = w.director;
+  if (d.night) return stepNight(w, d.night, dt);
   d.toastT -= dt;
   trackZone(w);
   stepWalls(w);
@@ -293,22 +301,22 @@ function spawnMember(w: World, g: number, ambush: boolean): boolean {
 }
 const GOLDEN_ANGLE = 2.399963;
 
-/** Free ground near (x, z) that can be walked to from the anchor (ax, az), into `at`. */
-function place(w: World, ax: number, az: number, x: number, z: number, r: number): void {
+/** Free ground near (x, z) that can be walked to from the anchor (ax, az), into `out`. */
+export function place(w: World, ax: number, az: number, x: number, z: number, r: number, out: Vec2 = at): void {
   for (let share = 1; share > 0.15; share -= 0.2) {
-    at.x = ax + (x - ax) * share;
-    at.z = az + (z - az) * share;
-    if (isOpen(w.nav, at.x, at.z, r) && walkLine(w.nav, ax, az, at.x, at.z, AI.shotRadius)) return;
+    out.x = ax + (x - ax) * share;
+    out.z = az + (z - az) * share;
+    if (isOpen(w.nav, out.x, out.z, r) && walkLine(w.nav, ax, az, out.x, out.z, AI.shotRadius)) return;
   }
-  at.x = ax;
-  at.z = az;
-  nearestOpen(w.nav, ax, az, r, at);
+  out.x = ax;
+  out.z = az;
+  nearestOpen(w.nav, ax, az, r, out);
 }
 
-/** Random free ground between two distances from a point, in sight of it, into `out`. */
-export function findSpot(w: World, x: number, z: number, from: number, to: number, r: number, out: Vec2): boolean {
+/** Random free ground between two distances from a point, in sight of it, into `out`. On every side of it, or only within `wide` radians from `yaw` on. */
+export function findSpot(w: World, x: number, z: number, from: number, to: number, r: number, out: Vec2, yaw = 0, wide = TAU): boolean {
   for (let tries = 0; tries < SPOT_TRIES; tries++) {
-    const a = w.rng.range(0, TAU);
+    const a = yaw + w.rng.range(0, wide);
     const d = w.rng.range(from, to);
     out.x = x + Math.sin(a) * d;
     out.z = z + Math.cos(a) * d;
@@ -485,6 +493,7 @@ function resetEncounter(w: World): void {
   freeEnemy(w, w.boss);
   w.boss = -1;
   clearWeb(w.director.boss);
+  clearWax(w);
   for (let i = 0; i < e.cap; i++) if (e.life[i] === Life.Alive && e.group[i]! < 0) freeEnemy(w, i);
   for (let k = 0; k < w.hazards.cap; k++) if (w.hazards.active[k] && w.hazards.team[k] === 1) freeHazard(w, k);
   turnTo(w.director, Encounter.Waiting);

@@ -35,8 +35,12 @@ export interface PlayOptions {
   gives?: boolean;
   /** ContractKind to place instead of the drawn one, -1 = none. */
   contract?: number;
+  /** False: an undervault without its wax works. */
+  wax?: boolean;
   /** Changes the level before the world is made from it. */
   prepare?: (level: LevelDef) => void;
+  /** Puts somebody else's hands between the bot and the keys. */
+  hands?: (bot: Bot) => Bot;
 }
 
 /** The game without a screen: builds a run like Game.build, lets the bot play it and applies the rules between the steps. */
@@ -52,11 +56,11 @@ export class Play {
   private readonly bot: Bot;
   private readonly tier: number;
 
-  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), heeds = true, takes = true, gives = false, contract, prepare }: PlayOptions = {}) {
+  constructor({ kind = 'campaign', classId = 0, tier = 0, seed = 1, profile = createProfile(), heeds = true, takes = true, gives = false, contract, wax, prepare, hands = (bot) => bot }: PlayOptions = {}) {
     this.profile = profile;
     this.tier = tier;
     profile.classId = classId;
-    this.level = levelOf(kind, seed, tier, contract);
+    this.level = levelOf(kind, seed, tier, contract, wax);
     prepare?.(this.level);
     computeStats(profile, this.stats);
     const w = (this.w = createWorld(this.level, this.stats, seed));
@@ -75,7 +79,7 @@ export class Play {
         return n;
       },
     };
-    this.bot = createBot(kit, heeds, takes, gives);
+    this.bot = hands(createBot(kit, heeds, takes, gives));
   }
 
   /** One frame of one fixed step. `watch` sees the events of the step before they are cleared. */
@@ -118,8 +122,8 @@ export class Play {
   }
 }
 
-function levelOf(kind: RunKind, seed: number, tier: number, contract?: number): LevelDef {
+function levelOf(kind: RunKind, seed: number, tier: number, contract?: number, wax?: boolean): LevelDef {
   if (kind === 'campaign') return buildMourngate();
-  if (kind === 'dungeon') return generateDungeon(seed, tier, contract);
+  if (kind === 'dungeon') return generateDungeon(seed, tier, contract, wax);
   return kind === 'bossrush' ? buildArena('boss', { boss: true, seed }) : buildArena(seed % 2 ? 'snow' : 'crypt', { seed });
 }

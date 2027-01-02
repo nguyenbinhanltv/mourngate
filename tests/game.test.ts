@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LevelDef } from '@/contracts/level';
 import type { PanelId, RunOptions } from '@/game/api';
-import { ClassId, Rarity, Slot } from '@/game/core/ids';
+import { ClassId, FallenState, Rarity, Slot } from '@/game/core/ids';
 import type { Hotkey } from '@/game/core/input';
 import { Rng } from '@/game/core/rng';
 import { Game } from '@/game/game';
@@ -10,12 +10,14 @@ import { createWorld } from '@/game/sim/create';
 import { createDirector } from '@/game/sim/director';
 import { resetHero } from '@/game/sim/hero';
 import { dropItem } from '@/game/sim/loot';
+import { NIGHT } from '@/game/sim/tuning';
 import type { World } from '@/game/sim/world';
 import { afflictionsOf, clearDaily, dailyReward, dailySeed } from '@/game/systems/daily';
 import { generateItem } from '@/game/systems/item-gen';
 import { buildArena } from '@/game/systems/levels/arena';
 import { createProfile } from '@/game/systems/profile';
 import { computeStats } from '@/game/systems/stats-compute';
+import { FULL, UNSEEN, WAKING } from '@/game/systems/strength';
 
 /** What the tests reach of the class beyond its public face. */
 interface Inside {
@@ -265,6 +267,147 @@ describe('a save out of a file', () => {
     expect(game.world!.hero.classId).toBe(ClassId.Rimebinder);
     expect(game.world!.stats).toBe(game.stats);
     expect(wear).toHaveBeenLastCalledWith(other.equipped[ClassId.Rimebinder]);
+  });
+});
+
+describe('a hero who woke without his skills', () => {
+  const half = WAKING | (1 << Slot.Core);
+  const woken = async (strength: number): Promise<void> => {
+    allowBuilding();
+    game.profile.strength = strength;
+    await game.startRun({ kind: 'campaign', tier: 0 });
+  };
+
+  it('gets everything back on every other road, the practice yard too, and for good', async () => {
+    for (const kind of ['dungeon', 'waves', 'bossrush', 'yard'] as const) {
+      await woken(half);
+      expect(game.world!.hero.skills, kind).toBe(half);
+      await game.startRun({ kind, tier: 0 });
+      expect([game.profile.strength, game.world!.hero.skills], kind).toEqual([FULL, FULL]);
+      await game.startRun({ kind: 'campaign', tier: 0 });
+      expect([game.profile.strength, game.world!.hero.skills, game.world!.director.enemyDamage], kind).toEqual([FULL, FULL, 1]);
+    }
+  });
+
+  it('keeps what has come back when he changes his class in the middle', async () => {
+    await woken(half);
+    game.openPanel(null);
+    seconds(0.2);
+    game.selectClass(ClassId.Rimebinder);
+    expect([game.profile.strength, game.world!.hero.skills]).toEqual([half, half]);
+  });
+
+  it('can take them all at once, which is saved and told to whoever counts', async () => {
+    await woken(half);
+    const note = vi.fn();
+    game.count = { note, frame: () => {} } as unknown as Game['count'];
+    saves = 0;
+    game.takeStrength();
+    expect([game.profile.strength, game.world!.hero.skills, game.world!.director.enemyDamage, saves]).toEqual([FULL, FULL, 1, 1]);
+    expect(note.mock.calls).toEqual([['waking', 'taken']]);
+    game.takeStrength();
+    expect([saves, note.mock.calls.length]).toEqual([1, 1]);
+  });
+});
+
+describe('the night before somebody new wakes', () => {
+  const count = { note: vi.fn(), frame: vi.fn() };
+  /** At the title, as on a first visit or after the saved game was erased. */
+  const arrive = async (): Promise<void> => {
+    allowBuilding();
+    Object.assign(game.views, { bodies: -1, change: vi.fn() });
+    count.note.mockClear();
+    game.count = count as unknown as Game['count'];
+    game.resetSave();
+    await vi.waitFor(() => expect(game.panel).toBe('title'));
+  };
+  const night = () => game.world!.director.night;
+  const play = async (): Promise<void> => {
+    await arrive();
+    await game.startRun({ kind: 'campaign', tier: 0 });
+    saves = 0;
+  };
+
+  it('stands behind the title, and both worlds know the hero that he chooses there', async () => {
+    await arrive();
+    expect([game.profile.strength, game.world!.hero.skills, game.world!.director.mode]).toEqual([UNSEEN, FULL, 'night']);
+    game.selectClass(ClassId.Rimebinder);
+    expect(game.world!.hero.classId).toBe(ClassId.Rimebinder);
+    expect(game.world!.stats.maxHp).toBe(game.stats.maxHp * NIGHT.life);
+    expect(game.world!.hero.hp).toBe(game.world!.stats.maxHp);
+    await game.startRun({ kind: 'campaign', tier: 0 });
+    expect(game.panel).toBe(null);
+    seconds(NIGHT.asks + 0.1);
+    inside.hotkey('escape');
+    seconds(NIGHT.leave + 0.1);
+    expect([game.world!.director.mode, game.world!.hero.classId, game.world!.hero.skills]).toEqual(['campaign', ClassId.Rimebinder, WAKING]);
+    expect(game.world!.stats).toBe(game.stats);
+    // His own body of ash before the door.
+    expect(game.world!.fallen).toMatchObject({ state: FallenState.Lies, classId: ClassId.Rimebinder });
+  });
+
+  it('ends with the bell and not with a page: he wakes in the campaign, and only then something is saved', async () => {
+    await play();
+    const w = game.world!;
+    const panels = new Set<PanelId | null>();
+    let saved = -1;
+    for (let t = 0; t < 40 && night(); t += 1 / 60) {
+      seconds(1 / 60);
+      panels.add(game.panel);
+      if (saves > 0 && saved < 0) saved = night()?.stroke ?? 9;
+    }
+    expect([...panels]).toEqual([null]);
+    expect(saved).toBe(1);
+    expect(w.hero.dead).toBe(1);
+    expect(game.views.change).toHaveBeenCalledExactlyOnceWith(game.world);
+    expect([game.world!.director.mode, game.world!.hero.skills, game.profile.strength, game.world!.hero.dead]).toEqual(['campaign', WAKING, WAKING, 0]);
+    expect([game.profile.xp, game.profile.gold, game.profile.history.length, game.world!.run.kills]).toEqual([0, 0, 0, 0]);
+    // He finds himself where he fell.
+    expect(Math.hypot(game.world!.fallen.x - w.hero.x, game.world!.fallen.z - w.hero.z)).toBeLessThan(0.5);
+    expect(count.note).not.toHaveBeenCalled();
+    seconds(0.5);
+    expect(game.world!.time).toBeGreaterThan(0.4);
+  });
+
+  it('opens no page and no map, and can be left after a moment', async () => {
+    await play();
+    const toggleMap = vi.fn();
+    Object.assign(game.views.hud, { toggleMap });
+    inside.hotkey('escape');
+    expect(night()!.left).toBe(-1);
+    seconds(3);
+    for (const key of ['character', 'skills', 'paragon', 'map', 'help'] as const) inside.hotkey(key);
+    game.togglePanel('character');
+    expect([game.panel, toggleMap.mock.calls.length]).toEqual([null, 0]);
+    inside.hotkey('escape');
+    inside.hotkey('escape');
+    expect(count.note.mock.calls).toEqual([['waking', 'skipped']]);
+    seconds(NIGHT.leave + 0.1);
+    expect([game.panel, game.world!.director.mode, game.profile.strength, saves]).toEqual([null, 'campaign', WAKING, 1]);
+    // From now on the keys are what they are.
+    inside.hotkey('escape');
+    expect(game.panel).toBe('pause');
+  });
+
+  it('comes again when the page was closed before the bell, and never to anybody else', async () => {
+    await play();
+    seconds(10);
+    expect(game.profile.strength).toBe(UNSEEN);
+    await arrive();
+    expect(night()).not.toBe(null);
+    // A friend's link leads him past it.
+    await game.startRun({ kind: 'dungeon', tier: 0, seed: 3 });
+    expect([night(), game.profile.strength, game.world!.hero.skills]).toEqual([null, FULL, FULL]);
+    game.loadSave({ ...createProfile(), level: 4 });
+    await vi.waitFor(() => expect(game.panel).toBe('title'));
+    expect([night(), game.world!.hero.skills]).toEqual([null, FULL]);
+  });
+
+  it('tells the rules whose bodies there are', async () => {
+    await play();
+    Object.assign(game.views, { bodies: 1 });
+    seconds(0.1);
+    expect(night()!.bodies).toBe(1);
   });
 });
 

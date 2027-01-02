@@ -159,15 +159,15 @@ export class Globe {
     this.fresh = true;
   }
 
-  /** `level` and `barrier` are shares of the maximum, `buffs` the hero's remaining buff seconds. */
-  update(dt: number, level: number, barrier: number, buffs: Float32Array | null): void {
+  /** `level` and `barrier` are shares of the maximum, `buffs` the hero's remaining buff seconds. `banded` = false: what he loses leaves no band behind, it is simply gone. */
+  update(dt: number, level: number, barrier: number, buffs: Float32Array | null, banded = this.life): void {
     level = clamp01(level);
     this.time += dt;
     this.wait += dt;
     if (this.fresh) this.level = this.band = level;
     if (level < this.level - 0.001) {
       // Loss is instant; the old level stays behind as a band (life only).
-      if (this.life && this.level - level > 0.004) {
+      if (banded && this.level - level > 0.004) {
         this.bandT = 0;
         this.band = Math.max(this.band, this.level);
       }
@@ -182,7 +182,7 @@ export class Globe {
       const left = Math.max(dt, BAND_HOLD + BAND_DRAIN - this.bandT + dt);
       this.band -= (this.band - this.level) * Math.min(1, dt / left);
     }
-    this.band = this.life ? Math.max(this.band, this.level) : this.level;
+    this.band = banded ? Math.max(this.band, this.level) : this.level;
     this.slosh = damp(this.slosh, 0, 2.6, dt);
     this.barrier = barrier > this.barrier ? damp(this.barrier, barrier, 16, dt) : damp(this.barrier, barrier, 9, dt);
     let crack = -1;
