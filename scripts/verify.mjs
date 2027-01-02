@@ -192,6 +192,8 @@ const CHECKS = {
     // He has not struck with the basic skill yet, so that comes next.
     ensure((await line()).endsWith('Strike'), `after the skill is used the line says "${await line()}"`);
     await page.keyboard.press('Escape');
+    await until(page, '__game.panel === "pause"', 3000);
+    await page.waitForTimeout(400);
     await shot(page, '01-waking-pause');
     await page.getByRole('button', { name: 'Take all skills at once' }).click();
     await until(page, '__game.panel === null');
