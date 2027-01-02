@@ -17,6 +17,8 @@ const SHARE_OF_WORDS = 0.75;
 const MOST_SUMS = 2000;
 /** Milliseconds to wait for another writer. There is none but a person with a shell, and everybody waits meanwhile. */
 const PATIENCE = 1000;
+/** Messages that the owner's command holds in memory. */
+const AT_ONCE = 50;
 
 const TABLES = `
   CREATE TABLE IF NOT EXISTS words (id INTEGER PRIMARY KEY, day TEXT NOT NULL, about TEXT NOT NULL, words TEXT NOT NULL, facts TEXT) STRICT;
@@ -121,9 +123,17 @@ export class Reader {
     this.#db = new DatabaseSync(fileIn(folder), { readOnly: true, timeout: PATIENCE });
   }
 
-  words(since: string): KeptWord[] {
-    const rows = this.#db.prepare('SELECT day, about, words, facts FROM words WHERE day >= ? ORDER BY id').all(since) as unknown as (Omit<KeptWord, 'facts'> & { facts: string | null })[];
-    return rows.map((row) => ({ ...row, facts: row.facts === null ? null : (JSON.parse(row.facts) as Facts) }));
+  /** A few at a time: the messages of a flood would not fit into the memory of the pod, and the service sits in the same one. */
+  *words(since: string): Generator<KeptWord> {
+    const next = this.#db.prepare(`SELECT id, day, about, words, facts FROM words WHERE day >= ? AND id > ? ORDER BY id LIMIT ${AT_ONCE}`);
+    for (let last = 0; ;) {
+      const rows = next.all(since, last) as unknown as (Omit<KeptWord, 'facts'> & { id: number; facts: string | null })[];
+      for (const { id, facts, ...row } of rows) {
+        last = id;
+        yield { ...row, facts: facts === null ? null : (JSON.parse(facts) as Facts) };
+      }
+      if (rows.length < AT_ONCE) return;
+    }
   }
 
   counts(since: string): Sum[] {

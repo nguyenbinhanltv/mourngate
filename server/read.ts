@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 import { STEPS, type Facts } from '../src/contracts/server.ts';
 import { DAY, dayOf, fileIn, Reader, type KeptWord, type Sum } from './store.ts';
@@ -19,10 +20,16 @@ const factLines = (f: Facts): string[] => [
   `${f.build}, ${f.renderer}, ${f.screen}, ${f.fps} fps`,
   `skills: ${f.skills || 'none'}`,
 ];
-export function wordsPage(list: readonly KeptWord[]): string {
-  const blocks = list.map(({ day, about, words, facts }) =>
-    [`${day}  ${about}`, ...words.split('\n').map((line) => `    ${line}`), ...(facts ? factLines(facts) : ['no facts']).map((line) => `  - ${line}`)].join('\n'));
-  return harmless([...blocks, `${list.length} ${list.length === 1 ? 'message' : 'messages'}`].join('\n\n'));
+const wordLines = ({ day, about, words, facts }: KeptWord): string =>
+  harmless([`${day}  ${about}`, ...words.split('\n').map((line) => `    ${line}`), ...(facts ? factLines(facts) : ['no facts']).map((line) => `  - ${line}`)].join('\n'));
+
+export function* wordsPage(list: Iterable<KeptWord>): Generator<string> {
+  let n = 0;
+  for (const word of list) {
+    yield `${wordLines(word)}\n\n`;
+    n++;
+  }
+  yield `${n} ${n === 1 ? 'message' : 'messages'}\n`;
 }
 
 /** One line for each step and value in the order of the list, one column for all or for each day or build. */
@@ -41,7 +48,7 @@ export function countsPage(list: readonly Sum[], by: 'day' | 'build' | null): st
   return harmless([line('', columns), ...[...rows].map(([name, sums]) => line(name, sums))].join('\n'));
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, by: { type: 'string' } } });
   const [what] = positionals;
   const days = /^(\d{1,4})d$/.exec(values.since ?? '9999d');
@@ -57,8 +64,9 @@ function main(): number {
   }
   const since = dayOf(Date.now() - Number(days[1]) * DAY);
   const reader = new Reader(folder);
-  console.log(what === 'words' ? wordsPage(reader.words(since)) : countsPage(reader.counts(since), by));
+  // No faster than the terminal takes it, or all of it would wait in memory.
+  await pipeline(what === 'words' ? wordsPage(reader.words(since)) : [`${countsPage(reader.counts(since), by)}\n`], process.stdout);
   reader.close();
   return 0;
 }
-if (import.meta.main) process.exitCode = main();
+if (import.meta.main) process.exitCode = await main();

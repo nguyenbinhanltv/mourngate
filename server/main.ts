@@ -25,6 +25,8 @@ setInterval(() => {
   }
 }, HOUR).unref();
 
+/** Milliseconds for requests that are still running when the service has to go. Nobody else watches for slow ones from then on. */
+const LAST_ANSWERS = 2000;
 const stop = (): void => {
   server.close(() => {
     store.close();
@@ -32,6 +34,7 @@ const stop = (): void => {
     process.exit(0);
   });
   server.closeIdleConnections();
+  setTimeout(() => server.closeAllConnections(), LAST_ANSWERS).unref();
 };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

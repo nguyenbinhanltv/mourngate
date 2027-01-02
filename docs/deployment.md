@@ -160,7 +160,7 @@ kubectl --context alandev -n indie-game-libraries exec deploy/mourngate-server -
 kubectl --context alandev -n indie-game-libraries exec deploy/mourngate-server -- node server/read.ts counts --since 30d --by build
 ```
 
-Without `--since` they show everything. `--by day` and `--by build` give each day or release a column. The days are those of UTC.
+Without `--since` they show everything, however much it is: the command holds only a few messages at a time, because it shares the 128 MB of the pod with the service. `--by day` and `--by build` give each day or release a column. The days are those of UTC.
 
 **What is kept**
 
@@ -180,9 +180,9 @@ Without `--since` they show everything. `--by day` and `--by build` give each da
 | Everybody together | 40 messages and 6,000 bundles an hour |
 | Disk | The database stops at 256 MB, messages at three quarters of that, and a day at 2,000 different sums |
 
-**What only looks like protection.** The server takes a POST only when `Origin` names its own host and `Sec-Fetch-Site`, where the browser sends it, says `same-origin`. That keeps other sites from using the browsers of their visitors. It does not stop a program that writes the same two lines itself: anybody can send made-up messages and counts within the limits above. A flood from many addresses can also use up the 40 messages of an hour, and then nobody else gets through. So counts are a hint and no proof, and nothing in the game may ever depend on them. The address comes from the line that Cloudflare writes; whoever reaches the ingress without Cloudflare can write his own there, and is held by the limits for everybody.
+**What only looks like protection.** The server takes a POST only when `Origin` names its own host and `Sec-Fetch-Site`, where the browser sends it, says `same-origin`. That keeps other sites from using the browsers of their visitors. It does not stop a program that writes the same two lines itself: anybody can send made-up messages and counts within the limits above. A flood from many addresses can also use up the 40 messages of an hour, and then nobody else gets through. One address alone can fill the 2,000 sums of a day with releases that never were, and what has no sum yet is then not counted until midnight UTC. So counts are a hint and no proof, and nothing in the game may ever depend on them. The address comes from the line that Cloudflare writes; whoever reaches the ingress without Cloudflare can write his own there, and is held by the limits for everybody.
 
-**A release** stops the old pod before the new one starts, because only one may write. For some seconds `/api` answers 503 and the game goes on. There is no copy of the volume: when it is lost, messages and sums are lost. Going back to a release without the server (section 6) leaves the volume where it is, because Argo CD may not prune it. Deleting the whole application, as at the end of section 6, deletes the volume with it, so read the messages before.
+**A release** stops the old pod before the new one starts, because only one may write. The old one gives running requests 2 s and ends by itself. For some seconds `/api` answers 503 and the game goes on. There is no copy of the volume: when it is lost, messages and sums are lost. Going back to a release without the server (section 6) leaves the volume where it is, because Argo CD may not prune it. Deleting the whole application, as at the end of section 6, deletes the volume with it, so read the messages before.
 
 **Trying it here**
 

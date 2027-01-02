@@ -71,7 +71,7 @@ let visitor = 0;
 const stranger = (): Headers => ({ 'CF-Connecting-IP': `10.${(visitor >> 16) & 255}.${(visitor >> 8) & 255}.${visitor++ & 255}` });
 const fresh = async (what: 'word' | 'count', body: unknown): Promise<number> => (await post(what, body, stranger())).status;
 const reader = <T>(read: (r: Reader) => T): T => { const r = new Reader(folder); const out = read(r); r.close(); return out; };
-const words = (): string[] => reader((r) => r.words('').map((w) => w.words));
+const words = (): string[] => reader((r) => [...r.words('')].map((w) => w.words));
 const sums = (): Record<string, number> => reader((r) => Object.fromEntries(r.counts('').map((s) => [`${s.day} ${s.build} ${s.step} ${s.value}`.trim(), s.sum])));
 
 describe('the door', () => {
@@ -150,7 +150,7 @@ describe('a message', () => {
     const text = 'Con ma thứ hai đứng yên. 鐘が鳴る 🔔\n\n"She" said: \\ <b>no</b>\'; DROP TABLE words; --';
     expect(await fresh('word', { ...WORD, words: text })).toBe(204);
     expect(await fresh('word', { ...WORD, about: 'good', facts: null })).toBe(204);
-    expect(reader((r) => r.words(''))).toEqual([
+    expect(reader((r) => [...r.words('')])).toEqual([
       { day: '2027-01-02', about: 'broken', words: text, facts: FACT },
       { day: '2027-01-02', about: 'good', words: WORD.words, facts: null },
     ]);
@@ -389,7 +389,7 @@ describe('who it was', () => {
 
 describe('what the owner reads', () => {
   it('shows every message with its facts, and cannot be turned against his terminal', () => {
-    const page = wordsPage([{ day: '2027-01-02', about: 'broken', words: 'One line\nand another', facts: FACT }, { day: '2027-01-03', about: 'good', words: 'a\u001b[2Jb\u202ec', facts: null }]);
+    const page = [...wordsPage([{ day: '2027-01-02', about: 'broken', words: 'One line\nand another', facts: FACT }, { day: '2027-01-03', about: 'good', words: 'a\u001b[2Jb\u202ec', facts: null }])].join('');
     for (const part of ['2027-01-02  broken', '    One line\n    and another', 'dungeon, tier 1, penitent, level 12, 7 min, struck down by Merewen the Unshriven: Falling bell', '1a2b3c4, webgpu, 1920x1080, 60 fps', 'skills: Cinder Cleave 3', 'a�[2Jb�c', 'no facts', '2 messages']) expect(page).toContain(part);
   });
   it('adds sums up in the order of the list, and splits them where he asks', () => {
@@ -452,6 +452,32 @@ describe('the process itself', () => {
     // One line when it begins, one when it ends, nothing about anybody.
     expect(second.said().split('\n').map((l) => l.replace(/^\S+ /, '')).filter(Boolean)).toEqual([`listening on ${port}`, 'stopped']);
   });
+
+  it('lets go of whoever still sends slowly when it has to end', async () => {
+    const { child, said } = await start();
+    const line = connect(port, '127.0.0.1', () => line.write(`POST /api/word HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nContent-Type: application/json\r\nContent-Length: 300\r\n\r\n{"ab`));
+    line.on('error', () => {});
+    const drip = setInterval(() => line.write(' '), 200);
+    await new Promise((r) => setTimeout(r, 300));
+    const t0 = performance.now();
+    child.kill('SIGTERM');
+    const code = await Promise.race([gone(child), new Promise((r) => setTimeout(r, 8000, 'still there'))]);
+    clearInterval(drip);
+    line.destroy();
+    child.kill('SIGKILL');
+    expect(code, said()).toBe(0);
+    expect(performance.now() - t0).toBeLessThan(8000);
+  }, 20_000);
+
+  it('shows the owner a flood without more memory than the pod has left', () => {
+    const db = new DatabaseSync(fileIn(folder));
+    db.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4000) INSERT INTO words (day, about, words, facts) SELECT '2027-01-02', 'broken', ?, ? FROM n")
+      .run('ệ'.repeat(WORDS.max), JSON.stringify({ ...FACT, skills: 'x'.repeat(FACTS.skills) }));
+    db.close();
+    const { status, stdout } = spawnSync(process.execPath, ['--max-old-space-size=24', 'server/read.ts', 'words'], { cwd: ROOT, env: { PATH: process.env.PATH, DATA: folder }, encoding: 'utf8', maxBuffer: 1 << 26 });
+    expect(status).toBe(0);
+    expect(stdout.slice(-14)).toBe('4000 messages\n');
+  }, 20_000);
 
   it('tells the owner how to ask', () => {
     expect(spawnSync(process.execPath, ['server/read.ts'], { cwd: ROOT, encoding: 'utf8' }).status).toBe(64);

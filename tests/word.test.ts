@@ -115,7 +115,7 @@ describe('the words', () => {
     const facts = factsOf(game(0));
     expect(await sendWord({ about: 'unfair', words: plainWords('Con ma đứng yên.\r\nTwice.'), facts })).toBe('sent');
     const reader = new Reader(folder);
-    expect(reader.words('')).toMatchObject([{ about: 'unfair', words: 'Con ma đứng yên.\nTwice.', facts }]);
+    expect([...reader.words('')]).toMatchObject([{ about: 'unfair', words: 'Con ma đứng yên.\nTwice.', facts }]);
     reader.close();
     await new Promise((r) => { server.close(r); server.closeAllConnections(); });
     store.close();

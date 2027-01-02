@@ -19,7 +19,7 @@ spec:
       nodeSelector: { kubernetes.io/arch: amd64 }
       # fsGroup: the volume comes as root's, and uid 101 has to write into it.
       securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, fsGroup: 101, fsGroupChangePolicy: OnRootMismatch, seccompProfile: { type: RuntimeDefault } }
-      # The longest request takes 10 s.
+      # It gives running requests 2 s and then ends by itself.
       terminationGracePeriodSeconds: 20
       containers:
         - name: server
