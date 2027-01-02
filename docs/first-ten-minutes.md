@@ -107,7 +107,7 @@ He presses the button, and for 24 s he is what he will be again: every skill, th
 
 ### 7.1 A world of its own
 
-`sim/night.ts`, numbers in `NIGHT` of `sim/tuning.ts`. It is a second `World` on the same level, with the director in the mode `night`. So nothing of it is left in the campaign: no experience, no gold, no pack that is dead already, no number that has been drawn. Only the small map still knows the ground that he saw, because it is drawn once for each level: he wakes and knows where the door is.
+`sim/night.ts`, numbers in `NIGHT` of `sim/tuning.ts`. It is a second `World` on the same level, with the director in the mode `night`. So nothing of it is left in the campaign: no experience, no gold, no pack that is dead already, no number that has been drawn. Two things stay, because they belong to the level: the small map knows the ground that he saw, so he wakes and knows where the door is, and the snow before the door keeps the steps of that night until they fade, after three quarters of a minute.
 
 `Game.build` makes both while the loading screen is up. `Game.world` is the night, `Game.after` the campaign. When `isOver` says so, `wakeUp` puts the second in the place of the first and `Views.change` forgets what hung on the old one. Nothing is built, loaded or thrown away in that moment, and the picture is black.
 

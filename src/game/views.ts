@@ -104,7 +104,7 @@ export class Views {
     stage.setMood(def.zones[w.zone]?.mood ?? 'crypt', 0.001);
     this.turnTo(w, 0);
   }
-  /** The same place and another world, in the dark: nothing is built, and nothing of what he saw a moment ago stays. */
+  /** The same place and another world, in the dark: nothing is built, and nothing of what he saw a moment ago stays but his steps in the snow, where he stood. */
   change(w: World): void {
     this.turnTo(w, 1);
   }

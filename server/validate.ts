@@ -37,7 +37,7 @@ const WORD_FIELDS: Readonly<Record<string, Check>> = {
 const COUNT_FIELDS: Readonly<Record<string, Check>> = {
   build: isBuild,
   steps: (v) =>
-    Array.isArray(v) && v.length > 0 && v.length <= MAX_STEPS && v.every((told) => Array.isArray(told) && told.length === 2 && isTold(told[0], told[1])) &&
+    Array.isArray(v) && v.length > 0 && v.length <= MAX_STEPS && v.every((told) => Array.isArray(told) && told.length === 2 && told.every((x) => typeof x === 'string')) &&
     new Set(v.map((told: readonly string[]) => told.join(' '))).size === v.length,
 };
 
@@ -53,4 +53,9 @@ const read = (body: Uint8Array, fields: Readonly<Record<string, Check>>): unknow
   return shaped(v, fields) ? v : null;
 };
 export const readWord = (body: Uint8Array): Word | null => read(body, WORD_FIELDS) as Word | null;
-export const readCount = (body: Uint8Array): Count | null => read(body, COUNT_FIELDS) as Count | null;
+/** A page of a later release may tell a step that is not on this list yet. It is left out, and what else came with it counts. */
+export function readCount(body: Uint8Array): Count | null {
+  const count = read(body, COUNT_FIELDS) as Count | null;
+  const steps = count?.steps.filter(([step, value]) => isTold(step, value)) ?? [];
+  return count && steps.length > 0 ? { build: count.build, steps } : null;
+}

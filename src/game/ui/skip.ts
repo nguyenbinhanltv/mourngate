@@ -1,5 +1,6 @@
 import type { GameApi } from '../api';
 import { HeroState } from '../core/ids';
+import { printOn } from '../core/pad-print';
 import { mayLeave } from '../sim/night';
 import type { World } from '../sim/world';
 import { makeCanvas } from './icons';
@@ -58,7 +59,7 @@ export class SkipSign {
 
   private paint(): void {
     const { d, look } = this;
-    const label = look.onPad ? 'Start' : 'Esc';
+    const label = look.onPad ? printOn('Start', look.print) : 'Esc';
     const w = capWidth(label);
     const wide = w + 2 * CAP.edge;
     const { canvas } = this.cap;

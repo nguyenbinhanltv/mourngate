@@ -151,6 +151,8 @@ describe('what goes out', () => {
     expect(await lived((c, w) => { w.hero.dead = 1; c.frame(w, 1); w.hero.dead = 0; w.hero.skills = FULL; c.frame(w, 1); w.hero.dead = 1; c.frame(w, 1); })).toEqual(['waking begun', 'waking fell', 'waking finished']);
     // Game.takeStrength says it before the next frame sees a whole hero.
     expect(await lived((c, w) => { c.note('waking', 'taken'); w.hero.skills = FULL; c.frame(w, 1); })).toEqual(['waking begun', 'waking taken']);
+    // He loaded a saved game of somebody who has them all.
+    expect(await lived((c) => c.frame(world(), 1))).toEqual(['waking begun']);
     // Another road gave them to him.
     expect(await lived((c) => { c.frame(world('dungeon'), 1); c.frame(world(), 1); })).toEqual(['waking begun']);
     const c = visit();

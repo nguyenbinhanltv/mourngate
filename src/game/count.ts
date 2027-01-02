@@ -47,8 +47,8 @@ export class Count {
   private waiting: Told[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private played = 0;
-  /** The hero of this campaign lacked a skill a frame ago. */
-  private lacks = false;
+  /** The campaign in which he lacked a skill a frame ago. In another one somebody else stands, out of a saved game for example. */
+  private lacks: World | null = null;
 
   /** `profile` is asked every time, because erasing the saved game puts another one in its place. */
   constructor(private readonly build: string, private readonly profile: () => Profile, private readonly out = outside()) {
@@ -93,8 +93,8 @@ export class Count {
     if (mode === 'campaign') this.note('zone', w.level.zones[w.zone]?.id);
     const lacks = mode === 'campaign' && w.hero.skills !== FULL;
     if (lacks) this.note('waking', w.hero.dead ? 'fell' : 'begun');
-    else if (this.lacks && mode === 'campaign' && !this.told.waking.has('taken')) this.note('waking', 'finished');
-    this.lacks = lacks;
+    else if (this.lacks === w && !this.told.waking.has('taken')) this.note('waking', 'finished');
+    this.lacks = lacks ? w : null;
     if (mode === 'dungeon') this.note('undervault', victory ? 'finished' : 'begun');
     if (w.boss >= 0) this.note('met', ENEMY_ASSET[w.enemies.type[w.boss]!]);
     for (let i = 0; i < events.count; i++) {

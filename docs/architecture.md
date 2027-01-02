@@ -94,7 +94,7 @@ Signatures are fixed; add helpers freely inside your own files.
 | `systems/levels/*.ts` | `buildMourngate(): LevelDef` hand-made three-zone level |
 | `systems/levels/bells.ts` | `placeBells(level, plan, seed)`: one or two standing bells in a finished undervault, with dice of its own, so that no seed changes its halls |
 | `systems/levels/contracts.ts` | `placeContract(level, plan, seed, tier, force?)`: the one contract of a finished undervault, after the bells and like them with dice of its own |
-| `systems/levels/basin.ts` | `placeBasin(level, plan)`: the basin for the grave lights, last of all and without dice; it takes the place of loose litter only |
+| `systems/levels/basin.ts` | `placeBasin(level, plan)`: the basin for the grave lights, after bells and contract, before the wax works, and without dice; it takes the place of loose litter only |
 | `systems/levels/wax-works.ts` | `openWaxWorks(level, plan, cost)`: the rooms with vats keep wax (`LevelDef.wax`), and their packs are paid out again as Taperlings. No dice. It is the last step of `generateDungeon` and has to stay that: it reads what bells and contracts have chosen |
 | `systems/levels/yard.ts` | `buildYard()`: a small court without anything to fight, break or find. It is a `Place` but no `RunKind`, so saves, records and history know nothing of it |
 | `systems/dungeon-gen.ts` | `generateDungeon(seed, tier, contract?, wax = true): LevelDef`; `contract` forces a `ContractKind` for tests and pictures, -1 = none; `wax` false leaves out the wax works, for comparisons. Every undervault ends in Wystan's yard, a sealed rotunda with a bare floor of 9 m. A seed names the same halls for good (the daily descent lives on it): whoever takes something out keeps its draws from `rng`. `recast` furnishes up to three rooms anew, with dice of its own: a bone hall for an ossuary, a cistern for a flooded hall, wax works for a nave or chapel |
@@ -128,7 +128,8 @@ Signatures are fixed; add helpers freely inside your own files.
 | `ui/look.ts` | `Look`: colours of danger, strength of flashes and size of numbers for the interface, from the settings; `startCalm` for a new profile |
 | `ui/full-screen.ts` | `canFillScreen()`, `fillScreen(on)`, `useFilledScreen()` for the switch in the settings. Esc goes on closing panels where the browser allows it, and holding it ends the full screen |
 | `ui/hud.ts` | imperative HUD: `createHud(root, api): Hud` `sync(w, cam, dt)` |
-| `ui/lead.ts` | `Lead`: one line over the bar, a key and what it does, for a hero who woke without his skills. It goes when he has done it. `LootLabels.lead` keeps names above it |
+| `ui/lead.ts` | `Lead`: one line over the bar, a key and what it does, for a hero who woke without his skills, and in the night before. It goes when he has done it. `LootLabels.lead` keeps names above it |
+| `ui/skip.ts` | `SkipSign`: lower right, how to leave the night. A press goes through it to the fight while he strikes or where an enemy stands behind it |
 | `ui/tally.ts` | `TallyPanel`: what `sim/yard.ts` counts, four times a second, in the place of the next goal. `companyWords`, `versus` and `advice` are its texts |
 | `ui/panels/*.tsx` | React drawers, `useGame()` |
 | `help.ts` | `giveHelp(w, settings, daily, onPad)` fills `World.help` before the steps of each frame, `paceOf` is the speed of the game (`Game.timeScale`). Both are neutral in a daily descent, and the gamepad keeps its own aim |

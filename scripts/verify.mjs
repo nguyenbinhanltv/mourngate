@@ -831,8 +831,10 @@ const CHECKS = {
     // Where the button also walks, one click on an enemy is the whole fight against him.
     await page.evaluate(() => { __game.setSettings({ wasd: false }); __cmd.spawnPack(); const w = __game.world; w.enemies.hp.fill(400); w.enemies.maxHp.fill(400); });
     await page.waitForTimeout(600);
-    await aim(page);
-    await click();
+    // Husks leap: a click may find nobody where one stood a moment ago. Then he clicks again, as people do.
+    const pursues = () => page.evaluate(() => { const { targetEnemy: i } = __game.world.hero; return i >= 0 && __game.world.enemies.life[i] === 1; });
+    for (let i = 0; i < 5 && !(await pursues()); i++) { await aim(page); await click(); }
+    ensure(await pursues(), 'five clicks on enemies meet nobody');
     await page.mouse.move(640, 60);
     await page.waitForTimeout(600);
     const first = await hits();

@@ -974,7 +974,9 @@ describe('the way out of the night', () => {
   it('stands there after a moment, until the bell rings, and never in the campaign', () => {
     let click = (): void => {};
     const button = { hidden: false, style: { pointerEvents: '' }, append() {}, blur() {}, addEventListener: (_: string, f: () => void) => { click = f; } };
-    const create = vi.spyOn(document, 'createElement').mockReturnValueOnce(button as unknown as HTMLButtonElement);
+    const painted: string[] = [];
+    const cap: unknown = new Proxy({ style: {} }, { get: (t, k) => (k === 'canvas' ? t : k === 'fillText' ? (text: string) => void painted.push(text) : () => cap) });
+    const create = vi.spyOn(document, 'createElement').mockReturnValueOnce(button as unknown as HTMLButtonElement).mockReturnValueOnce({ getContext: () => cap } as unknown as HTMLCanvasElement);
     const skipNight = vi.fn();
     const look = new Look();
     look.read(createProfile().settings, false);
@@ -997,6 +999,12 @@ describe('the way out of the night', () => {
       return button.style.pointerEvents;
     };
     expect([through(true, HeroState.Idle), through(false, HeroState.Attack), through(false, HeroState.Move)]).toEqual(['none', 'none', '']);
+    // It says what is printed on the gamepad in his hands.
+    for (const print of ['xbox', 'playstation', 'nintendo'] as const) {
+      look.read(createProfile().settings, true, print);
+      sign.relabel();
+    }
+    expect(painted.slice(-3)).toEqual(['Start', 'Options', 'Plus']);
     click();
     expect(skipNight).toHaveBeenCalledOnce();
     sign.update(createWorld(level, createStats(), 1), false);
