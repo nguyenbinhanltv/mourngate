@@ -1,6 +1,6 @@
 import { Ev } from '../core/events';
 import { DamageType, EnemyState, EnemyType, Life, Status, Tier, WaxBeat, WaxFlag, WaxState } from '../core/ids';
-import { dist2 } from '../core/math';
+import { clamp, dist2 } from '../core/math';
 import { applyStatus } from './combat';
 import { enter, spawnEnemy } from './enemies';
 import { insideWedge, pointInHazard } from './hazards';
@@ -127,10 +127,13 @@ function hear(w: World, k: number, dtype: number): void {
   }
   if (p.age[k]! < WAX.lump.deaf) return;
   if (dtype === DamageType.Fire) {
-    if (!soft) turn(w, k, WaxState.Soft, WAX.lump.seconds, WaxFlag.ByHero);
+    if (soft) return;
+    turn(w, k, WaxState.Soft, WAX.lump.seconds, WaxFlag.ByHero);
+    ageBody(w, k, 0, KEPT);
   } else if (soft && dtype === DamageType.Frost) {
     turn(w, k, WaxState.Set, WAX.lump.thaw, WaxFlag.ByHero);
     holdThem(w, k);
+    ageBody(w, k, 0, KEPT);
   } else {
     tell(w, k, soft ? WaxBeat.Out : WaxBeat.Off, WaxFlag.ByHero);
     if (!soft) takeBody(w, k);
@@ -154,16 +157,21 @@ function holdThem(w: World, k: number): void {
 }
 
 /** The body that lies in lump k goes with it. */
-function takeBody(w: World, k: number): void {
+const takeBody = (w: World, k: number): void => ageBody(w, k, COMBAT.corpseTime, COMBAT.corpseTime);
+
+/** The body that lies in lump k has lain there for at least `from` and at most `to` seconds. */
+function ageBody(w: World, k: number, from: number, to: number): void {
   const e = w.enemies;
   for (let i = 0; i < e.cap; i++) {
     if (e.life[i] !== Life.Dying || e.type[i] !== EnemyType.Taperling || e.deathT[i]! >= COMBAT.corpseTime) continue;
     if (dist2(e.x[i]!, e.z[i]!, w.wax.x[k]!, w.wax.z[k]!) > BODY * BODY) continue;
-    e.deathT[i] = COMBAT.corpseTime;
-    // Nor does it get up again for the Thin Veil.
-    e.ai3[i] = 0;
+    e.deathT[i] = clamp(e.deathT[i]!, from, to);
+    // What is taken does not get up again for the Thin Veil either.
+    if (from > 0) e.ai3[i] = 0;
   }
 }
+/** A lump that the hero has turned may burn longer than a body lies, and its wick stands on that body. */
+const KEPT = COMBAT.corpseTime - WAX.lump.thaw - WAX.lump.seconds;
 /** A Taperling falls where it is struck: this is rounding. */
 const BODY = 0.1;
 

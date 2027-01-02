@@ -20,6 +20,7 @@ function fell(w: World, at: readonly (readonly [number, number])[], dtype: numbe
     strikeCircle(w, x, z, 0.1, setBlow(Slot.Basic, 1, dtype, 0, 0));
   }
 }
+const strikeFrost = (w: World): number => (strikeCircle(w, 0, 8, 1, setBlow(Slot.Basic, 1, DamageType.Frost, 0, 0)), 1);
 const alive = (w: World, type: number): number[] => Array.from(w.enemies.life.keys()).filter((i) => w.enemies.life[i] === Life.Alive && w.enemies.type[i] === type);
 const lying = (w: World): number => Array.from(w.enemies.life.keys()).filter((i) => w.enemies.life[i] === Life.Dying && w.enemies.deathT[i]! < COMBAT.corpseTime).length;
 const lumps = (w: World, state: number): number => w.wax.state.reduce((n, s, k) => n + +(s === state && w.wax.lump[k] === 1), 0);
@@ -59,6 +60,18 @@ describe('a Taperling', () => {
     run(w, still(), seconds(WAX.lump.deaf) + 1);
     strikeCircle(w, 0, 8, 1, setBlow(Slot.Basic, 1, DamageType.Physical, 0, 0));
     expect(w.wax.used).toBe(0);
+  });
+  it('lies as long as its wick can burn, however often the hero turns its wax', () => {
+    const w = waxed();
+    fell(w, [[0, 8]], DamageType.Frost);
+    let burning = 0;
+    for (let s = 0; s < seconds(40); s++) {
+      // Frost again each time the wick is about to go out.
+      if (lumps(w, Soft) && w.wax.t[0]! < 0.1) burning += strikeFrost(w);
+      run(w, still(), 1);
+      if (w.wax.used) expect(lying(w)).toBe(1);
+    }
+    expect(burning).toBeGreaterThan(3);
   });
   it('leaves nothing but a body where the level has no wax', () => {
     const w = arena();
