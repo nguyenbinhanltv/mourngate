@@ -682,6 +682,13 @@ const CHECKS = {
     await page.mouse.move(width / 2, height / 2);
     await page.waitForTimeout(600);
     await shot(page, '22-yard-seven');
+    // On the way home the crossroads have one button more than at home.
+    await page.evaluate(() => __game.openPanel('waypoint'));
+    await page.waitForTimeout(500);
+    await shot(page, '22-yard-roads');
+    const gap = await page.evaluate(() => document.querySelector('.roads-in + .actions .btn').getBoundingClientRect().top - document.querySelector('.roads-list > .btn').getBoundingClientRect().bottom);
+    ensure(gap >= 0, `the way home reaches ${-gap} px under the button below it`);
+    await page.evaluate(() => __game.openPanel(null));
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Return to Mourngate' }).click();
     await until(page, 'window.__game.run?.kind === "campaign" && window.__game.loading >= 1', 30000);
